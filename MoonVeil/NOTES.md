@@ -217,12 +217,19 @@ The marker `l_dmscXnKJjpMhNEzT` is byte-identical in all five places it appears
 and sits immediately after `pcall`, `GetService`, `workspace`, `Font` and
 `Material`, so it is a marker the build puts beside a global, not a name.
 
-What is *not* settled is how the code bytes group into tokens. The machine hands
-its VM **754 pieces** (traced from the chunk's own `table.concat`), some one byte
-and some twenty, so a piece is not a byte and an instruction is not four of them.
-Until that grouping comes out of the loader, the pass prints the string table and
-a hexdump and names no opcodes: a listing that guessed which byte is a call would
-be worse than none.
+What is *not* settled is how the code bytes group into tokens, and two things are
+known about it. The chunk joins **754 pieces** in its `table.concat`, but those
+pieces are the output of its decryption — some one byte, some twenty — so they are
+not tokens. And the machine hands the finished blob to its VM as one array
+(`string.byte(payload)` returns every byte at once, which was checked by wrapping
+`string.byte` in the environment the chunk starts from); there is no byte-at-a-time
+fetch to follow, so the grouping lives entirely inside the interpreter's own
+arithmetic.
+
+That makes the remaining work a static read of the interpreter — ~400 handler
+states — rather than a trace. Until it is done, this pass prints the string table
+and a hexdump and names no opcodes: a listing that guessed which byte is a call
+would be worse than none.
 
 ### Folding the dispatch back into code
 
