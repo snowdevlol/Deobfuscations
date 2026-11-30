@@ -47,3 +47,15 @@ test('only source attachments are copied and branded; traces, downloads and repo
   const bomRaw=await prepareSourceAttachment({path:file,name:'raw.lua'},'wearedevs',dir,4,4096);
   assert.deepEqual(await fs.readFile(bomRaw.path),Buffer.concat([bom,Buffer.from(BANNER+'\n\n'),bytes]));
 });
+
+test('a delivered file carries the strings its own table holds',async t=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'arena-delivery-fold-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  const file=path.join(dir,'original.lua');
+  const source=['return (function(map, ...)','\tlocal function get(value)','\t\treturn map[value + -100]','\tend','\tprint(get(150))','end)({','\t[50] = "hello"','}, ...)'].join('\n')+'\n';
+  await fs.writeFile(file,source);
+  const delivered=await prepareSourceAttachment({path:file,name:'result.lua'},'luraph',dir,0,4096);
+  const text=await fs.readFile(delivered.path,'utf8');
+  assert.equal(text,`${BANNER}\n\nreturn (function()\n\tprint("hello")\nend)()\n`);
+  // The file it was read from is untouched: the fold is offered to the delivery.
+  assert.equal(await fs.readFile(file,'utf8'),source);
+});
