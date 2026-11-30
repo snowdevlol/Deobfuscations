@@ -367,7 +367,7 @@ function semanticSignature(source) {
   return kept.join('\u0000');
 }
 
-const NO_SPACE_BEFORE = new Set([',', ';', ')', ']', '}', '.', ':', '(', '[', '{', '...', '..']);
+const NO_SPACE_BEFORE = new Set([',', ';', ')', ']', '}', '.', ':', '(', '[', '...', '..']);
 const NO_SPACE_AFTER = new Set(['(', '[', '{', '.', ':', '#']);
 // Longest first: `<` and `=` are two tokens, `<=` is one.
 const OPERATORS = ['...', '..=', '..', '==', '~=', '<=', '>=', '//', '::', '->', '+=', '-=', '*=', '/=', '%=', '^=',
@@ -431,6 +431,65 @@ function layout(source) {
   }
   flush();
   return lines.join('\n') + '\n';
+}
+
+/**
+ * Drop the index table's decoy from the declarations too.
+ *
+ * After `collapseBoxes` nothing reads `X[1]` (the recorded index) or `X[2]`
+ * (the self-pointer) any more, so the two statements that install them —
+ * `X = {[1] = 3, [3] = X}` and `X[2] = X` — carry nothing but the payload.
+ * They become one: `X = {[3] = X}`. A name that is still read at those keys
+ * anywhere else in the chunk is left untouched, because the name is a local and
+ * this pass does not do scope analysis; the caller proves the result anyway.
+ */
+function simplifyBoxes(source) {
+  const text = String(source ?? '');
+  const tokens = tokensWithPositions(text).map(item => item.token);
+  const shape = boxShape(tokens);
+  if (!shape) return text;
+
+  const declarations = [];
+  for (let i = 0; i + 20 < tokens.length; i += 1) {
+    if (tokens[i + 4] === undefined) continue;
+    if (boxKey(tokens[i + 4]) !== Number(shape.key)) continue;
+    if (boxKey(tokens[i + 7]) !== Number(shape.value)) continue;
+    if (boxKey(tokens[i + 17]) !== Number(shape.self)) continue;
+    const name = tokens[i];
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) continue;
+    if (tokens[i + 1] !== '=' || tokens[i + 2] !== '{') continue;
+    if (tokens[i + 13] !== name || tokens[i + 15] !== name || tokens[i + 20] !== name) continue;
+    declarations.push({ start: i, end: i + 21, name });
+    i += 20;
+  }
+  if (!declarations.length) return text;
+
+  const inside = new Set();
+  for (const declaration of declarations) {
+    for (let i = declaration.start; i < declaration.end; i += 1) inside.add(i);
+  }
+  const dirty = new Set();
+  for (let i = 0; i + 2 < tokens.length; i += 1) {
+    if (inside.has(i)) continue;
+    if (tokens[i + 1] !== '[' || tokens[i + 3] !== ']') continue;
+    const key = boxKey(tokens[i + 2]);
+    if (key !== Number(shape.key) && key !== Number(shape.self)) continue;
+    dirty.add(tokens[i]);
+  }
+
+  const out = [];
+  let cursor = 0;
+  let changed = 0;
+  for (const declaration of declarations) {
+    if (dirty.has(declaration.name)) continue;
+    out.push(...tokens.slice(cursor, declaration.start));
+    out.push(declaration.name, '=', '{', '[', shape.value, ']', '=', declaration.name, '}');
+    cursor = declaration.end;
+    changed += 1;
+  }
+  if (!changed) return text;
+  out.push(...tokens.slice(cursor));
+  return renderTokens(out);
 }
 
 /**
@@ -949,6 +1008,7 @@ module.exports = {
   layout,
   structureLayout,
   collapseBoxes,
+  simplifyBoxes,
   flattenDispatch,
   stripGroupedNumbers,
   layoutKeepsProgram,

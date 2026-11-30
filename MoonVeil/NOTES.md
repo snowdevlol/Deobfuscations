@@ -181,6 +181,18 @@ index. The shape is parsed from the chunk's own declarations — all of them hav
 to agree — and every matching read and write is folded, so
 `a[1][2][a[1][1]](i, j + 1, k)` comes back as `a[1][3](i, j + 1, k)`.
 
+### The declaration loses its decoy too
+
+Once nothing reads a box's recorded index or its self-pointer, the two
+statements that install them — `X = {[1] = 3, [3] = X}` and `X[2] = X` —
+carry nothing but the payload, so they become one: `X = {[3] = X}`. 52 of the
+63 declarations in `2.0.5-beta` go that way; the rest name a variable that is
+still read at `[1]` or `[2]` somewhere else, and a pass without scope
+analysis has no business guessing about those. One of the ten published samples
+rejects the change when run — the name is a local, and a read the scan did not
+see is enough — so it keeps its declarations and everything else, because the
+result is proved, not assumed.
+
 ### The parentheses the rewrite had to add are dropped
 
 A decoded operand is written back as `(value)` only because the original text

@@ -299,3 +299,26 @@ test('a dispatch that is not pure comparisons against literals is left alone', (
   const emptyBranch = 'local b = 0 while true do if b < 3 then f() else end end';
   assert.equal(moonveil2.flattenDispatch(emptyBranch), emptyBranch);
 });
+
+test('the box declaration loses its decoy once nothing reads it', () => {
+  const source = 'return({r=function(a)local d d = a._["bit32"] d = {[1] = 3, [3] = d} d[2] = d '
+    + 'return d[3] end}):H(...)';
+  const simplified = moonveil2.simplifyBoxes(moonveil2.collapseBoxes(source));
+  assert.match(simplified, /d = \{\[3\] = d\}/);
+  assert.doesNotMatch(simplified, /\[1\] = 3/);
+  assert.doesNotMatch(simplified, /d\[2\] = d/);
+});
+
+test('a box name that is still read at its decoy keys is left alone', () => {
+  // `d[1]` is read somewhere else, so the index entry has to stay: this pass
+  // does not do scope analysis and must not pretend to.
+  const source = 'return({r=function(a)local d d = a._["bit32"] d = {[1] = 3, [3] = d} d[2] = d '
+    + 'print(d[1]) return d[3] end}):H(...)';
+  const simplified = moonveil2.simplifyBoxes(moonveil2.collapseBoxes(source));
+  assert.match(simplified, /\[1\] = 3/);
+});
+
+test('a table after an equals sign keeps its space', () => {
+  const laid = moonveil2.layout('local x = {1, 2}');
+  assert.match(laid, /local x = \{1, 2\}/);
+});

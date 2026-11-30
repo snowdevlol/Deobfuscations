@@ -241,6 +241,14 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
     code = boxed;
     collapsed = true;
   }
+  // With the reads folded, the two statements that install a box — the index it
+  // recorded and the pointer to itself — carry nothing but the payload, so they
+  // become one. The names are locals with no scope analysis behind them, which
+  // is exactly why this is proved like everything else.
+  const simplified = moonveil2.simplifyBoxes(code);
+  if (simplified !== code && sameRun(baseline, await runChunk(options, simplified, options.luau))) {
+    code = simplified;
+  }
   // The operand rewrite writes each value back as `(value)` because the text it
   // lands in has no space to give. Re-emitting the chunk with real spacing
   // makes that parenthesis noise, except where it is a call rather than a group.
