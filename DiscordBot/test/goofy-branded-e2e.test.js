@@ -11,6 +11,6 @@ test('real Goofy sample yields only the branded reconstructed Lua', {skip:!avail
   await handleMessage({content:'.gof https://example.org/sample.txt',attachments:{values:()=>[]},author:{id:'real-gof-brand-e2e',bot:false},guildId:'1562196937506295928',channelId:'c',channel,reply:async()=>({channel,delete:async()=>{}})});
   assert.equal(sent.length,1); assert.equal(sent[0].files.length,1);
   assert.equal(sent[0].files[0].name,'sample.goofy.deobfuscated.lua');
-  assert.match(sent[0].contents[0],/^-- =+\n--  Reconstructed by Arena Deobfuscations\n[^\n]*\n-- =+\n\ntask\.defer/);
+  assert.match(sent[0].contents[0],/^-- This File Deobfuscation With Arena Devs\.\n\ntask\.defer/);
   assert.match(JSON.stringify(sent[0].components),/unverified/i);
 });
