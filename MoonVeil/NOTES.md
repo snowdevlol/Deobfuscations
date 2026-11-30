@@ -544,30 +544,3 @@ the operation:
 26 action states cover all 256 opcodes. Anything not read yet reports `null`
 instead of a guess. `node DiscordBot/src/moonveil-semantics.js <file.lua>` prints
 the whole table; it reads beautified source, the same shape `.deob.lua` has.
-
-## Operands are slots, not bytes
-
-The decoder builds one descriptor per instruction and the dispatcher reads it by
-key, so an operand is a *slot*, and the slots are filled in a fixed order per
-shape. That order is observed on every decode rather than assumed:
-
-| shape | operand order (as read) |
-| --- | --- |
-| 162 | `A` |
-| 196 | `A`, `B` |
-| 190 | `A`, `B`, `C` |
-| 141 | `A`, `B`, `C`, `D` |
-| 251 | `A`, `B`, **`D`** |
-| 39 | `A`, `B`, `E` |
-| 238 | `A`, `B`, `F`, `G` |
-| 33 | `A`, **`H`** |
-| 109 | `I` (signed) |
-
-All eleven shapes gave one order across 320 decodes, and the slots are shared
-between shapes — 251's third operand is 141's fourth — which is why a
-three-operand instruction here is not `A, B, C`.
-
-`node DiscordBot/src/moonveil-program.js <file.lua>` prints the program with the
-operands resolved to values, constants included (`game`, `Enum`, `debug`, the
-string table). It reads the keys out of the chunk's own decoder, so nothing in
-it is specific to 2.0.5.

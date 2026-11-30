@@ -406,21 +406,6 @@ function userError(error, lang) {
   if (code === 'DUMPER_SENSITIVE_OUTPUT') return 'Output withheld by the configured-secret safety check. No file was attached.';
   if (code === 'SNV_CLEAN_FAILED') return t('err_snv_clean_failed', resolvedLang);
   if (code === 'ETIMEDOUT') return t('err_timeout', resolvedLang);
-  // The input could not be fetched. These used to fall through to the generic
-  // "internal error … Ref: … code: ENOTFOUND", which reported the bot's own
-  // network as a bug in the deobfuscator. A name that will not resolve and a
-  // connection that was refused are outcomes, and they clear on their own.
-  const transportCodes = {
-    GET_DNS: 'err_input_unreachable', GET_NETWORK: 'err_input_unreachable',
-    GET_FAILED: 'err_input_unreachable', GET_TIMEOUT: 'err_input_unreachable',
-    ENOTFOUND: 'err_input_unreachable', EAI_AGAIN: 'err_input_unreachable',
-    ECONNREFUSED: 'err_input_unreachable', ECONNRESET: 'err_input_unreachable',
-    EPIPE: 'err_input_unreachable', EHOSTUNREACH: 'err_input_unreachable', ENETUNREACH: 'err_input_unreachable',
-    GET_EMPTY: 'err_input_empty', GET_NOT_TEXT: 'err_input_not_text',
-  };
-  if (Object.hasOwn(transportCodes, code)) {
-    return t(transportCodes[code], resolvedLang, { code: String(code).toLowerCase() });
-  }
   if (code === 'OUTPUT_LIMIT') return t('err_file_too_large', resolvedLang, { max: config.maxOutputBytes });
   if (code === 'SYNTAX_INVALID') return String(error.message || t('err_deobfuscation_failed', resolvedLang)).slice(0, 600);
   if (code === 'OUTPUT_SYNTAX_INVALID') return t('err_output_syntax_invalid', resolvedLang);
@@ -837,7 +822,7 @@ function getFailureText(error, lang) {
     OBSCURA_PAYLOAD: 'get_handshake_request_failed',
   };
   if (Object.hasOwn(handshake, code)) return t(handshake[code], lang, { detail, code: code.toLowerCase() });
-  const known = ['GET_UNSAFE_URL', 'GET_TOO_LARGE', 'GET_TIMEOUT', 'GET_REDIRECTS', 'GET_REFUSED', 'GET_NO_SCRIPT', 'GET_BLOCKED', 'GET_DECOY', 'GET_ENCODING', 'GET_DNS', 'GET_NETWORK'];
+  const known = ['GET_UNSAFE_URL', 'GET_TOO_LARGE', 'GET_TIMEOUT', 'GET_REDIRECTS', 'GET_REFUSED', 'GET_NO_SCRIPT', 'GET_BLOCKED', 'GET_DECOY', 'GET_ENCODING'];
   return t(known.includes(code) ? `get_${code.toLowerCase()}` : 'get_failed', lang, { detail, code: code.toLowerCase() || 'no-code' });
 }
 
