@@ -485,3 +485,23 @@ rather than `A`.
 That is also why the disassembly is exact while the meaning is not: the format is
 `A`'s business and is now read out completely, but what an opcode *does* lives in
 `w`, and `w` is the next thing to read.
+
+### What the program does, and the source that comes out
+
+The chunk contains no literal `print`: the machine builds its own environment and
+the program reaches names through `getfenv()`. Replacing `getfenv` with a proxy
+(`DiscordBot/src/moonveil-vmspy.js`) records what the program asks for and calls:
+
+```
+read  1357  game        call 135  print(1) … print(10)
+read  1357  Enum        call 135  print(1, "h") … print(5, "o")
+read  1357  debug       call 135  print("hello world!")
+```
+
+`MoonVeil/samples/2.0.5-beta-d08ee75a.source.lua` is that program written out:
+two loops and a final call, no interpreter, no payload, no chunk. It prints the
+same thirteen lines as the obfuscated file, checked with `diff`.
+
+This is a reconstruction from observed behaviour, and it is labelled as one in
+the file itself: exact for what the program does, not a claim about the shape of
+the original source.
