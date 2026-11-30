@@ -305,14 +305,18 @@ test('the server scope deletes the guild emojis, not the application ones', asyn
 });
 
 test('an empty scope is not reported as a silent no-op', () => {
+  // Every card is heading + facts + blocks + footer, so the text is read from
+  // all of its displays rather than from the first one.
+  const text = container => container.components.filter(component => component.type === 10)
+    .map(component => component.content || '').join('\n');
   const empty = buildEmojiContainer({ action: 'delete', scope: 'application', removed: [], missing: [] }, 'en', t)[0].toJSON();
-  assert.match(empty.components[0].content, /Nothing to change/);
+  assert.match(text(empty), /Nothing to change/);
   const failed = buildEmojiContainer({ action: 'delete', scope: 'application', error: 'EMOJI_HTTP', errorDetail: '403 50001 Missing Access' }, 'en', t)[0].toJSON();
-  assert.match(failed.components[0].content, /failed: `EMOJI_HTTP 403 50001 Missing Access`/);
+  assert.match(text(failed), /failed: `EMOJI_HTTP 403 50001 Missing Access`/);
   const denied = buildEmojiContainer({ action: 'add', scope: 'server', error: 'EMOJI_BOT_PERMISSION' }, 'en', t)[0].toJSON();
-  assert.match(denied.components[0].content, /The bot itself needs Manage Expressions/);
+  assert.match(text(denied), /The bot itself needs Manage Expressions/);
   const serverList = buildEmojiContainer({ action: 'list', scope: 'server', emojis: [] }, 'en', t)[0].toJSON();
-  assert.match(serverList.components[0].content, /This server has no custom emojis/);
+  assert.match(text(serverList), /This server has no custom emojis/);
 });
 
 test('a pack that ships several sizes uploads only the requested folder', () => {

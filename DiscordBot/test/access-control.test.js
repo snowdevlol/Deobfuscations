@@ -37,6 +37,16 @@ test('admin commands authorize, persist, enforce and unban without pinging',asyn
  let result=await message(user,`.premium everyone day`); assert.match(result,/Only the bot owner/);
  result=await message(admin,`.premium <@${user}> 1h`,true); assert.match(result,/Premium granted/); assert.match(result,/"parse":\[\]/);
  result=await message(admin,`.ban <@${user}> 1h`,true); assert.match(result,/Bot ban granted/);
+ // The ban reply is the same case card the abuse guard uses: title, user row,
+ // facts, quoted reason/note and an expiry row, with no live mention.
+ assert.match(result,/## User Banned/);
+ assert.match(result,/\*\*User:\*\*/);
+ assert.match(result,/Case/);
+ assert.match(result,/Moderator/);
+ assert.match(result,/Expires/);
+ assert.match(result,/\*\*Reason\*\*/);
+ assert.match(result,/\*\*Note\*\*/);
+ assert.match(result,/"parse":\[\]/);
  result=await message(user,'.help'); assert.match(result,/temporarily banned/);
  result=await message(admin,`.unban <@${user}>`,true); assert.match(result,/ban removed/);
  result=await message(user,'.help'); assert.doesNotMatch(result,/temporarily banned/);

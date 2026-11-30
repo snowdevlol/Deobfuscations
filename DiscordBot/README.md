@@ -162,6 +162,44 @@ forgets the earlier strikes; a permanent block only clears with
 `ABUSE_STATE_PATH`), so a restart cannot launder a block. A corrupt state file
 is refused and logged instead of being silently reset.
 
+Every message the bot sends is one **card**, built through `src/card.js`: a
+heading with its icon, the subject row with the avatar, the facts as
+`• **Label** value` rows, titled quoted blocks, the reference, a divider and the
+bot's name. A result, a failure, a detection report, a help page, `.ping`,
+`.status`, an emoji report, a hostile-file alert and a moderation notice are all
+that same shape; only the content changes. Attachments and buttons sit between
+the body and the divider so the brand line is always last. There are no embeds
+and no accent colours.
+
+Moderation records use `src/case-card.js` on top of that shell: `Case` →
+`Moderator` → `Date` (plus an `Expires` row when there is one), `Reason` and
+`Note` as quoted blocks, then the user id. The case id is derived from the
+action (`B-` plus twelve hex characters), so the same action always reports the
+same id and staff and the account can quote the same reference. A name is
+escaped and an id is never a live mention (`allowedMentions: { parse: [] }`).
+
+A long report is split across displays at line boundaries rather than cut, so
+nothing is dropped and every display stays under Discord's limit.
+
+The engine picker is two decisions, not one. Choosing an engine opens
+**Select Method**, which says what the two paths promise: **Deobfuscation**
+reconstructs source and returns the cleaned file plus its report, while
+**Dumper** observes the VM the way an environment logger does and returns a
+trace and captured buffers. `Dumper` opens **Select Dumper** with `Arena Env`
+(the generic logger, `.dump`) plus the family dumpers — `MoonVeil` (`.mnv`),
+`Luraph` (`.lph`), `SnowVeil` (`.snv`) — and only the one that matches the
+chosen engine is enabled, because dumping a Luraph file with the MoonVeil
+dumper would report the wrong family. `Back to engines` returns to the picker
+without losing the detected bytes. The picker itself is grouped (Lua VMs,
+bytecode and payloads, modern families) with a small label above each row and
+one button style: Secondary for a choice, Primary for the engine the detection
+actually named.
+`node scripts/preview-cards.js` writes `docs/cards.html` from the real builders
+(`--check` fails when a card breaks the shell) and
+`node scripts/preview-case-card.js` prints the moderation cards as text;
+`test/card-shell.test.js` requires the heading, divider and brand line from
+every builder.
+
 ### Premium and bot bans
 
 In the configured guild, the bot owner and users with Discord Administrator

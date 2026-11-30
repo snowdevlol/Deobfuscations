@@ -39,35 +39,36 @@ test('buildProcessingContainer falls back to English for legacy language', () =>
   assert.doesNotMatch(content, /[\u0600-\u06FF]/);
 });
 
-test('selection includes supported engines and a disabled suggestion for unknown input', () => {
-  const json = buildObfuscatorSelectionContainer({ status: 'unknown', candidates: [] }, 'ar', t, 'token').at(0).toJSON();
-  // The picker grows as engines are added; count the engines the source lists
-  // rather than pinning a number that changes with every new engine.
+test('selection groups the engines, keeps one style, and disables the suggestion when unknown', () => {
+  const json = buildObfuscatorSelectionContainer({ status: 'unknown', candidates: [] }, 'ar', t, 'token', 'hercules').at(0).toJSON();
+  const noSuggestion = buildObfuscatorSelectionContainer({ status: 'unknown', candidates: [] }, 'ar', t, 'token', null).at(0).toJSON();
   const engines = (require('node:fs').readFileSync(
     require('node:path').join(__dirname, '..', 'src', 'components.js'), 'utf8')
-    .match(/\['[a-z0-9]+', '[^']*', ButtonStyle\.\w+\]/g) || []).length;
+    .match(/\['[a-z0-9]+', '[^']*'\]/g) || []).length;
   const rows = json.components.filter(component => component.type === 1);
-  const buttons = rows.flatMap(row => row.components || []);
-  assert.equal(buttons.length, engines + 1, 'every engine gets a button, plus the auto row');
-  assert.equal(rows.length, 1 + Math.ceil(engines / 5), 'one auto row plus engine rows');
-  assert.ok(rows.every(row => row.components.length <= 5));
-  assert.ok(buttons.every(button => !button.custom_id.endsWith(':luraph15')));
-  assert.ok(buttons.every(button => !/ironbrew1/.test(button.custom_id)));
-  assert.ok(buttons.every(button => button.custom_id.startsWith('deobf-select:token:')));
-  assert.equal(buttons.find(button => button.custom_id.endsWith(':auto')).disabled, true);
-  assert.ok(buttons.some(button => button.custom_id.endsWith(':ironbrew2')));
-  assert.ok(buttons.some(button => button.custom_id.endsWith(':azt')));
-  assert.ok(buttons.some(button => button.custom_id.endsWith(':phs1xo')));
-  assert.ok(buttons.some(button => button.custom_id.endsWith(':psu')));
-  assert.ok(buttons.some(button => button.custom_id.endsWith(':goofy')));
-  assert.ok(buttons.some(button => button.custom_id.endsWith(':exfuscator')));
-  assert.ok(buttons.some(button => button.custom_id.endsWith(':eat')));
-  assert.ok(buttons.some(button => button.custom_id.endsWith(':xhider')));
-  assert.ok(buttons.some(button => button.custom_id.endsWith(':luraph')));
-  assert.ok(buttons.some(button => button.custom_id.endsWith(':25ms')));
-  assert.ok(buttons.some(button => button.custom_id.endsWith(':snowveil')));
-  assert.ok(buttons.some(button => button.custom_id.endsWith(':mnv')));
-  assert.deepEqual(new Set(buttons.map(button => button.style)), new Set([1, 2, 3, 4]));
+  const list = rows.flatMap(row => row.components || []);
+  assert.equal(list.length, engines + 1, 'every engine gets a button, plus the auto row');
+  assert.ok(rows.every(row => row.components.length <= 5), 'no row exceeds five buttons');
+  assert.ok(list.every(button => !button.custom_id.endsWith(':luraph15')));
+  assert.ok(list.every(button => !/ironbrew1/.test(button.custom_id)));
+  assert.ok(list.every(button => button.custom_id.startsWith('deobf-select:token:')));
+  const auto = payload => payload.components.filter(component => component.type === 1)
+    .flatMap(row => row.components || []).find(button => button.custom_id.endsWith(':auto'));
+  assert.equal(auto(noSuggestion).disabled, true, 'nothing is suggested for unknown input');
+  assert.equal(auto(json).disabled, false, 'the named engine fills the suggestion');
+  for (const key of ['ironbrew2', 'azt', 'phs1xo', 'psu', 'goofy', 'exfuscator', 'eat', 'xhider', 'luraph', '25ms', 'snowveil', 'mnv']) {
+    assert.ok(list.some(button => button.custom_id.endsWith(`:${key}`)), key);
+  }
+  // One style for a choice and one for the suggestion: colour is a signal, and
+  // only the engine the detection names is highlighted.
+  assert.equal(list.find(button => button.custom_id.endsWith(':hercules')).style, 1);
+  for (const button of list.filter(button => !button.custom_id.endsWith(':hercules') && !button.custom_id.endsWith(':auto'))) {
+    assert.equal(button.style, 2, button.label);
+  }
+  assert.equal(list.find(button => button.custom_id.endsWith(':auto')).style, 1, 'the suggestion row is primary');
+  // The groups are labelled in the card body instead of inside the buttons.
+  const body = json.components.filter(component => component.type === 10).map(component => component.content).join('\n');
+  for (const group of ['Lua VMs', 'Bytecode and payloads', 'Modern families']) assert.ok(body.includes(group), group);
 });
 
 test('detector presentation keeps candidate, confidence and warning compact', () => {
@@ -215,13 +216,20 @@ test('detection retains all evidence and conflict candidates in bounded text dis
   const text = json.components.map(c => c.content || '').join('\n');
   assert.match(text, /conflict/i);
   assert.match(text, /Family11/);
-  assert.equal((text.match(/• /g) || []).length, 36);
-  assert.ok(json.components.every(c => c.content.length <= 4000));
+  // Every piece of evidence survives: the verdict is one fact row, then three
+  // bullets per candidate.
+  assert.equal((text.match(/• /g) || []).length, 37);
+  for (let index = 0; index < 12; index += 1) assert.match(text, new RegExp(`Family${index}`));
+  assert.ok(json.components.every(c => (c.content || '').length <= 4000));
 });
 test('result cards bound long notes and reference their attachments',()=>{
   const {buildResultContainer}=require('../src/components');const {t}=require('../src/i18n');
   const card=buildResultContainer({success:true,engine:'format',originalFilename:'x.lua',durationMs:1,note:'x'.repeat(5000)},'en',t,['result.lua'])[0].toJSON();
-  assert.ok(card.components[0].content.length<=3900);assert.ok(card.components[0].content.endsWith('…'));
+  // A long note is split across displays at line boundaries instead of being
+  // cut: every display stays under the limit and nothing is dropped.
+  const texts=card.components.filter(c=>c.type===10).map(c=>c.content);
+  assert.ok(texts.every(text=>text.length<=3900));
+  assert.ok(texts.join('').length>=5000);
   assert.ok(card.components.some(c=>c.type===13&&c.file.url==='attachment://result.lua'));
 });
 

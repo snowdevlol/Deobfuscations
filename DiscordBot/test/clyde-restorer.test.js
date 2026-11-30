@@ -63,7 +63,10 @@ test('review protocol is bounded and messages are localized, including unknown s
     // Warnings are carried by wording, never by a Unicode icon: the pack owns icons.
     assert.doesNotMatch(JSON.stringify(component), /\p{Extended_Pictographic}/u);
     assert.ok(JSON.stringify(component).includes(t('status_clyde_partial', lang)));
-    assert.ok(JSON.stringify(component).includes(note.replace(/\n/g, '\\n')));
+    // The note is a quoted block now: every line of it is present, each behind
+    // the quote marker.
+    const quoted = note.split('\n').map((line) => `> ${line}`);
+    for (const line of quoted) assert.ok(JSON.stringify(component).includes(JSON.stringify(line).slice(1, -1)), line);
   }
 });
 

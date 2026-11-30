@@ -1,5 +1,6 @@
 'use strict';
 const test = require('node:test');
+const {chooseMethod} = require('./helpers/method');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const download = require('../src/download');
@@ -53,19 +54,19 @@ test('real detection adds an owner-only button and executes exactly the detected
   assert.match(JSON.stringify(entry.edits.at(-1)), /Hercules/);
   assert.equal(jobs.length, 0, 'detect itself must not invoke an engine');
   const other = click('stranger', entry.status, b);
-  await handleObfuscatorSelection(other); privateReply(other);
+  await chooseMethod(handleObfuscatorSelection, other); privateReply(other);
   const wrong = click(entry.message.author.id, {...entry.status, id:'wrong-message'}, b);
-  await handleObfuscatorSelection(wrong); privateReply(wrong);
+  await chooseMethod(handleObfuscatorSelection, wrong); privateReply(wrong);
   const forged = click(entry.message.author.id, entry.status, {...b, custom_id: b.custom_id.replace(':auto', ':clyde')});
-  await handleObfuscatorSelection(forged); privateReply(forged);
+  await chooseMethod(handleObfuscatorSelection, forged); privateReply(forged);
   const crossProtocol = click(entry.message.author.id, entry.status, {...b, custom_id: b.custom_id.replace('detect-deobf:', 'deobf-select:')});
-  await handleObfuscatorSelection(crossProtocol); privateReply(crossProtocol);
+  await chooseMethod(handleObfuscatorSelection, crossProtocol); privateReply(crossProtocol);
   assert.equal(jobs.length, 0);
-  await handleObfuscatorSelection(click(entry.message.author.id, entry.status, b));
+  await chooseMethod(handleObfuscatorSelection, click(entry.message.author.id, entry.status, b));
   assert.deepEqual(jobs, [{tool:'hercules', input:source}]);
   assert.equal(downloads, 1); assert.equal(entry.sent.length, 1);
   const repeated = click(entry.message.author.id, entry.status, b);
-  await handleObfuscatorSelection(repeated); privateReply(repeated);
+  await chooseMethod(handleObfuscatorSelection, repeated); privateReply(repeated);
   assert.equal(jobs.length, 1);
 });
 
@@ -76,7 +77,7 @@ test('actual Original fixture detection enables the button and uses IB2', async 
     report=null;downloads=0;jobs=[];
     const e=request('detect-ib2-real');await handleMessage(e.message);
     const b=button(e.edits.at(-1));assert.equal(b.disabled,false);
-    await handleObfuscatorSelection(click(e.message.author.id,e.status,b));
+    await chooseMethod(handleObfuscatorSelection, click(e.message.author.id,e.status,b));
     assert.deepEqual(jobs,[{tool:'ironbrew2',input:source}]);assert.equal(downloads,1);
   } finally {source=previous;}
 });
@@ -86,7 +87,7 @@ test('IronBrew generic and structural detections offer an advisory IB2 attempt',
     report={status:'identified',candidates:[{family,confidence:'low',evidence:['banner']}]};downloads=0;jobs=[];
     const e=request('detect-ib2-'+i);await handleMessage(e.message);
     const b=button(e.edits.at(-1));assert.equal(b.disabled,false);
-    await handleObfuscatorSelection(click(e.message.author.id,e.status,b));
+    await chooseMethod(handleObfuscatorSelection, click(e.message.author.id,e.status,b));
     assert.deepEqual(jobs,[{tool:'ironbrew2',input:source}]);
   }
 });
@@ -98,7 +99,7 @@ test('attachment and replied attachment or URL use the saved detected bytes', as
     const e = request('detect-form-' + form, form);
     await handleMessage(e.message);
     const b = button(e.edits.at(-1)); assert.equal(b.disabled, false);
-    await handleObfuscatorSelection(click(e.message.author.id, e.status, b));
+    await chooseMethod(handleObfuscatorSelection, click(e.message.author.id, e.status, b));
     assert.deepEqual(jobs, [{tool:'hercules', input:source}]);
     assert.equal(downloads, 1);
   }
@@ -118,7 +119,7 @@ test('unknown, conflicting, unsupported and malformed multi-candidate reports ne
     const b = button(e.edits.at(-1)); assert.equal(b.disabled, true);
     assert.match(JSON.stringify(e.edits.at(-1)), /unavailable/);
     const forged = click(e.message.author.id, e.status, b);
-    await handleObfuscatorSelection(forged); privateReply(forged);
+    await chooseMethod(handleObfuscatorSelection, forged); privateReply(forged);
   }
   assert.equal(jobs.length, 0);
 });
@@ -131,7 +132,7 @@ test('buttons expire and cannot bypass a newer cooldown', async () => {
   try {
     Date.now = () => now() + 10 * 60 * 1000 + 1;
     const expired = click(expiring.message.author.id, expiring.status, b);
-    await handleObfuscatorSelection(expired); privateReply(expired);
+    await chooseMethod(handleObfuscatorSelection, expired); privateReply(expired);
   } finally { Date.now = now; }
   const e = request('detect-cooldown'); await handleMessage(e.message);
   const c = button(e.edits.at(-1));
@@ -139,7 +140,7 @@ test('buttons expire and cannot bypass a newer cooldown', async () => {
     Date.now = () => now() + 310000;
     await handleMessage({...e.message, content: '.hec https://example.org/input.lua'});
     const before = jobs.length;
-    await handleObfuscatorSelection(click(e.message.author.id, e.status, c));
+    await chooseMethod(handleObfuscatorSelection, click(e.message.author.id, e.status, c));
     assert.equal(jobs.length, before); assert.match(JSON.stringify(e.edits.at(-1)), /wait|cooldown/i);
   } finally { Date.now = now; }
 });
@@ -157,7 +158,7 @@ test('failed interactive delivery discards its token and retains the report', as
   assert.ok(firstButton); assert.match(JSON.stringify(e.edits.at(-1)), /Hercules/);
   assert.equal(button(e.edits.at(-1)).disabled, true);
   const forged = click(e.message.author.id, e.status, firstButton);
-  await handleObfuscatorSelection(forged); privateReply(forged);
+  await chooseMethod(handleObfuscatorSelection, forged); privateReply(forged);
 });
 
 test('button delivery replacement binds to the new message only', async () => {
@@ -176,9 +177,9 @@ test('button delivery replacement binds to the new message only', async () => {
   await handleMessage(e.message);
   const b = button(sentPayload); assert.equal(b.disabled, false);
   const old = click(e.message.author.id, e.status, b);
-  await handleObfuscatorSelection(old); privateReply(old);
+  await chooseMethod(handleObfuscatorSelection, old); privateReply(old);
   const before = jobs.length;
-  await handleObfuscatorSelection(click(e.message.author.id, replacement, b));
+  await chooseMethod(handleObfuscatorSelection, click(e.message.author.id, replacement, b));
   assert.equal(jobs.length, before + 1);
 });
 
@@ -193,7 +194,7 @@ test('pending capacity is bounded while the ninth detection report stays visible
   assert.equal(button(ninth.edits.at(-1)).disabled, true);
   assert.match(JSON.stringify(ninth.edits.at(-1)), /Too many selections/);
   assert.match(JSON.stringify(ninth.edits.at(-1)), /Hercules/);
-  for (const e of entries.slice(0, 8)) await handleObfuscatorSelection(click(e.message.author.id, e.status, button(e.edits.at(-1))));
+  for (const e of entries.slice(0, 8)) await chooseMethod(handleObfuscatorSelection, click(e.message.author.id, e.status, button(e.edits.at(-1))));
 });
 
 test('a click arriving before interactive delivery completes does not consume or run the job', async () => {
@@ -207,9 +208,9 @@ test('a click arriving before interactive delivery completes does not consume or
   const b = button(e.edits.at(-1));
   const early = click(e.message.author.id, e.status, b);
   const before = jobs.length;
-  await handleObfuscatorSelection(early); privateReply(early);
+  await chooseMethod(handleObfuscatorSelection, early); privateReply(early);
   assert.equal(jobs.length, before);
   release(); await detecting;
-  await handleObfuscatorSelection(click(e.message.author.id, e.status, b));
+  await chooseMethod(handleObfuscatorSelection, click(e.message.author.id, e.status, b));
   assert.equal(jobs.length, before + 1);
 });

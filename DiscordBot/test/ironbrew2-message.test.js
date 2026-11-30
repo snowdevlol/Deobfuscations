@@ -1,5 +1,6 @@
 'use strict';
 const test=require('node:test'), assert=require('node:assert/strict');
+const {chooseMethod} = require('./helpers/method');
 const fs=require('node:fs'), path=require('node:path'), os=require('node:os');
 const engineDir=fs.mkdtempSync(path.join(os.tmpdir(),'ib2-msg-engine-'));
 const engine=path.join(engineDir,'engine');
@@ -39,8 +40,8 @@ test('direct .ib2 handles a trusted uncompressed mixed-byte Edited fixture',asyn
 test('manual .deobf selection uses exactly the detected input',async()=>{
   const e=setup('ib2-manual','.deobf',fixture);await handleMessage(e.message);
   const b=buttons(e.edits.at(-1)).find(x=>x.custom_id.endsWith(':ironbrew2'));assert.ok(b);
-  await handleObfuscatorSelection(interaction('not-owner',e.status,b));assert.equal(e.sent.length,0);
-  await handleObfuscatorSelection(interaction(e.message.author.id,e.status,b));verify(e);
+  await chooseMethod(handleObfuscatorSelection, interaction('not-owner',e.status,b));assert.equal(e.sent.length,0);
+  await chooseMethod(handleObfuscatorSelection, interaction(e.message.author.id,e.status,b));verify(e);
 });
 test('stale alternative settings do not replace the original bot engine',async()=>{
   const os=require('node:os'), dir=fs.mkdtempSync(path.join(os.tmpdir(),'ib2-message-removed-'));
@@ -60,6 +61,6 @@ test('stale alternative settings do not replace the original bot engine',async()
 test('forged IronBrew 2 banner cannot bypass engine refusal',async()=>{
   const e=setup('ib2-forged','.detect',Buffer.from('-- IronBrew 2\nreturn 1'));await handleMessage(e.message);
   const b=buttons(e.edits.at(-1)).find(x=>x.custom_id.startsWith('detect-deobf:'));assert.ok(b);assert.equal(b.disabled,false);
-  await handleObfuscatorSelection(interaction(e.message.author.id,e.status,b));assert.equal(e.sent.length,0);
+  await chooseMethod(handleObfuscatorSelection, interaction(e.message.author.id,e.status,b));assert.equal(e.sent.length,0);
   assert.match(JSON.stringify(e.edits.at(-1)),/IronBrew 2 static analysis failed/i);
 });
