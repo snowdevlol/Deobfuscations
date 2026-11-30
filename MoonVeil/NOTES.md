@@ -524,3 +524,23 @@ a property of MoonVeil 2.x, not of a single sample:
 
 The last two carry the program some other way; extracting it from those is the
 next gap, and it fails loudly rather than guessing.
+
+## What each opcode means
+
+The decoder gives layout, the executor gives meaning. Its dispatch starts at the
+state that reads `m = g[j]; n = m[734]`; walking that comparison tree with an
+opcode lands on an action state, and tracking the temporaries inside it yields
+the operation:
+
+| opcode | action state | operation |
+| --- | --- | --- |
+| 0 | 30886 | `R(A) = {}` — newtable |
+| 41 | 29772 | `R(A) = not R(B)` |
+| 79 | 64914 | `R(A) = R(B) == R(C)` |
+| 95 | 65232 | `R(A) = R(B)` — move |
+| 194 | 40129 | `R(A) = R(B) ~= R(C)` |
+| 249 | 56037 | `R(A) = <upvalue>[..]` — getglobal |
+
+26 action states cover all 256 opcodes. Anything not read yet reports `null`
+instead of a guess. `node DiscordBot/src/moonveil-semantics.js <file.lua>` prints
+the whole table; it reads beautified source, the same shape `.deob.lua` has.
