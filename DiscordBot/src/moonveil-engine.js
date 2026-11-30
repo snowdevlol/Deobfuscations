@@ -23,6 +23,18 @@ const ENGINE_DIR = path.join(TOOLS_ROOT, 'MoonVeil');
 
 const fail = (code, message) => Object.assign(new Error(message || code), { code });
 
+/** The one-line reason the CLI printed, bounded and stripped of run paths. */
+function cliFailure(error) {
+  const text = String(error?.stderr || error?.stdout || '');
+  const line = text.split(/\r\n|\r|\n/).map(part => part.trim())
+    .find(part => /^(?:FAILED|Unhandled|Error)\b/i.test(part));
+  if (!line) return null;
+  return line
+    .replace(/\/(?:tmp|app|home)\/\S*/g, '<path>')
+    .replace(/[\x00-\x1f\x7f]/g, ' ')
+    .slice(0, 240);
+}
+
 function enabled(env = process.env) {
   return String(env.MOONVEIL_CS_ENABLED || '').trim() === '1';
 }
@@ -133,9 +145,18 @@ async function runMoonVeilRuntimeLocked(inputPath, outputPath, options = {}) {
       LANG: 'C.UTF-8',
       MOONVEIL_WORKDIR: work,
     };
-    await (options.runProcess || runProcess)(command, args, {
-      cwd: work, cleanupProcessGroup: true, timeoutMs, maxOutputBytes: 256 * 1024, env,
-    });
+    try {
+      await (options.runProcess || runProcess)(command, args, {
+        cwd: work, cleanupProcessGroup: true, timeoutMs, maxOutputBytes: 256 * 1024, env,
+      });
+    } catch (error) {
+      // The CLI prints `FAILED: <reason>` on stderr. That line is the difference
+      // between "this build is broken" and "this input is not a MoonVeil VM",
+      // so it travels with the failure instead of disappearing into a log.
+      const said = cliFailure(error);
+      if (said) throw Object.assign(fail('MNV_RUNTIME_FAILED', said), { detail: said, cliExit: error.exitCode });
+      throw error;
+    }
     const stat = await fs.promises.lstat(target).catch(() => null);
     if (!stat?.isFile() || !stat.size) throw fail('MNV_RUNTIME_FAILED', 'The engine produced no source.');
     if (stat.size > maxOutput) throw fail('OUTPUT_LIMIT');
@@ -163,4 +184,4 @@ async function runMoonVeilRuntimeLocked(inputPath, outputPath, options = {}) {
   }
 }
 
-module.exports = { runMoonVeilRuntime, availability, commandPrefix, luauBinary, enabled, ENGINE_DIR };
+module.exports = { runMoonVeilRuntime, availability, commandPrefix, luauBinary, enabled, cliFailure, ENGINE_DIR };

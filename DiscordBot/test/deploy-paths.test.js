@@ -114,9 +114,17 @@ test('the Docker runtime image builds MoonVeil and ships the luau interpreter it
   assert.match(dockerfile, /test -s \/out\/MoonVeil/);
   assert.match(dockerfile, /test -s \/out\/dump_prelude\.luau/);
   assert.match(dockerfile, /test -s \/out\/mock\.luau/);
+  // ...and it must not require the release archive to contain the REPL.
+  assert.doesNotMatch(dockerfile, /test -s \/out\/luau\n/);
   assert.match(dockerfile, /COPY --from=moonveil-build --chown=node:node \/out\/ \/app\/tools\/moonveil\//);
   assert.match(dockerfile, /mkdir -p \/app\/tools\/moonveil\/work/);
-  assert.match(dockerfile, /COPY --from=luau-tools --chown=node:node \/out\/luau \/usr\/local\/bin\/luau/);
+  // The REPL comes from a source build of the pinned tag, because the release
+  // archive is not guaranteed to carry the `luau` binary the deobfuscator needs.
+  assert.match(dockerfile, /FROM debian:bookworm-slim AS luau-repl/);
+  assert.match(dockerfile, /codeload\.github\.com\/luau-lang\/luau\/tar\.gz\/refs\/tags\/\$\{LUAU_VERSION\}/);
+  assert.match(dockerfile, /--target Luau\.Repl\.CLI/);
+  assert.match(dockerfile, /COPY --from=luau-repl --chmod=0755 \/out-luau \/usr\/local\/bin\/luau/);
+  assert.match(dockerfile, /printf 'print\(2\+2\)\\n' \| luau \| grep -qx 4/);
   assert.match(dockerfile, /MOONVEIL_EXECUTABLE=\/app\/tools\/moonveil\/MoonVeil/);
   assert.match(dockerfile, /MOONVEIL_CS_ENABLED=1/);
   assert.match(dockerfile, /LUAU_BIN=\/usr\/local\/bin\/luau/);

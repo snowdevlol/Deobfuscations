@@ -103,8 +103,26 @@ RUN set -eux; \
     for bin in luau luau-analyze luau-compile luau-ast luau-reduce; do \
       if [ -f "/out/$bin" ]; then chmod 755 "/out/$bin"; fi; \
     done; \
-    test -s /out/luau-compile; test -s /out/luau-ast; \
-    test -s /out/luau
+    test -s /out/luau-compile; test -s /out/luau-ast
+
+# MoonVeil shells out to the `luau` REPL, not to the compiler tools. Building it
+# from the pinned tag means the image never depends on which binaries a release
+# archive happened to package.
+FROM debian:bookworm-slim AS luau-repl
+ARG LUAU_VERSION=0.747
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl cmake g++ make \
+    && rm -rf /var/lib/apt/lists/*
+RUN set -eux; \
+    curl -fsSL "https://codeload.github.com/luau-lang/luau/tar.gz/refs/tags/${LUAU_VERSION}" -o /tmp/luau.tar.gz; \
+    mkdir -p /src; \
+    tar -xzf /tmp/luau.tar.gz -C /src --strip-components=1; \
+    cd /src; \
+    cmake -B build -DCMAKE_BUILD_TYPE=Release -DLUAU_BUILD_CLI=ON -DLUAU_BUILD_TESTS=OFF; \
+    cmake --build build --target Luau.Repl.CLI -j"$(nproc)"; \
+    install -m 0755 "$(find build -maxdepth 3 -type f -name luau -perm -u+x | head -n 1)" /out-luau; \
+    test -s /out-luau; \
+    printf 'print(2+2)\n' | /out-luau | grep -qx 4
 
 # Isolated Goofy Python dependencies; versions match the tested runtime.
 FROM python:3.11-slim-bookworm AS goofy-deps
@@ -153,7 +171,7 @@ COPY --from=deobfuscation-tools --chown=node:node /out/darklua /usr/local/bin/da
 COPY --from=deobfuscation-tools --chown=node:node /out/lua-decompiler /usr/local/bin/lua-decompiler
 COPY --from=luau-tools --chown=node:node /out/luau-compile /usr/local/bin/luau-compile
 COPY --from=luau-tools --chown=node:node /out/luau-ast /usr/local/bin/luau-ast
-COPY --from=luau-tools --chown=node:node /out/luau /usr/local/bin/luau
+COPY --from=luau-repl --chmod=0755 /out-luau /usr/local/bin/luau
 # The bot redirects the CLI's dump scratch space to a per-run directory
 # (MOONVEIL_WORKDIR); this tree and its `work` directory are for the default the
 # CLI falls back to, so an operator can run it by hand as `node`.
@@ -237,6 +255,7 @@ RUN set -eu; \
     PYTHONPATH=/app/goofy-deps python3 -c "import lupa.lua52, lupa.lua54, luaparser"; \
     PYTHONPATH=/app/tools/LuauVMP python3 -m luauvmp --help >/dev/null; \
     test -x /usr/local/bin/luau; test -s "$MOONVEIL_EXECUTABLE"; \
+    printf 'print(2+2)\n' | luau | grep -qx 4; \
     code=0; mo_out="$("$MOONVEIL_EXECUTABLE" 2>&1)" || code=$?; \
     test "$code" -eq 2; \
     node -e "const a=require('/app/src/moonveil-engine').availability(); if(!a.available) { console.error('MoonVeil unavailable: '+a.reason); process.exit(1); }"; \

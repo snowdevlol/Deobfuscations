@@ -157,6 +157,12 @@ async function runEatfuscator(inputPath, outputPath, options = {}) {
       (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff)) || (layout !== undefined &&
       (typeof layout !== 'string' || !/^[0-3],[0-3],[0-3],[0-3]$/.test(layout) || new Set(layout.split(',')).size !== 4))) throw fail('EAT_OPTIONS');
   const inferredLayout = seed !== undefined && layout === undefined;
+  // The seed is a 32-bit key that only an exhaustive search can invert, so the
+  // search is bounded and the bound is the caller's: ~1 s for the default
+  // million seeds, ~1 min for the 2^26 ceiling. Finding it turns this whole
+  // command from "constants" into actual recovered source.
+  const seedScanLimit = Number.isInteger(options.eatSeedScan)
+    ? Math.min(Math.max(options.eatSeedScan, 65536), 1 << 26) : 1 << 20;
   const dir = await fs.promises.mkdtemp(path.join(options.tmpDir || os.tmpdir(), 'eat-'));
   let created = false;
   // Declared outside the try so the failure path can remove the sidecar too.
@@ -212,7 +218,7 @@ async function runEatfuscator(inputPath, outputPath, options = {}) {
         }
       }
     } else {
-      const result = await exec(['--structure', '--constants', '--search-small-seeds']);
+      const result = await exec(['--structure', '--constants', '--search-seeds', String(seedScanLimit)]);
       const report = JSON.parse(result.stdout);
       smallSeedFound = Number.isInteger(report.small_seed_search?.seed);
       // A profile-specific syntax matcher may suggest a layout. Failure to
@@ -264,7 +270,7 @@ async function runEatfuscator(inputPath, outputPath, options = {}) {
     created = true;
     try { await file.writeFile(bytes); } finally { await file.close(); }
     return {outputPath, size:bytes.length, provider:'local', inspectionOnly:true, reviewWarning:true, eatMode:mode,
-      officialSampleMetadata:metadata, inferredLayout:inferredLayout || usedInferredLayout, smallSeedFound, assumedProfile:profile,
+      officialSampleMetadata:metadata, inferredLayout:inferredLayout || usedInferredLayout, smallSeedFound, seedScanLimit, assumedProfile:profile,
       ...(analysisPath ? {eatAnalysisPath: analysisPath, eatConstants: constantsRecovered, eatStrings: stringsRecovered,
         eatPrototypes: prototypesRecovered} : {})};
   } catch (error) {

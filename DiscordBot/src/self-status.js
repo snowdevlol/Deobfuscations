@@ -55,13 +55,29 @@ const CATALOG = Object.freeze([
   { command: '.luac', label: 'Lua bytecode (unluac)', state: 'partial', requires: 'Decompliers' },
   { command: '.dump', label: 'Arena Env trace', state: 'partial', requires: path.join('Env', 'run.js') },
   { command: '.snv', label: 'SnowVeil dumper', state: 'partial', requires: path.join('DiscordBot', 'src', 'snowveil-dumper.js') },
-  { command: '.mnv', label: 'MoonVeil 1.4.x', state: 'partial', requires: 'MoonVeil' },
+  { command: '.mnv', label: 'MoonVeil 1.4.x', state: 'partial', requires: 'MoonVeil', probe: moonveilProbe },
 
   // ── Helpers ────────────────────────────────────────────────────────────
   { command: '.rename', label: 'Rename + format', state: 'working', requires: 'Renamer' },
   { command: '.format', label: 'Formatter', state: 'working' },
   { command: '.reconstruct', label: 'Reconstruction', state: 'working' },
 ]);
+
+/** Whether `.mnv` can actually run here: the CLI is built and `luau` is present. */
+function moonveilProbe() {
+  try {
+    const state = require('./moonveil-engine').availability();
+    if (state.available) return { available: true, note: null };
+    const note = {
+      disabled: 'needs MOONVEIL_CS_ENABLED=1',
+      'not-built': 'needs a built MoonVeil CLI',
+      'no-luau': 'needs the luau interpreter',
+    }[state.reason] || `needs ${state.reason}`;
+    return { available: false, note };
+  } catch {
+    return null;
+  }
+}
 
 const SECTIONS = Object.freeze([
   { title: 'Deobfuscators', commands: ['.hec', '.irv', '.ib2', '.ms3', '.ms2', '.clyd', '.lus', '.wrd', '.gof', '.77', '.rbx', '.obs', '.lob', '.xh', '.psu', '.exf', '.eat', '.azt', '.phs', '.25ms', '.lph', '.wyn'] },
@@ -73,11 +89,16 @@ const SECTIONS = Object.freeze([
 function resolveEntry(entry, { root = ROOT, exists = fs.existsSync } = {}) {
   const requiredPath = entry.requires ? path.resolve(root, entry.requires) : null;
   const available = requiredPath ? Boolean(exists(requiredPath)) : true;
+  // A probe answers a question the file list cannot: whether a runtime engine is
+  // switched on and has its interpreter. It never changes the maturity of the
+  // command, it adds the one line that explains what is missing here.
+  const probed = typeof entry.probe === 'function' ? entry.probe() : null;
   return {
     command: entry.command,
     label: entry.label,
     state: available ? entry.state : 'development',
     missing: available ? null : entry.requires,
+    note: available && probed && !probed.available ? probed.note : null,
   };
 }
 
@@ -118,7 +139,7 @@ function formatStatusReport(report, { maxLength = 1900 } = {}) {
     let width = 0;
     for (const entry of section.entries) width = Math.max(width, entry.command.length);
     for (const entry of section.entries) {
-      const missing = entry.missing ? ` — needs ${entry.missing}` : '';
+      const missing = entry.missing ? ` — needs ${entry.missing}` : entry.note ? ` — ${entry.note}` : '';
       lines.push(`${STATE_MARK[entry.state]} \`${entry.command.padEnd(width)}\` ${entry.label} · ${STATE_WORD[entry.state]}${missing}`);
     }
     lines.push('');

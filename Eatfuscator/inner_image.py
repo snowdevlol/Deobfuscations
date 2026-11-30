@@ -308,6 +308,8 @@ def main(argv=None):
     parser.add_argument('--handler-evidence', action='store_true', help='report unverified arithmetic handler shapes, not an opcode map; implies --dispatch-evidence')
     parser.add_argument('--seed', help='explicit upstream unsigned 32-bit seed; requires --layout and produces an unverified candidate instruction listing')
     parser.add_argument('--search-small-seeds', action='store_true', help='search seeds 0 through 65535 and validate embedded key material; does not establish behavior')
+    parser.add_argument('--search-seeds', type=int, metavar='N',
+                        help='search seeds 0 through N-1 (65536..67108864) and validate embedded key material; slow, does not establish behavior')
     parser.add_argument('--cfg', action='store_true', help='include candidate normal-continuation graphs; requires --seed and --layout')
     parser.add_argument('--pseudo', action='store_true', help='output unverified Lua-like pseudocode instead of JSON; requires --seed and --layout and implies --constants')
     parser.add_argument('--source', action='store_true', help='strict source-like candidate for a small single-path subset; requires --seed and --layout')
@@ -351,13 +353,20 @@ def main(argv=None):
         loader, outer_info = outer.extract(data)
         image, info = extract_image(loader)
         info['input_sha256'] = outer_info['input_sha256']
-        if args.search_small_seeds:
+        if args.search_small_seeds or args.search_seeds is not None:
             if args.seed is not None or args.source or args.pseudo or args.output:
-                raise InvalidImage('--search-small-seeds is for JSON inspection without --seed or output modes')
-            from seed_profile import find_small_seed
-            found = find_small_seed(constants(loader))
-            info['small_seed_search'] = {'start': 0, 'end_exclusive': 65536, 'seed': found,
-                'warning': 'A matching seed is consistent with embedded key material, not proof of runtime dispatch or behavior. A null result does not rule out other seeds.'}
+                raise InvalidImage('seed search is for JSON inspection without --seed or output modes')
+            if args.search_seeds is not None and not 65536 <= args.search_seeds <= 1 << 26:
+                raise InvalidImage('--search-seeds must be between 65536 and 67108864')
+            from seed_profile import find_seed_range, find_small_seed
+            limit = args.search_seeds
+            if limit is None:
+                found = find_small_seed(constants(loader))
+                limit = 65536
+            else:
+                found = find_seed_range(constants(loader), 0, limit)
+            info['small_seed_search'] = {'start': 0, 'end_exclusive': limit, 'seed': found,
+                'warning': 'A matching seed is consistent with embedded key material, not proof of runtime dispatch or behavior. A null result does not rule out other seeds outside this range.'}
         if args.infer_layout or args.dispatch_evidence or args.handler_evidence or args.use_inferred_layout:
             from loader_profile import infer_layout
             info['loader_layout_candidate'] = infer_layout(loader, include_dispatch=args.dispatch_evidence,
