@@ -34,8 +34,6 @@ const translations = {
     get_get_unsafe_url: "The URL or DNS destination is unsafe or unavailable. HTTPS on port 443 and public addresses only.",
     get_get_too_large: "The response exceeds the size limit.",
     get_get_timeout: "The request timed out.",
-    get_get_dns: "The host name could not be resolved, so no request was made and nothing was fetched. That is a network problem rather than a problem with the link; try again in a moment.",
-    get_get_network: "The connection to the host failed before a response arrived, so nothing was fetched. Try again in a moment.",
     get_get_redirects: "Too many redirects.",
     get_failed: "The request failed ({code}; {detail}). The server may require authentication or additional client information.",
     get_handshake_refused: "The host refused the handshake step with its own code: `{code}`. It served a bootstrap, then refused the request that bootstrap makes ({detail}).",
@@ -467,11 +465,6 @@ const translations = {
     err_file_too_large: 'File is too large. Maximum size is {max} bytes.',
     err_invalid_utf8: 'File is not valid UTF-8 text.',
     err_download_failed: 'Failed to download the attached file.',
-    // A network failure is not a bug in the deobfuscator, and saying so is the
-    // difference between "try again" and a support ticket.
-    err_input_unreachable: 'The input could not be downloaded: the request never reached the host ({code}). That is a network failure on the way to the file, not a problem with the file itself, and nothing was analysed. Try again in a moment.',
-    err_input_empty: 'The host returned an empty body, so there was nothing to analyse. An expiring link is the usual cause; upload the file itself instead.',
-    err_input_not_text: 'The link did not return Lua text, so nothing was analysed. Send a link that serves the raw file, or upload the file itself.',
     err_engine_unavailable: 'The requested engine is currently unavailable.',
     err_unsupported_format: 'The provided script is not in a supported obfuscated format.',
     err_deobfuscation_failed: 'Deobfuscation failed. The script could not be processed.',
