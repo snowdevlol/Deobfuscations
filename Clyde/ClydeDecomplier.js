@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The user's MooNard restorer remains independent of Clyde's decoder.
+// The user's own restorer remains independent of Clyde's decoder.
 // Use its output when the original token stream is preserved; otherwise use
 // the previously hardened restorer rather than silently changing semantics.
 'use strict';

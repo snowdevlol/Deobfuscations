@@ -52,7 +52,7 @@ return calculate(x, 2, 3), s
 
 // Older readable lifts use a watermark and expanded helper formatting. Match
 // the helper AST, not exact whitespace, while preserving the watermark.
-const legacy = `-- Decompiler By MooNard
+const legacy = `-- Decompiler By Legacy
 local __clyde_vm_type, __clyde_vm_pcall, __clyde_vm_getmetatable, __clyde_vm_rawget, __clyde_vm_floor = type, pcall, getmetatable, rawget, math.floor
 local function __clyde_vm_getmm(obj, name)
   local ok, mt = __clyde_vm_pcall(__clyde_vm_getmetatable, obj)
@@ -76,7 +76,7 @@ return __clyde_vm_op69(5, 2)
 const legacyResult = sourceOperators(legacy);
 assert.equal(legacyResult.changed, true, legacyResult.reason);
 assert.equal(legacyResult.calls, 1);
-assert.ok(legacyResult.output.startsWith('-- Decompiler By MooNard\n'));
+assert.ok(legacyResult.output.startsWith('-- Decompiler By Legacy\n'));
 assert.doesNotMatch(legacyResult.output, /__clyde_vm_(?:getmm|op69|type|pcall|getmetatable|rawget|floor)/);
 assert.ok(validateLift(legacyResult.output).ok);
 

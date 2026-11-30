@@ -448,7 +448,7 @@ async function run77(inputPath, outputPath, options, locations) {
     // Hints remain explicitly unverified and are placed only beside matching
     // calls; do not append the redundant list at the end of the file.
     const annotated = annotateStringCandidates(source, hints);
-    const credited = body => `-- By Arena Deobfuscations\n-- Credit To MooNard\n${body}`;
+    const credited = body => `-- By Arena Deobfuscations\n${body}`;
     const readable = body => {
       if (Buffer.byteLength(body, 'utf8') > 1024 * 1024) return body;
       try {

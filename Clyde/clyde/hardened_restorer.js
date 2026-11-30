@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Credit To MooNard
 'use strict';
 const fs = require('fs');
 const path = require('path');

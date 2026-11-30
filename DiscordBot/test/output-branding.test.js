@@ -23,9 +23,9 @@ test('every source deobfuscator uses the same banner and no duplicate known bann
 });
 
 test('preserves source comments, non-Arena credits, strings, BOM and Luau directives',()=>{
-  const source='\ufeff--!strict\n-- Credit To MooNard\n-- An important payload note\nlocal s = [=[-- Arena Deobfuscation\nexample]=]\nreturn s\n';
+  const source='\ufeff--!strict\n-- Credit To Example\n-- An important payload note\nlocal s = [=[-- Arena Deobfuscation\nexample]=]\nreturn s\n';
   const output=brandSource(source,'moonsec');
-  assert.equal(output,'\ufeff--!strict\n'+BANNER+'\n\n-- Credit To MooNard\n-- An important payload note\nlocal s = [=[-- Arena Deobfuscation\nexample]=]\nreturn s\n');
+  assert.equal(output,'\ufeff--!strict\n'+BANNER+'\n\n-- Credit To Example\n-- An important payload note\nlocal s = [=[-- Arena Deobfuscation\nexample]=]\nreturn s\n');
   assert.ok(brandSource('#!/usr/bin/lua\nprint(1)\n','goofy').startsWith('#!/usr/bin/lua\n'+BANNER));
 });
 

@@ -390,7 +390,7 @@ test('Luast deployment errors and output licensing are explicit', async t => {
   }), error => error.code === 'LUAST_UNAVAILABLE');
   assert.match(userError(Object.assign(new Error('partial'), { code: 'LUAST_PARTIAL' }), 'ar'), /Luast reconstruction is incomplete/);
   assert.match(fs.readFileSync(path.join(engine, 'README.md'), 'utf8'), /© 2026 Arena Deobfuscations/);
-  assert.match(fs.readFileSync(path.join(engine, 'LICENSE'), 'utf8'), /Copyright \(c\) 2026 paglsj43dx/);
+  assert.match(fs.readFileSync(path.join(engine, 'LICENSE'), 'utf8'), /Copyright \(c\) 2026 the Deobfuscations authors/);
 });
 
 test('headerless Luast-like 1.1.3 dispatcher works through .lus without guessing a version', async t => {
