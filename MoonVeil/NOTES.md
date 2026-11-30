@@ -153,6 +153,33 @@ Measured over every 2.x sample published in
 | `2.0.15-beta` | 2 | 319 / 319, 331 / 331 | decoded and folded; keeps its own lines, whose placement this build depends on |
 | `2.0.26` | 6 | 0 / 1, rest literals | folded, flattened and laid out, all six |
 
+### The cleanup pass
+
+What the 2.x pass does to the program's shape is one thing; what the chunk is
+called is another, and that is `DiscordBot/src/moonveil-clean.js`. It runs last,
+on the chunk the other steps produced, and each of its steps is offered and then
+kept only if the file still runs like the upload:
+
+- `resolveGlobals` / `foldLibraryReads` — the `getfenv()` hop the chunk builds
+  (`a.a.a.a.a.a.a._["bit32"]["bxor"]`) becomes `bit32.bxor`, and a local that
+  holds one of those functions takes its name (`local bxor = bit32.bxor`).
+- `unboxLocals` / `dropRingBoxReads` — `X = {[3] = X}` (both spellings, with and
+  without the `[1] = 3` key) is read back to the value it holds, and the ring the
+  machine hands over through `:q({…})` is read by slot instead of by box, when
+  every reader of that ring can be told apart from the other rings in the file.
+- `nameLocals` — a local is named after the value it was proved to hold, never
+  after a library it merely shares a letter with.
+- `statesToCases` — the dispatch stops being a search: a leaf written as
+  `if b < N` becomes one test per state that lands in it, `if b == 9402`.
+- `dropUnusedLocals`, `structureLayout` — the dead header line and the layout.
+
+The boxed variant is tried first because it reads best, and the plain one second
+because some builds hand the ring to more than one consumer: on
+`2.0.5-beta` the ring readers (`c[9][3]`) look exactly like the readers of
+another ring (`a[1][3]`), so unboxing the ring that the second one feeds would
+change what the first one reads. The run catches that and the delivered file
+keeps its boxes; everything else in it is still named.
+
 Ten of ten come back as the same program: each delivered file was run next to
 its upload and behaved identically. One of the six `2.0.26` samples keeps an
 operand as written — its machine table has no `Q`, so the decoder the chunk

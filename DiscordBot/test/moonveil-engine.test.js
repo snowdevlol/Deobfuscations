@@ -267,8 +267,10 @@ test('the 2.x pass folds the boxed reads when the fold is proved', async () => {
     assert.equal(result.moonveilV2.boxes, true);
     assert.equal(result.moonveilV2.formatted, true);
     const written = await fs.promises.readFile(output, 'utf8');
-    assert.match(written, /d\[3\]/);
-    assert.match(written, /x\[3\]/);
+    // The box is read back to the value it holds: `d` is the value, and the
+    // ring's own boxed read keeps its shape because `x` is not one of its boxes.
+    assert.match(written, /print\(d, x\[3\]\)/);
+    assert.doesNotMatch(written, /\[1\] = 3/);
     assert.doesNotMatch(written, /\[2\]\[/);
   } finally {
     await fs.promises.rm(dir, { recursive: true, force: true });
