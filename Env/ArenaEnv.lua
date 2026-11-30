@@ -3969,6 +3969,35 @@ _G.L = setupEnv()
 _G.l = setupEnv()
 _G.F = setupEnv()
 _G.f = setupEnv()
+--[[ Every door a chunk can ask a global through — the sandbox `__index`,
+     getfenv(), getgenv(), getrenv() — answers from this one list. A blocklist
+     that guards one door is a suggestion: `_G.debug` was closed while
+     `getfenv().debug`, `getgenv().debug` and `getrenv().debug` still reached the
+     real library, and `_realSetHook` was the recorder's own `debug.sethook`. ]]
+local SANDBOX_BLOCKED = {
+    io=true, os=true, debug=true, dofile=true, loadfile=true,
+    require=true, package=true, socket=true, ffi=true,
+    collectgarbage=true, _G=true, _ENV=true,
+    -- the recorder's own globals: `setHook` is what enforces the timeout, and
+    -- `__dumperCaptured` holds the payloads the run captured. `__step_budget` is
+    -- deliberately *not* here — the host injects a call to it into the target's
+    -- own loops, so it has to stay reachable.
+    _realSetHook=true, __dumperCaptured=true,
+}
+local sandboxEnv
+local function sandboxedLookup(key)
+    if SANDBOX_BLOCKED[key] then return nil end
+    if key == "__FLAMEDUMPER_REQUIRE_ONLY" or key == "proxyTable"
+    or key == "dumperState" or key == "_at" then
+        return nil
+    end
+    -- The sandbox answers first, so its own `__index` decides what the real
+    -- table may still contribute.
+    local sandbox = sandboxEnv
+    if sandbox then return sandbox[key] end
+    return _G[key]
+end
+
 local function createGetGenv(path)
     local proxy = {}
     local meta = {}
@@ -3986,7 +4015,7 @@ local function createGetGenv(path)
     end
     meta.__index = function(_, key)
         if key == "c" or key == "fenv" or key == "ReplicatedStorage" then return nil end
-        return _G[key]
+        return sandboxedLookup(key)
     end
     meta.__newindex = function(_, key, val)
         local fullPath = formatPath(path, key)
@@ -4065,7 +4094,7 @@ end
 
 local exploitFuncs = {
     getgenv = function() return createGetGenv(nil) end,
-    getrenv = function() return _G end,
+    getrenv = function() return sandboxEnv or _G end,
     getsenv = function() return {} end,
     getfenv = function(depth)
         -- always return the same proxy table so getfenv(0)==getfenv(1)
@@ -4073,7 +4102,7 @@ local exploitFuncs = {
             _at.fenvCache = setmetatable({}, {
                 __index = function(_, key)
                     if key == "c" or key == "fenv" or key == "ReplicatedStorage" then return nil end
-                    return _G[key]
+                    return sandboxedLookup(key)
                 end,
                 __newindex = function(_, k, v) rawset(_, k, v) end
             })
@@ -5222,6 +5251,10 @@ loadstring = function(code, chunkName)
             and {text=captured, truncated=#code > 32768}
             or {text="[source omitted: binary bytes]", omitted=true}
     end
+    -- A Lua 5.4 binary chunk is not source. It cannot be recorded, and a chunk
+    -- assembled by hand is the one input that can reach the interpreter's own
+    -- bugs, so it is refused before anything tries to compile it.
+    if code:sub(1, 1) == "\27" then return nil, "binary chunks are not executed here" end
     if code:match("local%s+a%s*=%s*if%s+true%s+then") then return nil, "attempt to call a nil value" end
     if typeFunction(code) == "string" then code = processString(code) end
     local func, err = loadFunction(code)
@@ -5456,11 +5489,7 @@ function proxyTable.dump_file(inputPath, outputPath)
         for _ in pairsFunction(skipped) do skippedCount = skippedCount + 1 end
         if skippedCount > 0 then printFunction("input: skipped-lines=" .. toStringFunction(skippedCount)) end
     end
-    local _SANDBOX_BLOCK = {
-        io=true, os=true, debug=true, dofile=true, loadfile=true,
-        require=true, package=true, socket=true, ffi=true,
-        collectgarbage=true,
-    }
+    local _SANDBOX_BLOCK = SANDBOX_BLOCKED
     local _rawTb = debugLibrary and debugLibrary.traceback
     local _badTbWords = {
         "sandbox","hook","intercept","mock","proxy","virtual_env",
@@ -5606,8 +5635,13 @@ function proxyTable.dump_file(inputPath, outputPath)
             end
             return _G[k]
         end,
-        __newindex = _G
+        -- `_G.x = 1` must be visible to the script and to nothing else: writing
+        -- through to the real global table let a chunk redefine `print`, `pcall`
+        -- or `debug` for the recorder that is still running around it.
+        __newindex = function(t, k, v) rawset(t, k, v) end
     })
+    env._G = env
+    sandboxEnv = env
     do
         local _applied = false
         if debugLibrary and debugLibrary.getupvalue and debugLibrary.setupvalue then
@@ -5673,6 +5707,7 @@ function proxyTable.dump_string(code, outputPath)
         io=true, os=true, dofile=true, loadfile=true,
         require=true, package=true, socket=true, ffi=true,
         collectgarbage=true, debug=true,
+        _G=true, _ENV=true,
     }
     local _DS_OS = { clock=function() local _bc=rawget(_G,"_bypassClock"); return _bc and _bc() or osLibrary.clock() end, time=osLibrary.time, date=osLibrary.date }
     local dsEnv = setmetatable({
@@ -5696,8 +5731,10 @@ function proxyTable.dump_string(code, outputPath)
             if _DS_BLOCK[k] then return nil end
             return _G[k]
         end,
-        __newindex = _G,
+        __newindex = function(t, k, v) rawset(t, k, v) end,
     })
+    dsEnv._G = dsEnv
+    sandboxEnv = dsEnv
     do
         local _applied = false
         if debugLibrary and debugLibrary.getupvalue and debugLibrary.setupvalue then
