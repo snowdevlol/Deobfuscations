@@ -120,7 +120,11 @@ test('Eatfuscator manual selection routes the detected bytes to .eat', async () 
   assert.equal(executed.at(-1).tool, 'eat');
   assert.equal(executed.at(-1).source, 'return 999');
   assert.equal(sent.length, 1);
-  assert.match(JSON.stringify(sent[0].components), /Static inspection only/i);
+  assert.match(JSON.stringify(sent[0].components), /Recovered constants only, not the program/i);
+  // A result that does not name its mode still gets the constants name, never
+  // `input.eat.undefined.lua`.
+  assert.match(JSON.stringify(sent[0].components), /input\.eat\.constants\.lua/);
+  assert.doesNotMatch(JSON.stringify(sent[0].components), /eat\.undefined/);
 });
 
 test('XHider manual selection uses the existing detected input', async () => {

@@ -1811,7 +1811,16 @@ async function handleMessage(message) {
         ? safeOutputName(input.name, '.txt', toolResult?.partialKind === 'candidate' ? '.candidate' : '.constants')
         : outputName;
 
-    if (toolKey === 'eat') resultName = safeOutputName(input.name, '.lua', `.eat.${toolResult.eatMode}`);
+    if (toolKey === 'eat') {
+      // Analysis is a runnable constants module; pseudocode is neither source nor
+      // a program, so it travels as text instead of pretending to be a chunk.
+      const eatMode = toolResult.eatMode || 'analysis';
+      resultName = eatMode === 'analysis'
+        ? safeOutputName(input.name, '.lua', '.eat.constants')
+        : eatMode === 'pseudo'
+          ? safeOutputName(input.name, '.txt', '.eat.pseudo')
+          : safeOutputName(input.name, '.lua', `.eat.${eatMode}`);
+    }
     if (toolKey === 'luraph') resultName = safeOutputName(input.name, toolResult.luraphMode !== 'unchanged' || /\.luau$/i.test(input.name) ? '.luau' : '.lua', `.luraph.${toolResult.luraphMode}`);
     if (toolKey === 'xhider') resultName = safeOutputName(input.name,
       ['candidate','embedded_candidate'].includes(toolResult.xhiderMode) ? '.lua' : '.txt', `.xhider.${toolResult.xhiderMode}`);
@@ -2093,6 +2102,11 @@ async function handleMessage(message) {
       result.note = [result.note, t('status_exf_readable_note', lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
+    if (toolKey === 'eat' && toolResult?.eatAnalysisPath) {
+      extraFiles.push({ path: toolResult.eatAnalysisPath,
+        name: safeOutputName(input.name, '.json', '.eat.analysis') });
+      result.reviewWarning = true;
+    }
     if (toolKey !== 'goofy' && toolKey !== 'decomplier' && toolResult?.stringsCandidate) {
       const candidate = toolResult.stringsCandidate;
       const candidateName = safeOutputName(input.name, '.txt', '.strings-candidate');
@@ -2126,15 +2140,17 @@ async function handleMessage(message) {
     }
     if (toolKey === 'eat') {
       result.reviewWarning = true;
+      const recovered = Number.isSafeInteger(toolResult.eatConstants) && toolResult.eatConstants > 0
+        ? ` The attachment is a Lua module you can run: it holds ${toolResult.eatConstants} recovered constant(s), ${toolResult.eatStrings} distinct string(s), across ${toolResult.eatPrototypes} prototype(s), decrypted with the pinned cipher.`
+        : ' The attachment is a Lua module built from the report.';
       const details = {
-        analysis: 'Static inspection only: the attachment contains unverified constant candidates, not recovered source. Provide the original generator seed for a candidate when known; the optional layout can be supplied explicitly.',
-        pseudo: 'Automatically cleaned, unverified, non-executable pseudocode; source recovery is unsupported for this input. Unresolved markers remain; control flow, guards, closures and behavior can be incomplete or incorrect.',
+        analysis: 'Recovered constants only, not the program: naming this build\'s VM opcodes needs its generator seed, and the bounded 0–65535 search found none.' + recovered + ' Unverified cipher output, not source: supply `--seed=N` (and `--layout=op,a,b,c` if known) for pseudocode or a source candidate. The unchanged JSON report is attached separately.',
+        pseudo: 'Automatically cleaned, unverified, non-executable pseudocode, delivered as text; source recovery is unsupported for this input. Unresolved markers remain; control flow, guards, closures and behavior can be incomplete or incorrect.',
         candidate: 'Automatically cleaned, unverified source-like candidate, not the original source; unlifted prototypes and runtime behavior are not verified.',
         reference: 'Official upstream-published source reference for this exact sample, with comments removed (github.com/tienxida112-blip/Eatfuscator, tag 0.50.0, Test/cases_state_machine.lua). This is a hash-based reference lookup, NOT a deobfuscation result; equivalence to the protected artifact has not been independently verified.'
       };
       result.note = (details[toolResult.eatMode] || details.analysis) + (toolResult.officialSampleMetadata ? ' Exact official sample matched by SHA-256; its published seed and a candidate layout were used.' : '') + (toolResult.inferredLayout ? ' Field layout was inferred heuristically from loader syntax and is not verified.' : '') + (toolResult.smallSeedFound ? ' A seed in the bounded range 0–65535 matched embedded key material; this does not verify behavior.' : '') +
-        (toolResult.assumedProfile === '0.51.1' ? ' Assumed 0.51.1 profile; this is not version detection or verification.' : toolResult.assumedProfile === 'legacy' ? ' Assumed legacy cipher profile; newer inputs may require an explicit profile.' : '') +
-        (['analysis','pseudo'].includes(toolResult.eatMode) ? ' The Lua attachment contains inert inspection comments, not a recovered program.' : '');
+        (toolResult.assumedProfile === '0.51.1' ? ' Assumed 0.51.1 profile; this is not version detection or verification.' : toolResult.assumedProfile === 'legacy' ? ' Assumed legacy cipher profile; newer inputs may require an explicit profile.' : '');
     }
     if (toolKey === 'luraph') {
       result.reviewWarning = true;
