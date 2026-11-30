@@ -180,6 +180,29 @@ another ring (`a[1][3]`), so unboxing the ring that the second one feeds would
 change what the first one reads. The run catches that and the delivered file
 keeps its boxes; everything else in it is still named.
 
+### Where the program actually is
+
+A 2.x chunk carries no Lua text. What it carries is bytecode that it assembles
+at runtime — `string.char` + `string.pack` + `table.concat` — and then runs on
+the machine it ships with. `DiscordBot/src/moonveil-payload.js` gets that blob
+out: it swaps the `getfenv()` the chunk starts from for one whose `string` and
+`table` are instrumented, runs the chunk under `luau`, and prints every string
+of 200 bytes or more that gets assembled. On the `2.0.5-beta` sample that is one
+blob of 1658 bytes, and its string table still spells the program's own
+identifiers and library calls:
+
+```
+game · GetService · workspace · Enum · Font · Material · pcall · debug · type ·
+find · userdata
+```
+
+So the program is recoverable as bytecode, in a format of the machine's own
+(header `01 03 00 00`, not Luau's `\x06 03`). Turning that into source is a
+devirtualisation job: the opcode table has to be read out of the machine's
+handlers — the same table this repository already folds — and each opcode
+written back as the Lua it means. That is the step this pass has not taken yet;
+what it takes is the 1658 bytes and the handler table, both now extractable.
+
 ### Folding the dispatch back into code
 
 A 2.x chunk keeps no source: there is no `loadstring` in it and no bytecode
