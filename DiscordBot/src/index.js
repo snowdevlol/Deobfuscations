@@ -478,7 +478,17 @@ function userError(error, lang) {
   if (code === 'MNV_RUNTIME_DISABLED') return t('err_mnv_runtime_disabled', resolvedLang);
   if (code === 'MNV_RUNTIME_FAILED') {
     const said = typeof error?.detail === 'string' && error.detail.trim() ? error.detail.trim() : null;
-    return t('err_mnv_runtime_failed', resolvedLang, { said: said || 'no reason was printed' });
+    // Turn the CLI's own words into the next action instead of leaving the
+    // reader with a stack-trace-shaped sentence.
+    const hint = !said ? ''
+      : /no entry/i.test(said) ? t('err_mnv_runtime_failed_no_entry', resolvedLang)
+      : /TIMEOUT/.test(said) ? t('err_mnv_runtime_failed_timeout', resolvedLang)
+      : /VMSpecError|opcode handler|Decompiler/i.test(said) ? t('err_mnv_runtime_failed_variant', resolvedLang)
+      : /signal\s+(?:SIGXFSZ|SIGKILL|SIGSEGV|SIGABRT)/i.test(said) ? t('err_mnv_runtime_failed_resource', resolvedLang)
+      : /CoreCLR|0x8007|Unhandled exception/i.test(said) ? t('err_mnv_runtime_failed_runtime', resolvedLang)
+      : /Exception:/.test(said) ? t('err_mnv_runtime_failed_crash', resolvedLang)
+      : '';
+    return t('err_mnv_runtime_failed', resolvedLang, { said: said || 'the CLI exited without a message', hint });
   }
   if (code === 'MNV_RUNTIME_UNAVAILABLE') return t('err_mnv_runtime_unavailable', resolvedLang);
   if (code === 'OBSCURA_NOT_DETECTED') return t('err_obscura_not_detected', resolvedLang);
