@@ -1,5 +1,6 @@
 'use strict';
 const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');
+const {chooseMethod} = require('./helpers/method');
 const download=require('../src/download');
 const detector=require('../src/detect');
 const tools=require('../src/tools');
@@ -26,7 +27,7 @@ test('.deobf reuses the detection and input selected by the user',async()=>{
  calls=0;mode='identified';const x=make('.deobf https://example.org/input.lua');await handleMessage(x.message);
  const buttons=x.edits.at(-1).components.flatMap(c=>c.components||[]).flatMap(c=>c.components||[]).filter(c=>c.type===2);
  const auto=buttons.find(b=>b.custom_id.endsWith(':auto'));assert.ok(auto);assert.equal(auto.disabled,false);assert.equal(calls,1);
- await handleObfuscatorSelection({isButton:()=>true,customId:auto.custom_id,guildId:'1562196937506295928',user:{id:x.message.author.id},message:x.status,deferUpdate:async()=>{},reply:async()=>{throw Error('unexpected denial');}});
+ await chooseMethod(handleObfuscatorSelection, {isButton:()=>true,customId:auto.custom_id,guildId:'1562196937506295928',user:{id:x.message.author.id},message:x.status,deferUpdate:async()=>{},reply:async()=>{throw Error('unexpected denial');}});
  assert.equal(calls,1);assert.equal(x.sent.length,1);assert.match(content(x.sent[0]),/Possible Hercules/);assert.match(content(x.sent[0]),/Partial analysis/);
 });
 test('binary .luac input is marked not applicable and is never sent to text detection',async()=>{

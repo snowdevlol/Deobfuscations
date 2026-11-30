@@ -1,5 +1,6 @@
 'use strict';
 const test=require('node:test');
+const {chooseMethod} = require('./helpers/method');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
@@ -32,14 +33,14 @@ test('.detect auto button uses original bytes and only accepts the requester', {
   const e=setup('phs-detect','.detect');await handleMessage(e.message);
   assert.equal(downloads,1);const b=buttons(e.edits.at(-1)).find(x=>x.custom_id.startsWith('detect-deobf:'));
   assert.equal(b.disabled,false);assert.match(JSON.stringify(e.edits.at(-1)),/PHS1XO/);
-  await handleObfuscatorSelection(interaction('not-owner',e.status,b));assert.equal(e.sent.length,0);
-  await handleObfuscatorSelection(interaction(e.message.author.id,e.status,b));verify(e);assert.equal(downloads,1);
-  await handleObfuscatorSelection(interaction(e.message.author.id,e.status,b));assert.equal(e.sent.length,1);
+  await chooseMethod(handleObfuscatorSelection, interaction('not-owner',e.status,b));assert.equal(e.sent.length,0);
+  await chooseMethod(handleObfuscatorSelection, interaction(e.message.author.id,e.status,b));verify(e);assert.equal(downloads,1);
+  await chooseMethod(handleObfuscatorSelection, interaction(e.message.author.id,e.status,b));assert.equal(e.sent.length,1);
 });
 test('.deobf suggests PHS1XO and runs the static extractor', {skip:!process.env.PHS1XO_SAMPLES},async()=>{
   const e=setup('phs-deobf','.deobf');await handleMessage(e.message);
   const b=buttons(e.edits.at(-1)).find(x=>x.custom_id.endsWith(':auto'));
-  assert.ok(b);assert.equal(b.disabled,false);await handleObfuscatorSelection(interaction(e.message.author.id,e.status,b));
+  assert.ok(b);assert.equal(b.disabled,false);await chooseMethod(handleObfuscatorSelection, interaction(e.message.author.id,e.status,b));
   verify(e);assert.equal(downloads,1);
 });
 

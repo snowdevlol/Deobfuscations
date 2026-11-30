@@ -20,7 +20,7 @@ const {
 
 const { icon } = require('./icons');
 const {
-  card, cardBrand, fact, block, heading, bound, chunks,
+  card, finishCard, cardBrand, fact, block, heading, bound, chunks,
 } = require('./card');
 
 const IS_COMPONENTS_V2 = true;
@@ -180,38 +180,159 @@ function buildDetectionContainer(report, lang, t, action = null) {
   })];
 }
 
+// The engine catalogue, grouped the way people think about them. One row per
+// five engines, a small label above each group, and one style: Secondary for a
+// choice, Primary for the one the detection actually suggests. Colour is a
+// signal, not decoration.
+const ENGINES = [
+  ['hercules', 'Hercules'], ['luast', 'Luast'], ['clyde', 'Clyde'], ['goofy', 'Goofy v11'],
+  ['psu', 'PSU'], ['exfuscator', 'ExFuscator'], ['eat', 'Eatfuscator'], ['xhider', 'XHider'],
+  ['ironbrew2', 'IronBrew 2'], ['azt', 'AZT'], ['phs1xo', 'PHS1XO'], ['rbxlol', 'Rbx.lol'],
+  ['obscura', 'Obscura VM'], ['ironveil', 'IronVeil'], ['luraph', 'Luraph (experimental)'], ['25ms', '25ms (experimental)'],
+  ['moonsecv2', 'MoonSec V2'], ['moonsec', 'MoonSec V3'], ['wearedevs', 'WeAreDevs'], ['luaobfuscator', 'LuaObfuscator'],
+  ['f77', '77Fuscator'], ['snowveil', 'SnowVeil'], ['mnv', 'MoonVeil v1.4.5'], ['wynfuscate', 'wYnFuscate'],
+];
+const ENGINE_LABELS = new Map(ENGINES);
+const ENGINE_GROUPS = [
+  { title: 'Lua VMs', keys: ['hercules', 'luast', 'clyde', 'goofy', 'psu', 'exfuscator', 'eat', 'xhider'] },
+  { title: 'Bytecode and payloads', keys: ['ironbrew2', 'azt', 'phs1xo', 'rbxlol', 'obscura', 'ironveil', 'luraph', '25ms'] },
+  { title: 'Modern families', keys: ['moonsecv2', 'moonsec', 'wearedevs', 'luaobfuscator', 'f77', 'snowveil', 'mnv', 'wynfuscate'] },
+];
+
+// Which dumper serves which engine: a dumper observes what the VM does, it does
+// not rebuild source, so only the one that matches the family is offered.
+const DUMPERS = [
+  { key: 'dump', label: 'Arena Env', command: '.dump', generic: true },
+  { key: 'mnv', label: 'MoonVeil', command: '.mnv', engineKey: 'mnv' },
+  { key: 'luraph', label: 'Luraph', command: '.lph', engineKey: 'luraph' },
+  { key: 'snowveil', label: 'SnowVeil', command: '.snv', engineKey: 'snowveil' },
+];
+const DUMPER_FOR_KEY = new Map(DUMPERS.map((dumper) => [dumper.key, dumper]));
+
+/** True when this engine has a dumper of its own, or at least the generic one. */
+function hasDumper(engineKey) {
+  return DUMPERS.some((dumper) => dumper.generic || dumper.engineKey === engineKey);
+}
+
+function engineRows(token, { recommendedTool = null, prefix = 'deobf-select' } = {}) {
+  const rows = [];
+  for (const group of ENGINE_GROUPS) {
+    const known = group.keys.filter((key) => ENGINE_LABELS.has(key));
+    if (!known.length) continue;
+    for (let index = 0; index < known.length; index += 5) {
+      rows.push({ label: index === 0 ? group.title : `${group.title} (cont.)`, row: new ActionRowBuilder().addComponents(
+        ...known.slice(index, index + 5).map((key) => new ButtonBuilder()
+          .setCustomId(`${prefix}:${token}:${key}`)
+          .setLabel(ENGINE_LABELS.get(key))
+          .setStyle(recommendedTool === key ? ButtonStyle.Primary : ButtonStyle.Secondary))
+      ) });
+    }
+  }
+  return rows;
+}
+
 function buildObfuscatorSelectionContainer(report, lang, t, token, recommendedTool = null) {
   const candidates = Array.isArray(report?.candidates) ? report.candidates : [];
   const evidence = candidates.length
     ? candidates.map(candidate => `${candidate.family} (${t(`detect_${candidate.confidence}`, lang)})`).join(', ')
     : t('detect_unknown', lang);
-  const engines = [
-    ['rbxlol', 'Rbx.lol', ButtonStyle.Primary], ['hercules', 'Hercules', ButtonStyle.Danger], ['obscura', 'Obscura VM', ButtonStyle.Success],
-    ['luast', 'Luast', ButtonStyle.Success], ['clyde', 'Clyde', ButtonStyle.Secondary],
-    ['moonsecv2', 'MoonSec V2', ButtonStyle.Primary], ['moonsec', 'MoonSec V3', ButtonStyle.Primary],
-    ['wearedevs', 'WeAreDevs', ButtonStyle.Success], ['luaobfuscator', 'LuaObfuscator', ButtonStyle.Danger],
-    ['ironveil', 'IronVeil', ButtonStyle.Secondary], ['f77', '77Fuscator', ButtonStyle.Secondary],
-    ['ironbrew2', 'IronBrew 2', ButtonStyle.Secondary], ['azt', 'AZT', ButtonStyle.Secondary], ['phs1xo', 'PHS1XO', ButtonStyle.Secondary], ['psu', 'PSU', ButtonStyle.Secondary], ['goofy', 'Goofy v11', ButtonStyle.Secondary], ['exfuscator', 'ExFuscator', ButtonStyle.Secondary], ['eat', 'Eatfuscator', ButtonStyle.Secondary], ['xhider', 'XHider', ButtonStyle.Secondary], ['luraph', 'Luraph 14.3 / 14.7 (experimental)', ButtonStyle.Secondary], ['25ms', '25ms (experimental)', ButtonStyle.Secondary], ['snowveil', 'SnowVeil', ButtonStyle.Secondary], ['mnv', 'MoonVeil v1.4.5', ButtonStyle.Secondary], ['wynfuscate', 'wYnFuscate', ButtonStyle.Secondary],
-  ];
   const conflict = report?.status === 'conflict' ? `\n${t('detect_conflict', lang)}` : '';
-  const rows = [
-    new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(`deobf-select:${token}:auto`).setLabel(t('detect_select_auto', lang))
-        .setStyle(ButtonStyle.Primary).setDisabled(!recommendedTool)
-    ),
-  ];
-  for (let i = 0; i < engines.length; i += 5) {
-    rows.push(new ActionRowBuilder().addComponents(...engines.slice(i, i + 5).map(([key, label, style]) =>
-      new ButtonBuilder().setCustomId(`deobf-select:${token}:${key}`).setLabel(label).setStyle(style))));
-  }
-  return [card({
-    title: t('detect_select_title', lang),
-    tone: 'pick',
-    facts: [row(t('card_row_evidence', lang), `${evidence}${conflict}`)],
-    blocks: [
+
+  // A 24-button grid is unreadable without headings, and a disabled button is a
+  // poor heading, so each group is a small label above its rows. The card is
+  // closed with the same divider and brand line as every other card.
+  const container = new ContainerBuilder().addTextDisplayComponents(
+    new TextDisplayBuilder().setContent(bound([
+      heading(t('detect_select_title', lang), 'pick'),
+      row(t('card_row_evidence', lang), `${evidence}${conflict}`),
+      '',
       block(t('card_block_note', lang), t('detect_select_body', lang)),
+      '',
       block(t('card_block_caution', lang), t('detect_disclaimer', lang)),
+    ].join('\n')))
+  );
+  container.addActionRowComponents(new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`deobf-select:${token}:auto`).setLabel(t('detect_select_auto', lang))
+      .setStyle(ButtonStyle.Primary).setDisabled(!recommendedTool)
+  ));
+  for (const group of ENGINE_GROUPS) {
+    const known = group.keys.filter((key) => ENGINE_LABELS.has(key));
+    if (!known.length) continue;
+    container.addTextDisplayComponents(new TextDisplayBuilder().setContent(small(group.title)));
+    for (let index = 0; index < known.length; index += 5) {
+      container.addActionRowComponents(new ActionRowBuilder().addComponents(
+        ...known.slice(index, index + 5).map((key) => new ButtonBuilder()
+          .setCustomId(`deobf-select:${token}:${key}`)
+          .setLabel(ENGINE_LABELS.get(key))
+          .setStyle(recommendedTool === key ? ButtonStyle.Primary : ButtonStyle.Secondary))
+      ));
+    }
+  }
+  return [finishCard(container)];
+}
+
+/**
+ * Step two: what to do with the chosen engine.
+ *
+ * Deobfuscation reconstructs source. A dumper observes the VM the way an
+ * environment logger does and returns a trace; the two are different promises,
+ * so they are two buttons rather than one silent default.
+ */
+function buildMethodContainer({ lang, t, token, engineKey, family = null, recommendedTool = null }) {
+  const label = ENGINE_LABELS.get(engineKey) || engineKey;
+  // The environment logger works on any input; a family dumper is the extra
+  // that only exists for MoonVeil, Luraph and SnowVeil.
+  const familyDumpers = DUMPERS.filter((dumper) => dumper.engineKey === engineKey).map((dumper) => dumper.label);
+  const dumper = hasDumper(engineKey);
+  const rows = [new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`deobf-method:${token}:deobf`).setLabel(t('method_deobfuscation', lang))
+      .setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId(`deobf-method:${token}:dumper`).setLabel(t('method_dumper', lang))
+      .setStyle(ButtonStyle.Secondary).setDisabled(!dumper),
+    new ButtonBuilder().setCustomId(`deobf-method:${token}:back`).setLabel(t('method_back', lang))
+      .setStyle(ButtonStyle.Secondary),
+  )];
+  return [card({
+    title: t('method_title', lang),
+    tone: 'pick',
+    subject: null,
+    facts: [
+      row(t('card_row_engine', lang), escapeMarkdown(label)),
+      ...(family ? [row(t('card_row_family', lang), escapeMarkdown(String(family)))] : []),
+      row(t('card_row_dumper', lang), ['Arena Env', ...familyDumpers].join(', ')),
     ],
+    blocks: [
+      block(t('method_deobf_title', lang), t('method_deobf_note', lang)),
+      block(t('method_dumper_title', lang), t('method_dumper_note', lang)),
+    ],
+    rows,
+  })];
+}
+
+/** Step three: which dumper. Only the one for this family is enabled. */
+function buildDumperContainer({ lang, t, token, engineKey }) {
+  const matching = DUMPERS.filter((dumper) => dumper.generic || dumper.engineKey === engineKey);
+  const matchingKeys = new Set(matching.map((dumper) => dumper.key));
+  const buttons = DUMPERS.map((dumper) => new ButtonBuilder()
+    .setCustomId(`deobf-dumper:${token}:${dumper.key}`)
+    .setLabel(dumper.label)
+    .setStyle(dumper.generic ? ButtonStyle.Primary : ButtonStyle.Secondary)
+    .setDisabled(!matchingKeys.has(dumper.key)));
+  const rows = [new ActionRowBuilder().addComponents(...buttons.slice(0, 4))];
+  rows.push(new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`deobf-method:${token}:deobf`).setLabel(t('method_deobfuscation', lang))
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(`deobf-method:${token}:back`).setLabel(t('method_back', lang))
+      .setStyle(ButtonStyle.Secondary),
+  ));
+  return [card({
+    title: t('dumper_title', lang),
+    tone: 'dump',
+    facts: [
+      row(t('card_row_engine', lang), escapeMarkdown(ENGINE_LABELS.get(engineKey) || engineKey)),
+      row(t('card_row_dumper', lang), matching.map((dumper) => dumper.label).join(', ')),
+    ],
+    blocks: [block(t('card_block_note', lang), t('dumper_note', lang))],
     rows,
   })];
 }
@@ -438,6 +559,11 @@ module.exports = {
   buildErrorContainer,
   buildDetectionContainer,
   buildObfuscatorSelectionContainer,
+  buildMethodContainer,
+  buildDumperContainer,
+  hasDumper,
+  DUMPERS,
+  ENGINE_LABELS,
   buildHelpContainer,
   buildHelpPages,
   buildSupportContainer,

@@ -158,6 +158,23 @@ function card(options = {}) {
   return container;
 }
 
+/**
+ * Close a card that was assembled by hand.
+ *
+ * A picker needs a small label between button rows, which the one-body layout
+ * cannot express; such a card still ends the same way — divider, then brand —
+ * so it belongs to the same family.
+ */
+function finishCard(container, footer) {
+  container.addSeparatorComponents(
+    new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true)
+  );
+  container.addTextDisplayComponents(
+    new TextDisplayBuilder().setContent(bound(`-# ${footer || cardBrand()}`))
+  );
+  return container;
+}
+
 /** A Components V2 payload holding the given containers. */
 function cardMessage(containers, { ephemeral = false, allowedMentions = { parse: [] } } = {}) {
   return {
@@ -178,5 +195,6 @@ module.exports = {
   block,
   subjectLine,
   card,
+  finishCard,
   cardMessage,
 };

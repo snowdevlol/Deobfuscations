@@ -28,6 +28,9 @@
   .avatar img { width:76px; height:76px; border-radius:50%; display:block; }
   .buttons { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 4px; }
   .button { background:#4e5058; border-radius:4px; padding:6px 14px; font-size:14px; color:#fff; }
+  .button.primary { background:#5865f2; }
+  .button.danger { background:#da373c; }
+  .button.disabled { opacity:.45; }
   .file { margin:8px 0; padding:8px; border:1px dashed var(--border); border-radius:6px; color:var(--muted); font-size:13px; }
   .gap { height:8px; }
   footer.page { color:var(--muted); font-size:13px; margin-top:30px; }
@@ -107,7 +110,69 @@ Hercules
 <blockquote>
 Heuristic identification only; banners can be forged. Detection does not mean this bot can deobfuscate the variant.
 </blockquote>
-<div class="buttons"><span class="button">Deobfuscation</span></div>
+<div class="buttons"><span class="button primary">Deobfuscation</span></div>
+<hr>
+<p class="small">Lunaris</p></div>
+  </div>
+  <div class="group">
+    <div class="label">engine picker (.deobf)</div>
+    <div class="card"><h2>Select an obfuscator</h2>
+<p>• <strong>Evidence</strong> MoonVeil (high)</p>
+<div class="gap"></div>
+<p class="block-title"><strong>Note</strong></p>
+<blockquote>
+Choose a decoder, or use the suggested engine when available.
+</blockquote>
+<div class="gap"></div>
+<p class="block-title"><strong>Caution</strong></p>
+<blockquote>
+Heuristic identification only; banners can be forged. Detection does not mean this bot can deobfuscate the variant.
+</blockquote>
+<div class="buttons"><span class="button primary">Use suggestion</span></div>
+<p class="small">Lua VMs</p>
+<div class="buttons"><span class="button">Hercules</span><span class="button">Luast</span><span class="button">Clyde</span><span class="button">Goofy v11</span><span class="button">PSU</span></div>
+<div class="buttons"><span class="button">ExFuscator</span><span class="button">Eatfuscator</span><span class="button">XHider</span></div>
+<p class="small">Bytecode and payloads</p>
+<div class="buttons"><span class="button">IronBrew 2</span><span class="button">AZT</span><span class="button">PHS1XO</span><span class="button">Rbx.lol</span><span class="button">Obscura VM</span></div>
+<div class="buttons"><span class="button">IronVeil</span><span class="button">Luraph (experimental)</span><span class="button">25ms (experimental)</span></div>
+<p class="small">Modern families</p>
+<div class="buttons"><span class="button">MoonSec V2</span><span class="button">MoonSec V3</span><span class="button">WeAreDevs</span><span class="button">LuaObfuscator</span><span class="button">77Fuscator</span></div>
+<div class="buttons"><span class="button">SnowVeil</span><span class="button primary">MoonVeil v1.4.5</span><span class="button">wYnFuscate</span></div>
+<hr>
+<p class="small">Lunaris</p></div>
+  </div>
+  <div class="group">
+    <div class="label">step 2 — Select Method</div>
+    <div class="card"><h2>Select Method</h2>
+<p>• <strong>Engine</strong> MoonVeil v1.4.5</p>
+<p>• <strong>Family</strong> MoonVeil</p>
+<p>• <strong>Dumper</strong> Arena Env, MoonVeil</p>
+<div class="gap"></div>
+<p class="block-title"><strong>Deobfuscation</strong></p>
+<blockquote>
+Reconstructs source from the input and returns the cleaned file plus a report. It does not promise the result is equivalent to the original program.
+</blockquote>
+<div class="gap"></div>
+<p class="block-title"><strong>Dumper</strong></p>
+<blockquote>
+Observes what the VM does the way an environment logger does — MoonVeil, Luraph and SnowVeil have their own dumpers — and returns a trace and captured buffers, not recovered source.
+</blockquote>
+<div class="buttons"><span class="button primary">Deobfuscation</span><span class="button">Dumper</span><span class="button">Back to engines</span></div>
+<hr>
+<p class="small">Lunaris</p></div>
+  </div>
+  <div class="group">
+    <div class="label">step 3 — Select Dumper</div>
+    <div class="card"><h2>Select Dumper</h2>
+<p>• <strong>Engine</strong> MoonVeil v1.4.5</p>
+<p>• <strong>Dumper</strong> Arena Env, MoonVeil</p>
+<div class="gap"></div>
+<p class="block-title"><strong>Note</strong></p>
+<blockquote>
+A dumper records behaviour: the simulation never grants real file access, and a trace is not the original script. Only the dumper that matches this engine is enabled.
+</blockquote>
+<div class="buttons"><span class="button primary">Arena Env</span><span class="button">MoonVeil</span><span class="button disabled">Luraph</span><span class="button disabled">SnowVeil</span></div>
+<div class="buttons"><span class="button">Deobfuscation</span><span class="button">Back to engines</span></div>
 <hr>
 <p class="small">Lunaris</p></div>
   </div>
@@ -148,7 +213,7 @@ File input: attach a <code>.lua</code>, <code>.luau</code>, or <code>.txt</code>
 Supported language: English (en).
 Default language: English.
 </blockquote>
-<div class="buttons"><span class="button">‹ Prev</span><span class="button">1/3</span><span class="button">Next ›</span></div>
+<div class="buttons"><span class="button disabled">‹ Prev</span><span class="button disabled">1/3</span><span class="button">Next ›</span></div>
 <hr>
 <p class="small">Lunaris</p></div>
   </div>

@@ -32,8 +32,31 @@ function buttons(payload) {
 }
 function interaction(id, message, button) {
   const replies = [];
-  return {replies, isButton: () => true, customId: button.custom_id, guildId: '1562196937506295928', user: {id}, message,
-    deferUpdate: async () => {}, reply: async payload => replies.push(payload)};
+  const updates = [];
+  return {replies, updates, isButton: () => true, customId: button.custom_id, guildId: '1562196937506295928', user: {id}, message,
+    deferUpdate: async () => {}, reply: async payload => replies.push(payload),
+    update: async payload => { updates.push(payload); }};
+}
+
+// Picking an engine opens the method panel; the job starts when the method is
+// chosen. `chooseEngine('deobf')` walks both steps and returns the panel.
+function withPanels(click) {
+  const updates = [];
+  click.updates = updates;
+  click.update = async payload => { updates.push(payload); };
+  return click;
+}
+function methodButton(payload, method) {
+  return buttons(payload).find(button => button.custom_id.endsWith(`:${method}`));
+}
+async function chooseEngine(id, message, button, method = 'deobf') {
+  const first = withPanels(interaction(id, message, button));
+  await handleObfuscatorSelection(first);
+  const panel = first.updates.at(-1);
+  if (!panel) return { first, panel: null, second: null };
+  const second = withPanels(interaction(id, message, methodButton(panel, method)));
+  await handleObfuscatorSelection(second);
+  return { first, panel, second };
 }
 
 test('identified .deobf offers buttons, restricts owner, and uses the exact detected input once', async () => {
@@ -50,8 +73,8 @@ test('identified .deobf offers buttons, restricts owner, and uses the exact dete
   const wrongMessage = interaction('choice-owner', {...status, id:'other'}, auto);
   await handleObfuscatorSelection(wrongMessage);
   assert.ok((wrongMessage.replies[0].flags & (1 << 6)) && (wrongMessage.replies[0].flags & (1 << 15)));
-  const owner = interaction('choice-owner', status, auto);
-  await handleObfuscatorSelection(owner);
+  const owner = await chooseEngine('choice-owner', status, auto);
+  assert.ok(owner.panel, 'choosing an engine opens the method panel');
   assert.deepEqual(executed, [{tool:'hercules', source:'return 1'}]);
   assert.equal(fetches, 1, 'selection must not re-download changed content');
   assert.equal(sent.length, 1);
@@ -69,8 +92,7 @@ test('conflicting evidence disables the suggested choice', async () => {
   const list = buttons(edits.at(-1));
   assert.equal(list.find(x => x.custom_id.endsWith(':auto')).disabled, true);
   assert.match(JSON.stringify(edits.at(-1)), /Conflicting evidence/);
-  const selected = interaction('choice-conflict', status, list.find(x => x.custom_id.endsWith(':luast')));
-  await handleObfuscatorSelection(selected);
+  await chooseEngine('choice-conflict', status, list.find(x => x.custom_id.endsWith(':luast')));
   assert.equal(executed.at(-1).tool, 'luast');
 });
 
@@ -83,8 +105,7 @@ test('unknown detection disables suggestion and manual engine remains selectable
   const forged = interaction('choice-unknown', status, list.find(x => x.custom_id.endsWith(':auto')));
   await handleObfuscatorSelection(forged);
   assert.ok((forged.replies[0].flags & (1 << 6)) && (forged.replies[0].flags & (1 << 15)));
-  const manual = interaction('choice-unknown', status, list.find(x => x.custom_id.endsWith(':goofy')));
-  await handleObfuscatorSelection(manual);
+  await chooseEngine('choice-unknown', status, list.find(x => x.custom_id.endsWith(':goofy')));
   assert.equal(executed.at(-1).tool, 'goofy');
   assert.equal(executed.at(-1).source, 'return 999');
 });
@@ -95,7 +116,7 @@ test('Eatfuscator manual selection routes the detected bytes to .eat', async () 
   await handleMessage(message);
   const button = buttons(edits.at(-1)).find(x => x.custom_id.endsWith(':eat'));
   assert.ok(button);
-  await handleObfuscatorSelection(interaction('choice-eat', status, button));
+  await chooseEngine('choice-eat', status, button);
   assert.equal(executed.at(-1).tool, 'eat');
   assert.equal(executed.at(-1).source, 'return 999');
   assert.equal(sent.length, 1);
@@ -108,7 +129,7 @@ test('XHider manual selection uses the existing detected input', async () => {
   await handleMessage(message);
   const button = buttons(edits.at(-1)).find(x => x.custom_id.endsWith(':xhider'));
   assert.ok(button);
-  await handleObfuscatorSelection(interaction('choice-xhider', status, button));
+  await chooseEngine('choice-xhider', status, button);
   assert.equal(executed.at(-1).tool, 'xhider');
   assert.equal(sent.length, 1);
   assert.match(JSON.stringify(sent[0].components), /unchanged input/i);
@@ -120,7 +141,7 @@ test('Luraph banner recommendation routes to the partial extractor', async () =>
   await handleMessage(message);
   const button = buttons(edits.at(-1)).find(x => x.custom_id.endsWith(':auto'));
   assert.equal(button.disabled, false);
-  await handleObfuscatorSelection(interaction('choice-luraph-auto', status, button));
+  await chooseEngine('choice-luraph-auto', status, button);
   assert.equal(executed.at(-1).tool, 'luraph');
 });
 
@@ -130,7 +151,7 @@ test('Luraph manual selection routes the detected input', async () => {
   await handleMessage(message);
   const button = buttons(edits.at(-1)).find(x => x.custom_id.endsWith(':luraph'));
   assert.ok(button);
-  await handleObfuscatorSelection(interaction('choice-luraph', status, button));
+  await chooseEngine('choice-luraph', status, button);
   assert.equal(executed.at(-1).tool, 'luraph');
   assert.equal(sent.length, 1);
   assert.match(JSON.stringify(sent[0].components), /unchanged input/i);
@@ -142,7 +163,7 @@ test('ExFuscator manual selection routes the detected bytes to .exf', async () =
   await handleMessage(message);
   const button = buttons(edits.at(-1)).find(x => x.custom_id.endsWith(':exfuscator'));
   assert.ok(button);
-  await handleObfuscatorSelection(interaction('choice-exfuscator', status, button));
+  await chooseEngine('choice-exfuscator', status, button);
   assert.equal(executed.at(-1).tool, 'exfuscator');
   assert.equal(sent.length, 1);
   assert.match(sent[0].files[0].name, /\.exfuscator\.source\.lua$/);
@@ -155,7 +176,7 @@ test('ExFuscator selection sends the controlled fallback as partial, not source'
     const {edits, sent, status, message} = makeMessage('choice-exfuscator-fallback');
     await handleMessage(message);
     const button = buttons(edits.at(-1)).find(x => x.custom_id.endsWith(':exfuscator'));
-    await handleObfuscatorSelection(interaction('choice-exfuscator-fallback', status, button));
+    await chooseEngine('choice-exfuscator-fallback', status, button);
     assert.equal(executed.at(-1).tool, 'exfuscator');
     assert.equal(sent.length, 1);
     assert.equal(sent[0].files.length, 1);
@@ -170,7 +191,7 @@ test('ExFuscator cleanup flags survive .deobf selection', async () => {
   message.content = '.deobf --no-upvalues --report https://example.org/input.lua';
   await handleMessage(message);
   const button = buttons(edits.at(-1)).find(x => x.custom_id.endsWith(':exfuscator'));
-  await handleObfuscatorSelection(interaction('choice-exfuscator-flags', status, button));
+  await chooseEngine('choice-exfuscator-flags', status, button);
   assert.equal(executed.at(-1).tool, 'exfuscator');
   assert.deepEqual(executed.at(-1).exfFlags, ['--no-upvalues', '--report']);
 });
@@ -189,7 +210,7 @@ test('real reference detection enables ExFuscator suggestion and routes the same
     await handleMessage(message);
     const button = buttons(edits.at(-1)).find(x => x.custom_id.endsWith(':auto'));
     assert.equal(button.disabled, false);
-    await handleObfuscatorSelection(interaction('choice-exf-suggested', status, button));
+    await chooseEngine('choice-exf-suggested', status, button);
     assert.equal(executed.at(-1).tool, 'exfuscator');
     assert.equal(executed.at(-1).source, source.toString('utf8'));
     assert.match(sent[0].files[0].name, /\.exfuscator\.source\.lua$/);
@@ -249,9 +270,11 @@ test('pending selection count is bounded and cleared on consumption', async () =
   }
   assert.equal(buttons(entries[8].edits.at(-1)).length, 0);
   assert.match(JSON.stringify(entries[8].edits), /Too many selections/i);
-  for (const entry of entries.slice(0, 8)) {
+  for ( const entry of entries.slice(0, 8)) {
     const button = buttons(entry.edits.at(-1)).find(x => x.custom_id.endsWith(':hercules'));
-    await handleObfuscatorSelection(interaction(entry.message.author.id, entry.status, button));
+    // Walk both steps: the pending entry is only released once a method runs.
+    const { panel } = await chooseEngine(entry.message.author.id, entry.status, button);
+    assert.ok(panel, 'the engine opens the method panel');
   }
 });
 
@@ -261,10 +284,16 @@ test('selection does not bypass the cooldown of a newer command', async () => {
   const button = buttons(edits.at(-1)).find(x => x.custom_id.endsWith(':hercules'));
   const now = Date.now;
   try {
+    // The engine opens the method panel while the selection is still fresh.
+    const first = withPanels(interaction(message.author.id, status, button));
+    await handleObfuscatorSelection(first);
+    assert.ok(first.updates.length, 'the method panel is shown');
     Date.now = () => now() + 310000;
     await handleMessage({...message, content: '.hec https://example.org/input.lua'});
     const before = executed.length;
-    await handleObfuscatorSelection(interaction(message.author.id, status, button));
+    // Choosing the method afterwards must not skip the newer command's cooldown.
+    const second = withPanels(interaction(message.author.id, status, methodButton(first.updates.at(-1), 'deobf')));
+    await handleObfuscatorSelection(second);
     assert.equal(executed.length, before);
     assert.match(JSON.stringify(edits.at(-1)), /wait|cooldown/i);
   } finally { Date.now = now; }
@@ -275,5 +304,5 @@ test('selection buttons get a new status message if editing the old message fail
  const status={id:'old',channel,editable:true,edit:async()=>{throw Error('no edit');},delete:async()=>{}};
  const message={content:'.deobf https://example.org/input.lua',attachments:{values:()=>[]},author:{id:user,bot:false},guildId:'1562196937506295928',channelId:'c',channel,reply:async()=>status};
  await handleMessage(message);const button=buttons(sent[0]).find(x=>x.custom_id.endsWith(':hercules'));assert.ok(button);
- const before=executed.length;await handleObfuscatorSelection(interaction(user,replacement,button));assert.equal(executed.length,before+1);
+ const before=executed.length;await chooseEngine(user,replacement,button);assert.equal(executed.length,before+1);
 });

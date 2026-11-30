@@ -180,6 +180,20 @@ escaped and an id is never a live mention (`allowedMentions: { parse: [] }`).
 
 A long report is split across displays at line boundaries rather than cut, so
 nothing is dropped and every display stays under Discord's limit.
+
+The engine picker is two decisions, not one. Choosing an engine opens
+**Select Method**, which says what the two paths promise: **Deobfuscation**
+reconstructs source and returns the cleaned file plus its report, while
+**Dumper** observes the VM the way an environment logger does and returns a
+trace and captured buffers. `Dumper` opens **Select Dumper** with `Arena Env`
+(the generic logger, `.dump`) plus the family dumpers — `MoonVeil` (`.mnv`),
+`Luraph` (`.lph`), `SnowVeil` (`.snv`) — and only the one that matches the
+chosen engine is enabled, because dumping a Luraph file with the MoonVeil
+dumper would report the wrong family. `Back to engines` returns to the picker
+without losing the detected bytes. The picker itself is grouped (Lua VMs,
+bytecode and payloads, modern families) with a small label above each row and
+one button style: Secondary for a choice, Primary for the engine the detection
+actually named.
 `node scripts/preview-cards.js` writes `docs/cards.html` from the real builders
 (`--check` fails when a card breaks the shell) and
 `node scripts/preview-case-card.js` prints the moderation cards as text;

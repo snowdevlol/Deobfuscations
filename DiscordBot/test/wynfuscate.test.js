@@ -225,7 +225,10 @@ test('every dispatchable engine appears in the .deobf menu', () => {
   const root = path.join(__dirname, '..', 'src');
   const index = fs.readFileSync(path.join(root, 'index.js'), 'utf8');
   const components = fs.readFileSync(path.join(root, 'components.js'), 'utf8');
-  const mapped = [...index.matchAll(/\['([a-z0-9]+)', '(\.[a-z0-9]+)'\]/g)].map(match => match[1]);
+  // Only the dispatch map: the dumper map has commands of its own and is not a
+  // list of engines.
+  const dispatch = index.slice(index.indexOf('TOOL_COMMAND_FOR_KEY = new Map(['), index.indexOf(']);', index.indexOf('TOOL_COMMAND_FOR_KEY = new Map([')));
+  const mapped = [...dispatch.matchAll(/\['([a-z0-9]+)', '(\.[a-z0-9]+)'\]/g)].map(match => match[1]);
   const buttons = new Set([...components.matchAll(/\['([a-z0-9]+)', '/g)].map(match => match[1]));
   const missing = mapped.filter(key => !buttons.has(key));
   assert.deepStrictEqual(missing, [], `engines missing from .deobf: ${missing.join(', ')}`);

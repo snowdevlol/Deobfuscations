@@ -24,6 +24,9 @@ const {
   buildPingContainer,
   buildStatusContainer,
   buildEmojiContainer,
+  buildObfuscatorSelectionContainer,
+  buildMethodContainer,
+  buildDumperContainer,
 } = require('../src/components');
 const { buildCaseCard } = require('../src/case-card');
 const { setCardBrand } = require('../src/card');
@@ -64,6 +67,21 @@ const entries = [
       status: 'identified',
       candidates: [{ family: 'Hercules', confidence: 'medium', evidence: ['banner', 'shape'] }],
     }, 'en', t, { token: 'demo' })[0],
+  },
+  {
+    label: 'engine picker (.deobf)',
+    container: buildObfuscatorSelectionContainer({
+      status: 'identified',
+      candidates: [{ family: 'MoonVeil', confidence: 'high', evidence: ['banner'] }],
+    }, 'en', t, 'demo', 'mnv')[0],
+  },
+  {
+    label: 'step 2 — Select Method',
+    container: buildMethodContainer({ lang: 'en', t, token: 'demo', engineKey: 'mnv', family: 'MoonVeil' })[0],
+  },
+  {
+    label: 'step 3 — Select Dumper',
+    container: buildDumperContainer({ lang: 'en', t, token: 'demo', engineKey: 'mnv' })[0],
   },
   {
     label: '.help (page 1)',
@@ -168,7 +186,11 @@ function renderCard(container) {
       parts.push(`<div class="row">${url ? `<div class="avatar"><img src="${escapeHtml(url)}" alt=""></div>` : ''}<div class="body">${body}</div></div>`);
     } else if (component.type === 14) parts.push('<hr>');
     else if (component.type === 1) {
-      parts.push(`<div class="buttons">${component.components.map((button) => `<span class="button">${escapeHtml(button.label)}</span>`).join('')}</div>`);
+      parts.push(`<div class="buttons">${component.components.map((button) => {
+        const kind = button.style === 1 ? ' primary' : button.style === 4 ? ' danger' : '';
+        const off = button.disabled ? ' disabled' : '';
+        return `<span class="button${kind}${off}">${escapeHtml(button.label)}</span>`;
+      }).join('')}</div>`);
     } else if (component.type === 13) parts.push('<div class="file">attachment</div>');
   }
   return `<div class="card">${parts.join('\n')}</div>`;
@@ -211,6 +233,9 @@ const html = `<!doctype html>
   .avatar img { width:76px; height:76px; border-radius:50%; display:block; }
   .buttons { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 4px; }
   .button { background:#4e5058; border-radius:4px; padding:6px 14px; font-size:14px; color:#fff; }
+  .button.primary { background:#5865f2; }
+  .button.danger { background:#da373c; }
+  .button.disabled { opacity:.45; }
   .file { margin:8px 0; padding:8px; border:1px dashed var(--border); border-radius:6px; color:var(--muted); font-size:13px; }
   .gap { height:8px; }
   footer.page { color:var(--muted); font-size:13px; margin-top:30px; }

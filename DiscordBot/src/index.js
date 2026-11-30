@@ -55,6 +55,8 @@ const {
   buildErrorContainer,
   buildDetectionContainer,
   buildObfuscatorSelectionContainer,
+  buildMethodContainer,
+  buildDumperContainer,
   buildHelpContainer,
   buildSupportContainer,
   buildLanguageConfirmationContainer,
@@ -930,21 +932,64 @@ async function handleHelpPage(interaction) {
   return true;
 }
 
+// Which dumper command each family button runs. A dumper observes behaviour,
+// so it is a separate promise from deobfuscation and gets its own panel.
+const DUMPER_COMMANDS = new Map([
+  ['dump', '.dump'],
+  ['mnv', '.mnv'],
+  ['luraph', '.lph'],
+  ['snowveil', '.snv'],
+]);
+const DUMPER_MATCHES = new Map([
+  ['dump', () => true],
+  ['mnv', (engineKey) => engineKey === 'mnv'],
+  ['luraph', (engineKey) => engineKey === 'luraph'],
+  ['snowveil', (engineKey) => engineKey === 'snowveil'],
+]);
+
+/** Show a panel in place of the message that carries it. */
+async function showPanel(interaction, containers) {
+  const payload = withComponentsV2Flag({
+    components: containers.map((container) => container.toJSON()),
+    allowedMentions: { parse: [] },
+  });
+  await interaction.update(payload).catch(async () => {
+    await interaction.deferUpdate().catch(() => {});
+  });
+}
+
+/** Consume the pending selection and run `command` against the exact bytes. */
+async function runSelected(pending, token, command, interaction) {
+  pendingSelections.delete(token);
+  clearTimeout(pending.timer);
+  await interaction.deferUpdate();
+  const selected = selectionMessage(pending.message, pending.choice, command, interaction.message,
+    pending.input, pending.detectionStartedAt, pending.detection);
+  await handleMessage(selected);
+}
+
 async function handleObfuscatorSelection(interaction) {
-  if (!interaction?.isButton?.() || !/^(?:deobf-select|detect-deobf):/.test(String(interaction.customId))) return false;
+  const customId = String(interaction?.customId || '');
+  if (!interaction?.isButton?.() || !/^(?:deobf-select|detect-deobf|deobf-method|deobf-dumper):/.test(customId)) return false;
   if (interaction.guildId !== config.guildId) {
     await interaction.reply(textMessage('This server is not authorized.', {ephemeral: true}));
     return true;
   }
-  const parts = String(interaction.customId).split(':');
-  const [, token, requested] = parts;
+  const parts = customId.split(':');
+  const [prefix, token, requested] = parts;
   const pending = parts.length === 3 ? pendingSelections.get(token) : null;
   if (pending && Date.now() >= pending.expiresAt) {
     clearTimeout(pending.timer);
     pendingSelections.delete(token);
   }
+  const onPicker = prefix === 'deobf-select' || prefix === 'detect-deobf';
+  // A picker button must belong to this pending's kind; the later panels carry
+  // no engine of their own, so they only require that one was chosen.
+  const wrongPicker = onPicker && (prefix === 'detect-deobf'
+    ? pending?.kind !== 'detect' || requested !== 'auto'
+    : pending?.kind === 'detect');
   if (!pending || Date.now() >= pending.expiresAt || (pending.statusId && interaction.message?.id !== pending.statusId) ||
-      (parts[0] === 'detect-deobf' ? pending.kind !== 'detect' || requested !== 'auto' : pending.kind === 'detect')) {
+      wrongPicker || (!onPicker && !pending.toolKey)) {
     await interaction.reply(textMessage(t('detect_select_expired', getUserLanguage(interaction.user?.id)), {ephemeral: true}));
     return true;
   }
@@ -966,21 +1011,54 @@ async function handleObfuscatorSelection(interaction) {
     await interaction.reply(textMessage(t('detect_select_busy', pending.lang), {ephemeral: true}));
     return true;
   }
-  const toolKey = requested === 'auto' ? pending.recommendedTool : requested;
-  if (!TOOL_COMMAND_FOR_KEY.has(toolKey)) {
+
+  if (onPicker) {
+    const toolKey = requested === 'auto' ? pending.recommendedTool : requested;
+    if (!TOOL_COMMAND_FOR_KEY.has(toolKey)) {
+      await interaction.reply(textMessage(t('detect_select_expired', pending.lang), {ephemeral: true}));
+      return true;
+    }
+    if (pending.exfFlags?.length && toolKey !== 'exfuscator') {
+      await sendError(interaction.message, 'ExFuscator cleanup options require the ExFuscator engine.', pending.lang);
+      return true;
+    }
+    // The engine is chosen; the promise is not. Ask what to do with it before
+    // running anything.
+    pending.toolKey = toolKey;
+    const family = pending.detection?.candidates?.[0]?.family || null;
+    await showPanel(interaction, buildMethodContainer({
+      lang: pending.lang, t, token, engineKey: toolKey, family,
+    }));
+    return true;
+  }
+
+  if (prefix === 'deobf-method') {
+    if (requested === 'back') {
+      pending.toolKey = null;
+      await showPanel(interaction, buildObfuscatorSelectionContainer(
+        pending.detection, pending.lang, t, token, pending.recommendedTool));
+      return true;
+    }
+    if (requested === 'dumper') {
+      await showPanel(interaction, buildDumperContainer({ lang: pending.lang, t, token, engineKey: pending.toolKey }));
+      return true;
+    }
+    if (requested !== 'deobf') {
+      await interaction.reply(textMessage(t('detect_select_expired', pending.lang), {ephemeral: true}));
+      return true;
+    }
+    const command = TOOL_COMMAND_FOR_KEY.get(pending.toolKey) + (pending.exfFlags?.length ? ' ' + pending.exfFlags.join(' ') : '');
+    await runSelected(pending, token, command, interaction);
+    return true;
+  }
+
+  // A dumper: generic, or the one that belongs to this engine.
+  const matches = DUMPER_MATCHES.get(requested);
+  if (!matches || !DUMPER_COMMANDS.has(requested) || !matches(pending.toolKey)) {
     await interaction.reply(textMessage(t('detect_select_expired', pending.lang), {ephemeral: true}));
     return true;
   }
-  pendingSelections.delete(token);
-  clearTimeout(pending.timer);
-  await interaction.deferUpdate();
-  if (pending.exfFlags?.length && toolKey !== 'exfuscator') {
-    await sendError(interaction.message, 'ExFuscator cleanup options require the ExFuscator engine.', pending.lang);
-    return true;
-  }
-  const command = TOOL_COMMAND_FOR_KEY.get(toolKey) + (pending.exfFlags?.length ? ' ' + pending.exfFlags.join(' ') : '');
-  const selected = selectionMessage(pending.message, pending.choice, command, interaction.message, pending.input, pending.detectionStartedAt, pending.detection);
-  await handleMessage(selected);
+  await runSelected(pending, token, DUMPER_COMMANDS.get(requested), interaction);
   return true;
 }
 

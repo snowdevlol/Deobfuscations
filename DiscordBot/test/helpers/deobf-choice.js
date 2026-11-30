@@ -7,7 +7,23 @@ const { SUPPORTED_LANGUAGES, t } = require('../../src/i18n');
 // on a Unicode character that the bot no longer prints.
 const FAILURE_MARKERS = [...SUPPORTED_LANGUAGES].map((lang) => t('status_failed', lang));
 
+/** Every button in a payload, however deeply nested. */
+function buttonsIn(payload) {
+  const out = [];
+  const walk = (node) => {
+    if (!node || typeof node !== 'object') return;
+    if (node.type === 2) out.push(node);
+    for (const child of node.components || []) walk(child);
+  };
+  for (const component of payload?.components || []) walk(component);
+  return out;
+}
+
 // Exercise the real button path in message tests that used to auto-run .deobf.
+//
+// The picker is two steps now: the engine, then the method. This walks both, so
+// a test that only cares about the output still goes through the same buttons a
+// person presses.
 async function runWithDeobfChoice(handleMessage, handleSelection, message, engine = 'auto') {
   if (!String(message.content).startsWith('.deobf')) return handleMessage(message);
   let selection;
@@ -28,7 +44,23 @@ async function runWithDeobfChoice(handleMessage, handleSelection, message, engin
   if (!selection) return;
   const button = selection.find(item => item.custom_id.endsWith(':' + engine));
   if (!button || button.disabled) throw new Error('Expected enabled deobfuscator choice');
-  await handleSelection({ isButton: () => true, customId: button.custom_id, guildId: message.guildId, user: message.author,
-    message: status, deferUpdate: async () => {}, reply: async () => { throw new Error('Unexpected selection rejection'); } });
+
+  const panels = [];
+  const click = customId => ({
+    isButton: () => true,
+    customId,
+    guildId: message.guildId,
+    user: message.author,
+    message: status,
+    deferUpdate: async () => {},
+    reply: async () => { throw new Error('Unexpected selection rejection'); },
+    update: async payload => { panels.push(payload); },
+  });
+
+  await handleSelection(click(button.custom_id));
+  const panel = panels.at(-1);
+  const method = panel && buttonsIn(panel).find(item => item.custom_id.endsWith(':deobf'));
+  if (!method) throw new Error('Expected the method panel after choosing an engine');
+  await handleSelection(click(method.custom_id));
 }
-module.exports = {runWithDeobfChoice};
+module.exports = { runWithDeobfChoice };

@@ -1,5 +1,6 @@
 'use strict';
 const test = require('node:test');
+const {chooseMethod} = require('./helpers/method');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -49,29 +50,29 @@ test('.detect identifies AZT and its owner-only action runs the original bytes',
   const e = setup('azt-detect', '.detect', sample(2)); await handleMessage(e.message);
   const b = buttons(e.edits.at(-1)).find(x => x.custom_id.startsWith('detect-deobf:'));
   assert.ok(b); assert.equal(b.disabled, false); assert.match(JSON.stringify(e.edits.at(-1)), /AZT/);
-  await handleObfuscatorSelection(interaction('not-owner', e.status, b)); assert.equal(e.sent.length, 0);
-  await handleObfuscatorSelection(interaction(e.message.author.id, e.status, b)); verify(e, 'Sapphire');
-  await handleObfuscatorSelection(interaction(e.message.author.id, e.status, b)); assert.equal(e.sent.length, 1);
+  await chooseMethod(handleObfuscatorSelection, interaction('not-owner', e.status, b)); assert.equal(e.sent.length, 0);
+  await chooseMethod(handleObfuscatorSelection, interaction(e.message.author.id, e.status, b)); verify(e, 'Sapphire');
+  await chooseMethod(handleObfuscatorSelection, interaction(e.message.author.id, e.status, b)); assert.equal(e.sent.length, 1);
 });
 test('.deobf offers AZT and suggestion processes the third sample', async () => {
   const e = setup('azt-suggestion', '.deobf', sample(3)); await handleMessage(e.message);
   const bs = buttons(e.edits.at(-1));
   assert.ok(bs.find(x => x.custom_id.endsWith(':azt')));
   const b = bs.find(x => x.custom_id.endsWith(':auto')); assert.ok(b); assert.equal(b.disabled, false);
-  await handleObfuscatorSelection(interaction(e.message.author.id, e.status, b)); verify(e, 'AZT gamma');
+  await chooseMethod(handleObfuscatorSelection, interaction(e.message.author.id, e.status, b)); verify(e, 'AZT gamma');
 });
 test('.deobf manual AZT button runs the selected engine', async () => {
   const e = setup('azt-manual', '.deobf', sample(1)); await handleMessage(e.message);
   const b = buttons(e.edits.at(-1)).find(x => x.custom_id.endsWith(':azt'));
   assert.ok(b); assert.notEqual(b.disabled, true);
-  await handleObfuscatorSelection(interaction(e.message.author.id, e.status, b)); verify(e, 'AZT alpha');
+  await chooseMethod(handleObfuscatorSelection, interaction(e.message.author.id, e.status, b)); verify(e, 'AZT alpha');
 });
 test('profile match with invalid checksum gets no attachment', async () => {
   const source = sample(1).toString('utf8').replace(/t=\{(\d+),/, (_, n) => `t={${(Number(n) + 1) % 65536},`);
   const e = setup('azt-invalid', '.detect', Buffer.from(source)); await handleMessage(e.message);
   const b = buttons(e.edits.at(-1)).find(x => x.custom_id.startsWith('detect-deobf:'));
   assert.ok(b); assert.equal(b.disabled, false);
-  await handleObfuscatorSelection(interaction(e.message.author.id, e.status, b));
+  await chooseMethod(handleObfuscatorSelection, interaction(e.message.author.id, e.status, b));
   assert.equal(e.sent.length, 0);
   assert.match(JSON.stringify(e.edits.at(-1)), /Unsupported, modified, malformed/i);
 });

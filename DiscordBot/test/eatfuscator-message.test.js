@@ -1,5 +1,6 @@
 'use strict';
 const test=require('node:test'), assert=require('node:assert/strict');
+const {chooseMethod} = require('./helpers/method');
 const fs=require('node:fs'), path=require('node:path');
 const download=require('../src/download');
 const fixture=fs.readFileSync(path.resolve(__dirname,'../../Eatfuscator/tests/fixtures/v050_sample_aliasing.lua'));
@@ -35,7 +36,7 @@ test('deobf Eatfuscator button sends the real warned pseudocode from the same by
   await handleMessage(message);
   const button=edits.at(-1).components.flatMap(c=>c.components||[]).flatMap(c=>c.components||[]).find(c=>c.type===2 && c.custom_id.endsWith(':eat'));
   assert.ok(button);
-  await handleObfuscatorSelection({isButton:()=>true,customId:button.custom_id,guildId:message.guildId,user:{id:message.author.id},message:status,deferUpdate:async()=>{},reply:async()=>{}});
+  await chooseMethod(handleObfuscatorSelection, {isButton:()=>true,customId:button.custom_id,guildId:message.guildId,user:{id:message.author.id},message:status,deferUpdate:async()=>{},reply:async()=>{}});
   assert.equal(sent.length,1,JSON.stringify(edits));
   assert.deepEqual(sent[0].files.map(f=>f.name),['sample_aliasing.eat.pseudo.lua']);
   assert.match(sent[0].files[0].bytes.toString(),/function prototype_0/);
