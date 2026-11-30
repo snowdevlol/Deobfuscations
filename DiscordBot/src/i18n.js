@@ -318,7 +318,7 @@ const translations = {
     err_snv_clean_failed: 'The comment-free trace could not be verified or contains no code; no output was attached.',
     status_snv_note: 'SnowVeil Dumper in --behavior mode uses the .dump Luau simulation; observations are partial and do not establish source recovery or bypass.',
     status_snv_dump: 'SnowVeil dump ({version}): {slices} payload slice(s), {decoded} decoded ({bytes} bytes), {captured} bounded sandbox buffer(s). Anatomy and observations only; not recovered source and not a bypass.',
-    status_snv_decoded: 'The text the sandbox watched the wrapper\'s decoder produce is attached separately ({bytes} bytes). It is the decoder\'s output, not verified original source, and must not be executed.',
+    status_snv_decoded: 'The decoder text the sandbox observed is attached separately ({bytes} bytes). It is a prefix of a larger stream, not recovered source, and must not be executed.',
     help_cmd_ping: '`.ping` — Gateway heartbeat, how long this reply took, uptime, and how busy the single worker is. It runs no engine and reads no file.',
     help_cmd_status: '`.status` — Which engines answer, which answer with known gaps, and which are still in development in this deployment. Reads the checkout only; runs no engine.',
     help_cmd_guard: '`.guard status [@member]` / `.guard reset @member` — Administrators: see the abuse guard or lift it. Accounts that flood the bot, probe the parser, fetch unsafe addresses or upload hostile code get a 5-minute command block, then 30 minutes, then a permanent one.',

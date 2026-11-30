@@ -68,35 +68,6 @@ const LUAU_DUMPER_CANDIDATES = [
   path.join(REPO_ROOT, 'Env', 'luau-dumper.js'),
   path.join(process.env.TOOLS_ROOT || path.join(REPO_ROOT, 'tools'), 'Env', 'luau-dumper.js'),
 ];
-// A Luraph wrapper decompresses its own payload through EncodingService before
-// it can run anything, and this sandbox has no synchronous host call to fetch
-// those bytes at run time. They are recovered from the same file instead: the
-// compressed stream is matched by length, head and tail, so a build that ships a
-// different stream simply does not match and gets nothing. Nothing here decrypts
-// or patches the wrapper, and a stream that does not decompress is left out.
-function recoverEnvelopePayload(source, options = {}) {
-  if (options.payload === false) return null;
-  try {
-    const envelope = require('./luraph-dumper');
-    if (!envelope.detectVersion(source)) return null;
-    const result = envelope.unpackEnvelope(source);
-    const entries = [];
-    for (const stream of result.streams) {
-      if (!stream.bytes || !stream.packedBytes) continue;
-      if (stream.bytes.length * 2 > 8 * 1024 * 1024) continue;
-      entries.push({
-        plainHex: stream.bytes.toString('hex'),
-        length: stream.packedBytes.length,
-        headHex: stream.packedBytes.subarray(0, 16).toString('hex'),
-        tailHex: stream.packedBytes.subarray(-16).toString('hex'),
-      });
-    }
-    return entries.length ? entries : null;
-  } catch {
-    return null;
-  }
-}
-
 function dumpWithLuau(source, options) {
   // `exploreCallbacks` used to be legacy-only. Both backends can now replay a
   // registered callback, so the Luau path treats the flag as a request for its
@@ -109,14 +80,9 @@ function dumpWithLuau(source, options) {
   let backend;
   try { backend = require(target); }
   catch (cause) { throw Object.assign(new Error('Arena Env Luau backend is unavailable.'), {code: 'DUMPER_UNAVAILABLE', cause}); }
-  const payload = Array.isArray(normalized.payload) ? normalized.payload : recoverEnvelopePayload(source, normalized);
-  const request = payload && payload.length ? {...normalized, payload} : normalized;
-  return Promise.resolve(backend.dumpLuau(source, request)).then((result) => {
+  return Promise.resolve(backend.dumpLuau(source, normalized)).then((result) => {
     if (exploreAlias && result && result.stats && result.stats.diagnostics) {
       result.stats.diagnostics.exploreCallbacks = 'aliased-to-exploreEvents';
-    }
-    if (payload && payload.length && result && result.stats && result.stats.diagnostics) {
-      result.stats.diagnostics.envelopeRecovered = payload.map((entry) => ({compressedBytes: entry.length}));
     }
     return result;
   });
