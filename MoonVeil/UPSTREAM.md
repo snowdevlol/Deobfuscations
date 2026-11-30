@@ -4,7 +4,16 @@
 - Commit: `6a20a2463bc2e789010e62b55bb6a8d73784bcbc` (2026-11-28)
 - Licence: MIT, retained in `LICENSE` (author: LeakD, https://leakd.fr)
 
-Vendored unmodified, source only (`bin/`, `obj/` excluded).
+Vendored source only (`bin/`, `obj/` excluded), with the single local change
+listed below.
+
+## Local changes
+
+1. `MoonVeil/Cli/Program.cs` reads `MOONVEIL_WORKDIR` and falls back to
+   `<binary dir>/work`. Upstream always wrote its dump scratch space next to the
+   binary, which a multi-tenant bot cannot allow: concurrent submissions would
+   share one directory. `DiscordBot/src/moonveil-engine.js` sets that variable to
+   a fresh per-run directory and deletes it afterwards.
 
 ## Why it is opt-in
 
@@ -25,3 +34,32 @@ cd MoonVeil && dotnet build MoonVeil.slnx -c Release
 The bot finds `MoonVeil/bin/<Configuration>/net*/MoonVeil.dll` (or
 `MoonVeil/MoonVeil/bin/...`), or an explicit `MOONVEIL_EXECUTABLE` /
 `MOONVEIL_DLL`, and needs `luau` on PATH or `LUAU_BIN` set.
+
+## How the image ships it
+
+`DiscordBot/Dockerfile` builds this project in a `mcr.microsoft.com/dotnet/sdk:10.0`
+stage (`dotnet publish -c Release -r linux-x64 --self-contained true`,
+single file), copies the published tree to `/app/tools/moonveil/`, and ships the
+`luau` interpreter from the `luau-lang/luau` release archive as
+`/usr/local/bin/luau`. The runtime stage then sets:
+
+```sh
+MOONVEIL_EXECUTABLE=/app/tools/moonveil/MoonVeil
+MOONVEIL_CS_ENABLED=1
+LUAU_BIN=/usr/local/bin/luau
+```
+
+`dump_prelude.luau` and `mock.luau` are `CopyToOutputDirectory` items, so they
+land next to the published binary where the CLI expects them. The image also
+creates `<binary dir>/work` as `node` for anyone running the CLI by hand; the bot
+does not use it, because it sets `MOONVEIL_WORKDIR` to a per-run directory and
+serialises runs so two submissions cannot read each other's dump.
+
+The image also refuses to build quietly into a broken state: it checks the
+published binary, both `.luau` files, the interpreter, the CLI's usage exit code,
+and finally `moonveil-engine.availability()` inside the finished stage.
+
+To run MoonVeil outside this image, build it yourself and point
+`MOONVEIL_EXECUTABLE`/`MOONVEIL_DLL` and `LUAU_BIN` at the results; without those
+the bot falls back to the static engine in `LuauVMP/`, whose output reports the
+instructions and string decryptions it could not map.

@@ -201,9 +201,11 @@ const ENGINE_GROUPS = [
 
 // Which dumper serves which engine: a dumper observes what the VM does, it does
 // not rebuild source, so only the one that matches the family is offered.
+// MoonVeil is deliberately absent: its vendored CLI is a deobfuscator, so it
+// belongs to the Deobfuscation path. Offering it here would have run the
+// deobfuscator and called the recovered source a behaviour trace.
 const DUMPERS = [
   { key: 'dump', label: 'Arena Env', command: '.dump', generic: true },
-  { key: 'mnv', label: 'MoonVeil', command: '.mnv', engineKey: 'mnv' },
   { key: 'luraph', label: 'Luraph', command: '.lph', engineKey: 'luraph' },
   { key: 'snowveil', label: 'SnowVeil', command: '.snv', engineKey: 'snowveil' },
 ];
@@ -281,7 +283,7 @@ function buildObfuscatorSelectionContainer(report, lang, t, token, recommendedTo
 function buildMethodContainer({ lang, t, token, engineKey, family = null, recommendedTool = null }) {
   const label = ENGINE_LABELS.get(engineKey) || engineKey;
   // The environment logger works on any input; a family dumper is the extra
-  // that only exists for MoonVeil, Luraph and SnowVeil.
+  // that only exists for Luraph and SnowVeil.
   const familyDumpers = DUMPERS.filter((dumper) => dumper.engineKey === engineKey).map((dumper) => dumper.label);
   const dumper = hasDumper(engineKey);
   const rows = [new ActionRowBuilder().addComponents(
@@ -332,7 +334,10 @@ function buildDumperContainer({ lang, t, token, engineKey }) {
       row(t('card_row_engine', lang), escapeMarkdown(ENGINE_LABELS.get(engineKey) || engineKey)),
       row(t('card_row_dumper', lang), matching.map((dumper) => dumper.label).join(', ')),
     ],
-    blocks: [block(t('card_block_note', lang), t('dumper_note', lang))],
+    blocks: [
+      block(t('card_block_note', lang), t('dumper_note', lang)),
+      ...(engineKey === 'mnv' ? [block(t('method_deobf_title', lang), t('dumper_moonveil_hint', lang))] : []),
+    ],
     rows,
   })];
 }

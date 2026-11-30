@@ -103,6 +103,32 @@ test('the Docker runtime image bundles the Goofy v11 preflight and parser', () =
   assert.match(dockerfile, /test -s \/app\/tools\/GoofyScrator\/deobf\.py/);
 });
 
+test('the Docker runtime image builds MoonVeil and ships the luau interpreter it needs', () => {
+  const dockerfile = fs.readFileSync(path.join(__dirname, '..', 'Dockerfile'), 'utf8');
+  // The deobfuscator is built, not assumed: a .NET 10 stage publishes it, the
+  // luau REPL comes from the same release archive as the compiler tools, and the
+  // runtime stage wires both up before any smoke test runs.
+  assert.match(dockerfile, /FROM mcr\.microsoft\.com\/dotnet\/sdk:10\.0 AS moonveil-build/);
+  assert.match(dockerfile, /COPY MoonVeil\/MoonVeil\/MoonVeil\.csproj/);
+  assert.match(dockerfile, /dotnet publish MoonVeil\/MoonVeil\.csproj[\s\S]*?-p:PublishSingleFile=true/);
+  assert.match(dockerfile, /test -s \/out\/MoonVeil/);
+  assert.match(dockerfile, /test -s \/out\/dump_prelude\.luau/);
+  assert.match(dockerfile, /test -s \/out\/mock\.luau/);
+  assert.match(dockerfile, /COPY --from=moonveil-build --chown=node:node \/out\/ \/app\/tools\/moonveil\//);
+  assert.match(dockerfile, /mkdir -p \/app\/tools\/moonveil\/work/);
+  assert.match(dockerfile, /COPY --from=luau-tools --chown=node:node \/out\/luau \/usr\/local\/bin\/luau/);
+  assert.match(dockerfile, /MOONVEIL_EXECUTABLE=\/app\/tools\/moonveil\/MoonVeil/);
+  assert.match(dockerfile, /MOONVEIL_CS_ENABLED=1/);
+  assert.match(dockerfile, /LUAU_BIN=\/usr\/local\/bin\/luau/);
+  // A broken MoonVeil must fail the build, not ship as a silent downgrade.
+  assert.match(dockerfile, /require\('\/app\/src\/moonveil-engine'\)\.availability\(\)/);
+  const publish = dockerfile.indexOf('dotnet publish MoonVeil/MoonVeil.csproj');
+  const copy = dockerfile.indexOf('COPY --from=moonveil-build');
+  const env = dockerfile.indexOf('MOONVEIL_CS_ENABLED=1');
+  const smoke = dockerfile.indexOf("require('/app/src/moonveil-engine').availability()");
+  assert.ok(publish > 0 && env > publish && copy > env && smoke > copy, 'build → enable → copy → verify');
+});
+
 test('Docker creates a node-owned access state directory before dropping privileges and smoke-tests it', () => {
   const dockerfile = fs.readFileSync(path.join(__dirname, '..', 'Dockerfile'), 'utf8');
   const setup = dockerfile.indexOf('RUN mkdir -p /app/data && chown node:node /app/data && chmod 700 /app/data');

@@ -142,7 +142,8 @@ test('an engine without a family dumper still offers the environment logger', as
   const second = await press('method-nodumper', entry.status, dumper);
   const byLabel = Object.fromEntries(buttons(second.updates.at(-1)).map(button => [button.label, button]));
   assert.equal(byLabel['Arena Env'].disabled, false);
-  for (const family of ['MoonVeil', 'Luraph', 'SnowVeil']) assert.equal(byLabel[family].disabled, true, family);
+  for (const family of ['Luraph', 'SnowVeil']) assert.equal(byLabel[family].disabled, true, family);
+  assert.equal(byLabel.MoonVeil, undefined, 'MoonVeil is a deobfuscator, not a dumper');
 });
 
 test('Dumper opens the dumper panel with only the matching family enabled', async () => {
@@ -160,14 +161,14 @@ test('Dumper opens the dumper panel with only the matching family enabled', asyn
   const byLabel = Object.fromEntries(buttons(shown).map(button => [button.label, button]));
   assert.equal(byLabel['Arena Env'].disabled, false, 'the generic environment logger is always available');
   assert.equal(byLabel.Luraph.disabled, false, 'Luraph matches this engine');
-  assert.equal(byLabel.MoonVeil.disabled, true);
+  assert.equal(byLabel.MoonVeil, undefined, 'MoonVeil is not offered as a dumper');
   assert.equal(byLabel.SnowVeil.disabled, true);
   assert.equal(executed.length, 0, 'opening the panel still runs nothing');
 });
 
 test('each dumper runs its own command on the detected bytes', async () => {
   const cases = [
-    { engine: 'mnv', family: 'MoonVeil', button: 'MoonVeil', tool: 'mnv' },
+    { engine: 'mnv', family: 'MoonVeil', button: 'Arena Env', tool: 'dump' },
     { engine: 'luraph', family: 'Luraph', button: 'Luraph', tool: 'luraph' },
     { engine: 'snowveil', family: 'SnowVeil', button: 'SnowVeil', tool: 'dump' },
     { engine: 'hercules', family: 'Hercules', button: 'Arena Env', tool: 'dump' },
@@ -187,6 +188,28 @@ test('each dumper runs its own command on the detected bytes', async () => {
     assert.deepEqual(executed.map(entry => entry.tool), [item.tool], `${item.engine} runs ${item.tool}`);
     assert.equal(executed[0].source, 'return 1', `${item.engine} reuses the detected bytes`);
   }
+});
+
+test('MoonVeil points at Deobfuscation instead of pretending its CLI is a dumper', async () => {
+  report = { status: 'identified', candidates: [{ family: 'MoonVeil', confidence: 'high', evidence: ['banner'] }] };
+  executed = [];
+  const entry = makeMessage('dumper-moonveil');
+  await handleMessage(entry.message);
+  const panel = await openPanel('dumper-moonveil', entry, 'mnv');
+  const dumper = buttons(panel.updates.at(-1)).find(button => button.custom_id.endsWith(':dumper'));
+  assert.equal(dumper.disabled, false, 'the environment logger is still reachable');
+  const second = await press('dumper-moonveil', entry.status, dumper);
+  const shown = second.updates.at(-1);
+  const byLabel = Object.fromEntries(buttons(shown).map(button => [button.label, button]));
+  assert.equal(byLabel.MoonVeil, undefined, 'the deobfuscator is not listed among dumpers');
+  assert.equal(byLabel['Arena Env'].disabled, false);
+  assert.match(texts(shown), /deobfuscator/, 'the panel says where MoonVeil lives');
+  assert.equal(executed.length, 0);
+  // A forged MoonVeil dumper id cannot start the deobfuscator either.
+  const forged = { ...dumper, custom_id: `deobf-dumper:dumper-moonveil:mnv` };
+  const third = await press('dumper-moonveil', entry.status, forged);
+  assert.deepEqual(executed, [], 'a forged MoonVeil dumper runs nothing');
+  assert.ok(third.replies.length > 0, 'the forged id is refused');
 });
 
 test('a dumper for another family cannot be forged into the run', async () => {
