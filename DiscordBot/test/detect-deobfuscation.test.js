@@ -109,7 +109,7 @@ test('unknown, conflicting, unsupported and malformed multi-candidate reports ne
   const reports = [
     {status:'unknown', candidates:[]},
     {status:'conflict', candidates:[{family:'Hercules', confidence:'low', evidence:[]}, {family:'Luast', confidence:'low', evidence:[]}]},
-    {status:'identified', candidates:[{family:'MoonVeil', confidence:'low', evidence:[]}]},
+    {status:'identified', candidates:[{family:'SnowVeil', confidence:'low', evidence:[]}]},
     {status:'identified', candidates:[{family:'Hercules', confidence:'low', evidence:[]}, {family:'Luast', confidence:'low', evidence:[]}]},
   ];
   jobs = [];

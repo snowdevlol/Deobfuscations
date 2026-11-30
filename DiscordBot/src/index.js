@@ -116,10 +116,15 @@ const DEOBF_DETECTION = [
 ];
 
 const FAMILY_TO_TOOL = new Map([
-  ['IronBrew 2', 'ironbrew2'], ['IronBrew', 'ironbrew2'], ['IronBrew-like', 'ironbrew2'], ['AZT', 'azt'], ['PHS1XO', 'phs1xo'], ['MoonVeil v1.4.5', 'mnv'], ['Luraph v14.3', 'luraph'], ['Luraph v14.7', 'luraph'], ['PSU', 'psu'], ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
+  ['IronBrew 2', 'ironbrew2'], ['IronBrew', 'ironbrew2'], ['IronBrew-like', 'ironbrew2'], ['AZT', 'azt'], ['PHS1XO', 'phs1xo'], ['MoonVeil v1.4.5', 'mnv'], ['MoonVeil', 'mnv'], ['Luraph v14.3', 'luraph'], ['Luraph v14.7', 'luraph'], ['PSU', 'psu'], ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
   ['Luast', 'luast'], ['Goofy', 'goofy'], ['Clyde', 'clyde'], ['MoonSec V2', 'moonsecv2'], ['MoonSec V3', 'moonsec'],
   ['LuaObfuscator', 'luaobfuscator'], ['ExFuscator', 'exfuscator'], ['IronVeil', 'ironveil'], ['77fuscator', 'f77'], ['rbx.lol', 'rbxlol'], ['Obscura', 'obscura'],
 ]);
+// The detector names a specific version when it can prove one ("MoonVeil
+// v1.4.5") and the plain family otherwise; the vendored CLI is the only engine
+// for either, and it reads 1.3.1 through 1.4.5.
+const engineForFamily = family => (typeof family === 'string' ? FAMILY_TO_TOOL.get(family) || null : null);
+
 const TOOL_COMMAND_FOR_KEY = new Map([
   ['ironbrew2', '.ib2'], ['azt', '.azt'], ['phs1xo', '.phs'], ['mnv', '.mnv'], ['psu', '.psu'], ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
   ['moonsecv2', '.ms2'], ['moonsec', '.ms3'], ['wearedevs', '.wrd'],
@@ -1620,7 +1625,7 @@ async function handleMessage(message) {
       // Detection is advisory. Offer the automatic action only for exactly
       // one supported family; never guess for unknown/conflicting evidence.
       const candidate = report.status === 'identified' && report.candidates?.length === 1 ? report.candidates[0] : null;
-      const recommendedTool = candidate ? FAMILY_TO_TOOL.get(candidate.family) || null : null;
+      const recommendedTool = engineForFamily(candidate?.family);
       let token = null;
       let reason = recommendedTool ? null : 'detect_action_unavailable';
       if (recommendedTool) {
@@ -1691,7 +1696,7 @@ async function handleMessage(message) {
       catch { throw Object.assign(new Error('invalid UTF-8'), { code: 'INVALID_UTF8' }); }
       const detected = await detectStatic(source, { timeoutMs: Math.min(config.processTimeoutMs, 15000) });
       const candidate = detected.status === 'identified' && detected.candidates?.length === 1 ? detected.candidates[0] : null;
-      const recommendedTool = candidate ? FAMILY_TO_TOOL.get(candidate.family) || null : null;
+      const recommendedTool = engineForFamily(candidate?.family);
       for (const [oldToken, old] of pendingSelections) {
         if (old.userId === message.author.id) { clearTimeout(old.timer); pendingSelections.delete(oldToken); }
       }
@@ -2361,6 +2366,7 @@ module.exports = {
   safeOutputName,
   userError,
   detectEngine,
+  engineForFamily,
   IS_COMPONENTS_V2,
   isToolCommand,
 };

@@ -390,3 +390,14 @@ test('the SnowVeil generator banner names the family', () => {
   assert.strictEqual(result.candidates[0].confidence, 'low');
   assert.deepStrictEqual(family('local s = "generated using SnowVeil"\nreturn s'), []);
 });
+
+test('every MoonVeil the detector can name leads to the one Mnv engine', () => {
+  // The detector proves a version only for the 1.4.5 banner; older builds come
+  // back as the plain family. Both must reach `.mnv`, because the vendored CLI
+  // is the only engine for the format and it reads 1.3.1 through 1.4.5.
+  const index = require('../src/index');
+  assert.equal(index.engineForFamily('MoonVeil'), 'mnv');
+  assert.equal(index.engineForFamily('MoonVeil v1.4.5'), 'mnv');
+  assert.equal(index.engineForFamily('MoonVeil 2.0.26'), null, 'an unproven variant is not guessed');
+  assert.equal(index.engineForFamily(undefined), null);
+});

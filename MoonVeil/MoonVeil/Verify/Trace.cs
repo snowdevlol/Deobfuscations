@@ -34,7 +34,7 @@ internal static class Trace
     private static readonly Regex SetRe = new(@"^set (""[^""]*"") (""[^""]*"") ");
     private static readonly Regex ForErrRe = new(@"^error ""invalid 'for' [^""]*""$");
     private static readonly Regex ChunkRe = new(@"local\s+[\w,\s]+=\s*(?:type|getmetatable|pairs|bit32\s*\.\s*bxor)(?:\s*,\s*(?:type|getmetatable|pairs|bit32\s*\.\s*bxor)){3}");
-    private static readonly Regex EntryRe = new(@"(?:=\(function|local function [A-Za-z_]\w*)\(([A-Za-z_]\w*),([A-Za-z_]\w*)\)\1=([A-Za-z_]\w*)\(\1\)");
+    private static readonly Regex EntryRe = new(@"(?:=\s*\(\s*function|local\s+function\s+[A-Za-z_]\w*)\s*\(\s*([A-Za-z_]\w*)\s*,\s*([A-Za-z_]\w*)\s*\)\s*\1\s*=\s*([A-Za-z_]\w*)\s*\(\s*\1\s*\)");
     private static readonly HashSet<string> PureMethods = new(StringComparer.Ordinal)
     {
         "FindFirstChild", "FindFirstChildOfClass", "FindFirstChildWhichIsA", "FindFirstAncestor",

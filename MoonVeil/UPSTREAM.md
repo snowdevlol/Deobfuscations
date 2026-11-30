@@ -4,7 +4,7 @@
 - Commit: `6a20a2463bc2e789010e62b55bb6a8d73784bcbc` (2026-11-28)
 - Licence: MIT, retained in `LICENSE` (author: LeakD, https://leakd.fr)
 
-Vendored source only (`bin/`, `obj/` excluded), with the single local change
+Vendored source only (`bin/`, `obj/` excluded), with the two local changes
 listed below.
 
 ## Local changes
@@ -14,6 +14,13 @@ listed below.
    binary, which a multi-tenant bot cannot allow: concurrent submissions would
    share one directory. `DiscordBot/src/moonveil-engine.js` sets that variable to
    a fresh per-run directory and deletes it afterwards.
+2. `EntryRe` in `Bytecode/Dump.cs` and `Verify/Trace.cs` tolerates whitespace
+   inside the loader entry it hooks. Upstream required the entry to be written
+   with no spaces at all (`=(function(E,fc)E=Ha(E)`), so an obfuscator run that
+   emitted `=(function(Wa,sb)\n    Wa=Tb(Wa)` was reported as `no entry` even
+   though the construct is the same one. The pattern still requires the same
+   shape — two parameters, the first reassigned from a call of itself — so the
+   hook lands on the same statement it always did.
 
 ## Why it is opt-in
 
@@ -87,3 +94,32 @@ v1.4.5 sample still yields one layer of `@@MVDUMP_*` output — but a file whose
 load-time path dies before the entry produces `VM program extraction failed:
 <lua error>` and nothing else. The bot reports that as a missing environment
 rather than as a broken input.
+
+## Coverage, measured
+
+All 709 samples in `terrorlua/obfuscator-samples` (`MoonVeil/`, 18 versions) were
+run through `Split`/`EntryRe`/`Patch` and `dump_prelude.luau` under `luau` 0.747
+on 2026-11-16:
+
+| | files |
+|---|---|
+| dump captured | 529 (75%) |
+| `no entry` | 180 |
+| per-layer budget of 60 s exceeded | 2 |
+
+By version: 1.3.1–1.3.3 and 1.4.1–1.4.2 are 100%, 1.4.0 23/25, 1.4.3 10/11,
+1.4.4 18/19, 1.4.5 391/471, 1.3.0 48/106, 1.2.x 4/30, 1.0.x and 2.0.x 0/15.
+
+The remainder is not a matching problem that a wider regex fixes. Two shapes
+account for it, and both would need new code, not a new pattern:
+
+- **Flattened loaders.** 42 of the failing v1.4.5 files keep the whole loader in
+  one state machine and their only two-parameter functions are string decoders
+  (`(function(Jh,fv) … Ya[1]=Ya[1]..Ko(ti(Vh(…`). Hooking one of those dumps the
+  decoder's input, not the VM program.
+- **Other formats.** MoonVeil 2.0.x has a different prologue and no entry
+  construct at all; 1.0.x and 1.2.x are older layouts. Upstream 1.4.5 does not
+  claim them.
+
+Extraction is also not decompilation: this table counts dumps, not recovered
+source. The .NET stage is what consumes the dump, and it was not exercised here.

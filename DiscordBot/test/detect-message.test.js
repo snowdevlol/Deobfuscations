@@ -25,7 +25,10 @@ test('Discord .detect handles attachment, URL, and replied attachment/URL withou
       reply: async () => ({ editable: true, edit: async payload => edits.push(payload) }),
     };
     await handleMessage(message);
-    assert.equal(edits.length, 1);
+    // MoonVeil is a supported family now, so the handler also tries to attach
+    // the Deobfuscation button; this fake cannot carry it and the report is
+    // edited once more to say so. The report itself is the first edit.
+    assert.ok(edits.length >= 1);
     const content = JSON.stringify(edits[0]);
     assert.match(content, /MoonVeil/);
     assert.match(content, /confidence: low/);
