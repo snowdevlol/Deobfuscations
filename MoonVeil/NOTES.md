@@ -401,3 +401,44 @@ handler number itself is produced by the chunk's constant decoder (`a.c`) rather
 than sitting in the stream. That is why no opcode number in the stream can be
 matched to a statement by reading alone — and it is what the next step has to
 undo.
+
+### The instruction stream
+
+`DiscordBot/src/moonveil-opmap.js` reads the stream without running it:
+
+| offset | what |
+| --- | --- |
+| 1 | version, must be `1` |
+| 2..5 | four header bytes (`03 00 00 08` in the 2.0.5-beta sample) |
+| 5.. | instructions |
+
+An instruction is an opcode byte followed by its operands, and **every number is
+a 7-bit little-endian varint**: `value |= (byte & 0x7F) << shift`, with the high
+bit meaning "one more group". The interpreter says so itself — it accumulates
+with `bit32.bor(value, bit32.band(byte, 127))`, shifts by `7 * continuation` and
+tests with `bit32.btest(byte, 128)`.
+
+The opcode selects a **shape** out of a comparison tree (`m > 99`, `m <= 123`,
+…): 30 ranges over 0..255, each leaf a state that stores one number and jumps.
+The width of the operands is then a property of the opcode — measured, not
+assumed, and constant for every opcode seen except **77**, which carries an
+11-byte blob at the entry point and 2 bytes elsewhere. That one is left open in
+the table rather than guessed.
+
+What this buys, checked against the interpreter step for step: the first
+instructions of the sample come out as
+
+```
+    5:  99   1  0  1     (shape 251)
+    9:  95   3  1        (shape 196)
+   12:  32   3  1  2
+   16:  29   2  0  3  2
+   21:  95   3  2
+   24: 218   4  0
+   27:  32   0  0  8
+```
+
+`test/moonveil-opmap.test.js` pins those bytes, the varint rule and the two
+opcode ranges (`122 → 238`, `123 → 196`) that a careless interval walk gets
+wrong. What is still missing is the meaning of each opcode: the handlers are
+not named yet, so the listing is an address space, not source.

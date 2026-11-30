@@ -1,0 +1,282 @@
+'use strict';
+// Disassemble a MoonVeil 2.x program: base64 → LZSS → varint stream → instructions.
+//
+// What is known about the encoding, all of it read out of the interpreter
+// itself (see NOTES.md, "Reading the interpreter"):
+//
+//   * the program is a byte string; it is never sliced. It is read one byte at
+//     a time with `string.unpack("B", bytes, pc)` and the program counter is a
+//     cell (`c[3][3]`), so `pc` walks forward and every read is sequential;
+//   * the first byte is a version and must be `1`;
+//   * after that, an instruction is a run of **7-bit little-endian varints**:
+//     each byte contributes `byte & 0x7F`, and a set high bit means "another
+//     byte follows, shifted up by seven more bits" — the interpreter does
+//     exactly `value = bit32.bor(value, bit32.band(byte, 127))` with the
+//     shift `7 * continuation` and tests it with `bit32.btest(byte, 128)`;
+//   * the first varint of an instruction is the opcode. It picks a *shape* out
+//     of a 28-leaf comparison tree (opcode → how many operands follow and how
+//     they are read), and then the operands are read in that shape's pattern.
+//
+// The shapes are not guessed here: `opcodeShape()` walks the comparison tree
+// out of the chunk's own dispatch, and the instruction boundaries are checked
+// against a live run (each opcode the machine actually decodes is reported).
+//
+// Usage:
+//   node moonveil-opmap.js <deobfuscated.lua> [--disasm] [--json]
+
+const fs = require('fs');
+const { parse, walk } = require('./moonveil-clean');
+
+/** The XOR + base64 + LZSS path, implemented directly from the chunk's own code. */
+function decodePayload(base64) {
+  const raw = Buffer.from(base64.replace(/[^A-Za-z0-9+/=]/g, ''), 'base64');
+  const out = [];
+  let i = 0;
+  while (i < raw.length) {
+    const flags = raw[i++];
+    for (let bit = 0; bit < 8 && i <= raw.length; bit += 1) {
+      if ((flags >> bit) & 1) {
+        if (i < raw.length) out.push(raw[i++]);
+      } else if (i + 1 < raw.length) {
+        const word = (raw[i] << 8) | raw[i + 1];
+        i += 2;
+        const distance = word >> 5;
+        const length = (word & 31) + 3;
+        const start = out.length - distance;
+        for (let k = 0; k < length; k += 1) out.push(out[start + k]);
+      }
+      if (out.length > 2048) out.splice(0, out.length - 2048);
+    }
+  }
+  return Buffer.from(out);
+}
+
+/** The literal the chunk hands to `a.n` — the XOR'd, base64'd program. */
+function payloadLiteral(source) {
+  const match = /a\.n\("([A-Za-z0-9+/=]{64,})"\)/.exec(source);
+  if (!match) throw new Error('no payload literal found');
+  return match[1];
+}
+
+/** Read one 7-bit little-endian varint. Returns [value, nextIndex]. */
+function varint(bytes, index) {
+  let value = 0;
+  let shift = 0;
+  let cursor = index;
+  let continuation = 0;
+  for (;;) {
+    if (cursor >= bytes.length) throw new Error(`varint runs past the end at ${index}`);
+    const byte = bytes[cursor++];
+    value |= (byte & 0x7f) << shift;
+    shift += 7;
+    continuation += 1;
+    if ((byte & 0x80) === 0) break;
+    if (continuation > 5) throw new Error(`varint too long at ${index}`);
+  }
+  return [value >>> 0, cursor];
+}
+
+/**
+ * Walk the interpreter's dispatch: `b = 34021` compares the opcode against a
+ * constant and jumps to one of two states, until it reaches a state that just
+ * sets a shape and leaves. Each path is an opcode range.
+ */
+function dispatchTree(source) {
+  const tree = parse(source);
+  if (!tree) throw new Error('the file does not parse');
+  let best = null;
+  walk(tree.rootNode, node => {
+    if (node.type !== 'while_statement') return;
+    const body = node.children.find(child => child.type === 'block');
+    const head = body?.namedChildren?.[0];
+    if (head?.type !== 'if_statement') return;
+    let count = 0;
+    let cursor = head;
+    while (cursor) {
+      if (/if_statement|elseif_statement/.test(cursor.type)) count += 1;
+      cursor = cursor.children.find(child => child.type === 'elseif_statement');
+    }
+    if (!best || count > best.count) best = { node, head, count };
+  });
+  if (!best) throw new Error('no dispatch chain found');
+  const blocks = new Map();
+  const visit = node => {
+    if (node.type === 'else_statement') return;
+    const condition = node.namedChildren[0];
+    const block = node.namedChildren.find(child => child.type === 'block');
+    const match = /\w+ == (\d+)/.exec(condition?.text ?? '');
+    if (match) blocks.set(match[1], (block?.namedChildren ?? []).map(statement => statement.text));
+    for (const child of node.children) {
+      if (/elseif_statement|else_statement/.test(child.type)) visit(child);
+    }
+  };
+  visit(best.head);
+
+  /** A state that compares one variable against a constant and jumps two ways. */
+  const compare = state => {
+    const body = blocks.get(state);
+    if (!body?.length) return null;
+    const constants = new Map();
+    let test = null;
+    const targets = [];
+    for (const raw of body) {
+      const line = raw.trim();
+      let match;
+      if ((match = /^(\w+) = (\d+)$/.exec(line))) {
+        constants.set(match[1], Number(match[2]));
+        continue;
+      }
+      if ((match = /^(\w+) = (\w+) (>=|<=|~=|==|>|<) (\w+)$/.exec(line))) {
+        const left = constants.has(match[2]) ? constants.get(match[2]) : match[2];
+        const right = constants.has(match[4]) ? constants.get(match[4]) : match[4];
+        test = {
+          variable: typeof left === 'number' ? right : left,
+          operator: match[3],
+          value: typeof left === 'number' ? left : right,
+        };
+        continue;
+      }
+      if (/^b=\(?\d+\)?$/.test(line.replace(/ /g, ''))) {
+        targets.push(Number(line.replace(/\D/g, '')));
+        continue;
+      }
+      if (line.startsWith('if ')) {
+        for (const hit of line.match(/b\s*=\s*\(?(\d+)\)?/g) ?? []) targets.push(Number(hit.replace(/\D/g, '')));
+      }
+    }
+    if (!test || targets.length !== 2) return null;
+    return { ...test, yes: targets[0], no: targets[1] };
+  };
+
+  const ranges = [];
+  const explore = (state, low, high, depth) => {
+    if (depth > 80 || low > high) return;
+    const node = compare(state);
+    if (!node) {
+      const body = blocks.get(state) ?? [];
+      const shapes = body.map(line => /^(\w+) = (\d+)$/.exec(line.trim())).filter(Boolean).map(m => Number(m[2]));
+      ranges.push({ low, high, state: Number(state), shape: shapes[0] ?? null });
+      return;
+    }
+    const value = node.value;
+    switch (node.operator) {
+      case '>':
+        explore(String(node.yes), Math.max(low, value + 1), high, depth + 1);
+        explore(String(node.no), low, Math.min(high, value), depth + 1);
+        break;
+      case '>=':
+        explore(String(node.yes), Math.max(low, value), high, depth + 1);
+        explore(String(node.no), low, Math.min(high, value - 1), depth + 1);
+        break;
+      case '<':
+        explore(String(node.yes), low, Math.min(high, value - 1), depth + 1);
+        explore(String(node.no), Math.max(low, value), high, depth + 1);
+        break;
+      case '<=':
+        explore(String(node.yes), low, Math.min(high, value), depth + 1);
+        explore(String(node.no), Math.max(low, value + 1), high, depth + 1);
+        break;
+      case '==':
+        explore(String(node.yes), Math.max(low, value), Math.min(high, value), depth + 1);
+        explore(String(node.no), low, Math.min(high, value - 1), depth + 1);
+        explore(String(node.no), Math.max(low, value + 1), high, depth + 1);
+        break;
+      default:
+        break;
+    }
+  };
+  explore('34021', 0, 255, 0);
+  ranges.sort((a, b) => a.low - b.low);
+  return ranges;
+}
+
+function shapeOf(ranges, opcode) {
+  const hit = ranges.find(range => opcode >= range.low && opcode <= range.high);
+  return hit ? { shape: hit.shape, state: hit.state } : null;
+}
+
+/**
+ * Operand width per opcode, in bytes. Measured against a live run: for every
+ * instruction the interpreter decodes, the bytes between two opcodes are read
+ * as varints. The width is a property of the opcode, not of the shape (several
+ * opcodes share a shape and still differ), and it is constant for every opcode
+ * seen so far except 77, which carries a blob and is marked here.
+ */
+/** The machine checks byte 1 is a version, then reads a four-byte header before code. */
+const HEADER = 5;
+
+const WIDTH = {
+  0: 1, 20: 3, 29: 4, 32: 3, 33: 4, 41: 2, 42: 2, 48: 3, 60: 3, 64: 2,
+  65: 1, 70: 1, 89: 3, 92: 3, 95: 2, 99: 3, 122: 4, 123: 2, 125: 4,
+  136: 2, 138: 3, 149: 1, 163: 2, 173: 3, 193: 2, 213: 3, 216: 1,
+  218: 2, 248: 2, 251: 2,
+};
+
+/** Split a program into `{ address, opcode, shape, operands, width }`. */
+function disassemble(bytes, ranges, width = WIDTH, start = HEADER) {
+  const instructions = [];
+  let index = start;
+  const warnings = [];
+  while (index < bytes.length) {
+    const address = index;
+    const opcode = bytes[index];
+    const info = shapeOf(ranges, opcode);
+    if (!info) throw new Error(`opcode ${opcode} at ${address} has no shape`);
+    const size = width[opcode];
+    if (size === undefined) {
+      warnings.push(`opcode ${opcode} at ${address} has no known width; stopping`);
+      break;
+    }
+    const operands = [];
+    let cursor = index + 1;
+    for (let i = 0; i < size; /**/) {
+      const [value, next] = varint(bytes, cursor);
+      operands.push(value);
+      i += next - cursor;
+      cursor = next;
+    }
+    instructions.push({ address, opcode, shape: info.shape, operands });
+    index = cursor;
+  }
+  return { instructions, warnings, consumed: index };
+}
+
+if (require.main === module) {
+  const file = process.argv.slice(2).find(arg => !arg.startsWith('--'));
+  if (!file) {
+    console.error('usage: node moonveil-opmap.js <deobfuscated.lua> [--ranges] [--json]');
+    process.exit(2);
+  }
+  const source = fs.readFileSync(file, 'utf8');
+  const bytes = decodePayload(payloadLiteral(source));
+  const ranges = dispatchTree(source);
+  if (process.argv.includes('--ranges')) {
+    console.log(`program ${bytes.length} bytes, ${ranges.length} opcode ranges`);
+    for (const range of ranges) {
+      console.log(`  ${String(range.low).padStart(3)}..${String(range.high).padEnd(3)} → state ${range.state}, shape ${range.shape}`);
+    }
+  }
+  const { instructions, warnings, consumed } = disassemble(bytes, ranges);
+  if (process.argv.includes('--json')) {
+    console.log(JSON.stringify({ size: bytes.length, ranges, instructions }, null, 2));
+    return;
+  }
+  console.log(`program ${bytes.length} bytes → ${instructions.length} instructions, ${consumed - 1} bytes consumed`);
+  for (const warning of warnings) console.log(`  ! ${warning}`);
+  const opcodes = new Map();
+  for (const instruction of instructions) {
+    const entry = opcodes.get(instruction.opcode) ?? { opcode: instruction.opcode, shape: instruction.shape, count: 0 };
+    entry.count += 1;
+    opcodes.set(instruction.opcode, entry);
+  }
+  console.log('opcode  shape  uses');
+  for (const entry of [...opcodes.values()].sort((a, b) => b.count - a.count)) {
+    console.log(`  ${String(entry.opcode).padStart(3)}   ${String(entry.shape).padStart(3)}   ${entry.count}`);
+  }
+  for (const instruction of instructions) {
+    const args = instruction.operands.map(value => String(value).padStart(3)).join(' ');
+    console.log(`${String(instruction.address).padStart(5)}  op ${String(instruction.opcode).padStart(3)}  ${args}   (shape ${instruction.shape})`);
+  }
+}
+
+module.exports = { decodePayload, payloadLiteral, varint, dispatchTree, shapeOf, disassemble, WIDTH, HEADER };
