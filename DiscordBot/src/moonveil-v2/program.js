@@ -37,6 +37,24 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
+/** Split on commas that are not inside brackets or a string literal. */
+function splitTop(text, separator = ',') {
+  const parts = [];
+  let depth = 0;
+  let quote = null;
+  let current = '';
+  for (const char of String(text)) {
+    if (quote) { current += char; if (char === quote) quote = null; continue; }
+    if (char === '"' || char === "'") { quote = char; current += char; continue; }
+    if ('({['.includes(char)) depth += 1;
+    if (')}]'.includes(char)) depth -= 1;
+    if (char === separator && depth === 0) { parts.push(current.trim()); current = ''; continue; }
+    current += char;
+  }
+  parts.push(current.trim());
+  return parts;
+}
+
 // A state head is a comparison against a literal, in either of the two shapes
 // these builds use. A linear chain names a state by equality (`elseif b == 951
 // then`); a binary search names it by range (`elseif b < 951 then`, and on some
@@ -46,7 +64,6 @@ const { spawnSync } = require('node:child_process');
 // form gets `#n`, because a range is not a state number until the machine says
 // which value it was entered with.
 const NUMBER = String.raw`(?:0[xX][0-9a-fA-F]+|0[bB][01]+|\d+)`;
-const HEAD_RE = new RegExp(`^(\\s*)(if|elseif)\\s+([\\w.]+)\\s*(==|~=|<=|>=|<|>)\\s*(${NUMBER})\\s+then\\s*$`);
 
 /** A literal the machine wrote: hex, binary or decimal, as a number. */
 function numberOf(text) {
@@ -56,39 +73,306 @@ function numberOf(text) {
   return Number(value);
 }
 
-/** States of the dispatch chain: number (or `#n`) → trimmed statements. */
-function statesOf(source) {
-  const states = new Map();
-  let current = null;
-  let offset = 0;
-  let unnamed = 0;
-  for (const line of String(source ?? '').split('\n')) {
-    const head = HEAD_RE.exec(line);
-    if (head) {
-      current = [];
-      // Where the block starts, in characters: a probe is spliced by position,
-      // not by a `      elseif b == N then` string that only one shape has.
-      current.head = line;
-      current.start = offset;
-      current.bodyStart = offset + line.length + 1;
-      current.variable = head[3];
-      current.operator = head[4];
-      current.value = numberOf(head[5]);
-      current.raw = [];
-      states.set(head[4] === '==' ? head[5] : `#${++unnamed}`, current);
-    } else if (current && /^\s*end\s*,\s*\w+\s*=\s*function/.test(line)) {
-      current = null;
-    } else if (current) {
-      current.push(line.trim());
-      current.raw.push(line);
+// The machine is read from the chunk's own text, not from its line breaks. A
+// build may write one statement per line and the next may squash a whole
+// dispatch into one; both are the same program, so a token scan is what finds
+// the blocks, and positions are what the probes splice by.
+
+const TWO_CHAR = ['==', '~=', '<=', '>=', '..', '::', '//'];
+const KEYWORDS = new Set(['local', 'if', 'elseif', 'else', 'end', 'for', 'while',
+  'repeat', 'until', 'do', 'return', 'function', 'break']);
+
+/** Tokens with positions: words, numbers and punctuation; strings are skipped. */
+function tokensOf(text) {
+  const source = String(text ?? '');
+  const tokens = [];
+  let index = 0;
+  const longBracket = () => {
+    // `[[` or `[==[`: how many `=` sits between the brackets.
+    const level = /^\[(=*)\[/.exec(source.slice(index));
+    if (!level) return null;
+    const close = `]${level[1]}]`;
+    const end = source.indexOf(close, index + level[0].length);
+    return end < 0 ? source.length : end + close.length;
+  };
+  while (index < source.length) {
+    const char = source[index];
+    if (/\s/.test(char)) { index += 1; continue; }
+    if (char === '-' && source[index + 1] === '-') {
+      if (source[index + 2] === '[') {
+        const levelMatch = /^--\[(=*)\[/.exec(source.slice(index));
+        if (levelMatch) {
+          const close = `]${levelMatch[1]}]`;
+          const end = source.indexOf(close, index + levelMatch[0].length);
+          index = end < 0 ? source.length : end + close.length;
+          continue;
+        }
+      }
+      const newline = source.indexOf('\n', index);
+      index = newline < 0 ? source.length : newline;
+      continue;
     }
-    offset += line.length + 1;
+    if (char === '"' || char === "'") {
+      let cursor = index + 1;
+      while (cursor < source.length) {
+        if (source[cursor] === '\\') { cursor += 2; continue; }
+        if (source[cursor] === char) { cursor += 1; break; }
+        cursor += 1;
+      }
+      index = cursor;
+      continue;
+    }
+    if (char === '[') {
+      const end = longBracket();
+      if (end !== null) { index = end; continue; }
+    }
+    const word = /^[A-Za-z_]\w*/.exec(source.slice(index));
+    if (word) {
+      tokens.push({ kind: 'word', value: word[0], start: index, end: index + word[0].length });
+      index += word[0].length;
+      continue;
+    }
+    const number = /^(?:0[xX][0-9a-fA-F]+|0[bB][01]+|\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+)/.exec(source.slice(index));
+    if (number) {
+      tokens.push({ kind: 'number', value: number[0], start: index, end: index + number[0].length });
+      index += number[0].length;
+      continue;
+    }
+    const pair = TWO_CHAR.includes(source.slice(index, index + 2)) ? source.slice(index, index + 2) : null;
+    const value = pair ?? char;
+    tokens.push({ kind: 'symbol', value, start: index, end: index + value.length });
+    index += value.length;
   }
-  for (const body of states.values()) {
-    while (body.length && /^(end|else)$/.test(body[body.length - 1])) {
-      body.pop();
-      if (body.raw.length) body.raw.pop();
+  return tokens;
+}
+
+/**
+ * The statements of a block, with the offsets they occupy.
+ *
+ * A body is a run of assignments and calls with no blocks of its own, so a
+ * statement begins at a keyword (`local`, `return`, `if`…), at a `;`, or at
+ * `name` / `a, b` followed by a real `=` — and nowhere else. That is what lets
+ * `d[o] = r s = 1` be two statements without a line break to say so.
+ */
+function statementsOf(text) {
+  const source = String(text ?? '');
+  const tokens = tokensOf(source);
+  const out = [];
+  let from = 0;
+  let depth = 0;
+  /** The lvalue list of an assignment starting here, or -1. */
+  const assignmentAt = index => {
+    let cursor = index;
+    let last = index;
+    for (;;) {
+      if (tokens[cursor]?.kind !== 'word') return -1;
+      cursor += 1;
+      for (;;) {
+        if (tokens[cursor]?.value === '.') { cursor += 2; continue; }
+        if (tokens[cursor]?.value === '[') {
+          let balance = 0;
+          while (cursor < tokens.length) {
+            if (tokens[cursor].value === '[') balance += 1;
+            if (tokens[cursor].value === ']') { balance -= 1; cursor += 1; if (!balance) break; continue; }
+            cursor += 1;
+          }
+          continue;
+        }
+        break;
+      }
+      last = cursor - 1;
+      if (tokens[cursor]?.value === '=') return last;
+      if (tokens[cursor]?.value === ',' && tokens[cursor + 1]?.kind === 'word') { cursor += 1; continue; }
+      return -1;
     }
+  };
+  const flush = index => {
+    if (index <= from) return;
+    const start = tokens[from].start;
+    const end = tokens[index - 1].end;
+    const body = source.slice(start, end).replace(/;$/, '').trim();
+    if (body) out.push({ text: body, flat: body.replace(/\s+/g, ' '), start, end });
+  };
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index];
+    if (token.value === ';' && depth === 0) {
+      flush(index);
+      from = index + 1;
+      continue;
+    }
+    if (depth === 0) {
+      const keyword = token.kind === 'word' && KEYWORDS.has(token.value);
+      const assigned = token.kind === 'word' ? assignmentAt(index) : -1;
+      if (keyword || assigned >= 0) {
+        // The lvalue list of a multi-assignment is consumed as one: `q` in
+        // `q, o, r = …` is the start of the statement, not a statement.
+        flush(index);
+        from = index;
+        if (assigned > index) index = assigned;
+        continue;
+      }
+    }
+    if (token.value === '(' || token.value === '[' || token.value === '{') depth += 1;
+    if (token.value === ')' || token.value === ']' || token.value === '}') depth = Math.max(0, depth - 1);
+  }
+  flush(tokens.length);
+  return out;
+}
+
+/**
+ * The states of every dispatch chain in the chunk.
+ *
+ * A state is an `if`/`elseif` branch whose head compares one variable against a
+ * literal. Its body is the text between that `then` and the `elseif`, `else` or
+ * `end` that closes the branch — found by walking the chunk's blocks, so a
+ * nested `if` inside a state is that state's code and not a state of its own.
+ *
+ * Keys are the equality literal where the head is equality, and `#n` where it
+ * is a range: the number of a range state is what the machine puts in the
+ * variable, and it is measured, not read.
+ */
+function statesOf(source) {
+  const text = String(source ?? '');
+  const tokens = tokensOf(text);
+  const states = new Map();
+  const blocks = [];
+  const functions = [];
+  let unnamed = 0;
+  let opened = 0;
+  const headAt = index => {
+    const [variable, operator, value, then] = [tokens[index + 1], tokens[index + 2], tokens[index + 3], tokens[index + 4]];
+    if (variable?.kind !== 'word') return null;
+    if (!operator || !['==', '~=', '<=', '>=', '<', '>'].includes(operator.value)) return null;
+    if (value?.kind !== 'number') return null;
+    if (then?.kind !== 'word' || then.value !== 'then') return null;
+    return { variable: variable.value, operator: operator.value, value: numberOf(value.value), then };
+  };
+  const openState = (head, keyword) => {
+    const body = [];
+    // The head starts at its own keyword, not at the start of the line: a chunk
+    // that is one line long would otherwise hand back the whole file as indent.
+    body.head = text.slice(keyword.start, head.then.end);
+    body.start = keyword.start;
+    body.bodyStart = head.then.end;
+    body.bodyEnd = null;
+    body.variable = head.variable;
+    body.operator = head.operator;
+    body.value = head.value;
+    body.state = head.operator === '==' ? head.value : null;
+    // Which function this state belongs to: a chunk can inline several machines
+    // into one file, and a probe meant for one of them must not land in another.
+    body.floor = functions.length ? functions[functions.length - 1] : null;
+    return body;
+  };
+  // The `else` of a state's own `if` is a state as well: a binary search ends in
+  // two leaves, and the second one has no head of its own to compare. It is
+  // addressed by whatever value the machine was carrying, so it has no number —
+  // but it is where the decoder, the stores and the fetches can be.
+  const openElse = token => {
+    const body = [];
+    body.head = text.slice(token.start, token.end);
+    body.start = token.start;
+    body.bodyStart = token.end;
+    body.bodyEnd = null;
+    body.variable = null;
+    body.operator = null;
+    body.value = null;
+    body.state = null;
+    body.anon = true;
+    body.floor = functions.length ? functions[functions.length - 1] : null;
+    return body;
+  };
+  const closeState = (body, at) => {
+    if (!body || body.bodyEnd !== null) return;
+    body.bodyEnd = at;
+    body.text = text.slice(body.bodyStart, at);
+    body.statements = statementsOf(body.text).map(statement => ({
+      text: statement.text,
+      flat: statement.flat,
+      start: statement.start + body.bodyStart,
+      end: statement.end + body.bodyStart,
+    }));
+    // The state is also its own statement list, so a body reads as the lines it
+    // had before the layout stopped mattering.
+    body.length = 0;
+    body.push(...body.statements.map(statement => statement.flat));
+    body.body = body;
+    // A body that holds another block is a branch of the search, not a state of
+    // the machine: its text is the code below it. Reading a state means reading
+    // a leaf, and probing one means the same.
+    body.leaf = !body.statements.some(statement => /^(if|elseif|else|for|while|repeat|do)\b/.test(statement.flat));
+    const base = body.state === null ? `#${++unnamed}` : String(body.state);
+    const key = states.has(base) ? `${base}~${states.size + 1}` : base;
+    body.id = key;
+    states.set(key, body);
+  };
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index];
+    if (token.kind !== 'word') {
+      continue;
+    }
+    if (token.value === 'function') {
+      blocks.push({ kind: 'function' });
+      functions.push(++opened);
+      continue;
+    }
+    if (token.value === 'if') {
+      const head = headAt(index);
+      const block = { kind: 'if', open: null, headed: Boolean(head) };
+      blocks.push(block);
+      if (head) {
+        block.open = openState(head, token);
+        index += 4;
+      }
+      continue;
+    }
+    if (token.value === 'elseif') {
+      const block = blocks[blocks.length - 1];
+      if (block?.kind !== 'if') continue;
+      if (block.open) closeState(block.open, token.start);
+      block.open = null;
+      const head = headAt(index);
+      if (head) {
+        block.open = openState(head, token);
+        index += 4;
+      }
+      continue;
+    }
+    if (token.value === 'else') {
+      const block = blocks[blocks.length - 1];
+      if (block?.kind !== 'if') continue;
+      if (block.open) closeState(block.open, token.start);
+      block.open = block.headed ? openElse(token) : null;
+      continue;
+    }
+    if (token.value === 'for' || token.value === 'while') {
+      blocks.push({ kind: 'loop' });
+      continue;
+    }
+    if (token.value === 'do') {
+      const block = blocks[blocks.length - 1];
+      if (block?.kind === 'loop' && !block.done) { block.done = true; continue; }
+      blocks.push({ kind: 'do' });
+      continue;
+    }
+    if (token.value === 'repeat') {
+      blocks.push({ kind: 'repeat' });
+      continue;
+    }
+    if (token.value === 'until') {
+      if (blocks[blocks.length - 1]?.kind === 'repeat') blocks.pop();
+      continue;
+    }
+    if (token.value === 'end') {
+      const block = blocks.pop();
+      if (block?.kind === 'if' && block.open) closeState(block.open, token.start);
+      if (block?.kind === 'function') functions.pop();
+      continue;
+    }
+  }
+  // A chunk that ends inside a block still hands back what it read.
+  for (const block of blocks) {
+    if (block.kind === 'if' && block.open) closeState(block.open, text.length);
   }
   return states;
 }
@@ -98,58 +382,140 @@ function indentOf(body) {
   return `${/^(\s*)/.exec(body?.head ?? '')[1]}  `;
 }
 
-/** The state that fetches an instruction: `m = g[j]` then `n = m[<opcode key>]`. */
-function dispatchOf(states) {
+/**
+ * `a, b = x, y` as pairs.
+ *
+ * A build may write the dispatch as two statements (`m = g[j]` then `n =
+ * m[734]`) or as one (`l = g[j]` then `n, m = 1, l[0x29a]`); both say the same
+ * thing, so the pairs are read rather than the line.
+ */
+function pairsOf(line) {
+  const split = /^([^=<>~]+?)\s*=\s*(.+)$/.exec(String(line).trim());
+  if (!split) return [];
+  const left = splitTop(split[1]);
+  const right = splitTop(split[2]);
+  if (left.length !== right.length) return [];
+  return left.map((name, index) => [name.trim(), right[index].trim()]);
+}
+
+/**
+ * Every place the chunk reads an instruction's opcode: a table fetched by index
+ * (`m = g[j]`), and a key read off it (`n = m[734]`) — written either as two
+ * statements or as one pair line (`n, m = 1, l[0x29a]`).
+ */
+function dispatchCandidatesOf(states) {
+  const read = new RegExp(`^(\\w+)\\s*\\[\\s*(${NUMBER})\\s*\\]$`);
+  const fetch = /^(\w+)\s*\[\s*(\w+)\s*\]$/;
+  const candidates = [];
   for (const [number, body] of states) {
-    const text = body.join(' ');
-    const read = /(\w+) = (\w+)\[(\w+)\]/.exec(text);
-    if (/\w+ = \w+\[\w+\]/.test(text) && read) {
-      const fetch = /^(\w+) = (\w+)\[(\w+)\]$/.exec(body[0] || '');
-      const opcode = new RegExp(`^(\\w+) = (\\w+)\\[(${NUMBER})\\]$`).exec(body[1] || '');
-      if (fetch && opcode) {
-        return {
-          state: /^\d+$/.test(number) ? Number(number) : number,
-          key: String(numberOf(opcode[3])),
-          descriptor: fetch[1],
-          instructions: fetch[2],
-          index: fetch[3],
-          opcode: opcode[1],
-          body,
-        };
+    let found = null;
+    const statements = body.statements ?? [];
+    for (let position = 0; position < statements.length; position += 1) {
+      const statementEnd = statements[position].end;
+      for (const [target, value] of pairsOf(statements[position].flat)) {
+        const readOpcode = read.exec(value);
+        if (readOpcode && found && found.descriptor === readOpcode[1]) {
+          candidates.push({
+            state: /^\d+$/.test(number) ? Number(number) : number,
+            id: body.id,
+            key: String(numberOf(readOpcode[2])),
+            descriptor: found.descriptor,
+            instructions: found.instructions,
+            index: found.index,
+            opcode: target,
+            // The descriptor is complete at the end of this statement, so that
+            // is where the probe that reads it goes.
+            readEnd: statementEnd,
+            body,
+          });
+          continue;
+        }
+        const readInstruction = fetch.exec(value);
+        if (readInstruction && !readOpcode) {
+          found = { descriptor: target, instructions: readInstruction[1], index: readInstruction[2] };
+        }
       }
     }
   }
-  throw new Error('no dispatch state (one that reads an instruction and its opcode)');
+  return candidates;
+}
+
+/** The state that fetches an instruction and reads its opcode. */
+function dispatchOf(states, wantedKey = null) {
+  return pickDispatch(dispatchCandidatesOf(states), wantedKey);
+}
+
+/**
+ * The best dispatcher among the ones a chunk spelled out.
+ *
+ * A branch of the search holds the states below it, so its text can contain a
+ * fetch and a read that belong to different states. The state that actually
+ * dispatches is a leaf, and the smallest leaf when more than one qualifies.
+ */
+function pickDispatch(candidates, wantedKey = null) {
+  const matching = wantedKey === null
+    ? candidates
+    : candidates.filter(candidate => String(candidate.key) === String(wantedKey));
+  if (!matching.length) throw new Error('no dispatch state (one that reads an instruction and its opcode)');
+  const leaves = matching.filter(candidate => candidate.body.leaf !== false);
+  const pool = leaves.length ? leaves : matching;
+  pool.sort((a, b) => (a.body.statements?.length ?? 0) - (b.body.statements?.length ?? 0));
+  return pool[0];
 }
 
 /**
  * The decoder block: it starts the descriptor as `{}`, writes the opcode under
- * the same key the dispatcher reads, and zeroes every operand slot.
+ * one key, and zeroes every operand slot under the others.
+ *
+ * The key is read here rather than from the dispatcher, because a file can hold
+ * more than one machine and more than one `{}` block: the pair is the decoder
+ * and the block that reads the key it wrote, not the first of each.
  */
-function decoderOf(states, dispatch) {
+function decoderOf(states, dispatch = null) {
+  const slotOf = target => new RegExp(`^${target}\\s*\\[\\s*(${NUMBER})\\s*\\]$`);
+  const initOf = new RegExp(`^(\\w+)\\s*=\\s*\\{\\}$`);
+  const found = [];
   for (const [number, body] of states) {
-    const init = body.findIndex(line => /^\w+ = \{\}$/.test(line));
+    const init = body.findIndex(line => initOf.test(line));
     if (init < 0) continue;
-    const target = /^(\w+) = \{\}$/.exec(body[init])[1];
-    const write = new RegExp(`^${target}\\[${dispatch.key}\\] = (\\w+)$`).exec(body[init + 1] || '');
-    if (!write) continue;
-    const slots = [];
-    for (const line of body.slice(init + 2)) {
-      const zeroed = new RegExp(`^${target}\\[(${NUMBER})\\] = \\w+$`).exec(line);
-      if (!zeroed) continue;
-      slots.push(String(numberOf(zeroed[1])));
+    const target = initOf.exec(body[init])[1];
+    let slots = [];
+    let opcodeKey = null;
+    let opcodeVariable = null;
+    // The block that builds a descriptor writes the opcode first and then zeroes
+    // every operand slot under the keys the machine reads them by.
+    for (const line of body.slice(init + 1)) {
+      for (const [name, value] of pairsOf(line)) {
+        const store = slotOf(target).exec(name);
+        if (!store) continue;
+        const key = String(numberOf(store[1]));
+        if (opcodeKey === null) { opcodeKey = key; opcodeVariable = value.split(/\s/)[0]; continue; }
+        if (!slots.includes(key)) slots.push(key);
+      }
     }
-    if (slots.length < 2) continue;
-    return {
+    if (opcodeKey === null || slots.length < 2) continue;
+    found.push({
       state: /^\d+$/.test(number) ? Number(number) : number,
       descriptor: target,
-      opcodeVariable: write[1],
+      key: opcodeKey,
+      opcodeVariable,
       slots,
       variable: body.variable || 'b',
       body,
-    };
+    });
   }
-  throw new Error('no decoder block (one that builds the instruction descriptor)');
+  if (!found.length) throw new Error('no decoder block (one that builds the instruction descriptor)');
+  // A branch of the search can hold a descriptor block too, because its text is
+  // the code below it. The decoder is the leaf that builds one.
+  const leaves = found.filter(candidate => candidate.body.leaf !== false);
+  const pool = leaves.length ? leaves : found;
+  if (!dispatch) return pool[0];
+  // The pair has to be the *same* machine: a block that builds a descriptor under
+  // another key belongs to a helper, and pairing it with this dispatcher reads
+  // the program through the wrong table.
+  const match = pool.find(candidate => candidate.key === String(dispatch.key));
+  if (!match) throw new Error('no decoder builds the descriptor key this dispatch reads');
+  return match;
 }
 
 /** The variable a state sets to a number just before jumping into the decoder. */
@@ -157,16 +523,16 @@ function shapeVariableOf(states, decoder, dispatch, stateNumber = decoder.state)
   const stateVar = decoder.variable || 'b';
   const target = String(stateNumber ?? '');
   if (target) {
-    const jump = new RegExp(`^${stateVar} = \\(?${target}\\)?$`);
+    const jump = new RegExp(`^${stateVar}\\s*=\\s*\\(?${target}\\)?$`);
     for (const body of states.values()) {
       const at = body.findIndex(line => jump.test(line));
       if (at < 0) continue;
       // The shape is the number that was put somewhere just before the jump.
       for (let index = at - 1; index >= 0; index -= 1) {
-        const assign = /^(\w+) = (\d+)$/.exec(body[index]);
+        const assign = /^(\w+)\s*=\s*(\d+)$/.exec(body[index]);
         if (assign && assign[1] !== stateVar) return assign[1];
       }
-      const assign = body.map(line => /^(\w+) = (\d+)$/.exec(line)).find(hit => hit && hit[1] !== stateVar);
+      const assign = body.map(line => /^(\w+)\s*=\s*(\d+)$/.exec(line)).find(hit => hit && hit[1] !== stateVar);
       if (assign) return assign[1];
     }
   }
@@ -236,6 +602,84 @@ function runChunkText(text, options = {}) {
   }
 }
 
+
+/**
+ * Where a local can be declared so that it outlives one state: the position
+ * right after the parameter list of the function that holds `position`.
+ *
+ * The state variable is a local of that function on every build, but it is not
+ * written on a line of its own once a chunk is minified, so the function is
+ * found by walking the blocks instead of by matching a `local` line.
+ */
+/** `{ at, text }` for the declaration of the body cache, or null. */
+function cacheDeclarationPoint(source, position) {
+  const tokens = tokensOf(source);
+  const atTopLevel = localDeclarationPoint(source, tokens, position);
+  const open = [];
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index];
+    if (token.start >= position) break;
+    if (token.kind !== 'word') continue;
+    if (token.value === 'function') { open.push(index); continue; }
+    if (token.value === 'for' || token.value === 'while' || token.value === 'if' || token.value === 'repeat') {
+      open.push(-1);
+      continue;
+    }
+    if (token.value === 'do') {
+      const last = open[open.length - 1];
+      if (last === -1 || last === -2) { open[open.length - 1] = -2; continue; }
+      open.push(-1);
+      continue;
+    }
+    if (token.value === 'until') {
+      if (open[open.length - 1] === -1 || open[open.length - 1] === -2) open.pop();
+      continue;
+    }
+    if (token.value === 'end') { open.pop(); continue; }
+  }
+  // A chunk whose machine sits at the top level has no function to declare it
+  // in, so the local that holds the state variable is where it goes — separated
+  // by a `;`, because two declarations cannot simply follow each other.
+  if (open.every(entry => entry < 0)) return atTopLevel === null ? null : { at: atTopLevel, text: '; local __body, __n; ' };
+  for (let index = open.length - 1; index >= 0; index -= 1) {
+    const start = open[index];
+    if (start < 0) continue;
+    // The parameter list of that `function`: the first `(` after it.
+    let cursor = start + 1;
+    if (tokens[cursor]?.kind === 'word') cursor += 1;
+    while (cursor < tokens.length && tokens[cursor].value !== '(') {
+      if (tokens[cursor].value === 'end') return null;
+      cursor += 1;
+    }
+    let balance = 0;
+    for (; cursor < tokens.length; cursor += 1) {
+      if (tokens[cursor].value === '(') balance += 1;
+      if (tokens[cursor].value === ')') { balance -= 1; if (!balance) return { at: tokens[cursor].end, text: ' local __body, __n ' }; }
+    }
+    return null;
+  }
+  return atTopLevel === null ? null : { at: atTopLevel, text: '; local __body, __n; ' };
+}
+
+/**
+ * The end of the last `local` declaration before `position`, for a chunk whose
+ * machine is not inside a function — a fragment pasted at the top level.
+ *
+ * The declaration is taken to its line break: a top-level chunk in this shape is
+ * one statement per line, and guessing where a list of names ends would put the
+ * declaration in the middle of the assignment that follows it.
+ */
+function localDeclarationPoint(source, tokens, position) {
+  let end = null;
+  for (const token of tokens) {
+    if (token.start >= position) break;
+    if (token.kind !== 'word' || token.value !== 'local') continue;
+    const newline = source.indexOf('\n', token.end);
+    end = newline < 0 ? source.length : newline;
+  }
+  return end;
+}
+
 /** Apply `{ at, text }` edits to a string, right to left so offsets hold. */
 function splice(text, edits) {
   let out = text;
@@ -254,8 +698,8 @@ function splice(text, edits) {
  */
 function probe(source, options = {}) {
   const states = statesOf(source);
-  const dispatch = dispatchOf(states);
-  const decoder = decoderOf(states, dispatch);
+  const decoder = options.decoder ?? decoderOf(states);
+  const dispatch = options.dispatch ?? dispatchOf(states, decoder.key);
   const stateNumber = options.stateNumber ?? (String(decoder.state).startsWith('#') ? null : String(decoder.state));
   if (!stateNumber) throw new Error('the decoder state has no number (this chunk addresses states by range)');
   if (!dispatch.body || typeof dispatch.body.bodyStart !== 'number') throw new Error('the dispatch state has no body to probe');
@@ -268,21 +712,25 @@ function probe(source, options = {}) {
   // where the operands are worth printing: opcode, shape and every slot value.
   const dispatchIndent = indentOf(dispatch.body);
   const slots = decoder.slots.map(key => ` .. "\t" .. ${typeOf(`${dispatch.descriptor}[${key}]`)}`).join('');
-  const descriptorProbe = `${dispatchIndent}print("P\t" .. tostring(${dispatch.instructions}) .. "\t" .. tostring(${dispatch.index}) .. "\t" .. tostring(${dispatch.opcode})${slots})\n`
+  // The counter is what bounds the rest of the probes: a chunk can run millions
+  // of instructions, and printing a register file for every one of them is a
+  // crash, not a reading. The instruction itself is always printed — the order
+  // it ran in is part of what the program is.
+  const descriptorProbe = `${dispatchIndent}__n = (__n or 0) + 1\n`
+    + `${dispatchIndent}print("P\t" .. tostring(${dispatch.instructions}) .. "\t" .. tostring(${dispatch.index}) .. "\t" .. tostring(${dispatch.opcode})${slots})\n`
     // Every instruction of a body, not only the ones that ran: the machine
     // decodes lazily, but the body it is decoding is already a table, and that
     // table is the program. Without this a branch that never executed would be
     // missing from the lift and nothing would say so.
-    + `${dispatchIndent}if __body ~= ${dispatch.instructions} then __body = ${dispatch.instructions}\n`
+    + `${dispatchIndent}if (__n or 0) < ${PROBE_LIMIT} and __body ~= ${dispatch.instructions} then __body = ${dispatch.instructions}\n`
     + `${dispatchIndent}  for __i, __d in pairs(${dispatch.instructions}) do print("G\t" .. tostring(${dispatch.instructions}) .. "\t" .. tostring(__i) .. "\t" .. tostring(__d[${dispatch.key}])`
     + decoder.slots.map(key => ` .. "\t" .. ${typeOf(`__d[${key}]`)}`).join('') + ') end\n'
     + `${dispatchIndent}end\n`
-    + `${dispatchIndent}do local bf = {} for k, v in pairs(${REGISTERS}) do bf[#bf + 1] = tostring(k) .. "=" .. type(v) .. ":" .. tostring(v) end `
-    + `table.sort(bf) print("D\t" .. tostring(${dispatch.index}) .. "\t" .. table.concat(bf, "\\1")) end\n`;
+    + `${dispatchIndent}if (__n or 0) < ${PROBE_LIMIT} then do local bf = {} for k, v in pairs(${REGISTERS}) do bf[#bf + 1] = tostring(k) .. "=" .. type(v) .. ":" .. tostring(v) end `
+    + `table.sort(bf) print("D\t" .. tostring(${dispatch.index}) .. "\t" .. table.concat(bf, "\\1")) end end\n`;
   // The descriptor is only readable after the dispatcher has fetched it, so the
   // probe goes after those two lines rather than at the top of the state.
-  const fetched = (dispatch.body.raw?.[0]?.length ?? 0) + (dispatch.body.raw?.[1]?.length ?? 0) + 2;
-  edits.push({ at: dispatch.body.bodyStart + fetched, text: descriptorProbe });
+  edits.push({ at: dispatch.readEnd ?? dispatch.body.bodyStart, text: descriptorProbe });
 
   // The decoder's door: which instruction is being decoded, and in which shape.
   edits.push({
@@ -296,46 +744,43 @@ function probe(source, options = {}) {
   for (const [number, body] of states) {
     if (String(number) === String(decoder.state) || body === decoder.body) continue;
     if (typeof body.bodyStart !== 'number') continue;
-    const stores = body.filter(line => {
-      const store = new RegExp(`^\\w+\\[(${NUMBER})\\] = \\w+$`).exec(line);
-      return store && slotSet.has(String(numberOf(store[1])));
-    });
+    if ((body.floor ?? null) !== (decoder.body.floor ?? null)) continue;
+    const storeOf = new RegExp(`^\\w+\\s*\\[\\s*(${NUMBER})\\s*\\]\\s*=\\s*(\\w+)$`);
+    const stores = body.map(line => storeOf.exec(line))
+      .filter(hit => hit && slotSet.has(String(numberOf(hit[1]))));
     if (!stores.length) continue;
     const indent = indentOf(body);
-    const probes = stores.map(line => {
-      const store = new RegExp(`^\\w+\\[(${NUMBER})\\] = (\\w+)$`).exec(line);
-      return `${indent}print("O\t${numberOf(store[1])}\t" .. ${typeOf(store[2])})\n`;
+    const probes = stores.map(store => {
+      return `${indent}if (__n or 0) < ${PROBE_LIMIT} then print("O\t${numberOf(store[1])}\t" .. ${typeOf(store[2])}) end\n`;
     }).join('');
     edits.push({ at: body.bodyStart, text: probes });
   }
-  let instrumented = splice(source, edits);
-
   // `__body` remembers which instruction array has been dumped, so the probe
-  // prints each body once instead of on every instruction it runs. It goes in
-  // the declaration of the function that holds the dispatch — the one that
-  // declares the state variable — not in whichever `local` comes first.
-  const stateVar = decoder.variable || 'b';
-  const declaration = /(^[ \t]*local ([\w, ]+)$)/gm;
-  let match;
-  let chosen = null;
-  while ((match = declaration.exec(instrumented)) !== null) {
-    if (match.index > decoder.body.start) break;
-    const names = match[2].split(',').map(name => name.trim());
-    if (names.includes(stateVar)) chosen = { index: match.index, text: match[1] };
-  }
-  if (chosen) {
-    const after = chosen.index + chosen.text.length;
-    instrumented = `${instrumented.slice(0, after)}\n  local __body${instrumented.slice(after)}`;
-  }
+  // prints each body once instead of on every instruction it runs. It has to
+  // live as long as the dispatch does, so it is declared in the function that
+  // holds it — right after that function's parameter list, which is the one
+  // place a chunk cannot put anything of its own. It goes in the same edit list
+  // as the probes: every offset here is read from the chunk, not from text that
+  // already has probes in it.
+  const declaration = cacheDeclarationPoint(source, dispatch.body.bodyStart);
+  if (declaration) edits.push(declaration);
+  const instrumented = splice(source, edits);
   return { instrumented, dispatch, decoder, shapeVariable, stateNumber };
 }
 
 /** The register file the instruction bodies read and write. */
 const REGISTERS = 'd';
 
+/** How many dispatched instructions the probes stay on for. */
+const PROBE_LIMIT = 40000;
+/** How much of one operand value a probe prints. */
+const VALUE_LIMIT = 200;
+
 /** A value with its type, so a string constant and a number stay distinct. */
 function typeOf(expression) {
-  return `tostring(type(${expression})) .. ":" .. tostring(${expression})`;
+  // Truncated: a register can hold an entire encoded script, and the probe is
+  // reading an operand, not storing the file in the log.
+  return `tostring(type(${expression})) .. ":" .. string.sub(tostring(${expression}), 1, ${VALUE_LIMIT})`;
 }
 
 function decodeValue(text) {
@@ -352,18 +797,66 @@ function decodeValue(text) {
  * Run the probe and read back: the operand order of every shape, and every
  * instruction the machine decoded with its operands resolved.
  */
+/** Every decoder in the file, paired with the block that reads its opcode key. */
+function machinesOf(states) {
+  // One machine per dispatcher. A file can carry helpers that also build `{}`,
+  // and a chunk inlines more than one machine into the same function, so the
+  // dispatchers are what is enumerated and the decoders are what is matched to
+  // them — a decoder whose key no dispatcher reads belongs to a helper.
+  const pairs = [];
+  const seen = new Set();
+  for (const candidate of dispatchCandidatesOf(states)) {
+    let decoder;
+    try {
+      decoder = decoderOf(states, candidate);
+    } catch {
+      continue;
+    }
+    const id = `${decoder.key}:${decoder.state ?? decoder.body.head}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    pairs.push({ decoder, dispatch: candidate });
+  }
+  return pairs;
+}
+
 function dump(file, options = {}) {
   const source = typeof file === 'string' && file.includes('\n') ? file : fs.readFileSync(file, 'utf8');
-  // A chunk that addresses states by range does not carry the decoder's number
-  // in its text, and the probe needs it to find the shape. The machine is asked
-  // for that one number first; everything else is read in the same run as before.
   const states = statesOf(source);
-  const found = decoderOf(states, dispatchOf(states));
-  const stateNumber = stateNumberOf(source, found, options);
-  if (!stateNumber) throw new Error('the decoder state has no number (this chunk addresses states by range)');
-  const { instrumented, decoder } = probe(source, { stateNumber });
-  const stdout = runChunkText(instrumented, options);
+  // A chunk can hold more than one machine — helpers that build descriptors too,
+  // and one main dispatcher. Which is which is decided by running each: the one
+  // that reports the program is the program's machine.
+  const machines = machinesOf(states);
+  if (!machines.length) {
+    // Two different gaps hide behind one refusal, and the reply has to name the
+    // one that happened: a chunk with no dispatcher at all, and a chunk whose
+    // dispatcher reads a table whose opcode key nothing here fills.
+    if (dispatchCandidatesOf(states).length) {
+      throw new Error('the dispatcher was found, but no block builds the descriptor table it reads (its opcodes are written elsewhere)');
+    }
+    throw new Error('no dispatch state (one that reads an instruction and its opcode)');
+  }
+  let best = null;
+  let failure = null;
+  for (const machine of machines) {
+    try {
+      const stateNumber = stateNumberOf(source, machine.decoder, options);
+      if (!stateNumber) throw new Error('the decoder state has no number (this chunk addresses states by range)');
+      const { instrumented, decoder } = probe(source, {
+        stateNumber, decoder: machine.decoder, dispatch: machine.dispatch,
+      });
+      const parsed = readProbe(runChunkText(instrumented, options), decoder);
+      if (!best || parsed.instructions.length > best.instructions.length) best = parsed;
+    } catch (error) {
+      failure = failure ?? error;
+    }
+  }
+  if (!best) throw failure ?? new Error('no machine in this chunk could be read');
+  return best;
+}
 
+/** Everything the probe printed, read back into instructions. */
+function readProbe(stdout, decoder) {
   const orders = new Map();
   const decoded = new Map();
   const instructions = [];
@@ -411,7 +904,16 @@ function dump(file, options = {}) {
       const values = parts.slice(4).map(decodeValue);
       const byKey = new Map();
       decoder.slots.forEach((key, index) => byKey.set(key, values[index]));
-      instructions.push({ body: parts[1], index: Number(parts[2]), opcode: Number(parts[3]), operands: byKey });
+      instructions.push({
+        body: parts[1],
+        index: Number(parts[2]),
+        opcode: Number(parts[3]),
+        operands: byKey,
+        // The order this instruction's operands were stored in, observed. That
+        // is what the emitter needs, and it does not depend on the machine
+        // naming its shapes.
+        order: pending ? pending.slots.slice() : [],
+      });
     }
   }
   finish();
@@ -429,6 +931,9 @@ function dump(file, options = {}) {
       if (!name) continue;
       operands[name] = entry.operands.has(key) ? entry.operands.get(key) : null;
     }
+    // The operands in the order the decoder read them. A template wants a
+    // position, not a letter: the letters are this build's, the order is the
+    // shape's, and it is the order the first instruction of that shape showed.
     const ordered = shapeRoles.map(role => operands[role] ?? null);
     return {
       body: entry.body,
@@ -436,9 +941,6 @@ function dump(file, options = {}) {
       opcode: entry.opcode,
       shape,
       operands: Object.fromEntries(shapeRoles.map(role => [role, operands[role] ?? null])),
-      // The operands in the order the decoder read them. A template wants a
-      // position, not a letter: the letters are this build's, the order is the
-      // machine's.
       args: ordered,
     };
   });
@@ -485,4 +987,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { dump, probe, statesOf, dispatchOf, decoderOf, letterSlots };
+module.exports = { dump, probe, statesOf, dispatchOf, decoderOf, machinesOf, readProbe, runChunkText, stateNumberOf, letterSlots };

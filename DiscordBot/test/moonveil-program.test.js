@@ -12,7 +12,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-const { dump, statesOf, dispatchOf, decoderOf } = require('../src/moonveil-v2/program');
+const { dump, probe, statesOf, dispatchOf, decoderOf } = require('../src/moonveil-v2/program');
 const { OPERANDS } = require('../src/moonveil-v2/opmap');
 
 const sample = path.join(__dirname, '..', '..', 'MoonVeil', 'samples', '2.0.5-beta-d08ee75a.deob.lua');
@@ -22,10 +22,15 @@ test('the decoder is found by the descriptor it builds, not by a state number', 
   if (!hasSample) return;
   const source = fs.readFileSync(sample, 'utf8');
   const states = statesOf(source);
-  const dispatch = dispatchOf(states);
+  const dispatch = dispatchOf(states, 734);
   const decoder = decoderOf(states, dispatch);
-  assert.equal(dispatch.key, decoder.slots.includes('734') ? dispatch.key : dispatch.key);
-  assert.match(states.get(String(dispatch.state))[0], /^\w+ = \w+\[\w+\]$/);
+  // The state that dispatches is the one that fetches an instruction and reads
+  // its opcode. Builds write that as two lines (`m = g[j]`, `n = m[734]`) or as
+  // one pair line (`n, m = 1, l[734]`), so the body is what is checked, and the
+  // key it reads is the key the decoder fills in.
+  assert.equal(dispatch.key, '734');
+  assert.equal(decoder.key, '734');
+  assert.match(states.get(String(dispatch.state)).join('\n'), /\[734\]/);
   // Nine slots, all distinct: an opcode plus eight operand registers.
   assert.equal(decoder.slots.length, 9);
   assert.equal(new Set(decoder.slots).size, 9);
@@ -88,6 +93,28 @@ const RANGE_DISPATCH = [
   '',
 ].join('\n');
 
+
+// A build may write its dispatch one statement per line and the next may keep
+// the whole chunk on one line. The machine is the same machine, so it is read
+// the same way: the states, their bodies and the probes are found by position,
+// not by looking for a line that starts with `elseif`.
+test('a chunk that was never laid out is read like one that was', () => {
+  const flat = RANGE_DISPATCH.replace(/\n\s*/g, ' ');
+  const framed = statesOf(RANGE_DISPATCH);
+  const single = statesOf(flat);
+  assert.deepEqual([...single.keys()], [...framed.keys()]);
+  const squeeze = body => body.map(statement => statement.replace(/\s+/g, ''));
+  assert.deepEqual(squeeze(single.get('#1').body), squeeze(framed.get('#1').body));
+  assert.deepEqual(squeeze(single.get('#2').body), squeeze(framed.get('#2').body));
+
+  // The dispatcher is found in both spellings, and a probe still parses.
+  const dispatch = dispatchOf(single, 734);
+  assert.equal(dispatch.descriptor, 'm');
+  assert.equal(dispatch.opcode, 'n');
+  const { instrumented } = probe(flat, { stateNumber: '9' });
+  assert.ok(require('luaparse').parse(instrumented, { luaVersion: '5.3' }));
+});
+
 test('a range dispatch is read like an equality one', () => {
   const { probe, statesOf, dispatchOf, decoderOf } = require('../src/moonveil-v2/program');
   const states = statesOf(RANGE_DISPATCH);
@@ -98,8 +125,12 @@ test('a range dispatch is read like an equality one', () => {
   assert.equal(dispatch.key, '734');
   assert.deepEqual(decoder.slots, ['14676', '61336']);
   // The heads are ranges, so their keys are not state numbers. The trailing
-  // `else` is not a head: a state is always a comparison against a literal.
-  assert.deepEqual([...states.keys()], ['#1', '#2', '#3']);
+  // `else` is a state as well: a binary search ends in two leaves, and the
+  // second is reached by elimination — it has no head and no number, but it is
+  // still code the machine runs.
+  assert.deepEqual([...states.keys()], ['#1', '#2', '#3', '#4']);
+  assert.equal(states.get('#4').state, null);
+  assert.equal(states.get('#4').anon, true);
 
   const { instrumented, stateNumber } = probe(RANGE_DISPATCH, { stateNumber: '9' });
   assert.equal(stateNumber, '9');
@@ -111,6 +142,6 @@ test('a range dispatch is read like an equality one', () => {
   assert.ok(instrumented.includes('print("I'), 'decoder door is probed');
   assert.ok(instrumented.includes('print("P'), 'the fetch is probed');
   assert.ok(instrumented.includes('print("O'), 'the operand stores are probed');
-  assert.ok(instrumented.split('\n').some(line => line.trim() === 'local __body'), 'body cache is declared');
+  assert.ok(/local __body/.test(instrumented), 'body cache is declared');
   assert.ok(require('luaparse').parse(instrumented, { luaVersion: '5.3' }));
 });

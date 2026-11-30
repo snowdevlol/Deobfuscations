@@ -430,17 +430,26 @@ That refusal is not rare, and pretending otherwise would be the same mistake in
 another place. Measured on the ten 2.x samples published in
 `terrorlua/obfuscator-samples`:
 
-| build | files | lifted |
-| --- | --- | --- |
-| `2.0.5-beta` | 1 | yes — 37 of 41 instructions, the program written back out as Lua |
-| `2.0.12-beta` | 1 | no — the decoder destructures the instruction (`g, i = …, g[0b10]`) instead of reading a descriptor table |
-| `2.0.15-beta` | 2 | no — same shape, plus the line-count sensitivity above |
-| `2.0.26` | 6 | no — the machine is a state machine over hex literals with no descriptor table at all |
+| build | files | read | lifted |
+| --- | --- | --- | --- |
+| `2.0.5-beta` | 1 | yes — 129 instructions, 11 shapes | yes — 37 of 41 instructions, the program written back out as Lua |
+| `2.0.12-beta` | 1 | yes — 109 instructions, 11 shapes | no — `no emitter rule for opcode 83`: this build numbers its opcodes differently, and a rule taken from another build's number would be a guess |
+| `2.0.15-beta` | 2 | yes — 119 and 117 instructions, 42 and 30 shapes | no — same reason (`opcode 86`, `opcode 183`) |
+| `2.0.26` | 6 | one of six (`56183373`, 8 instructions); four keep their descriptor table somewhere the reader does not follow, two have no dispatch chain to find | no |
 
-Each of those needs its own reader; the one here follows `2.0.5-beta`'s
-descriptor tables. Until then those files are refused by name (`this engine
-cannot follow this build's machine yet: <reason>`), which is the honest
-alternative to delivering a machine under a `.lua` name.
+Reading is not layout: a state is found by its own tokens — a head comparing one
+variable against a literal, a body ending where the next `elseif`/`else`/`end`
+of that block begins — so the upload itself is read, not a laid-out copy of it,
+and a chunk squashed onto one line reads the same as the same chunk with one
+statement per line. The `else` leaf of a binary search is read as a state too,
+even though it has no head and no number of its own.
+
+The gap that is left is the emitter's opcode table. It holds the numbers
+`2.0.5-beta` uses; the other builds number their opcodes differently, so lifting
+them needs those numbers read out of their own machines (the action states
+above), not guessed from another build. Until then those files are refused by
+name (`this engine cannot follow this build's machine yet: <reason>`), which is
+the honest alternative to delivering a machine under a `.lua` name.
 
 What `.mnv2` delivers is the program the machine holds, written back out as Lua
 by `DiscordBot/src/moonveil-v2/emit.js`, and proved the same way: the lifted
