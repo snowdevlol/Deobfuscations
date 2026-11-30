@@ -9,6 +9,37 @@ const path = require('node:path');
 const ALLOWED_EXTENSIONS = new Set(['.txt', '.lua', '.luau']);
 const MAX_REDIRECTS = 3;
 const REQUEST_TIMEOUT_MS = 30000;
+const TRANSPORT_RETRY_DELAY_MS = 250;
+
+// Transport failures, split by what the user can do about them: a name that will
+// not resolve, a host that will not answer, and a request that outlived its
+// budget are three different sentences. Before this the raw Node code
+// (`ENOTFOUND`) escaped `downloadFromUrl`, matched nothing in `userError`, and
+// reached the user as "An internal error occurred. Ref: …: code: ENOTFOUND" —
+// which reads like a bug in the bot rather than a network failure.
+const DNS_FAILURE_CODES = new Set(['ENOTFOUND', 'EAI_AGAIN', 'EAI_FAIL', 'EAI_NODATA', 'ENODATA']);
+const TIMEOUT_FAILURE_CODES = new Set(['ETIMEDOUT', 'ESOCKETTIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT']);
+const NETWORK_FAILURE_CODES = new Set([
+  'ECONNREFUSED', 'ECONNRESET', 'ECONNABORTED', 'EPIPE', 'EHOSTUNREACH', 'ENETUNREACH', 'ENETDOWN',
+  'EADDRNOTAVAIL', 'EPROTO', 'ERR_SSL_TLSV1_ALERT_INTERNAL_ERROR',
+]);
+
+/** A transport error with a code the handler can speak about. */
+function transportFailure(error, stage) {
+  const cause = String(error?.code || error?.name || 'unknown').slice(0, 40);
+  const code = TIMEOUT_FAILURE_CODES.has(cause) ? 'GET_TIMEOUT'
+    : DNS_FAILURE_CODES.has(cause) ? 'GET_DNS' : 'GET_NETWORK';
+  return Object.assign(new Error(`${stage} failed`), { code, cause, transport: true });
+}
+
+/** Only resolution and connect failures are repeated: they clear on their own. */
+function isRetriableTransport(error) {
+  const code = String(error?.code || '');
+  const cause = String(error?.cause || error?.code || '');
+  if (TIMEOUT_FAILURE_CODES.has(code)) return false;
+  return code === 'GET_DNS' || code === 'GET_NETWORK'
+    || DNS_FAILURE_CODES.has(cause) || NETWORK_FAILURE_CODES.has(cause);
+}
 
 function ipv4IsPublic(address) {
   const parts = address.split('.').map(Number);
@@ -198,6 +229,46 @@ function validateFilename(name, options = {}) {
   return safe;
 }
 
+// Resolve, then request, under the caller's single deadline. A name that did not
+// resolve and a connection that was reset are each retried once: on a container
+// host those clear by themselves, and the user should not have to press the
+// button twice for a network hiccup.
+async function requestWithRetry(url, deadline, maxBytes, options) {
+  for (let attempt = 0; ; attempt += 1) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw new Error('The download timed out.');
+    let timer;
+    let addresses = null;
+    try {
+      addresses = await Promise.race([resolvePublicAddresses(url), new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('The download timed out.')), remaining);
+      })]);
+    } catch (error) {
+      // A resolve the caller gave up on keeps its own wording; anything Node
+      // named is a transport failure and says so.
+      if (!error?.code) throw error;
+      const canRetry = attempt === 0 && isRetriableTransport(error)
+        && deadline - Date.now() > TRANSPORT_RETRY_DELAY_MS + 500;
+      if (!canRetry) throw transportFailure(error, 'The host name could not be resolved');
+    } finally { clearTimeout(timer); }
+    if (!addresses) {
+      await new Promise((resolve) => setTimeout(resolve, TRANSPORT_RETRY_DELAY_MS));
+      continue;
+    }
+    const requestBudget = deadline - Date.now();
+    if (requestBudget <= 0) throw new Error('The download timed out.');
+    try {
+      return await requestOnce(url, addresses, maxBytes, { timeoutMs: requestBudget });
+    } catch (error) {
+      if (error?.code === 'GET_TOO_LARGE' || /timed out/i.test(String(error?.message || ''))) throw error;
+      const canRetry = attempt === 0 && isRetriableTransport(error)
+        && deadline - Date.now() > TRANSPORT_RETRY_DELAY_MS + 500;
+      if (!canRetry) throw transportFailure(error, 'The connection');
+      await new Promise((resolve) => setTimeout(resolve, TRANSPORT_RETRY_DELAY_MS));
+    }
+  }
+}
+
 async function downloadFromUrl(value, maxBytes, options = {}) {
   let url = parseSafeUrl(value);
   // One overall deadline, including DNS and redirects, so a hostile endpoint
@@ -205,29 +276,18 @@ async function downloadFromUrl(value, maxBytes, options = {}) {
   const timeoutMs = Math.max(1, Math.min(Number(options.timeoutMs) || REQUEST_TIMEOUT_MS, REQUEST_TIMEOUT_MS));
   const deadline = Date.now() + timeoutMs;
   for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount += 1) {
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) throw new Error('The download timed out.');
-    let timer;
-    let addresses;
-    try {
-      addresses = await Promise.race([resolvePublicAddresses(url), new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error('The download timed out.')), remaining);
-      })]);
-    } finally { clearTimeout(timer); }
-    const requestBudget = deadline - Date.now();
-    if (requestBudget <= 0) throw new Error('The download timed out.');
-    const result = await requestOnce(url, addresses, maxBytes, {timeoutMs:requestBudget});
+    const result = await requestWithRetry(url, deadline, maxBytes, options);
     if (result.redirect) {
-      if (redirectCount === MAX_REDIRECTS) throw new Error('The URL exceeded the redirect limit.');
+      if (redirectCount === MAX_REDIRECTS) throw Object.assign(new Error('The URL exceeded the redirect limit.'), { code: 'GET_REDIRECTS' });
       url = parseSafeUrl(new URL(result.redirect, url).href);
       continue;
     }
-    if (!result.buffer.length) throw new Error('The downloaded file is empty.');
-    if (!options.allowBytecode && result.buffer.includes(0)) throw new Error('The URL does not appear to contain Lua text.');
+    if (!result.buffer.length) throw Object.assign(new Error('The downloaded file is empty.'), { code: 'GET_EMPTY' });
+    if (!options.allowBytecode && result.buffer.includes(0)) throw Object.assign(new Error('The URL does not appear to contain Lua text.'), { code: 'GET_NOT_TEXT' });
     const name = validateFilename(filenameFromHeadersOrUrl(url, result.headers), options);
     return { buffer: result.buffer, name };
   }
-  throw new Error('Failed to download URL.');
+  throw Object.assign(new Error('Failed to download URL.'), { code: 'GET_FAILED' });
 }
 
 // Only definite HTML indicators are treated as HTML. A Lua string or comment
@@ -329,5 +389,6 @@ function createHttpAgent(options = {}) {
 }
 
 module.exports = {
-  ALLOWED_EXTENSIONS, createHttpAgent, decompressBody, downloadFromUrl, fetchRobloxUrl, isPublicIp, parseSafeUrl, validateFilename,
+  ALLOWED_EXTENSIONS, createHttpAgent, decompressBody, downloadFromUrl, fetchRobloxUrl, isPublicIp, isRetriableTransport,
+  parseSafeUrl, transportFailure, validateFilename,
 };

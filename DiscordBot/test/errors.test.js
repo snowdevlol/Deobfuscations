@@ -149,3 +149,19 @@ test('a MoonVeil failure repeats the deobfuscator reason and points somewhere', 
   assert.match(silent, /without a word on stderr/);
   assert.doesNotMatch(silent, /no reason was printed/);
 });
+
+// A raw resolver/socket code must never reach the user as "internal error":
+// that is what turned a DNS hiccup into "Ref: f760b1 · code: ENOTFOUND".
+test('transport failures are explained instead of reported as internal errors', () => {
+  for (const code of ['ENOTFOUND', 'EAI_AGAIN', 'ECONNRESET', 'ECONNREFUSED', 'GET_DNS', 'GET_NETWORK', 'GET_TIMEOUT']) {
+    const message = userError(Object.assign(new Error(`getaddrinfo ${code} cdn.discordapp.com`), { code }));
+    assert.doesNotMatch(message, /internal error|خطأ داخلي|interne greške/i, code);
+    assert.match(message, /network failure/i, code);
+    assert.doesNotMatch(message, /getaddrinfo|cdn\.discordapp\.com/, `${code} leaked the transport detail`);
+  }
+});
+
+test('an empty or non-text body is explained, not escalated', () => {
+  assert.match(userError(Object.assign(new Error('The downloaded file is empty.'), { code: 'GET_EMPTY' })), /empty body/);
+  assert.match(userError(Object.assign(new Error('x'), { code: 'GET_NOT_TEXT' })), /did not return Lua text/);
+});
