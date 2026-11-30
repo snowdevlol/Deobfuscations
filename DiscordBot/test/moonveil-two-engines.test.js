@@ -32,21 +32,25 @@ test('the detector sends each family to its own engine', () => {
   assert.equal(engineForFamily('MoonVeil v1.4.5'), 'mnv');
 });
 
-test('each engine refuses the other family by name', (t) => {
+// The command is a hint, not a promise: a 2.x chunk sent to `.mnv` is read by
+// the 2.x reader (and says so), because refusing it only sends the reader back
+// to try the other command with the same bytes.
+test('a 2.x chunk sent to `.mnv` is read by the 2.x reader, and says so', (t) => {
   if (!hasLuau) return t.skip('luau is not installed');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'moonveil-family-'));
   const input = path.join(dir, 'v2.lua');
   fs.writeFileSync(input, '-- This script was generated using MoonVeil 2.0.12-beta\nreturn 1\n');
   const env = { ...process.env, MOONVEIL_CS_ENABLED: '1', LUAU_BIN: LUAU };
   try {
-    return Promise.all([
-      engine.runMoonVeilRuntime(input, path.join(dir, 'out1.lua'), { mode: 'v1', env })
-        .then(() => assert.fail('1.x engine accepted a 2.x chunk'), error => {
-          assert.equal(error.code, 'MNV_V1_WRONG_FAMILY');
-          // The reply names the command that does read it.
-          assert.match(userError(error), /\.mnv2/);
-        }),
-    ]).finally(() => fs.rmSync(dir, { recursive: true, force: true }));
+    return engine.runMoonVeilRuntime(input, path.join(dir, 'out1.lua'), { mode: 'v1', env })
+      // This build's machine cannot be read yet, and that is what it says: the
+      // file is 2.x, and the reader stopped for its own reason.
+      .then(() => assert.fail('an unreadable machine was reported as delivered'), error => {
+        assert.ok(['MNV_V2_NOT_READ', 'MNV_V2_NOT_LIFTED'].includes(error.code), error.code);
+        assert.match(userError(error), /MoonVeil 2\.0\.12-beta/);
+        assert.doesNotMatch(userError(error), /1\.4\.x builds `.mnv` implements/);
+      })
+      .finally(() => fs.rmSync(dir, { recursive: true, force: true }));
   } catch (error) {
     fs.rmSync(dir, { recursive: true, force: true });
     throw error;

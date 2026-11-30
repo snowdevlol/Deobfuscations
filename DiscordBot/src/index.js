@@ -510,6 +510,12 @@ function userError(error, lang) {
     return t('err_mnv_v2_not_lifted', resolvedLang, { version: error?.detail || '2.x', why });
   }
   if (code === 'MNV_RUNTIME_DISABLED') return t('err_mnv_runtime_disabled', resolvedLang);
+  if (code === 'MNV_V2_NOT_READ') {
+    const why = error?.pass
+      ? `${error.pass}${error.reason && error.reason !== error.pass ? ` (${error.reason})` : ''}`
+      : 'no reason was reported';
+    return t('err_mnv_v2_not_read', resolvedLang, { version: error?.detail || '2.x', why: String(why).replace(/[{}]/g, '').slice(0, 200) });
+  }
   if (code === 'MNV_V2_UNSUPPORTED') {
     const version = typeof error?.detail === 'string' && error.detail.trim() ? error.detail.trim() : '2.x';
     return t('err_mnv_v2_unsupported', resolvedLang, { version });
@@ -2245,13 +2251,15 @@ async function handleMessage(message) {
       // from the build; `v2Note` holds that decision so it can be tested.
       const note = require('./moonveil-engine').v2Note(v2);
       result.note = t(note.key, lang, note.params);
+      // The command is a hint: say which reader actually ran when they differ.
+      if (v2.routed) result.note = `${t('note_mnv_routed_v2', lang)} ${result.note}`;
     } else if ((toolKey === 'mnv' || toolKey === 'mnv2') && toolResult?.runtimeEngine) {
       // The MoonVeil CLI dumps the VM by running the submission under
       // luau. That is a different claim from a static reconstruction, and the
       // reply has to say so rather than reuse the static wording.
       result.reviewWarning = true;
       result.engine = 'MoonVeil';
-      result.note = t('status_mnv_runtime', lang);
+      result.note = `${toolResult.routed ? `${t('note_mnv_routed_v1', lang)} ` : ''}${t('status_mnv_runtime', lang)}`;
     }
     const { prepareSourceAttachment } = require('./output-branding');
     const outgoing = await Promise.all([{path: resultPath, name: resultName}, ...extraFiles].map((item, i) =>
