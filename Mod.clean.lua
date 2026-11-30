@@ -8,46 +8,40 @@ return({v = function(_, a)
     return i[j], a[1][3](i, j + 1, k)
   end
 end, r = function(a)
-  local i, d, e, h, m, f, j, g, k, l, b, o, p, n
+  local i, d, e, h, m, f, j, g, k, l, o, p, n
   b = 4534
-  repeat
-    if b == 774 then
-      p = p()
-      return p
-    elseif b == 4534 then
-      i = bit32
-      d = bit32.bxor
-      e = bit32.band
-      f = bit32.bor
-      g = bit32.lshift
-      h = bit32.rshift
-      d = {[3] = d}
-      e = {[3] = e}
-      f = {[3] = f}
-      g = {[1] = 3,[3] = g}
-      g[2] = g
-      h = {[3] = h}
-      m = string
-      i = string.sub
-      j = string.pack
-      k = string.unpack
-      l = string.rep
-      i = {[3] = i}
-      j = {[3] = j}
-      k = {[3] = k}
-      l = {[3] = l}
-      p = table
-      m = table.pack
-      n = table.unpack
-      o = table.insert
-      m = {[3] = m}
-      n = {[3] = n}
-      o = {[1] = 3,[3] = o}
-      o[2] = o
-      p = a:q({e, d, f, g, h, i, l, m, k, j, n, o})
-      b = 774
-    end
-  until false
+  i = bit32
+  d = bit32.bxor
+  e = bit32.band
+  f = bit32.bor
+  g = bit32.lshift
+  h = bit32.rshift
+  d = {[3] = d}
+  e = {[3] = e}
+  f = {[3] = f}
+  g = {[1] = 3,[3] = g}
+  g[2] = g
+  h = {[3] = h}
+  m = string
+  i = string.sub
+  j = string.pack
+  k = string.unpack
+  l = string.rep
+  i = {[3] = i}
+  j = {[3] = j}
+  k = {[3] = k}
+  l = {[3] = l}
+  p = table
+  m = table.pack
+  n = table.unpack
+  o = table.insert
+  m = {[3] = m}
+  n = {[3] = n}
+  o = {[1] = 3,[3] = o}
+  o[2] = o
+  p = a:q({e, d, f, g, h, i, l, m, k, j, n, o})
+  p = p()
+  return p
 end, _ = getfenv(), B = function(a, c)
   return function(d, e, f, g, h)
     local w, p, v, t, u, m, q, A, n, b, s, y, k, x, j, r, i, o, z, l
@@ -1120,101 +1114,69 @@ end, _ = getfenv(), B = function(a, c)
   end
 end, w = function(a, c)
   return function(...)
-    local i, f, g, e, k, l, n, j, b, d, m, h
+    local i, f, g, e, k, l, n, j, d, m, h
     b = 65249
-    repeat
-      if b == 9696 then
-        i, k = g[2], c[9][3]
-        l = i
-        b = 43967
-      elseif b == 12925 then
-        g, h = g(a.d(h))
-        i = g[1]
-        if i then
-          b = 14010
-        else
-          b = 9696
-        end
-      elseif b == 14010 then
-        i, j, k, l = c[8][3], g, 2, h
-        b = 26039
-      elseif b == 20137 then
-        g, h, i, j, l = c[5][3], c[6][3], c[7][3], e, c[3][3]
-        k, m = l[2776], c[3][3]
-        l, n = m[16289], c[3][3]
-        m, n = n[20140], f
-        b = 29423
-      elseif b == 21207 then
-        j, k, l = c[10][3], i, 0
-        b = 49776
-      elseif b == 22180 then
-        d = d(a.d(e))
-        e, f = c[2][3], c[3][3]
-        f = f[20704]
-        b = 52490
-      elseif b == 26039 then
-        i = a.c(i(j, k, l))
-        return a.d(i)
-      elseif b == 29423 then
-        h = a.c(h(i, j, k, l, m, n))
-        b = 12925
-      elseif b == 39914 then
+    d, e = c[1][3], a.c(...)
+    d = d(a.d(e))
+    e, f = c[2][3], c[3][3]
+    f = f[20704]
+    e = e(f)
+    g, i = {}, {}
+    h = i
+    g[43430] = h
+    h = 0
+    g[7265] = h
+    f, g, h, i, k = g, c[4][3], d, 1, c[3][3]
+    j, k, l = k[37905], 1, e
+    g(h, i, j, k, l)
+    i = c[3][3]
+    h, j = i[37905], d["n"]
+    g = h < j
+    if g then
+      i = c[3][3]
+      h, j = i[37905], 1
+      g, i, k = h + j, d["n"], c[3][3]
+      j = k[37905]
+      h = i - j
+      f[7265] = h
+      i, j, k, m, n = c[4][3], d, g, g + h, 1
+      l, m, n = m - n, 1, f[43430]
+      i(j, k, l, m, n)
+      g, h, i, j, l = c[5][3], c[6][3], c[7][3], e, c[3][3]
+      k, m = l[2776], c[3][3]
+      l, n = m[16289], c[3][3]
+      m, n = n[20140], f
+      h = a.c(h(i, j, k, l, m, n))
+    else
+      g, h, i, j, l = c[5][3], c[6][3], c[7][3], e, c[3][3]
+      k, m = l[2776], c[3][3]
+      l, n = m[16289], c[3][3]
+      m, n = n[20140], f
+      h = a.c(h(i, j, k, l, m, n))
+    end
+    g, h = g(a.d(h))
+    i = g[1]
+    if i then
+      i, j, k, l = c[8][3], g, 2, h
+      i = a.c(i(j, k, l))
+      return a.d(i)
+    else
+      i, k = g[2], c[9][3]
+      l = i
+      k = k(l)
+      l = "string"
+      j = k ~= l
+      if j then
+        j, k = c[9][3], i
         j = j(k)
         i = j
-        b = 21207
-      elseif b == 43340 then
-        j, k = c[9][3], i
-        b = 39914
-      elseif b == 43967 then
-        k = k(l)
-        l = "string"
-        j = k ~= l
-        if j then
-          b = 43340
-        else
-          b = 21207
-        end
-      elseif b == 49448 then
-        i = c[3][3]
-        h, j = i[37905], 1
-        g, i, k = h + j, d["n"], c[3][3]
-        j = k[37905]
-        h = i - j
-        f[7265] = h
-        i, j, k, m, n = c[4][3], d, g, g + h, 1
-        l, m, n = m - n, 1, f[43430]
-        b = 59927
-      elseif b == 49776 then
-        j = a.c(j(k, l))
-        return a.d(j)
-      elseif b == 50434 then
-        g(h, i, j, k, l)
-        i = c[3][3]
-        h, j = i[37905], d["n"]
-        g = h < j
-        if g then
-          b = 49448
-        else
-          b = 20137
-        end
-      elseif b == 52490 then
-        e = e(f)
-        g, i = {}, {}
-        h = i
-        g[43430] = h
-        h = 0
-        g[7265] = h
-        f, g, h, i, k = g, c[4][3], d, 1, c[3][3]
-        j, k, l = k[37905], 1, e
-        b = 50434
-      elseif b == 59927 then
-        i(j, k, l, m, n)
-        b = 20137
-      elseif b == 65249 then
-        d, e = c[1][3], a.c(...)
-        b =(22180)
+        j, k, l = c[10][3], i, 0
+      else
+        j, k, l = c[10][3], i, 0
       end
-    until false
+      j = a.c(j(k, l))
+      return a.d(j)
+    end
   end
 end, k = function(a, b, c, d)
   a.i[d] = a.a(b, 22703) / a.a(c, 15618)
@@ -1235,40 +1197,28 @@ end, i = {}, H = function(a,...)
   return a:f()(...)
 end, z = function(a, c)
   return function(d, e)
-    local g, h, f, i, j, b
+    local g, h, f, i, j
     b = 55713
-    repeat
-      if b == 225 then
-        f = c[9][3]
-        b = 38172
-      elseif b == 38172 then
-        f = f()
-        f = {[3] = f}
-        g[3] = {[1] = 3,[3] = g[3]}
-        g[3][2] = g[3]
-        g[3] = a:u({c[10], c[11], c[12], c[13], c[14], c[15], c[6], g, c[16], f, c[1], c[2], c[3], c[4], c[5], c[7], c[8], c[17], c[18]})
-        h[3], i[3], j = g[3], d, e
-        b = 59013
-      elseif b == 48520 then
-        j = j()
-        d = j
-        b = 225
-      elseif b == 55713 then
-        f = d
-        g = f
-        g = {[1] = 3,[3] = g}
-        g[2] = g
-        h = 1
-        h = {[3] = h}
-        i = {[3] = i}
-        i[3] = a:A({c[1], g, h, c[2], c[3], c[4], c[5], c[6], c[7], c[8], i})
-        j = i[3]
-        b = 48520
-      elseif b == 59013 then
-        h[3] = h[3](i[3], j)
-        return h[3]
-      end
-    until false
+    f = d
+    g = f
+    g = {[1] = 3,[3] = g}
+    g[2] = g
+    h = 1
+    h = {[3] = h}
+    i = {[3] = i}
+    i[3] = a:A({c[1], g, h, c[2], c[3], c[4], c[5], c[6], c[7], c[8], i})
+    j = i[3]
+    j = j()
+    d = j
+    f = c[9][3]
+    f = f()
+    f = {[3] = f}
+    g[3] = {[1] = 3,[3] = g[3]}
+    g[3][2] = g[3]
+    g[3] = a:u({c[10], c[11], c[12], c[13], c[14], c[15], c[6], g, c[16], f, c[1], c[2], c[3], c[4], c[5], c[7], c[8], c[17], c[18]})
+    h[3], i[3], j = g[3], d, e
+    h[3] = h[3](i[3], j)
+    return h[3]
   end
 end, t = function(a)
   local j, g, l, i, k, f, o, h, m, b, d, e, n
@@ -1598,90 +1548,57 @@ end, y = function(_, a)
   end
 end, x = function(a, c)
   return function(d, e, f)
-    local h, j, g, i, b
+    local h, j, g, i
     b = 9004
-    while true do
-      if b == 9004 then
-        h, i = c[1][3], d
-        b =(41068)
-      elseif b == 14714 then
-        h, i = g["__iter"], d
-        b = 52977
-      elseif b == 15714 then
-        g = g(h)
-        i = nil
-        h = g ~= i
-        if h then
-          b = 44674
-        else
-          b = 54187
-        end
-      elseif b == 23601 then
-        j = nil
-        h = i == j
-        if h then
-          b = 38143
-        else
-          b = 39982
-        end
-      elseif b == 33762 then
-        return d, e, f
-      elseif b == 35303 then
-        h, i = pairs, d
-        b = 50310
-      elseif b == 38143 then
-        i, j = c[1][3], d
-        b = 60020
-      elseif b == 39982 then
-        if h then
-          b = 35303
-        else
-          b = 33762
-        end
-      elseif b == 41068 then
-        h = h(i)
-        i = "function"
-        g = h ~= i
-        if g then
-          b = 56321
-        else
-          b = 33762
-        end
-      elseif b == 44674 then
+    h, i = c[1][3], d
+    h = h(i)
+    i = "function"
+    g = h ~= i
+    if g then
+      g, h = getmetatable, d
+      g = g(h)
+      i = nil
+      h = g ~= i
+      if h then
         i, j = g["__iter"], nil
         h = i ~= j
-        b = 54187
-      elseif b == 50310 then
+      end
+      if h then
+        h, i = g["__iter"], d
         h = a.c(h(i))
         return a.d(h)
-      elseif b == 51995 then
-        i = g["__call"]
-        b = 23601
-      elseif b == 52977 then
-        h = a.c(h(i))
-        return a.d(h)
-      elseif b == 54116 then
+      else
         i = g
         if i then
-          b = 51995
+          i = g["__call"]
+          j = nil
+          h = i == j
+          if h then
+            i, j = c[1][3], d
+            i = i(j)
+            j = "table"
+            h = i == j
+          end
         else
-          b = 23601
+          j = nil
+          h = i == j
+          if h then
+            i, j = c[1][3], d
+            i = i(j)
+            j = "table"
+            h = i == j
+          end
         end
-      elseif b == 54187 then
         if h then
-          b = 14714
+          h, i = pairs, d
+          h = a.c(h(i))
+          return a.d(h)
         else
-          b = 54116
+          return d, e, f
         end
-      elseif b == 56321 then
-        g, h = getmetatable, d
-        b = 15714
-      elseif b == 60020 then
-        i = i(j)
-        j = "table"
-        h = i == j
-        b =(39982)
       end
+    else
+      return d, e, f
     end
   end
 end, b = function(n, o, p)
