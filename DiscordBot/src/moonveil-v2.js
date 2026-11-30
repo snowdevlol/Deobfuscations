@@ -434,6 +434,129 @@ function layout(source) {
 }
 
 /**
+ * The shape 2.x uses to hide one value behind an index table.
+ *
+ * Older builds write `d = {[1] = 3, [3] = d} d[2] = d` and then read it as
+ * `c[2][c[1]]`: the box points at itself under one key, carries the index it
+ * wants under another, and holds the payload under that index. Newer ones swap
+ * the keys around (`{[3] = 2, [2] = d} d[1] = d`, read `c[1][c[3]]`). Neither
+ * spelling means anything to a reader, and both are the same shape, so the
+ * shape is read out of the chunk itself instead of being hard-coded per
+ * version. Reading `E[self][E[key]]` is then exactly `E[value]`, and that is
+ * what this does; the declarations stay, because they are what the shape was
+ * read from, and a chunk with two different shapes is left alone.
+ */
+function collapseBoxes(source) {
+  const text = String(source ?? '');
+  const tokens = tokensWithPositions(text).map(item => item.token);
+  const shape = boxShape(tokens);
+  if (!shape) return text;
+  const out = [];
+  let changed = 0;
+  let i = 0;
+  while (i < tokens.length) {
+    const end = matchBoxRead(tokens, i, shape);
+    if (end) {
+      out.push('[', shape.value, ']');
+      i = end;
+      changed += 1;
+      continue;
+    }
+    out.push(tokens[i]);
+    i += 1;
+  }
+  if (!changed) return text;
+  return renderTokens(out);
+}
+
+/** The numeric value of a literal key, so `0b11` and `3` compare equal. */
+function boxKey(token) {
+  const match = /^(0[xX][0-9a-fA-F_]+|0[bB][01_]+|[0-9][0-9_]*)$/.exec(String(token ?? ''));
+  if (!match) return null;
+  const raw = match[1].replace(/_/g, '');
+  const value = /^0[xX]/.test(raw) ? parseInt(raw.slice(2), 16)
+    : /^0[bB]/.test(raw) ? parseInt(raw.slice(2), 2)
+      : parseInt(raw, 10);
+  return Number.isFinite(value) ? value : null;
+}
+
+/** Every box declaration has to agree, or there is no one rule to apply. */
+function boxShape(tokens) {
+  const shapes = new Set();
+  const template = ['=', '{', '[', null, ']', '=', null, ',', '[', null, ']', '=', null, '}', null, '[', null, ']', '=', null];
+  for (let i = 0; i + template.length < tokens.length; i += 1) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(tokens[i])) continue;
+    const name = tokens[i];
+    let ok = true;
+    for (let k = 0; k < template.length && ok; k += 1) {
+      const want = template[k];
+      const got = tokens[i + 1 + k];
+      if (want === null) {
+        // name, value, name, name, name in order: the slots are checked below.
+        continue;
+      }
+      if (got !== want) ok = false;
+    }
+    if (!ok) continue;
+    // slots: 4 key, 7 value, 12 name, 14 name, 16 key, 18 name
+    if (tokens[i + 13] !== name || tokens[i + 15] !== name || tokens[i + 20] !== name) continue;
+    const key = boxKey(tokens[i + 4]);
+    const value = boxKey(tokens[i + 7]);
+    const self = boxKey(tokens[i + 17]);
+    if (key === null || value === null || self === null) continue;
+    shapes.add(`${key}|${value}|${self}`);
+  }
+  if (shapes.size !== 1) return null;
+  const [key, value, self] = [...shapes][0].split('|');
+  return { key, value, self };
+}
+
+/** Where the expression ending at `endIndex` starts, or -1 if it is not one. */
+function expressionStart(tokens, endIndex) {
+  let i = endIndex;
+  while (i >= 0) {
+    if (tokens[i] === ']') {
+      let depth = 0;
+      let open = -1;
+      for (let k = i; k >= 0; k -= 1) {
+        if (tokens[k] === ']') depth += 1;
+        else if (tokens[k] === '[') {
+          depth -= 1;
+          if (depth === 0) { open = k; break; }
+        }
+      }
+      if (open < 1) return -1;
+      i = open - 1;
+      if (tokens[i - 1] === '.') { i -= 2; continue; }
+      if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(tokens[i] ?? '')) return i;
+      if (tokens[i] === ')' || tokens[i] === ']') continue;
+      return -1;
+    }
+    if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(tokens[i] ?? '')) return i;
+    return -1;
+  }
+  return -1;
+}
+
+/** `E[self][E[key]]` starting at `start`: one past the match, or 0. */
+function matchBoxRead(tokens, start, shape) {
+  if (tokens[start] !== '[') return 0;
+  if (boxKey(tokens[start + 1]) !== Number(shape.self)) return 0;
+  if (tokens[start + 2] !== ']' || tokens[start + 3] !== '[') return 0;
+  const from = expressionStart(tokens, start - 1);
+  if (from < 0) return 0;
+  const receiver = tokens.slice(from, start);
+  let i = start + 4;
+  for (let k = 0; k < receiver.length; k += 1) {
+    if (tokens[i + k] !== receiver[k]) return 0;
+  }
+  i += receiver.length;
+  if (tokens[i] !== '[' || boxKey(tokens[i + 1]) !== Number(shape.key)) return 0;
+  if (tokens[i + 2] !== ']' || tokens[i + 3] !== ']') return 0;
+  return i + 4;
+}
+
+/**
  * One statement per line, using a real Luau parse tree.
  *
  * `layout` above may only break at block boundaries, which leaves the body of
@@ -507,11 +630,10 @@ function luauParser() {
 }
 
 /**
- * Re-emit the tokens of `source` with the spacing this file already uses, and
- * a line break wherever `depthAt(offset)` returns a depth for the next token.
+ * Re-emit a token sequence with the spacing this file already uses, breaking
+ * the line wherever `depthAt(index)` returns a depth for that token.
  */
-function emitTokens(source, depthAt) {
-  const list = tokensWithPositions(source);
+function renderTokens(tokens, depthAt = () => undefined) {
   const lines = [];
   let line = '';
   let indent = 0;
@@ -519,11 +641,11 @@ function emitTokens(source, depthAt) {
     if (line.trim()) lines.push('  '.repeat(Math.max(0, indent)) + line.trim());
     line = '';
   };
-  for (let i = 0; i < list.length; i += 1) {
-    const { token, start } = list[i];
-    const previous = list[i - 1]?.token ?? '';
-    const beforePrevious = list[i - 2]?.token ?? '';
-    const depth = depthAt(start);
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i];
+    const previous = tokens[i - 1] ?? '';
+    const beforePrevious = tokens[i - 2] ?? '';
+    const depth = depthAt(i);
     if (depth !== undefined) {
       flush();
       indent = depth;
@@ -536,6 +658,14 @@ function emitTokens(source, depthAt) {
   }
   flush();
   return lines.join('\n') + '\n';
+}
+
+/** The tokens of `source` laid out using a depth per token index. */
+function emitTokens(source, depthAt) {
+  const list = tokensWithPositions(source);
+  const tokens = list.map(item => item.token);
+  const byToken = new Map(list.map((item, index) => [item.start ?? index, index]));
+  return renderTokens(tokens, index => depthAt(list[index]?.start ?? index));
 }
 
 function tokensWithPositions(source) {
@@ -623,6 +753,7 @@ module.exports = {
   semanticSignature,
   layout,
   structureLayout,
+  collapseBoxes,
   layoutKeepsProgram,
   VERSION_RE,
 };

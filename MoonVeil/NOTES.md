@@ -147,36 +147,53 @@ Measured over the four published 2.x builds:
 
 | build | files | operands read | what comes back |
 |---|---|---|---|
-| `2.0.5-beta` | 1 | 924 / 924 | rewritten, one statement per line |
+| `2.0.5-beta` | 1 | 924 / 924 | operands decoded, boxes folded, one statement per line |
 | `2.0.12-beta` | 1 | 0 (literals already) | refused: no layout could be proved |
-| `2.0.15-beta` | 2 | 319 / 319, 331 / 331 | rewritten in its original line, no reflow |
-| `2.0.26` | 3 | 0 (literals already) | all three laid out and proved |
+| `2.0.15-beta` | 2 | 319 / 319, 331 / 331 | operands decoded, boxes folded, original line structure |
+| `2.0.26` | 3 | 0 (literals already) | boxes folded, laid out, all three |
 
 The later builds stopped hiding operands — `{[0b11]=0b10}` is already a
-literal — so for them the pass has nothing to decode and only the layout is on
-offer. The layout is a real Luau parse (`tree-sitter-luau`), so every
-statement of every `block` gets its own line and `end`/`else`/`elseif`/`until`
-come back out to the level of the construct that owns them; nothing inside an
-expression is ever broken.
+literal — so for them the pass has nothing to decode and the layout and the box
+fold are what is on offer.
 
-Neither layout nor rewrite is trusted on inspection. `luau` compiles the same
-tokens to the same bytecode for `2.0.15-beta` whether the file is one line or
-four thousand, and the two still decode their payload differently, which is the
-whole problem: some of these builds number their lines as part of the program,
-so a reflow is a semantic edit. The rule that follows is behavioural — the
-upload and the candidate are each run once under `luau` and must match on
-stdout, stderr and exit status after the file name and line numbers are
-stripped. The operand rewrite is checked the same way before anything is laid
-out, the layout is tried (parse tree first, block breaks second) and kept only
-if it also matches, and a layout-only build that cannot be proved is refused
-with `MNV_V2_UNSUPPORTED` and its version rather than shipped. `2.0.15-beta`
-therefore arrives with its operands decoded and its original line structure
-intact, and `2.0.12-beta` — which decodes its payload flat and fails with
-`unpack: data string too short` once the same tokens are broken across lines —
-is refused.
+### The box fold is read out of the chunk
 
-What that is: readable operands, one statement per line where that can be
-proved, and a file that still runs. What it is not: a decompilation. The generated
+Both generations hide a value behind an index table, and neither spelling says
+anything to a reader. `2.0.5-beta` writes `d = {[1] = 3, [3] = d} d[2] = d`
+and reads `c[2][c[1]]`; `2.0.26` writes `d = {[3] = 2, [2] = d} d[1] = d` and
+reads `c[1][c[3]]`. Both mean `c[3]` and `c[2]` respectively: the box points at
+itself under one key, carries the index it wants under another, and the read
+goes through both. The shape is parsed from the declarations in the chunk
+itself — all of them have to agree — and then every matching read and write is
+rewritten, so the delivered file says `a[1][3](i, j + 1, k)` instead of
+`a[1][2][a[1][1]](i, j + 1, k)`. A chunk with two different shapes is left
+alone rather than guessed at.
+
+### The layout is a real parse
+
+`tree-sitter-luau` gives the statement boundaries a token scan cannot see, so
+every statement of every `block` gets its own line and `end`,
+`else`, `elseif` and `until` come back out to the level of the construct that
+owns them. Nothing inside an expression is ever broken.
+
+### Nothing is trusted on inspection
+
+`luau` compiles the same tokens to the same bytecode for `2.0.15-beta` whether
+the file is one line or four thousand, and the two still decode their payload
+differently: some of these builds number their lines as part of the program, so
+a reflow is a semantic edit that no token comparison can see. Every rewrite is
+therefore proved by behaviour. The upload is run once under `luau`, and each
+candidate — the operand rewrite, then the box fold, then the layouts, parse tree
+first and block breaks second — has to end exactly like it: same output, same
+diagnostics, same exit status, after the file name and line numbers are
+stripped. A candidate that fails is dropped. A layout-only build with no proved
+layout is refused with `MNV_V2_UNSUPPORTED` and its version, because a file that
+looks deobfuscated and is not is worse than no file. `2.0.15-beta` arrives with
+its operands decoded and its original line structure; `2.0.12-beta`, whose
+payload decoders do not survive a reflow at all, is refused.
+
+What that is: readable operands, folded box reads, one statement per line where
+that can be proved, and a file that still runs. What it is not: a decompilation. The generated
 handlers, the boxed values (`{[1]=3,[3]=v}`), the flattened dispatch and the
 string pool stay as they are. `.detect` reports `MoonVeil 2.x` as its own family
 and offers `.mnv` for it, since that command is what reads it.

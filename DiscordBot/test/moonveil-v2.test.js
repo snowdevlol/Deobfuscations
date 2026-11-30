@@ -233,3 +233,31 @@ test('the structural layout puts one statement per line and indents blocks', () 
 test('the structural layout gives up on a chunk that does not parse', () => {
   assert.equal(moonveil2.structureLayout('return ({ '), null);
 });
+
+test('a boxed read collapses to the value the box holds', () => {
+  // `d = {[1] = 3, [3] = d} d[2] = d` is 2.0.5's shape: self under [2], the
+  // index it wants under [1], so `X[2][X[1]]` is `X[3]`.
+  const source = 'return({r=function(a)local i,d d={[1] = 3,[3] = d} d[2] = d '
+    + 'i = a[1][2][a[1][1]] return d[3],i end}):H(...)';
+  const collapsed = moonveil2.collapseBoxes(source);
+  assert.match(collapsed, /a\[1\]\[3\]/);
+  assert.doesNotMatch(collapsed, /\[2\]\[/);
+});
+
+test('the swapped box shape collapses on the same rule', () => {
+  // 2.0.26 writes the same box with the keys around: self under [1], the index
+  // under [3], so `X[1][X[3]]` is `X[2]`.
+  const source = 'return({r=function()local d d = {[3]=2,[2]=d} d[1]=d '
+    + 'return c[1][c[3]] end}):H(...)';
+  const collapsed = moonveil2.collapseBoxes(source);
+  assert.match(collapsed, /c\[2\]/);
+});
+
+test('a chunk with no box declaration, or with two, is left alone', () => {
+  const plain = 'return a[1][2][a[1][1]]';
+  assert.equal(moonveil2.collapseBoxes(plain), plain);
+  const twoShapes = 'local d = {[1]=3,[3]=d} d[2]=d local e = {[5]=1,[1]=e} e[4]=e return d[2][d[1]], e[4][e[5]]';
+  const out = moonveil2.collapseBoxes(twoShapes);
+  assert.match(out, /d\[2\]\[d\[1\]\]/);
+  assert.match(out, /e\[4\]\[e\[5\]\]/);
+});

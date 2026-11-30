@@ -129,50 +129,51 @@ function runMoonVeilRuntime(inputPath, outputPath, options = {}) {
  * diagnostics and exit status all have to match; paths and line numbers are
  * stripped first, because the layout is what moves them.
  */
-async function sameBehaviour(options, original, candidate, luau) {
-  if (!luau) return false;
+async function runChunk(options, body, luau) {
+  if (!luau) return null;
   const timeoutMs = Math.min(Number(options.timeoutMs) || 60000, 60000);
   const dir = await fs.promises.mkdtemp(path.join(options.tmpDir || os.tmpdir(), 'moonveil-2x-run-'));
-  // Line numbers and the file name are the only things that differ between two
-  // spellings of one program, so they are what the comparison ignores.
-  const normalize = (text, file) => String(text ?? '')
+  const file = path.join(dir, 'chunk.lua');
+  // The file name and the line numbers are the only things that differ between
+  // two spellings of one program, so they are what a comparison ignores.
+  const normalize = text => String(text ?? '')
     .split(file).join('<chunk>')
     .replace(/<chunk>:\d+/g, '<chunk>')
     .replace(/^\s+/gm, '');
-  const runOne = async (name, body) => {
-    const file = path.join(dir, name);
-    await fs.promises.writeFile(file, body, { encoding: 'utf8', mode: 0o600 });
-    try {
-      const result = await (options.runProcess || runProcess)(luau, [file], {
-        cwd: dir,
-        timeoutMs,
-        maxOutputBytes: 1024 * 1024,
-        env: {
-          PATH: [path.dirname(luau), '/usr/bin', '/bin'].join(path.delimiter),
-          HOME: dir,
-          TMPDIR: dir,
-          LANG: 'C.UTF-8',
-        },
-        cleanupProcessGroup: true,
-      });
-      return { code: 0, out: normalize(result?.stdout, file), err: normalize(result?.stderr, file) };
-    } catch (error) {
-      if (error?.code === 'ETIMEDOUT') return null;
-      return {
-        code: error?.exitCode ?? 1,
-        out: normalize(error?.stdout, file),
-        err: normalize(error?.stderr, file),
-      };
-    }
-  };
   try {
-    const before = await runOne('original.lua', original);
-    const after = await runOne('laid-out.lua', candidate);
-    if (!before || !after) return false;
-    return before.code === after.code && before.out === after.out && before.err === after.err;
+    await fs.promises.writeFile(file, body, { encoding: 'utf8', mode: 0o600 });
+    const result = await (options.runProcess || runProcess)(luau, [file], {
+      cwd: dir,
+      timeoutMs,
+      maxOutputBytes: 1024 * 1024,
+      env: {
+        PATH: [path.dirname(luau), '/usr/bin', '/bin'].join(path.delimiter),
+        HOME: dir,
+        TMPDIR: dir,
+        LANG: 'C.UTF-8',
+      },
+      cleanupProcessGroup: true,
+    });
+    return { code: 0, out: normalize(result?.stdout), err: normalize(result?.stderr) };
+  } catch (error) {
+    if (error?.code === 'ETIMEDOUT') return null;
+    return { code: error?.exitCode ?? 1, out: normalize(error?.stdout), err: normalize(error?.stderr) };
   } finally {
     await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+/** Whether two runs of `luau` ended the same way: exit status, output, diagnostics. */
+function sameRun(a, b) {
+  if (!a || !b) return false;
+  return a.code === b.code && a.out === b.out && a.err === b.err;
+}
+
+/** Run both chunks; kept for callers that have two bodies and no baseline. */
+async function sameBehaviour(options, original, candidate, luau) {
+  const before = await runChunk(options, original, luau);
+  const after = await runChunk(options, candidate, luau);
+  return sameRun(before, after);
 }
 
 /**
@@ -218,25 +219,41 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
       pass: `${result.inlined}/${result.sites} operands`,
     });
   }
-  // Both steps are rewrites, and a rewrite is only worth anything if it is the
-  // same program. Operand decoding is checked first: the values come out of the
-  // chunk's own decoders, but what is written back still has to behave like the
-  // upload. Then the layouts, one at a time, most readable first.
+  // Three rewrites stack here — operands, boxes, layout — and each one is only
+  // worth anything if it is still the same program. The upload is run once, and
+  // every candidate has to end exactly like it, down to the exit status.
+  const baseline = await runChunk(options, source, options.luau);
+  if (!baseline) {
+    throw Object.assign(fail('MNV_RUNTIME_UNAVAILABLE', 'The {luau} interpreter could not run the submitted 2.x chunk in time.'), {
+      detail: version,
+    });
+  }
   let code = result.code;
   let formatted = false;
-  if (code !== source && !(await sameBehaviour(options, source, code, options.luau))) {
+  let collapsed = false;
+  if (code !== source && !sameRun(baseline, await runChunk(options, code, options.luau))) {
     throw Object.assign(fail('MNV_V2_UNSUPPORTED', 'This 2.x build did not survive its own operand rewrite.'), {
       detail: version,
       pass: 'decoded operands changed the program',
     });
   }
-  for (const candidate of [moonveil2.structureLayout(code), moonveil2.layout(code)]) {
-    if (!candidate) continue;
-    if (!moonveil2.layoutKeepsProgram(code, candidate)) continue;
-    if (!(await sameBehaviour(options, source, candidate, options.luau))) continue;
-    code = candidate;
-    formatted = true;
-    break;
+  const boxed = moonveil2.collapseBoxes(code);
+  if (boxed !== code && sameRun(baseline, await runChunk(options, boxed, options.luau))) {
+    code = boxed;
+    collapsed = true;
+  }
+  // Most readable first, and the un-collapsed body is still worth laying out if
+  // the collapsed one cannot be.
+  for (const base of collapsed ? [code, result.code] : [code]) {
+    for (const candidate of [moonveil2.structureLayout(base), moonveil2.layout(base)]) {
+      if (!candidate || candidate === base) continue;
+      if (!moonveil2.layoutKeepsProgram(base, candidate)) continue;
+      if (!sameRun(baseline, await runChunk(options, candidate, options.luau))) continue;
+      code = candidate;
+      formatted = true;
+      break;
+    }
+    if (formatted) break;
   }
   if (result.layoutOnly && !formatted) {
     // Nothing was decoded, so laying the chunk out was the whole offer, and it
@@ -275,6 +292,9 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
       // 2.0.26 spell their numbers out already, and the reply must say that the
       // delivery there is the program laid out, not operands recovered.
       layoutOnly: result.layoutOnly,
+      // The boxed reads (`c[2][c[1]]` is `c[3]`) are folded when the fold is
+      // proved; this says whether the delivered file has them or not.
+      boxes: collapsed,
       formatted,
     },
   };
@@ -389,4 +409,4 @@ async function runMoonVeilRuntimeLocked(inputPath, outputPath, options = {}) {
   }
 }
 
-module.exports = { runMoonVeilRuntime, runConstantsPass, sameBehaviour, availability, commandPrefix, luauBinary, enabled, cliFailure, exitSummary, ENGINE_DIR };
+module.exports = { runMoonVeilRuntime, runConstantsPass, sameBehaviour, runChunk, availability, commandPrefix, luauBinary, enabled, cliFailure, exitSummary, ENGINE_DIR };

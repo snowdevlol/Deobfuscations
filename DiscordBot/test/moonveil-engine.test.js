@@ -236,3 +236,41 @@ test('a 2.x chunk is read without the 1.4.x CLI, and says which build it is', as
     assert.equal(result.moonveilV2.inlined, 1);
   } finally { await fs.promises.rm(dir, { recursive: true, force: true }); }
 });
+
+test('the 2.x pass folds the boxed reads when the fold is proved', async () => {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mnv2-box-'));
+  try {
+    const input = path.join(dir, 'in.lua');
+    const output = path.join(dir, 'out.lua');
+    const luau = path.join(dir, 'luau');
+    await fs.promises.writeFile(luau, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    await fs.promises.writeFile(input, [
+      '-- This script was generated using MoonVeil 2.0.5-beta [https://moonveil.cc]',
+      'return({',
+      '  i = {},',
+      '  j = function(a, b, c, d) a.i[d] = b - c return a.i[d] end,',
+      '  H = function(a)',
+      '    local d, b d = {[1] = 3, [3] = d} d[2] = d',
+      '    b = a.i[3] or a:j(10, 3, 3)',
+      '    print(d[2][d[1]], x[2][x[1]])',
+      '    return b',
+      '  end,',
+      '}):H()',
+      '',
+    ].join('\n'));
+    const result = await engine.runMoonVeilRuntime(input, output, {
+      env: { MOONVEIL_CS_ENABLED: '1', LUAU_BIN: luau },
+      // Every run ends identically, so every candidate is proved and the most
+      // readable one wins: this is about the chain, not about luau.
+      runProcess: async () => ({ code: 0, stdout: '0\tN\t7\n', stderr: '' }),
+    });
+    assert.equal(result.moonveilV2.boxes, true);
+    assert.equal(result.moonveilV2.formatted, true);
+    const written = await fs.promises.readFile(output, 'utf8');
+    assert.match(written, /d\[3\]/);
+    assert.match(written, /x\[3\]/);
+    assert.doesNotMatch(written, /\[2\]\[/);
+  } finally {
+    await fs.promises.rm(dir, { recursive: true, force: true });
+  }
+});
