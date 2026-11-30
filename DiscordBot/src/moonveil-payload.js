@@ -55,12 +55,14 @@ const luauOf = options => options.LUAU_BIN || process.env.LUAU_BIN || 'luau';
 
 function extract(file, options = {}) {
   const source = fs.readFileSync(file, 'utf8');
-  const anchor = '_ = getfenv()';
-  if (source.split(anchor).length !== 2) {
+  // The 2.0.5 sample ships minified (`_=getfenv()`); anything the pass has
+  // already laid out keeps the spaces.
+  const anchor = /_ ?= ?getfenv\(\)/.exec(source);
+  if (!anchor || source.split(anchor[0]).length !== 2) {
     throw new Error('this chunk does not start its machine from `_ = getfenv()`');
   }
   const probe = path.join(options.tmpDir || os.tmpdir(), `moonveil-payload-${process.pid}.lua`);
-  fs.writeFileSync(probe, source.replace(anchor, `_ = ${ENV}`), { mode: 0o600 });
+  fs.writeFileSync(probe, source.replace(anchor[0], `_ = ${ENV}`), { mode: 0o600 });
   try {
     const binary = luauOf(options);
     const run = spawnSync(binary, [probe], {

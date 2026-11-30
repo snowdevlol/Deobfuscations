@@ -200,8 +200,29 @@ So the program is recoverable as bytecode, in a format of the machine's own
 (header `01 03 00 00`, not Luau's `\x06 03`). Turning that into source is a
 devirtualisation job: the opcode table has to be read out of the machine's
 handlers — the same table this repository already folds — and each opcode
-written back as the Lua it means. That is the step this pass has not taken yet;
-what it takes is the 1658 bytes and the handler table, both now extractable.
+written back as the Lua it means.
+
+`DiscordBot/src/moonveil-devirt.js` is the first pass of it, and it only claims
+what the bytes prove. Of the 1658 bytes, 24 are strings — the program's own
+names, in load order — and the rest is code:
+
+```
+@0044 "{"
+@0231 "game"      @0237 "Enum"      @023d "debug"   @0244 "pcall"
+@025f "find"      @029b "type"      @02a1 "userdata"
+@0364 "GetService" @03fa "workspace" @048f "Font"    @0550 "Material"
+```
+
+The marker `l_dmscXnKJjpMhNEzT` is byte-identical in all five places it appears
+and sits immediately after `pcall`, `GetService`, `workspace`, `Font` and
+`Material`, so it is a marker the build puts beside a global, not a name.
+
+What is *not* settled is how the code bytes group into tokens. The machine hands
+its VM **754 pieces** (traced from the chunk's own `table.concat`), some one byte
+and some twenty, so a piece is not a byte and an instruction is not four of them.
+Until that grouping comes out of the loader, the pass prints the string table and
+a hexdump and names no opcodes: a listing that guessed which byte is a call would
+be worse than none.
 
 ### Folding the dispatch back into code
 
