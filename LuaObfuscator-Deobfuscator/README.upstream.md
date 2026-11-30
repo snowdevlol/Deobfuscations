@@ -1,4 +1,4 @@
-# LeakD Deobfuscator
+# LuaObfuscator Deobfuscator
 
 Static **LuaObfuscator** deobfuscator.
 
@@ -23,7 +23,3 @@ Result goes to `output/<file>/reconstructed.lua` if you don’t pass `--out`.
 Whole thing is vibe coded. Didn’t feel like spending real time on it.
 
 MIT licensed → [LICENSE](./LICENSE)
-
-## Discord
-
-LeakD → [discord.gg/qteAQmfJmP](https://discord.gg/qteAQmfJmP)

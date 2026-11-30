@@ -2,13 +2,7 @@
 
 WeAreDevs/Prometheus deobfuscator — supports the WeAreDevs fork + latest version · MIT
 
-by **LeakD** · [https://leakd.vercel.app](https://leakd.vercel.app)
-
 ---
-
-```bash
-git clone https://github.com/prostone4/Prometheus-Deobfuscator
-```
 
 ```bash
 node bin/pdeobf.js script.lua

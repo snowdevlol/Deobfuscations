@@ -110,18 +110,18 @@ test('a MoonVeil failure repeats the deobfuscator reason and points somewhere', 
   assert.match(timeout, /did not finish inside its own budget/);
   const crash = userError(Object.assign(new Error('x'), { code: 'MNV_RUNTIME_FAILED',
     detail: 'exit code 1: FAILED: IndexOutOfRangeException: Index was outside the bounds of the array.' }));
-  assert.match(crash, /bug in the upstream tool/);
+  assert.match(crash, /bug in MoonVeil/);
   const chunk = userError(Object.assign(new Error('x'), { code: 'MNV_RUNTIME_FAILED',
     detail: 'exit code 1: Unhandled exception. System.Exception: VM program extraction failed: no chunk' }));
   assert.match(chunk, /no chunk/);
-  assert.match(chunk, /limit of the upstream tool/);
+  assert.match(chunk, /limit of MoonVeil/);
   // A patched loader whose hook never fired is an envelope this build cannot
   // see into; it must not be reported as a broken .NET image or a crash.
   const noDump = userError(Object.assign(new Error('x'), { code: 'MNV_RUNTIME_FAILED',
     detail: 'exit code 1: FAILED: InvalidOperationException: VM program extraction failed: ' }));
   assert.match(noDump, /never produced one/);
   assert.doesNotMatch(noDump, /image is the suspect/);
-  assert.doesNotMatch(noDump, /bug in the upstream tool/);
+  assert.doesNotMatch(noDump, /bug in MoonVeil/);
   // The dump stage runs the file in plain luau; a Roblox call at load time
   // stops it before the VM entry, which is the environment, not the file.
   const noEnv = userError(Object.assign(new Error('x'), { code: 'MNV_RUNTIME_FAILED',

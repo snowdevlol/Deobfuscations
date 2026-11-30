@@ -5,7 +5,7 @@
 // without running it. It could not name the opcodes it did not prove: whole
 // ranges came back as `unhandled OP228` next to strings it could not decode, so
 // a file that looked like output was not one. The upstream project
-// (MoonVeil/MoonVeil, MIT, github.com/prostone4/Moonveil-1.4.5-Deobfuscator)
+// (MoonVeil/MoonVeil, MIT)
 // recovers source by dumping the VM program under a luau hook and decompiling
 // that dump. That is the only engine this command uses now; when it is not
 // available the command says exactly which piece is missing instead of printing

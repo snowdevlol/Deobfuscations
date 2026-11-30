@@ -201,7 +201,7 @@ const ENGINE_GROUPS = [
 
 // Which dumper serves which engine: a dumper observes what the VM does, it does
 // not rebuild source, so only the one that matches the family is offered.
-// MoonVeil is deliberately absent: its vendored CLI is a deobfuscator, so it
+// MoonVeil is deliberately absent: its CLI is a deobfuscator, so it
 // belongs to the Deobfuscation path. Offering it here would have run the
 // deobfuscator and called the recovered source a behaviour trace.
 const DUMPERS = [

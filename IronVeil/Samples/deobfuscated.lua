@@ -1,4 +1,4 @@
--- deobfuscated by LeakD discord.gg/qteAQmfJmP
+-- sample output
 
 local IK = game:GetService("Players")
 local XK = game:GetService("RunService")
