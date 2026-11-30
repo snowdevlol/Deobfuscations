@@ -111,8 +111,18 @@ test('a MoonVeil failure repeats the deobfuscator reason and points somewhere', 
   const crash = userError(Object.assign(new Error('x'), { code: 'MNV_RUNTIME_FAILED',
     detail: 'exit code 1: FAILED: IndexOutOfRangeException: Index was outside the bounds of the array.' }));
   assert.match(crash, /bug in the upstream tool/);
+  const chunk = userError(Object.assign(new Error('x'), { code: 'MNV_RUNTIME_FAILED',
+    detail: 'exit code 1: Unhandled exception. System.Exception: VM program extraction failed: no chunk' }));
+  assert.match(chunk, /no chunk/);
+  assert.match(chunk, /limit of the upstream tool/);
+  // A success that wrote nothing is the tool, not the file.
+  const empty = userError(Object.assign(new Error('x'), { code: 'MNV_RUNTIME_FAILED',
+    detail: 'exit code 0 with no output file' }));
+  assert.match(empty, /wrote no file/);
+  assert.match(empty, /failing to start/);
   // Nothing is invented when the process said nothing at all.
   const silent = userError(Object.assign(new Error('x'), { code: 'MNV_RUNTIME_FAILED' }));
   assert.match(silent, /exited without a message/);
+  assert.match(silent, /without a word on stderr/);
   assert.doesNotMatch(silent, /no reason was printed/);
 });
