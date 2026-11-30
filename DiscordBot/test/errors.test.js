@@ -105,7 +105,8 @@ test('a 2.x chunk that could not be lifted is told which opcode stopped it', () 
   assert.match(refused, /2\.0\.5-beta/);
   assert.match(refused, /opcode 213/);
   // The point of the refusal: it says the machine is not the answer.
-  assert.match(refused, /does not send the machine back/);
+  assert.match(refused, /Nothing is being sent instead/);
+  assert.match(refused, /not source/);
   const unmapped = userError(Object.assign(new Error('x'), { code: 'MNV_V2_NOT_LIFTED' }));
   assert.match(unmapped, /MoonVeil 2\.x/);
 });

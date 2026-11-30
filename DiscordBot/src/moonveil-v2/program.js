@@ -37,24 +37,56 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-/** States of the dispatch chain: number → trimmed statements. */
+// A state head is a comparison against a literal, in either of the two shapes
+// these builds use. A linear chain names a state by equality (`elseif b == 951
+// then`); a binary search names it by range (`elseif b < 951 then`, and on some
+// builds `b <= 951` or `b > 951`). It is the same machine either way — the
+// descriptor, the decoder and the instruction bodies are written the same — so
+// both are read here. The equality form keeps its number as the key; the range
+// form gets `#n`, because a range is not a state number until the machine says
+// which value it was entered with.
+const HEAD_RE = /^(\s*)(if|elseif)\s+([\w.]+)\s*(==|~=|<=|>=|<|>)\s*(\d+)\s+then\s*$/;
+
+/** States of the dispatch chain: number (or `#n`) → trimmed statements. */
 function statesOf(source) {
   const states = new Map();
   let current = null;
-  for (const line of source.split('\n')) {
-    const head = /^\s*elseif (\w+) == (\d+) then\s*$/.exec(line);
+  let offset = 0;
+  let unnamed = 0;
+  for (const line of String(source ?? '').split('\n')) {
+    const head = HEAD_RE.exec(line);
     if (head) {
       current = [];
-      states.set(head[2], current);
-      continue;
+      // Where the block starts, in characters: a probe is spliced by position,
+      // not by a `      elseif b == N then` string that only one shape has.
+      current.head = line;
+      current.start = offset;
+      current.bodyStart = offset + line.length + 1;
+      current.variable = head[3];
+      current.operator = head[4];
+      current.value = Number(head[5]);
+      current.raw = [];
+      states.set(head[4] === '==' ? head[5] : `#${++unnamed}`, current);
+    } else if (current && /^\s*end\s*,\s*\w+\s*=\s*function/.test(line)) {
+      current = null;
+    } else if (current) {
+      current.push(line.trim());
+      current.raw.push(line);
     }
-    if (current && /^\s*end\s*,\s*\w+\s*=\s*function/.test(line)) current = null;
-    if (current) current.push(line.trim());
+    offset += line.length + 1;
   }
   for (const body of states.values()) {
-    while (body.length && /^(end|else)$/.test(body[body.length - 1])) body.pop();
+    while (body.length && /^(end|else)$/.test(body[body.length - 1])) {
+      body.pop();
+      if (body.raw.length) body.raw.pop();
+    }
   }
   return states;
+}
+
+/** The indent a probe inside this block takes: the head's own plus two. */
+function indentOf(body) {
+  return `${/^(\s*)/.exec(body?.head ?? '')[1]}  `;
 }
 
 /** The state that fetches an instruction: `m = g[j]` then `n = m[<opcode key>]`. */
@@ -62,11 +94,19 @@ function dispatchOf(states) {
   for (const [number, body] of states) {
     const text = body.join(' ');
     const read = /(\w+) = (\w+)\[(\w+)\]/.exec(text);
-    if (/\w+ = \w+\[\w+\]/.test(text) && /(\w+) = (\w+)\[[\w.]+\]/.test(body[0] || '') && read) {
+    if (/\w+ = \w+\[\w+\]/.test(text) && read) {
       const fetch = /^(\w+) = (\w+)\[(\w+)\]$/.exec(body[0] || '');
       const opcode = /^(\w+) = (\w+)\[(\d+)\]$/.exec(body[1] || '');
       if (fetch && opcode) {
-        return { state: Number(number), descriptor: fetch[1], instructions: fetch[2], index: fetch[3], opcode: opcode[1], key: opcode[3] };
+        return {
+          state: /^\d+$/.test(number) ? Number(number) : number,
+          key: opcode[3],
+          descriptor: fetch[1],
+          instructions: fetch[2],
+          index: fetch[3],
+          opcode: opcode[1],
+          body,
+        };
       }
     }
   }
@@ -91,17 +131,35 @@ function decoderOf(states, dispatch) {
       slots.push(zeroed[1]);
     }
     if (slots.length < 2) continue;
-    return { state: Number(number), descriptor: target, opcodeVariable: write[1], slots };
+    return {
+      state: /^\d+$/.test(number) ? Number(number) : number,
+      descriptor: target,
+      opcodeVariable: write[1],
+      slots,
+      variable: body.variable || 'b',
+      body,
+    };
   }
   throw new Error('no decoder block (one that builds the instruction descriptor)');
 }
 
 /** The variable a state sets to a number just before jumping into the decoder. */
-function shapeVariableOf(states, decoder, dispatch) {
-  for (const body of states.values()) {
-    if (!body.some(line => new RegExp(`^b = \\(?${decoder.state}\\)?$`).test(line.replace(/ /g, ' ')))) continue;
-    const assign = body.map(line => /^(\w+) = (\d+)$/.exec(line)).find(Boolean);
-    if (assign) return assign[1];
+function shapeVariableOf(states, decoder, dispatch, stateNumber = decoder.state) {
+  const stateVar = decoder.variable || 'b';
+  const target = String(stateNumber ?? '');
+  if (target) {
+    const jump = new RegExp(`^${stateVar} = \\(?${target}\\)?$`);
+    for (const body of states.values()) {
+      const at = body.findIndex(line => jump.test(line));
+      if (at < 0) continue;
+      // The shape is the number that was put somewhere just before the jump.
+      for (let index = at - 1; index >= 0; index -= 1) {
+        const assign = /^(\w+) = (\d+)$/.exec(body[index]);
+        if (assign && assign[1] !== stateVar) return assign[1];
+      }
+      const assign = body.map(line => /^(\w+) = (\d+)$/.exec(line)).find(hit => hit && hit[1] !== stateVar);
+      if (assign) return assign[1];
+    }
   }
   // Fall back to the dispatcher's own opcode variable name: some builds keep the
   // shape in the same register the opcode was read into.
@@ -123,71 +181,144 @@ function letterSlots(orders) {
   return names;
 }
 
-/** Instrument a chunk: one probe per decoded instruction, one per operand store. */
-function probe(source) {
+/**
+ * The state number of the decoder, when the chunk does not spell it in the head.
+ *
+ * A range `elseif b < 52132 then` addresses a set of values, not a state, so the
+ * number is not in the text. It is in the machine: one probe at that block's
+ * door prints the state variable the first time the decoder runs, and that is
+ * the number every jump into it uses.
+ */
+function stateNumberOf(source, decoder, options = {}) {
+  if (/^\d+$/.test(String(decoder.state))) return String(decoder.state);
+  const body = decoder.body;
+  if (!body || typeof body.bodyStart !== 'number') return null;
+  const indent = indentOf(body);
+  const probeText = `${indent}print("S\\t" .. tostring(${decoder.variable || 'b'}))\n`;
+  const instrumented = source.slice(0, body.bodyStart) + probeText + source.slice(body.bodyStart);
+  let stdout = '';
+  try {
+    stdout = runChunkText(instrumented, options);
+  } catch {
+    return null;
+  }
+  for (const line of String(stdout).split('\n')) {
+    const hit = /^S\t(-?\d+)\r?$/.exec(line);
+    if (hit) return hit[1];
+  }
+  return null;
+}
+
+/** Run one instrumented chunk under `luau` and hand back what it printed. */
+function runChunkText(text, options = {}) {
+  const probePath = path.join(options.tmpDir || os.tmpdir(), `moonveil-program-${process.pid}.lua`);
+  fs.writeFileSync(probePath, text, { mode: 0o600 });
+  try {
+    const binary = options.LUAU_BIN || process.env.LUAU_BIN || 'luau';
+    const run = spawnSync(binary, [probePath], {
+      encoding: 'utf8',
+      timeout: options.timeoutMs || 180000,
+      maxBuffer: 128 * 1024 * 1024,
+    });
+    if (run.error) throw new Error(`could not run ${binary}: ${run.error.message}`);
+    return run.stdout || '';
+  } finally {
+    fs.rmSync(probePath, { force: true });
+  }
+}
+
+/** Apply `{ at, text }` edits to a string, right to left so offsets hold. */
+function splice(text, edits) {
+  let out = text;
+  for (const edit of [...edits].sort((a, b) => b.at - a.at)) {
+    out = out.slice(0, edit.at) + edit.text + out.slice(edit.at);
+  }
+  return out;
+}
+
+/**
+ * Instrument a chunk: one probe per decoded instruction, one per operand store.
+ *
+ * Everything is spliced by character offset, because the probes have to land in
+ * blocks that only exist in one shape of the dispatch: a `      elseif b == N
+ * then` marker is not there when the same block is reached through `b < N`.
+ */
+function probe(source, options = {}) {
   const states = statesOf(source);
   const dispatch = dispatchOf(states);
   const decoder = decoderOf(states, dispatch);
-  const shapeVariable = shapeVariableOf(states, decoder, dispatch);
+  const stateNumber = options.stateNumber ?? (String(decoder.state).startsWith('#') ? null : String(decoder.state));
+  if (!stateNumber) throw new Error('the decoder state has no number (this chunk addresses states by range)');
+  if (!dispatch.body || typeof dispatch.body.bodyStart !== 'number') throw new Error('the dispatch state has no body to probe');
+  if (!decoder.body || typeof decoder.body.bodyStart !== 'number') throw new Error('the decoder state has no body to probe');
+  const shapeVariable = shapeVariableOf(states, decoder, dispatch, stateNumber);
   const slotSet = new Set(decoder.slots);
-  const entry = `      elseif b == ${decoder.state} then\n`;
-  if (!source.includes(entry)) throw new Error(`decoder state ${decoder.state} is not in the expected shape`);
-  if (!source.includes(`      elseif b == ${dispatch.state} then\n`)) throw new Error(`dispatch state ${dispatch.state} is not in the expected shape`);
+  const edits = [];
 
   // The descriptor is complete by the time the dispatcher reads it, so that is
   // where the operands are worth printing: opcode, shape and every slot value.
-  const at = `      elseif b == ${dispatch.state} then\n`;
-  const loaded = `${at}        ${dispatch.descriptor} = ${dispatch.instructions}[${dispatch.index}]\n        ${dispatch.opcode} = ${dispatch.descriptor}[${dispatch.key}]\n`;
-  if (!source.includes(loaded)) throw new Error('the dispatch state does not fetch the instruction before reading its opcode');
-  const slots = decoder.slots.map(key => ` .. "\\t" .. ${typeOf(`${dispatch.descriptor}[${key}]`)}`).join('');
-  // The opcode travels with the values: the descriptors are printed when the
-  // machine *runs* an instruction, which is not the order it decodes them in.
-  // The instruction array is printed too: one program can hold several function
-  // bodies, and an index only means something inside the body it came from.
-  const descriptorProbe = '        print("P\\t" .. tostring(' + dispatch.instructions + ') .. "\\t" .. tostring('
-    + dispatch.index + ') .. "\\t" .. tostring(' + dispatch.opcode + ')' + slots + ')\n'
+  const dispatchIndent = indentOf(dispatch.body);
+  const slots = decoder.slots.map(key => ` .. "\t" .. ${typeOf(`${dispatch.descriptor}[${key}]`)}`).join('');
+  const descriptorProbe = `${dispatchIndent}print("P\t" .. tostring(${dispatch.instructions}) .. "\t" .. tostring(${dispatch.index}) .. "\t" .. tostring(${dispatch.opcode})${slots})\n`
     // Every instruction of a body, not only the ones that ran: the machine
     // decodes lazily, but the body it is decoding is already a table, and that
     // table is the program. Without this a branch that never executed would be
     // missing from the lift and nothing would say so.
-    + '        if __body ~= ' + dispatch.instructions + ' then __body = ' + dispatch.instructions + '\n'
-    + '          for __i, __d in pairs(' + dispatch.instructions + ') do print("G\\t" .. tostring(' + dispatch.instructions + ') .. "\\t" .. tostring(__i) .. "\\t" .. tostring(__d['
-    + dispatch.key + '])' + decoder.slots.map(key => ` .. "\\t" .. ${typeOf(`__d[${key}]`)}`).join('') + ') end\n'
-    + '        end\n'
-    + '        do local bf = {} for k, v in pairs(' + REGISTERS + ') do bf[#bf + 1] = tostring(k) .. "=" .. type(v) .. ":" .. tostring(v) end '
-    + 'table.sort(bf) print("D\\t" .. tostring(' + dispatch.index + ') .. "\\t" .. table.concat(bf, "\\1")) end\n';
-
-  // Operand order: one probe per store, in the order the decoder performs them.
+    + `${dispatchIndent}if __body ~= ${dispatch.instructions} then __body = ${dispatch.instructions}\n`
+    + `${dispatchIndent}  for __i, __d in pairs(${dispatch.instructions}) do print("G\t" .. tostring(${dispatch.instructions}) .. "\t" .. tostring(__i) .. "\t" .. tostring(__d[${dispatch.key}])`
+    + decoder.slots.map(key => ` .. "\t" .. ${typeOf(`__d[${key}]`)}`).join('') + ') end\n'
+    + `${dispatchIndent}end\n`
+    + `${dispatchIndent}do local bf = {} for k, v in pairs(${REGISTERS}) do bf[#bf + 1] = tostring(k) .. "=" .. type(v) .. ":" .. tostring(v) end `
+    + `table.sort(bf) print("D\t" .. tostring(${dispatch.index}) .. "\t" .. table.concat(bf, "\\1")) end\n`;
   // The descriptor is only readable after the dispatcher has fetched it, so the
   // probe goes after those two lines rather than at the top of the state.
-  let instrumented = source
-    .replace(loaded, loaded + descriptorProbe)
-    .replace(entry, `${entry}        print("I\\t" .. tostring(${decoder.opcodeVariable}) .. "\\t" .. tostring(${shapeVariable}))\n`);
+  const fetched = (dispatch.body.raw?.[0]?.length ?? 0) + (dispatch.body.raw?.[1]?.length ?? 0) + 2;
+  edits.push({ at: dispatch.body.bodyStart + fetched, text: descriptorProbe });
 
+  // The decoder's door: which instruction is being decoded, and in which shape.
+  edits.push({
+    at: decoder.body.bodyStart,
+    text: `${indentOf(decoder.body)}print("I\t" .. tostring(${decoder.opcodeVariable}) .. "\t" .. tostring(${shapeVariable}))\n`,
+  });
+
+  // Operand order: one probe per store, in the order the decoder performs them.
+  // The block that builds the descriptor writes the slots too — with zeros,
+  // before any operand is read. Those writes are not operands.
   for (const [number, body] of states) {
-    // The block that builds the descriptor writes the slots too — with zeros,
-    // before any operand is read. Those writes are not operands.
-    if (Number(number) === decoder.state) continue;
+    if (String(number) === String(decoder.state) || body === decoder.body) continue;
+    if (typeof body.bodyStart !== 'number') continue;
     const stores = body.filter(line => {
       const store = /^\w+\[(\d+)\] = \w+$/.exec(line);
       return store && slotSet.has(store[1]);
     });
     if (!stores.length) continue;
-    const head = `      elseif b == ${number} then\n`;
-    if (!instrumented.includes(head)) continue;
+    const indent = indentOf(body);
     const probes = stores.map(line => {
       const store = /^\w+\[(\d+)\] = (\w+)$/.exec(line);
-      return `        print("O\\t${store[1]}\\t" .. ${typeOf(store[2])})\n`;
+      return `${indent}print("O\t${store[1]}\t" .. ${typeOf(store[2])})\n`;
     }).join('');
-    instrumented = instrumented.replace(head, `${head}${probes}`);
+    edits.push({ at: body.bodyStart, text: probes });
   }
+  let instrumented = splice(source, edits);
+
   // `__body` remembers which instruction array has been dumped, so the probe
-  // prints each body once instead of on every instruction it runs.
-  const declaration = /(\n\s*local [\w, ]+\n)/.exec(instrumented.slice(0, instrumented.indexOf('while true do')));
-  const instrumentedWithState = declaration
-    ? instrumented.replace(declaration[0], `${declaration[0]}  local __body\n`, 1)
-    : instrumented;
-  return { instrumented: instrumentedWithState, dispatch, decoder, shapeVariable };
+  // prints each body once instead of on every instruction it runs. It goes in
+  // the declaration of the function that holds the dispatch — the one that
+  // declares the state variable — not in whichever `local` comes first.
+  const stateVar = decoder.variable || 'b';
+  const declaration = /(^[ \t]*local ([\w, ]+)$)/gm;
+  let match;
+  let chosen = null;
+  while ((match = declaration.exec(instrumented)) !== null) {
+    if (match.index > decoder.body.start) break;
+    const names = match[2].split(',').map(name => name.trim());
+    if (names.includes(stateVar)) chosen = { index: match.index, text: match[1] };
+  }
+  if (chosen) {
+    const after = chosen.index + chosen.text.length;
+    instrumented = `${instrumented.slice(0, after)}\n  local __body${instrumented.slice(after)}`;
+  }
+  return { instrumented, dispatch, decoder, shapeVariable, stateNumber };
 }
 
 /** The register file the instruction bodies read and write. */
@@ -214,22 +345,15 @@ function decodeValue(text) {
  */
 function dump(file, options = {}) {
   const source = typeof file === 'string' && file.includes('\n') ? file : fs.readFileSync(file, 'utf8');
-  const { instrumented, decoder } = probe(source);
-  const probePath = path.join(options.tmpDir || os.tmpdir(), `moonveil-program-${process.pid}.lua`);
-  fs.writeFileSync(probePath, instrumented, { mode: 0o600 });
-  let stdout;
-  try {
-    const binary = options.LUAU_BIN || process.env.LUAU_BIN || 'luau';
-    const run = spawnSync(binary, [probePath], {
-      encoding: 'utf8',
-      timeout: options.timeoutMs || 180000,
-      maxBuffer: 128 * 1024 * 1024,
-    });
-    if (run.error) throw new Error(`could not run ${binary}: ${run.error.message}`);
-    stdout = run.stdout || '';
-  } finally {
-    fs.rmSync(probePath, { force: true });
-  }
+  // A chunk that addresses states by range does not carry the decoder's number
+  // in its text, and the probe needs it to find the shape. The machine is asked
+  // for that one number first; everything else is read in the same run as before.
+  const states = statesOf(source);
+  const found = decoderOf(states, dispatchOf(states));
+  const stateNumber = stateNumberOf(source, found, options);
+  if (!stateNumber) throw new Error('the decoder state has no number (this chunk addresses states by range)');
+  const { instrumented, decoder } = probe(source, { stateNumber });
+  const stdout = runChunkText(instrumented, options);
 
   const orders = new Map();
   const decoded = new Map();

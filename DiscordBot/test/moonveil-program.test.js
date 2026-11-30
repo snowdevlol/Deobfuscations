@@ -57,3 +57,60 @@ test('the chunk is read into instructions with resolved operands', (t) => {
   const names = program.instructions.flatMap(entry => Object.values(entry.operands)).filter(value => typeof value === 'string');
   for (const expected of ['game', 'Enum', 'debug']) assert.ok(names.includes(expected), `missing constant ${expected}`);
 });
+
+// Half the builds in the wild do not name a state by equality: their dispatch is
+// a binary search, `elseif b < 951 then`. The blocks are the same blocks — the
+// decoder, the dispatcher, the operand stores — so they are found the same way,
+// and the probe is spliced by position instead of by a marker only one shape has.
+const RANGE_DISPATCH = [
+  'local g, m, n, p, q, b',
+  'b = 9',
+  'repeat',
+  '  if b < 5 then',
+  '    p = {}',
+  '    p[734] = m',
+  '    q = 0',
+  '    p[14676] = q',
+  '    q = 0',
+  '    p[61336] = q',
+  '    b = 9',
+  '  elseif b < 9 then',
+  '    m = g[j]',
+  '    n = m[734]',
+  '    b = 9',
+  '  elseif b < 12 then',
+  '    p[14676] = d',
+  '    b = 9',
+  '  else',
+  '    b = 9',
+  '  end',
+  'until false',
+  '',
+].join('\n');
+
+test('a range dispatch is read like an equality one', () => {
+  const { probe, statesOf, dispatchOf, decoderOf } = require('../src/moonveil-v2/program');
+  const states = statesOf(RANGE_DISPATCH);
+  const dispatch = dispatchOf(states);
+  const decoder = decoderOf(states, dispatch);
+  assert.equal(dispatch.descriptor, 'm');
+  assert.equal(dispatch.opcode, 'n');
+  assert.equal(dispatch.key, '734');
+  assert.deepEqual(decoder.slots, ['14676', '61336']);
+  // The heads are ranges, so their keys are not state numbers. The trailing
+  // `else` is not a head: a state is always a comparison against a literal.
+  assert.deepEqual([...states.keys()], ['#1', '#2', '#3']);
+
+  const { instrumented, stateNumber } = probe(RANGE_DISPATCH, { stateNumber: '9' });
+  assert.equal(stateNumber, '9');
+  // The probes land inside the blocks, and the body cache is declared where the
+  // state variable lives.
+  // The probes land inside the blocks: the decoder's door, the dispatcher's
+  // fetch, and one per operand store. The body cache is declared where the
+  // state variable lives.
+  assert.ok(instrumented.includes('print("I'), 'decoder door is probed');
+  assert.ok(instrumented.includes('print("P'), 'the fetch is probed');
+  assert.ok(instrumented.includes('print("O'), 'the operand stores are probed');
+  assert.ok(instrumented.split('\n').some(line => line.trim() === 'local __body'), 'body cache is declared');
+  assert.ok(require('luaparse').parse(instrumented, { luaVersion: '5.3' }));
+});
