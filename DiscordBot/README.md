@@ -13,7 +13,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.deobf` | Choose an engine with buttons or use the detected suggestion |
 | `.phs` | Static literal-payload extraction for the tested PHS1XO wrapper |
 | `.azt` | Experimental static AZT AST candidate for one pinned wrapper profile |
-| `.eat` | Experimental Eatfuscator static inspection or unverified source-like candidate; no complete recovery guarantee |
+| `.eat` | Experimental Eatfuscator static inspection: recovered constants as a runnable Lua module plus the JSON report, or an unverified source-like candidate when a seed is supplied; no complete recovery guarantee |
 | `.ib2` | Experimental static IronBrew 2.7 reconstruction for selected variants; Lua 5.1 candidates |
 | `.detect` | Static family identification with evidence and an optional deobfuscation button |
 | `.decomplier` | Detect and deobfuscate supported Hercules/Luast/Goofy files, then route suitable results to trusted decompiler plugins; see [Decompliers](../Decompliers/README.md) |
@@ -45,10 +45,16 @@ execute untrusted input or output.
 path and the already downloaded bytes. The button has no seed/layout input; use
 `.eat` directly with the options below when those values are known.
 
-`.eat <attachment|HTTPS URL>` performs bounded static Eatfuscator inspection;
-without a known seed it returns a JSON text report with unverified constants,
-not deobfuscated source. Use `.eat --seed=N <attachment|URL>` when the original
-build seed is known; the layout is inferred heuristically and may be wrong. An
+`.eat <attachment|HTTPS URL>` performs bounded static Eatfuscator inspection.
+Without a known seed it returns two attachments: a **runnable Lua module**
+(`.eat.constants.lua`) holding every constant the sealed image stores, decrypted
+with the pinned cipher and grouped per prototype — `local m = dofile(...)`,
+`m.counts`, `m.strings`, `m.prototypes[i].constants` — and the unchanged
+**JSON report** (`.eat.analysis.json`). Those constants are real recovered data;
+the program is not, because naming this build's opcodes needs its generator seed.
+Use `.eat --seed=N <attachment|URL>` when the seed is known; the layout is
+inferred heuristically and may be wrong, and pseudocode now travels as
+`.eat.pseudo.txt` instead of a `.lua` file full of comment markers. An
 optional `--layout=1,2,3,0` supplies a layout explicitly instead. It returns an
 unverified root source-like candidate when supported, otherwise non-executable
 pseudocode if available. Wrong seeds, modified formats, ambiguous layout patterns

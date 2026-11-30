@@ -15,6 +15,128 @@ const OFFICIAL_SAMPLES = new Map([
   ['50858470a428d69df911ec07daa1d93b55756a7a8566dc63d427712ad028573c', {seed:3482232785, layout:'1,2,3,0', name:'operators', profile:'0.51.1'}],
 ]);
 
+// The report is data, so it stays JSON in its own attachment. The main
+// attachment is built from it instead: a real Lua module holding every constant
+// the sealed image stores, decrypted with the pinned cipher. Nobody can run a
+// commented-out report, and a program needs the seed-derived opcode map that
+// this image does not expose — the constants are what is actually recovered.
+const LUA_NUMBER = /^-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/;
+
+function luaQuote(value) {
+  let out = '';
+  for (const character of String(value)) {
+    const point = character.codePointAt(0);
+    if (character === '\\') out += '\\\\';
+    else if (character === '"') out += '\\"';
+    else if (character === '\n') out += '\\n';
+    else if (character === '\r') out += '\\r';
+    else if (character === '\t') out += '\\t';
+    else if (point < 0x20 || point === 0x7f) out += '\\' + String(point).padStart(3, '0');
+    else out += character;
+  }
+  return '"' + out + '"';
+}
+
+/** A constant as Lua: numbers stay numbers, everything else is quoted. */
+function luaConstantValue(constant) {
+  if (constant.kind === 'number') {
+    const text = String(constant.candidate_utf8 ?? '').trim();
+    if (LUA_NUMBER.test(text) && Number.isFinite(Number(text))) return text;
+  }
+  if (typeof constant.candidate_utf8 === 'string') return luaQuote(constant.candidate_utf8);
+  return null;
+}
+
+function luaList(values, render) {
+  return values.length ? '{' + values.map(render).join(', ') + '}' : '{}';
+}
+
+/** Build the runnable constants module from one `--structure --constants` report. */
+function buildConstantsModule(report, meta = {}) {
+  const prototypes = Array.isArray(report?.structure?.prototypes) ? report.structure.prototypes : [];
+  const strings = [];
+  const seen = new Set();
+  let constantCount = 0, binaryCount = 0;
+  const blocks = [];
+  for (const prototype of prototypes) {
+    const constants = Array.isArray(prototype.constants) ? prototype.constants : [];
+    const rows = [];
+    for (const constant of constants) {
+      constantCount += 1;
+      const value = luaConstantValue(constant);
+      const fields = [`kind = ${luaQuote(constant.kind || 'unknown')}`, `offset = ${Number(constant.offset) || 0}`];
+      if (value !== null) fields.push(`value = ${value}`);
+      else {
+        binaryCount += 1;
+        fields.push(`base64 = ${luaQuote(String(constant.candidate_base64 ?? ''))}`);
+      }
+      if (typeof constant.stored_sha256 === 'string') fields.push(`sha256 = ${luaQuote(constant.stored_sha256)}`);
+      rows.push('        {' + fields.join(', ') + '},');
+      if (constant.kind === 'string' && typeof constant.candidate_utf8 === 'string' && !seen.has(constant.candidate_utf8)) {
+        seen.add(constant.candidate_utf8);
+        strings.push(constant.candidate_utf8);
+      }
+    }
+    const upvalues = Array.isArray(prototype.upvalues)
+      ? prototype.upvalues.map(pair => Array.isArray(pair)
+        ? `{${pair.map(entry => JSON.stringify(Number(entry) || 0)).join(', ')}}`
+        : '0')
+      : [];
+    blocks.push([
+      '    {',
+      `      index = ${Number(prototype.index) || 0},`,
+      `      parameters = ${Number(prototype.parameters) || 0},`,
+      `      vararg = ${prototype.vararg === true},`,
+      `      upvalues = ${luaList(upvalues, pair => pair)},`,
+      `      children = ${luaList((prototype.children || []).map(Number).filter(Number.isFinite), index => String(index))},`,
+      `      instruction_words = ${Number(prototype.instruction_words) || 0},`,
+      `      forge_token_count = ${Number(prototype.forge_token_count) || 0},`,
+      '      constants = {',
+      ...rows,
+      '      },',
+      '    },',
+    ].join('\n'));
+  }
+  const image = [
+    ['bytes', report?.image_bytes],
+    ['sha256', report?.image_sha256],
+    ['compressed_bytes', report?.compressed_bytes],
+    ['chunks', report?.chunk_count],
+    ['bank_entries', report?.bank_entries],
+  ].filter(([, value]) => value !== undefined && value !== null)
+    .map(([key, value]) => `${key} = ${typeof value === 'number' ? value : luaQuote(value)}`);
+  const seed = report?.small_seed_search?.seed;
+  const header = [
+    '-- Eatfuscator: recovered constants, as a Lua module you can run.',
+    `-- Source: ${meta.sourceName ? String(meta.sourceName).replace(/[\r\n]+/g, ' ') : 'submitted file'} (input sha256 ${report?.input_sha256 || 'unknown'}).`,
+    '-- This is NOT the recovered program. Naming the VM opcodes needs this build\'s',
+    '-- generator seed, and the bounded 0-65535 search did not find one here.',
+    '-- What it is: every constant the sealed image stores, decrypted with the pinned',
+    '-- cipher and grouped per prototype, plus the prototype map itself.',
+    '-- Run it:  local m = dofile("..."); print(m.counts.constants, m.strings[1])',
+    '-- The unchanged JSON report is attached separately.',
+    '',
+    'local recovered = {',
+    '  format = "eatfuscator-constants",',
+    '  engine = "eatfuscator",',
+    `  classification = ${luaQuote(report?.classification || 'unknown')},`,
+    `  input_sha256 = ${luaQuote(report?.input_sha256 || '')},`,
+    `  image = {${image.join(', ')}},`,
+    seed === null || seed === undefined ? '  seed = false, -- no seed matched in 0..65535' : `  seed = ${Number(seed) || 0},`,
+    `  profile = ${luaQuote(meta.profile || 'legacy')},`,
+    `  counts = {prototypes = ${prototypes.length}, constants = ${constantCount}, strings = ${strings.length}, binary = ${binaryCount}},`,
+    '  prototypes = {',
+    ...blocks,
+    '  },',
+    `  strings = ${luaList(strings, value => luaQuote(value))},`,
+    '}',
+    '',
+    'return recovered',
+    '',
+  ];
+  return {text: header.join('\n'), constants: constantCount, strings, binary: binaryCount, prototypes: prototypes.length};
+}
+
 async function runEatfuscator(inputPath, outputPath, options = {}) {
   const root = path.resolve(process.env.TOOLS_ROOT || path.join(__dirname, '../..'));
   const script = path.join(root, 'Eatfuscator', 'inner_image.py');
@@ -37,6 +159,8 @@ async function runEatfuscator(inputPath, outputPath, options = {}) {
   const inferredLayout = seed !== undefined && layout === undefined;
   const dir = await fs.promises.mkdtemp(path.join(options.tmpDir || os.tmpdir(), 'eat-'));
   let created = false;
+  // Declared outside the try so the failure path can remove the sidecar too.
+  let analysisPath = null;
   const started = Date.now();
   try {
     await fs.promises.chmod(dir, 0o700);
@@ -53,7 +177,8 @@ async function runEatfuscator(inputPath, outputPath, options = {}) {
         env: {PATH:'/usr/bin:/bin', HOME:dir, TMPDIR:dir, LANG:'C.UTF-8', PYTHONNOUSERSITE:'1'}
       });
     };
-    let output, mode;
+    let output, mode, analysisJson = null;
+    let constantsRecovered = 0, stringsRecovered = 0, prototypesRecovered = 0;
     if (seed !== undefined) {
       const prefix = ['--seed', String(seed), ...(inferredLayout ? ['--use-inferred-layout'] : ['--layout', layout])];
       try {
@@ -120,16 +245,17 @@ async function runEatfuscator(inputPath, outputPath, options = {}) {
         }
       }
       if (!mode) {
-        output = JSON.stringify(report, null, 2) + '\n';
+        const key = crypto.randomBytes(6).toString('hex');
+        analysisJson = JSON.stringify(report, null, 2) + '\n';
+        analysisPath = path.join(path.dirname(outputPath), `eat-analysis-${key}.json`);
+        await fs.promises.writeFile(analysisPath, analysisJson, {mode: 0o600, flag: 'wx'});
+        const module = buildConstantsModule(report, {sourceName: options.sourceFilename, profile});
+        output = module.text;
         mode = 'analysis';
+        constantsRecovered = module.constants;
+        stringsRecovered = module.strings.length;
+        prototypesRecovered = module.prototypes;
       }
-    }
-    if (options.luaDelivery === true && (mode === 'analysis' || mode === 'pseudo')) {
-      // Analysis and pseudocode are not programs. Keep every untrusted line
-      // inert in a syntactically valid Lua file; never promote it to code.
-      output = '-- Eatfuscator inspection only; not recovered source or executable pseudocode.\n' +
-        String(output).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '?')
-          .split(/\r\n|\r|\n/).map(line => '-- | ' + line).join('\n') + '\nreturn nil\n';
     }
     const bytes = Buffer.from(output || '', 'utf8');
     if (!bytes.length) throw fail('EAT_FAILED');
@@ -137,12 +263,16 @@ async function runEatfuscator(inputPath, outputPath, options = {}) {
     const file = await fs.promises.open(outputPath, 'wx', 0o600);
     created = true;
     try { await file.writeFile(bytes); } finally { await file.close(); }
-    return {outputPath, size:bytes.length, provider:'local', inspectionOnly:true, reviewWarning:true, eatMode:mode, officialSampleMetadata:metadata, inferredLayout:inferredLayout || usedInferredLayout, smallSeedFound, assumedProfile:profile};
+    return {outputPath, size:bytes.length, provider:'local', inspectionOnly:true, reviewWarning:true, eatMode:mode,
+      officialSampleMetadata:metadata, inferredLayout:inferredLayout || usedInferredLayout, smallSeedFound, assumedProfile:profile,
+      ...(analysisPath ? {eatAnalysisPath: analysisPath, eatConstants: constantsRecovered, eatStrings: stringsRecovered,
+        eatPrototypes: prototypesRecovered} : {})};
   } catch (error) {
     if (created) await fs.promises.rm(outputPath, {force:true}).catch(() => {});
+    if (analysisPath) await fs.promises.rm(analysisPath, {force:true}).catch(() => {});
     if (['INPUT_LIMIT','OUTPUT_LIMIT','ETIMEDOUT','EAT_UNAVAILABLE','EAT_OPTIONS'].includes(error.code)) throw error;
     if (['ENOENT','EACCES'].includes(error.code)) throw fail('EAT_UNAVAILABLE');
     throw fail('EAT_FAILED');
   } finally { await fs.promises.rm(dir, {recursive:true, force:true}).catch(() => {}); }
 }
-module.exports = {runEatfuscator};
+module.exports = {runEatfuscator, buildConstantsModule, luaQuote};

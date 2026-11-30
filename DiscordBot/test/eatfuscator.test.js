@@ -2,7 +2,7 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const {parseCommand} = require('../src/commands');
-const {runEatfuscator} = require('../src/eatfuscator');
+const {runEatfuscator, buildConstantsModule, luaQuote} = require('../src/eatfuscator');
 const {runTool} = require('../src/tools');
 const root = path.resolve(__dirname, '../..');
 const alias = path.join(root, 'Eatfuscator/tests/fixtures/v050_sample_aliasing.lua');
@@ -35,9 +35,11 @@ test('official 0.51.1 operators sample is hash-matched and unresolved pseudocode
   const base=path.join(root,'Eatfuscator/Samples/v0.51.1'), out=path.join(dir,'out.lua');
   const r=await runTool('eat',path.join(base,'official-operators.lua'),out,{tmpDir:dir,luaDelivery:true});
   assert.equal(r.eatMode,'pseudo');assert.equal(r.assumedProfile,'0.51.1');assert.equal(r.officialSampleMetadata,true);
-  const text=fs.readFileSync(out,'utf8');assert.match(text,/^-- \| function prototype_0/m);
-  assert.match(text,/^-- \|.*UNLIFTED/m);assert.match(text,/\nreturn nil\n$/);
-  assert.doesNotMatch(text,/^function prototype_/m);
+  const text=fs.readFileSync(out,'utf8');
+  // Pseudocode is delivered as written: not a chunk, so not dressed up as one,
+  // and not buried under one comment marker per line either.
+  assert.match(text,/^function prototype_0/m);assert.match(text,/UNLIFTED/m);
+  assert.doesNotMatch(text,/^-- \| /m);assert.doesNotMatch(text,/return nil\n$/);
 }));
 
 test('official alias sample is pseudocode, not falsely reported as recovered source',async()=>temporary(async dir=>{
@@ -101,8 +103,12 @@ test('missing or tampered official reference falls back to cleaned pseudocode',a
 test('seedless inspection and seeded source candidate stay explicitly unverified',async()=>temporary(async dir=>{
   const a=path.join(dir,'report.txt'), b=path.join(dir,'candidate.txt');
   const report=await runEatfuscator(escapes,a,{tmpDir:dir});assert.equal(report.eatMode,'analysis');
-  const json=JSON.parse(fs.readFileSync(a));assert.equal(json.classification,'unverified-sealed-vm-image');
+  const json=JSON.parse(fs.readFileSync(report.eatAnalysisPath));assert.equal(json.classification,'unverified-sealed-vm-image');
   assert.ok(json.structure.prototypes.some(p=>p.constants.some(c=>c.candidate_utf8==='abcd')));
+  // The main attachment is a Lua module, not the report under a comment marker.
+  const module=fs.readFileSync(a,'utf8');
+  assert.match(module,/^local recovered = \{$/m);assert.match(module,/^return recovered$/m);
+  assert.doesNotMatch(module,/^-- \| /m);assert.equal(report.eatAnalysisPath.endsWith('.json'),true);
   const result=await runEatfuscator(escapes,b,{tmpDir:dir,eatSeed:2363405184,eatLayout:'1,2,3,0'});
   assert.equal(result.eatMode,'candidate');assert.equal(result.inspectionOnly,true);assert.match(fs.readFileSync(b,'utf8'),/abcd/);
 }));
@@ -110,8 +116,11 @@ test('official v0.29 strings sample produces inspection, not a full recovery cla
   const input=path.join(root,'Eatfuscator/tests/fixtures/v029_strings.lua'), out=path.join(dir,'report.txt');
   const result=await runEatfuscator(input,out,{tmpDir:dir});
   assert.equal(result.eatMode,'analysis');assert.equal(result.inspectionOnly,true);
-  const json=JSON.parse(fs.readFileSync(out));assert.equal(json.input_sha256,'6b5025e0c6fe7a50a39344a352d8ed4a1b8bd01e7e94fb30760a5f0dc3880768');
+  const json=JSON.parse(fs.readFileSync(result.eatAnalysisPath));
+  assert.equal(json.input_sha256,'6b5025e0c6fe7a50a39344a352d8ed4a1b8bd01e7e94fb30760a5f0dc3880768');
   assert.equal(json.structure.prototypes.length,6);
+  assert.equal(result.eatPrototypes,6);
+  assert.match(fs.readFileSync(out,'utf8'),/^  counts = \{prototypes = 6, constants = \d+, strings = \d+, binary = \d+\},$/m);
 }));
 test('seed-only requests use a warned heuristic layout or fail closed',async()=>temporary(async dir=>{
   for(const version of ['v0.29.0','v0.50.0']) {
@@ -174,6 +183,8 @@ test('worker uses resource limits and sanitized environment',async()=>temporary(
     assert.equal(options.cleanupProcessGroup,true);assert.equal(options.env.DISCORD_TOKEN,undefined);
     return {stdout:JSON.stringify({classification:'unverified-sealed-vm-image',structure:{prototypes:[]}})};
   }}); assert.equal(result.eatMode,'analysis');
+  assert.equal(result.eatConstants,0);assert.equal(result.eatPrototypes,0);
+  assert.match(fs.readFileSync(out,'utf8'),/^  prototypes = \{\n  \},$/m);
 }));
 
 test('bounded automatic search uses only reported match and falls back safely',async()=>temporary(async dir=>{
@@ -193,6 +204,43 @@ test('bounded automatic search uses only reported match and falls back safely',a
     assert.equal(result.eatMode,scenario==='source'?'candidate':'analysis');
     assert.equal(result.inferredLayout,scenario==='source');
     assert.equal(calls,scenario==='source'?2:scenario==='fallback'?3:1);
-    if(scenario!=='source') assert.equal(JSON.parse(fs.readFileSync(out)).small_seed_search.seed,0);
+    if(scenario!=='source') {
+      assert.equal(JSON.parse(fs.readFileSync(result.eatAnalysisPath)).small_seed_search.seed,0);
+      assert.match(fs.readFileSync(out,'utf8'),/^return recovered$/m);
+    }
   }
 }));
+
+test('the constants module escapes Lua strings, keeps numbers numeric and never invents values',()=>{
+  const report = {
+    classification: 'unverified-sealed-vm-image', input_sha256: 'in', image_bytes: 10, image_sha256: 'img',
+    compressed_bytes: 5, chunk_count: 1, bank_entries: 2, small_seed_search: {seed: null},
+    structure: {prototypes: [{
+      index: 0, parameters: 2, vararg: false, upvalues: [[3, 1]], children: [1, 2],
+      instruction_words: 3, forge_token_count: 4, constants: [
+        {kind: 'string', offset: 1, candidate_utf8: 'a"b\\c\nd', stored_sha256: 'sha'},
+        {kind: 'string', offset: 2, candidate_base64: 'AAEC'},
+        {kind: 'number', offset: 3, candidate_utf8: '1e3'},
+        {kind: 'number', offset: 4, candidate_utf8: '0x10'},
+      ],
+    }]},
+  };
+  const module = buildConstantsModule(report, {sourceName: 'input.lua', profile: 'legacy'});
+  assert.equal(module.constants, 4);
+  assert.equal(module.binary, 1, 'a value that is not decodable stays base64, never guessed');
+  assert.deepEqual(module.strings, ['a"b\\c\nd']);
+  assert.match(module.text, /value = "a\\"b\\\\c\\nd"/);
+  assert.match(module.text, /base64 = "AAEC"/);
+  assert.match(module.text, /value = 1e3/);
+  assert.match(module.text, /value = "0x10"/, 'hex is not a Lua decimal numeral, so it stays a string');
+  assert.match(module.text, /upvalues = \{\{3, 1\}\}/);
+  assert.match(module.text, /children = \{1, 2\}/);
+  assert.match(module.text, /  seed = false, -- no seed matched in 0\.\.65535/);
+  assert.match(module.text, /^return recovered$/m);
+});
+
+test('luaQuote keeps UTF-8 as-is and escapes only what Lua cannot carry raw',()=>{
+  assert.equal(luaQuote('\u0000\u001f\u007f'), '"\\000\\031\\127"');
+  assert.equal(luaQuote('مرحبا'), '"مرحبا"');
+  assert.equal(luaQuote('say "hi"\\'), '"say \\"hi\\"\\\\"');
+});
