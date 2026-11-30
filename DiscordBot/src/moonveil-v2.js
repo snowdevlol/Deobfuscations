@@ -1,0 +1,522 @@
+'use strict';
+// MoonVeil 2.x constants pass.
+//
+// 2.x is a different machine from the 1.4.x builds `.mnv` dumps: the chunk is a
+// single `return ({ ... }):H(...)` whose table holds the machine (decoders, the
+// dispatcher, the generated handler bodies) and whose every operand is fetched
+// through a lazy cache: `a.i[-22952] or a:j(23282, 56511, -22952)`. The cached
+// value is produced by a decoder that is a pure function of its literal
+// arguments — `bit32.bxor(b, K1) - bit32.bxor(c, K2)` and friends — so the
+// operand can be read without running the program at all.
+//
+// This module does exactly that: scan the chunk (lexically, because 2.0.15 and
+// later hand the decoders `0b…` operands that a Lua 5.1 parser rejects), find
+// every cache-or-decode site, ask the file's own decoder for each site's value
+// under `luau`, and rewrite the sites as literals. Nothing else changes, so the
+// result is the same program: the same dispatch, the same generated bodies,
+// with readable numbers instead of decoder calls. It is not a decompiler, and
+// the reply says so; what it does guarantee is that what ships still runs.
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const luaparse = require('luaparse');
+const { runProcess } = require('./process-runner');
+
+const VERSION_RE = /MoonVeil\s+(2\.[0-9][0-9a-z.\-]*)/i;
+const MAX_SITES = 8000;
+const DEFAULT_TIMEOUT_MS = 120000;
+const MAX_PROBE_OUTPUT = 8 * 1024 * 1024;
+
+const fail = (code, message) => Object.assign(new Error(message || code), { code });
+
+/** The 2.x banner version, or null when the chunk does not claim to be 2.x. */
+function versionOf(source) {
+  const hit = VERSION_RE.exec(String(source ?? '').slice(0, 4096));
+  return hit ? hit[1] : null;
+}
+
+// A Luau number, which is more than a Lua 5.1 one: `0x1f`, `0b1011`, `1_000`,
+// and the usual decimal and exponent forms. Written once and used everywhere a
+// literal may appear, because 2.0.15 and later hand the decoders binary
+// operands (`a:c(0b11100, …)`).
+const NUM = String.raw`-?(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|[0-9][0-9_]*(?:\.[0-9_]*)?(?:[eE][+-]?[0-9]+)?)`;
+const SITE_RE = new RegExp(
+  String.raw`(?<![\w.])a\.([A-Za-z_]\w*)\[\s*(${NUM})\s*\]\s*or\s*a:([A-Za-z_]\w*)\(\s*(${NUM})\s*,\s*(${NUM})\s*,\s*(${NUM})\s*\)`,
+  'g',
+);
+
+/** The value of a Luau numeric literal, or null when it is not one. */
+function luaNumber(text) {
+  const raw = String(text).replace(/_/g, '');
+  const negative = raw.startsWith('-');
+  const body = negative ? raw.slice(1) : raw;
+  const value = Number(body);
+  if (!Number.isFinite(value)) return null;
+  return negative ? -value : value;
+}
+
+/**
+ * The source with every string and comment blanked out, offsets preserved.
+ *
+ * The chunks carry an 80 KiB packed payload inside one string literal, so a
+ * regex over the raw text would happily match inside it. Blanking keeps the
+ * offsets so a match can be spliced into the original, and keeps the shapes
+ * that matter (code) intact.
+ */
+function sanitize(source) {
+  const out = Array.from(source);
+  let i = 0;
+  const blank = from => { for (let j = from; j < i; j += 1) if (out[j] !== '\n') out[j] = ' '; };
+  while (i < source.length) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (ch === '-' && next === '-') {
+      const from = i;
+      const long = /^\[(=*)\[/.exec(source.slice(i + 2, i + 200));
+      if (long) {
+        const close = `]${long[1]}]`;
+        const end = source.indexOf(close, i + 2 + long[0].length);
+        i = end === -1 ? source.length : end + close.length;
+      } else {
+        const end = source.indexOf('\n', i);
+        i = end === -1 ? source.length : end;
+      }
+      blank(from);
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      const from = i;
+      i += 1;
+      while (i < source.length) {
+        if (source[i] === '\\') { i += 2; continue; }
+        if (source[i] === ch) { i += 1; break; }
+        i += 1;
+      }
+      blank(from);
+      continue;
+    }
+    if (ch === '[') {
+      const long = /^\[(=*)\[/.exec(source.slice(i, i + 200));
+      if (long) {
+        const from = i;
+        const close = `]${long[1]}]`;
+        const end = source.indexOf(close, i + long[0].length);
+        i = end === -1 ? source.length : end + close.length;
+        blank(from);
+        continue;
+      }
+    }
+    i += 1;
+  }
+  return out.join('');
+}
+
+/**
+ * The machine table of `return ({ ... }):H(...)`.
+ *
+ * The pass needs the table alone — not the `:H(...)` call that runs the
+ * program — so the decoders can be asked for operands without the payload
+ * being executed. The cut is found on the blanked source, so a payload string
+ * that happens to contain `:H(` cannot move it.
+ */
+function machineTableText(source) {
+  const code = sanitize(source);
+  const open = code.indexOf('return');
+  if (open === -1) return null;
+  const start = code.indexOf('(', open);
+  if (start === -1) return null;
+  // The table is the expression the chunk returns, so it ends at the paren that
+  // closes the one the return opens. The call after it is `:H(...)` in 2.0.5 but
+  // `:F(...)`, `:P(...)` and `:T(...)` in later builds, so the name is not the
+  // thing to look for.
+  let depth = 0;
+  let end = -1;
+  for (let i = start; i < code.length; i += 1) {
+    const ch = code[i];
+    if (ch === '(') depth += 1;
+    else if (ch === ')') {
+      depth -= 1;
+      if (depth === 0) { end = i; break; }
+    }
+  }
+  if (end === -1) return null;
+  return { text: source.slice(start, end + 1), code };
+}
+
+/** Every `a.<cache>[k] or a:<decoder>(x, y, k)` site, in source order. */
+function collectDecodeSites(source) {
+  const located = machineTableText(source);
+  if (!located) {
+    throw Object.assign(fail('MNV_V2_UNSUPPORTED', 'This 2.x chunk is not in the shape the constants pass reads.'),
+      { detail: 'no machine table' });
+  }
+  const sites = [];
+  const seen = new Set();
+  SITE_RE.lastIndex = 0;
+  let match;
+  while ((match = SITE_RE.exec(located.code)) !== null) {
+    const [whole, cache, cacheKeyText, decoder, xText, yText, keyText] = match;
+    const key = luaNumber(keyText);
+    const cacheKey = luaNumber(cacheKeyText);
+    // The cache key and the decoder key are the same operand; a pair where
+    // they differ is some other construct and is left alone.
+    if (key === null || cacheKey === null || key !== cacheKey) continue;
+    const x = luaNumber(xText);
+    const y = luaNumber(yText);
+    if (x === null || y === null) continue;
+    const start = match.index;
+    const end = start + whole.length;
+    if (seen.has(start)) continue;
+    seen.add(start);
+    sites.push({ start, end, cache, decoder, args: [x, y, key] });
+  }
+  return { table: located.text, sites, total: sites.length };
+}
+
+/** Hex so a decoded string survives the trip back through a text channel. */
+function probeSource(tableText, sites) {
+  const lines = [
+    '-- generated: asks this chunk\'s own decoders for its operands, nothing else.',
+    'local realFormat, realGsub, realByte, realConcat, realTostring, realType, realPcall, realPrint',
+    '  = string.format, string.gsub, string.byte, table.concat, tostring, type, pcall, print',
+    'local machine = (' + tableText + ')',
+    'local out = {}',
+    'local function hex(value)',
+    '  return (realGsub(value, ".", function(c) return realFormat("%02x", realByte(c)) end))',
+    'end',
+    'local function report(id, decoder, x, y, key)',
+    '  local fn = machine[decoder]',
+    '  if realType(fn) ~= "function" then out[#out + 1] = id .. "\\tM" return end',
+    '  local ok, value = realPcall(fn, machine, x, y, key)',
+    '  if not ok then out[#out + 1] = id .. "\\tE\\t" .. hex(realTostring(value):sub(1, 120)) return end',
+    '  local kind = realType(value)',
+    '  if kind == "number" then out[#out + 1] = id .. "\\tN\\t" .. realFormat("%.17g", value)',
+    '  elseif kind == "string" then out[#out + 1] = id .. "\\tS\\t" .. hex(value)',
+    '  elseif kind == "boolean" then out[#out + 1] = id .. "\\tB\\t" .. realTostring(value)',
+    '  elseif kind == "nil" then out[#out + 1] = id .. "\\tnil"',
+    '  else out[#out + 1] = id .. "\\tX\\t" .. kind end',
+    'end',
+  ];
+  sites.forEach((site, index) => {
+    const args = site.args.map(arg => (Object.is(arg, -0) ? '-0' : String(arg)));
+    lines.push(`report(${index}, ${JSON.stringify(site.decoder)}, ${args.join(', ')})`);
+  });
+  lines.push('realPrint(realConcat(out, "\\n"))');
+  return lines.join('\n') + '\n';
+}
+
+function parseProbeOutput(text, sites) {
+  const values = new Map();
+  for (const line of String(text ?? '').split('\n')) {
+    if (!line.trim()) continue;
+    const [id, kind, payload] = line.split('\t');
+    const index = Number(id);
+    if (!Number.isInteger(index) || index < 0 || index >= sites.length) continue;
+    if (kind === 'N') {
+      const value = Number(payload);
+      if (Number.isFinite(value)) values.set(index, { kind, literal: payload.trim() || String(value) });
+    } else if (kind === 'S') {
+      values.set(index, { kind, literal: luaString(Buffer.from(String(payload || ''), 'hex').toString('latin1')) });
+    } else if (kind === 'B') {
+      values.set(index, { kind, literal: String(payload).trim() === 'true' ? 'true' : 'false' });
+    } else if (kind === 'nil') {
+      values.set(index, { kind, literal: 'nil' });
+    }
+  }
+  return values;
+}
+
+/**
+ * A Lua literal for a decoded string. Everything outside printable ASCII is
+ * escaped by decimal value, so no encoding assumption survives the round trip.
+ */
+function luaString(value) {
+  let out = '';
+  for (const byte of Buffer.from(value, 'latin1')) {
+    if (byte === 0x22) out += '\\"';
+    else if (byte === 0x5c) out += '\\\\';
+    else if (byte === 0x0a) out += '\\n';
+    else if (byte === 0x0d) out += '\\r';
+    else if (byte === 0x09) out += '\\t';
+    else if (byte >= 0x20 && byte <= 0x7e) out += String.fromCharCode(byte);
+    else out += '\\' + String(byte).padStart(3, '0');
+  }
+  return '"' + out + '"';
+}
+
+/**
+ * Splice the decoded operands into the chunk. Each site is replaced by the
+ * value its expression already evaluates to, so the program is unchanged —
+ * `(951)` in a comparison is the same number `a.D[3015] or a:F(…)` returned.
+ */
+function inlineConstants(source, sites, values) {
+  const parts = [];
+  let cursor = 0;
+  let inlined = 0;
+  sites.forEach((site, index) => {
+    if (site.start < cursor) return;
+    const value = values.get(index);
+    parts.push(source.slice(cursor, site.start));
+    if (value) {
+      // Parenthesised only when a neighbouring token could glue onto it:
+      // `951elseif` is a malformed number, and `nilor` is not a keyword.
+      const before = source[site.start - 1] || '';
+      const after = source[site.end] || '';
+      const glue = /[0-9A-Za-z_.]/.test(before) || /[0-9A-Za-z_]/.test(after);
+      parts.push(glue ? `(${value.literal})` : value.literal);
+      inlined += 1;
+    } else parts.push(source.slice(site.start, site.end));
+    cursor = site.end;
+  });
+  parts.push(source.slice(cursor));
+  return { code: parts.join(''), inlined };
+}
+
+function assertParses(source) {
+  try {
+    luaparse.parse(source, { luaVersion: '5.1', comments: false, scope: false });
+  } catch (error) {
+    throw Object.assign(fail('MNV_V2_UNSUPPORTED', 'The rewritten 2.x chunk no longer parses.'),
+      { detail: String(error?.message || '').split('\n')[0].slice(0, 160) });
+  }
+}
+
+/**
+ * The whole pass: decode the operands that can be read, splice them in, and
+ * say how much of the chunk that covered. `luau` must be an executable path;
+ * `runProcess` is injectable so the pass can be tested without a process.
+ *
+ * A chunk with no lazy operands is not a failure — 2.0.12 and 2.0.26 carry
+ * their numbers already — so it comes back as `layoutOnly`, which is the
+ * caller's cue that the only thing to offer is the chunk laid out.
+ */
+async function deobfuscate2(source, options = {}) {
+  const version = versionOf(source);
+  if (!version) throw fail('MNV_V2_UNSUPPORTED', 'This file is not a MoonVeil 2.x chunk.');
+  const { table, sites } = collectDecodeSites(source);
+  if (sites.length > MAX_SITES) {
+    throw Object.assign(fail('MNV_V2_UNSUPPORTED', 'This 2.x chunk has more decoder sites than the pass reads.'),
+      { detail: version, sites: sites.length });
+  }
+  if (!sites.length) {
+    return { code: source, version, sites: 0, inlined: 0, decoders: [], complete: true, layoutOnly: true };
+  }
+
+  const luau = String(options.luau || '').trim();
+  if (!luau) throw fail('MNV_RUNTIME_UNAVAILABLE', 'The MoonVeil 2.x pass needs a `luau` interpreter on PATH.');
+
+  const workDir = await fs.promises.mkdtemp(path.join(options.tmpDir || os.tmpdir(), 'moonveil-2x-'));
+  let stdout = '';
+  try {
+    await fs.promises.chmod(workDir, 0o700);
+    const probePath = path.join(workDir, 'probe.lua');
+    await fs.promises.writeFile(probePath, probeSource(table, sites), { encoding: 'utf8', mode: 0o600 });
+    const timeoutMs = Math.min(Number(options.timeoutMs) || DEFAULT_TIMEOUT_MS, DEFAULT_TIMEOUT_MS);
+    const result = await (options.runProcess || runProcess)(luau, [probePath], {
+      cwd: workDir,
+      timeoutMs,
+      maxOutputBytes: Math.min(Number(options.maxOutputBytes) || MAX_PROBE_OUTPUT, MAX_PROBE_OUTPUT),
+      // The probe reads operands; it has no reason to see the network, the
+      // clock or the file system, and the interpreter is a child process with
+      // its own budget either way.
+      env: { PATH: [path.dirname(luau), '/usr/bin', '/bin'].join(path.delimiter), HOME: workDir, TMPDIR: workDir, LANG: 'C.UTF-8' },
+      cleanupProcessGroup: true,
+    });
+    stdout = String(result?.stdout || '');
+  } finally {
+    await fs.promises.rm(workDir, { recursive: true, force: true }).catch(() => {});
+  }
+
+  const values = parseProbeOutput(stdout, sites);
+  const { code, inlined } = inlineConstants(source, sites, values);
+  return {
+    code,
+    version,
+    sites: sites.length,
+    inlined,
+    decoders: [...new Set(sites.map(site => site.decoder))].sort(),
+    // Untouched sites keep working, but a chunk where the pass could not read
+    // one of them is a chunk it does not understand; the caller refuses those
+    // rather than shipping a rewrite that only looks complete.
+    complete: inlined === sites.length,
+    layoutOnly: false,
+  };
+}
+
+/**
+ * The program as a token sequence, with the two edits a formatter is allowed to
+ * make ignored: whitespace, comments, and a trailing comma before `)`, `]` or
+ * `}`. Everything else has to match, and that matters for one token in
+ * particular — stylua drops a `;` that is the only thing keeping `f(...)` and
+ * `f(...)()` apart, which silently turns two statements into a call.
+ */
+function tokens(source) {
+  return tokensWithPositions(source).map(item => item.token);
+}
+
+function semanticSignature(source) {
+  const list = tokens(source);
+  const kept = [];
+  for (let i = 0; i < list.length; i += 1) {
+    const token = list[i];
+    const next = list[i + 1];
+    if (token === ',' && (next === ')' || next === ']' || next === '}')) continue;
+    kept.push(token);
+  }
+  return kept.join('\u0000');
+}
+
+const NO_SPACE_BEFORE = new Set([',', ';', ')', ']', '}', '.', ':', '(', '[', '{', '...', '..']);
+const NO_SPACE_AFTER = new Set(['(', '[', '{', '.', ':', '#']);
+// Longest first: `<` and `=` are two tokens, `<=` is one.
+const OPERATORS = ['...', '..=', '..', '==', '~=', '<=', '>=', '//', '::', '->', '+=', '-=', '*=', '/=', '%=', '^=',
+  '+', '-', '*', '/', '%', '^', '#', '&', '|', '~', '<', '>', '=', '(', ')', '[', ']', '{', '}', ',', ';', ':', '.'];
+const UNARY_CONTEXT = new Set(['(', '[', '{', ',', '=', '+', '-', '*', '/', '%', '^', '..', '<', '<=', '>', '>=',
+  '==', '~=', 'and', 'or', 'not', 'return', 'then', 'do', 'else', 'elseif']);
+
+/**
+ * The chunk laid out for reading, with nothing but whitespace added.
+ *
+ * Formatting a 2.x chunk with a real formatter is what broke one once: stylua
+ * drops a `;` that is the only thing keeping `f(...)` and `f(...)()` apart, and
+ * it rewrites `if (x) then` to `if x then`. The first is invisible in a diff and
+ * changes the program. This emitter only ever inserts whitespace between
+ * tokens, so the token sequence — the program — is unchanged by construction,
+ * and `layoutKeepsProgram` is there for the caller to prove it.
+ */
+function layout(source) {
+  const list = tokensWithPositions(source);
+  const lines = [];
+  let line = '';
+  let indent = 0;
+  let depth = 0;
+  const flush = () => {
+    if (line.trim()) lines.push('  '.repeat(Math.max(0, indent)) + line.trim());
+    line = '';
+  };
+  for (let i = 0; i < list.length; i += 1) {
+    const token = list[i].token;
+    const previous = list[i - 1]?.token ?? '';
+    const beforePrevious = list[i - 2]?.token ?? '';
+    // A closing keyword ends the line it is on and belongs to the block it
+    // closes, so both the break and the dedent happen before it is written.
+    if (token === 'end' || token === 'until' || token === 'else' || token === 'elseif') {
+      flush();
+      depth -= 1;
+    }
+    const unary = (token === '+' || token === '-') && (i === 0 || UNARY_CONTEXT.has(previous));
+    const compact = NO_SPACE_BEFORE.has(token) || NO_SPACE_AFTER.has(previous) || unary
+      || (previous === '+' || previous === '-') && (i < 2 || UNARY_CONTEXT.has(beforePrevious));
+    if (line && !compact) line += ' ';
+    if (!line) indent = depth;
+    line += token;
+    // Where a line may end is the whole safety of this, and only block
+    // boundaries qualify: after `then`, `do`, `else`, `repeat` and `;`, before
+    // `end`, `until`, `else`, `elseif`. A break inside an expression looks
+    // harmless and is not — Luau reads `f(x)` followed by a newline and `(y)`
+    // as a call in one context and as two statements in another, warns instead
+    // of erroring, and the program quietly does something else. Layout here is
+    // structural, not cosmetic: long expressions stay on their line.
+    if (token === 'then' || token === 'do' || token === 'else' || token === 'repeat') {
+      flush();
+      depth += 1;
+    } else if (token === ';') {
+      flush();
+    } else if (token === 'function') {
+      // The body of a function starts on the same line as its header, so its
+      // block opens here rather than at a `then`/`do`.
+      depth += 1;
+    }
+  }
+  flush();
+  return lines.join('\n') + '\n';
+}
+
+function tokensWithPositions(source) {
+  const text = String(source ?? '');
+  const out = [];
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '"' || ch === "'") {
+      const from = i;
+      i += 1;
+      while (i < text.length) {
+        if (text[i] === '\\') { i += 2; continue; }
+        const done = text[i] === ch;
+        i += 1;
+        if (done) break;
+      }
+      out.push({ token: text.slice(from, i), start: from, end: i, kind: 'string' });
+      continue;
+    }
+    if (ch === '-' && text[i + 1] === '-') {
+      const long = /^\[(=*)\[/.exec(text.slice(i + 2, i + 202));
+      if (long) {
+        const close = `]${long[1]}]`;
+        const end = text.indexOf(close, i + 2 + long[0].length);
+        i = end === -1 ? text.length : end + close.length;
+      } else {
+        const end = text.indexOf('\n', i);
+        i = end === -1 ? text.length : end;
+      }
+      continue;
+    }
+    if (ch === '[') {
+      const long = /^\[(=*)\[/.exec(text.slice(i, i + 200));
+      if (long) {
+        const from = i;
+        const close = `]${long[1]}]`;
+        const end = text.indexOf(close, i + long[0].length);
+        i = end === -1 ? text.length : end + close.length;
+        out.push({ token: text.slice(from, i), start: from, end: i, kind: 'string' });
+        continue;
+      }
+    }
+    if (/\s/.test(ch)) { i += 1; continue; }
+    // Numbers before names: `1e-5` is one token, and reading the `-` as an
+    // operator would rewrite it as `1e - 5`.
+    const word = /^(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|[0-9][0-9_]*(?:\.[0-9_]*)?(?:[eE][+-]?[0-9]+)?|[A-Za-z_][\w]*)/.exec(text.slice(i));
+    const operator = word ? null : OPERATORS.find(candidate => text.startsWith(candidate, i));
+    const token = word ? word[0] : (operator || ch);
+    out.push({ token, start: i, end: i + token.length, kind: 'code' });
+    i += token.length;
+  }
+  return out;
+}
+
+/** True when `laidOut` is `original` with whitespace added and nothing else. */
+function layoutKeepsProgram(original, laidOut) {
+  return semanticSignature(original) === semanticSignature(laidOut);
+}
+
+/** Prove the rewrite still parses, for hosts without a Luau formatter. */
+function assertParses(source) {
+  try {
+    luaparse.parse(source, { luaVersion: '5.1', comments: false, scope: false });
+  } catch (error) {
+    throw Object.assign(fail('MNV_V2_UNSUPPORTED', 'The rewritten 2.x chunk no longer parses.'),
+      { detail: String(error?.message || '').split('\n')[0].slice(0, 160) });
+  }
+}
+
+module.exports = {
+  versionOf,
+  sanitize,
+  machineTableText,
+  collectDecodeSites,
+  probeSource,
+  parseProbeOutput,
+  inlineConstants,
+  luaString,
+  luaNumber,
+  deobfuscate2,
+  assertParses,
+  tokens,
+  tokensWithPositions,
+  semanticSignature,
+  layout,
+  layoutKeepsProgram,
+  VERSION_RE,
+};

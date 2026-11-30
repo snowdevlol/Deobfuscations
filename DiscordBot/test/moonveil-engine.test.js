@@ -217,19 +217,22 @@ test('a zero exit that wrote nothing says so instead of blaming the input', asyn
   } finally { await fs.promises.rm(dir, { recursive: true, force: true }); }
 });
 
-test('a MoonVeil 2.x file is refused with its version, before any process runs', async () => {
+test('a 2.x chunk is read without the 1.4.x CLI, and says which build it is', async () => {
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mnv-cs-'));
   try {
     const input = path.join(dir, 'in.lua');
+    const output = path.join(dir, 'out.lua');
     await fs.promises.writeFile(input,
-      '-- This script was generated using MoonVeil 2.0.5-beta [https://moonveil.cc]\nreturn({v=function(_,a)end}):H(...)\n');
-    let ran = false;
-    const error = await engine.runMoonVeilRuntime(input, path.join(dir, 'out.lua'), {
-      env: { MOONVEIL_CS_ENABLED: '1', MOONVEIL_EXECUTABLE: '/bin/true', LUAU_BIN: '/bin/true' },
-      runProcess: async () => { ran = true; return { code: 0 }; },
-    }).catch(caught => caught);
-    assert.equal(error.code, 'MNV_V2_UNSUPPORTED');
-    assert.equal(error.detail, '2.0.5-beta');
-    assert.equal(ran, false, 'the 1.4.x CLI is not started for a 2.x file');
+      '-- This script was generated using MoonVeil 2.0.5-beta [https://moonveil.cc]\n'
+      + 'return({\n  i = {},\n  j = function(a, b, c, d) a.i[d] = b - c return a.i[d] end,\n'
+      + '  H = function(a) local b = a.i[3] or a:j(10, 3, 3) return b end,\n}):H()\n');
+    // No MOONVEIL_EXECUTABLE on purpose: 2.x needs the interpreter, not the CLI.
+    const result = await engine.runMoonVeilRuntime(input, output, {
+      env: { MOONVEIL_CS_ENABLED: '1', LUAU_BIN: '/bin/true' },
+      runProcess: async () => ({ code: 0, stdout: '0\tN\t7\n', stderr: '' }),
+    });
+    assert.equal(result.engine, 'moonveil-2x');
+    assert.equal(result.moonveilV2.version, '2.0.5-beta');
+    assert.equal(result.moonveilV2.inlined, 1);
   } finally { await fs.promises.rm(dir, { recursive: true, force: true }); }
 });
