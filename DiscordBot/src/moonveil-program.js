@@ -143,7 +143,9 @@ function probe(source) {
   // The opcode travels with the values: the descriptors are printed when the
   // machine *runs* an instruction, which is not the order it decodes them in.
   const descriptorProbe = '        print("P\\t" .. tostring(' + dispatch.index + ') .. "\\t" .. tostring('
-    + dispatch.opcode + ')' + slots + ')\n';
+    + dispatch.opcode + ')' + slots + ')\n'
+    + '        do local bf = {} for k, v in pairs(' + REGISTERS + ') do bf[#bf + 1] = tostring(k) .. "=" .. type(v) .. ":" .. tostring(v) end '
+    + 'table.sort(bf) print("D\\t" .. tostring(' + dispatch.index + ') .. "\\t" .. table.concat(bf, "\\1")) end\n';
 
   // Operand order: one probe per store, in the order the decoder performs them.
   // The descriptor is only readable after the dispatcher has fetched it, so the
@@ -171,6 +173,9 @@ function probe(source) {
   }
   return { instrumented, dispatch, decoder, shapeVariable };
 }
+
+/** The register file the instruction bodies read and write. */
+const REGISTERS = 'd';
 
 /** A value with its type, so a string constant and a number stay distinct. */
 function typeOf(expression) {
@@ -229,6 +234,18 @@ function dump(file, options = {}) {
       continue;
     }
     if (parts[0] === 'O' && pending) { pending.slots.push(parts[1]); continue; }
+    if (parts[0] === 'D') {
+      // A snapshot of the register file as this instruction starts.
+      const registers = new Map();
+      for (const entry of (parts[2] ?? '').split('\u0001')) {
+        if (!entry) continue;
+        const split = entry.indexOf('=');
+        if (split < 0) continue;
+        registers.set(entry.slice(0, split), decodeValue(entry.slice(split + 1)));
+      }
+      if (instructions.length) instructions[instructions.length - 1].registers = registers;
+      continue;
+    }
     if (parts[0] === 'P') {
       const values = parts.slice(3).map(decodeValue);
       const byKey = new Map();
@@ -259,7 +276,9 @@ function dump(file, options = {}) {
     };
   });
 
-  return { slots: Object.fromEntries(names), roles, instructions: named, decoded: instructions, slotKeys: decoder.slots };
+  const registers = instructions.map(entry => entry.registers ?? new Map());
+  const out = named.map((entry, index) => ({ ...entry, registers: registers[index] }));
+  return { slots: Object.fromEntries(names), roles, instructions: out, decoded: instructions, slotKeys: decoder.slots };
 }
 
 if (require.main === module) {
