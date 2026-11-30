@@ -1,0 +1,60 @@
+-# partnership announcement
+
+## Arena Deobfuscations × {Partner Server}
+
+> We're partnered with **{Partner Server}** — two communities, one goal: protected
+> Lua read properly instead of guessed at.
+
+-# what this server is
+
+**Arena Deobfuscations** is a deobfuscation server. You bring a protected Lua
+file, we read it and hand back the program: named calls, real control flow, a
+file you can open and follow.
+
+- **MoonVeil** — 1.4.x VM dumps and the 2.x machine, both read by their own pass
+- **IronBrew**, **77fuscator**, **SnowVeil**, **Obscura**, **Luraph** — supported engines
+- **Readable output** — library detours folded to `bit32.bxor`, states named,
+  dispatch written as one chain of cases instead of a fifteen-level search
+- **Checked by running** — the upload and the cleaned file are run side by side,
+  and nothing ships unless both end identically: same output, same errors, same
+  exit status
+
+-# what partnership means here
+
+- Partner channels in both servers
+- Invites posted to the partner channel, not dropped in general chat
+- Shared events: deobfuscation requests, weekly challenges, engine releases
+- No spam, no unsolicited DMs, no advertising outside the partner channel
+
+-# who we are
+
+- {Member count} members, {daily messages} messages a day, opened {date}
+- Staff who actually answer, not a wall of bots
+- English and Arabic
+
+-# join
+
+> **{Invite link}**
+
+-# questions go to {Contact} — otherwise, {Partner Server}, welcome aboard.
+
+-# short version — first contact
+
+> Hi **{Partner Server}** — we're **Arena Deobfuscations**, a deobfuscation server.
+> We read protected Lua — MoonVeil, IronBrew, 77fuscator, SnowVeil, Obscura,
+> Luraph — and hand back the program, checked by running it against the original.
+> Want to partner? Mutual partner channels, invites, shared events. **{Invite link}**
+
+-# description you can hand them
+
+**One line**
+Arena Deobfuscations — protected Lua read back into a file you can follow.
+
+**One paragraph**
+Arena Deobfuscations is a deobfuscation server for Lua and Roblox scripts. It
+supports MoonVeil 1.4.x and 2.x, IronBrew, 77fuscator, SnowVeil, Obscura and
+Luraph, and every result is verified by running the upload and the cleaned file
+side by side — same output, same errors, same exit status — so a delivered file
+is one that behaves like the original, not one that merely looks cleaner. The
+server also keeps the research behind it public: engine notes, sample sweeps and
+the passes that decide each rewrite.
