@@ -88,3 +88,31 @@ test('the internal fallback self-reports a bounded code and stage', () => {
   assert.match(warnings.join(' '), /code=50035 stage=deliver ref=/);
   assert.doesNotMatch(notice, /secret|tmp/);
 });
+
+test('a MoonVeil failure repeats the deobfuscator reason and points somewhere', () => {
+  const noEntry = userError(Object.assign(new Error('x'),
+    { code: 'MNV_RUNTIME_FAILED', detail: 'exit code 1: FAILED: no entry' }));
+  assert.match(noEntry, /FAILED: no entry/);
+  assert.match(noEntry, /\.detect/);
+  const killed = userError(Object.assign(new Error('x'),
+    { code: 'MNV_RUNTIME_FAILED', detail: 'signal SIGXFSZ' }));
+  assert.match(killed, /signal SIGXFSZ/);
+  assert.match(killed, /resource limit/);
+  const runtime = userError(Object.assign(new Error('x'),
+    { code: 'MNV_RUNTIME_FAILED', detail: 'Failed to create CoreCLR, HRESULT: 0x8007000E' }));
+  assert.match(runtime, /CoreCLR/);
+  assert.match(runtime, /image is the suspect/);
+  const variant = userError(Object.assign(new Error('x'), { code: 'MNV_RUNTIME_FAILED',
+    detail: 'exit code 1: FAILED: VMSpecError: unsupported opcode handler count' }));
+  assert.match(variant, /unsupported variant of the format/);
+  const timeout = userError(Object.assign(new Error('x'), { code: 'MNV_RUNTIME_FAILED',
+    detail: 'exit code 1: FAILED: InvalidOperationException: VM program extraction failed: TIMEOUT' }));
+  assert.match(timeout, /did not finish inside its own budget/);
+  const crash = userError(Object.assign(new Error('x'), { code: 'MNV_RUNTIME_FAILED',
+    detail: 'exit code 1: FAILED: IndexOutOfRangeException: Index was outside the bounds of the array.' }));
+  assert.match(crash, /bug in the upstream tool/);
+  // Nothing is invented when the process said nothing at all.
+  const silent = userError(Object.assign(new Error('x'), { code: 'MNV_RUNTIME_FAILED' }));
+  assert.match(silent, /exited without a message/);
+  assert.doesNotMatch(silent, /no reason was printed/);
+});

@@ -139,7 +139,9 @@ test("a failed run carries the deobfuscator's own reason, not a generic code", a
       },
     }).catch(caught => caught);
     assert.equal(error.code, 'MNV_RUNTIME_FAILED');
-    assert.equal(error.detail, 'FAILED: unsupported MoonVeil variant (v1.4.7)');
+    // The exit status travels with the reason, so a silent kill is never
+    // reported as "no reason was printed".
+    assert.equal(error.detail, 'exit code 1: FAILED: unsupported MoonVeil variant (v1.4.7)');
     assert.equal(fs.existsSync(path.join(dir, 'out.lua')), false);
   } finally { await fs.promises.rm(dir, { recursive: true, force: true }); }
 });
@@ -160,10 +162,57 @@ test('without the deobfuscator .mnv refuses instead of lifting a partial program
   } finally { await fs.promises.rm(dir, { recursive: true, force: true }); }
 });
 
-test('the CLI failure line is bounded and loses run paths', () => {
+test('the CLI failure line is bounded, unlabelled text still counts, and runs lose their paths', () => {
   assert.equal(
     engine.cliFailure({ stderr: 'noise\nFAILED: cannot read /tmp/moonveil-runtime-abc/work/x.luau\n' }),
     'FAILED: cannot read <path>');
-  assert.equal(engine.cliFailure({ stderr: 'warning only\n' }), null);
-  assert.equal(engine.cliFailure({ stderr: 'FAILED: ' + 'x'.repeat(400) }).length, 240);
+  // A line the CLI did not label is still better than "no reason was printed".
+  assert.equal(engine.cliFailure({ stderr: 'Failed to create CoreCLR, HRESULT: 0x8007000E\n' }),
+    'Failed to create CoreCLR, HRESULT: 0x8007000E');
+  assert.equal(engine.cliFailure({ stderr: 'warning only\n' }), 'warning only');
+  assert.equal(engine.cliFailure({ stdout: 'FAILED: no entry\n' }), 'FAILED: no entry');
+  assert.equal(engine.cliFailure({ stderr: '   \n' }), null);
+  assert.equal(engine.cliFailure({ stderr: 'FAILED: ' + 'x'.repeat(400) }).length, 200);
+  assert.equal(engine.exitSummary({ exitCode: 1, signal: null }), 'exit code 1');
+  assert.equal(engine.exitSummary({ exitCode: null, signal: 'SIGXFSZ' }), 'signal SIGXFSZ');
+  assert.equal(engine.exitSummary({}), '');
+});
+
+test('a silently killed run reports the signal that killed it', async () => {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mnv-cs-'));
+  try {
+    const cli = await stubCli(dir, 'exit 1');
+    const luau = path.join(dir, 'luau');
+    await fs.promises.writeFile(luau, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    const input = path.join(dir, 'in.lua');
+    await fs.promises.writeFile(input, 'local x = 1\n');
+    const error = await engine.runMoonVeilRuntime(input, path.join(dir, 'out.lua'), {
+      env: { MOONVEIL_CS_ENABLED: '1', MOONVEIL_EXECUTABLE: cli, LUAU_BIN: luau },
+      runProcess: async () => {
+        throw Object.assign(new Error('process exited with code null'), {
+          code: 'ENGINE_EXIT', exitCode: null, signal: 'SIGXFSZ', stderr: '',
+        });
+      },
+    }).catch(caught => caught);
+    assert.equal(error.code, 'MNV_RUNTIME_FAILED');
+    assert.equal(error.detail, 'signal SIGXFSZ');
+    assert.equal(error.cliSignal, 'SIGXFSZ');
+  } finally { await fs.promises.rm(dir, { recursive: true, force: true }); }
+});
+
+test('a zero exit that wrote nothing says so instead of blaming the input', async () => {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mnv-cs-'));
+  try {
+    const cli = await stubCli(dir, 'exit 0');
+    const luau = path.join(dir, 'luau');
+    await fs.promises.writeFile(luau, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    const input = path.join(dir, 'in.lua');
+    await fs.promises.writeFile(input, 'local x = 1\n');
+    const error = await engine.runMoonVeilRuntime(input, path.join(dir, 'out.lua'), {
+      env: { MOONVEIL_CS_ENABLED: '1', MOONVEIL_EXECUTABLE: cli, LUAU_BIN: luau },
+      runProcess: async () => ({ code: 0, stdout: '', stderr: '' }),
+    }).catch(caught => caught);
+    assert.equal(error.code, 'MNV_RUNTIME_FAILED');
+    assert.equal(error.detail, 'exit code 0 with no output file');
+  } finally { await fs.promises.rm(dir, { recursive: true, force: true }); }
 });

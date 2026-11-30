@@ -23,16 +23,38 @@ const ENGINE_DIR = path.join(TOOLS_ROOT, 'MoonVeil');
 
 const fail = (code, message) => Object.assign(new Error(message || code), { code });
 
-/** The one-line reason the CLI printed, bounded and stripped of run paths. */
-function cliFailure(error) {
-  const text = String(error?.stderr || error?.stdout || '');
-  const line = text.split(/\r\n|\r|\n/).map(part => part.trim())
-    .find(part => /^(?:FAILED|Unhandled|Error)\b/i.test(part));
-  if (!line) return null;
-  return line
+/** One bounded line of whatever the CLI said, with run paths removed. */
+function sanitizeCli(text) {
+  return String(text)
     .replace(/\/(?:tmp|app|home)\/\S*/g, '<path>')
     .replace(/[\x00-\x1f\x7f]/g, ' ')
-    .slice(0, 240);
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 200);
+}
+
+/**
+ * What the CLI printed. A `FAILED: …` / `Unhandled …` line is the answer when
+ * there is one; otherwise the last line still beats "no reason was printed",
+ * because a CoreCLR or luau complaint is worth seeing even unlabelled.
+ */
+function cliFailure(error) {
+  // stderr is where the CLI talks, but a `luau` or host complaint may land on
+  // stdout, so fall back when stderr is only whitespace.
+  const pick = text => String(text ?? '').split(/\r\n|\r|\n/).map(part => part.trim()).filter(Boolean);
+  const lines = pick(error?.stderr);
+  const said = lines.length ? lines : pick(error?.stdout);
+  if (!said.length) return null;
+  const named = said.find(part => /^(?:FAILED|Unhandled|Error)\b/i.test(part));
+  return sanitizeCli(named || said[said.length - 1]) || null;
+}
+
+/** How the process ended, when it had nothing to say. */
+function exitSummary(error) {
+  const parts = [];
+  if (Number.isInteger(error?.exitCode)) parts.push(`exit code ${error.exitCode}`);
+  if (error?.signal) parts.push(`signal ${error.signal}`);
+  return parts.join(', ');
 }
 
 function enabled(env = process.env) {
@@ -129,9 +151,15 @@ async function runMoonVeilRuntimeLocked(inputPath, outputPath, options = {}) {
     const src = path.join(dir, 'input.lua');
     await fs.promises.writeFile(src, data, { mode: 0o600 });
     const target = path.join(dir, 'result.lua');
-    const timeoutMs = Math.max(1000, Math.min(Number(options.timeoutMs) || 180000, 180000));
+    // The CLI dumps up to six nested layers with a 60 s budget each, so a heavy
+    // artifact can legitimately take minutes; the caller's budget still wins.
+    const timeoutMs = Math.max(1000, Math.min(Number(options.timeoutMs) || 300000, 300000));
     const argv = [...prefix, src, '-o', target];
-    const sandbox = ['--as=3221225472', '--fsize=33554432', `--cpu=${Math.ceil(timeoutMs / 1000) + 1}`, '--nofile=128', '--'];
+    // RLIMIT_AS is a poor fit for CoreCLR, which reserves address space eagerly,
+    // and a 32 MiB RLIMIT_FSIZE kills the dump writer's process with SIGXFSZ
+    // without a word on stderr — the empty failure this used to report. The
+    // container's own cgroup limits are the real memory boundary.
+    const sandbox = ['--as=8589934592', '--fsize=268435456', `--cpu=${Math.ceil(timeoutMs / 1000) + 1}`, '--nofile=1024', '--'];
     const prlimit = ['/usr/bin/prlimit', '/bin/prlimit'].find(candidate => fs.existsSync(candidate));
     const command = prlimit || argv[0];
     const args = prlimit ? [...sandbox, ...argv] : argv.slice(1);
@@ -153,12 +181,20 @@ async function runMoonVeilRuntimeLocked(inputPath, outputPath, options = {}) {
       // The CLI prints `FAILED: <reason>` on stderr. That line is the difference
       // between "this build is broken" and "this input is not a MoonVeil VM",
       // so it travels with the failure instead of disappearing into a log.
+      if (error.code === 'ETIMEDOUT') throw error;
       const said = cliFailure(error);
-      if (said) throw Object.assign(fail('MNV_RUNTIME_FAILED', said), { detail: said, cliExit: error.exitCode });
-      throw error;
+      const status = exitSummary(error);
+      // "no reason was printed" is only acceptable when the process really
+      // printed nothing *and* we can say how it died.
+      const detail = [status, said].filter(Boolean).join(': ') || 'the CLI exited without a status or a message';
+      throw Object.assign(fail('MNV_RUNTIME_FAILED', said || `The deobfuscator failed (${detail}).`),
+        { detail, cliExit: error.exitCode, cliSignal: error.signal });
     }
     const stat = await fs.promises.lstat(target).catch(() => null);
-    if (!stat?.isFile() || !stat.size) throw fail('MNV_RUNTIME_FAILED', 'The engine produced no source.');
+    if (!stat?.isFile() || !stat.size) {
+      throw Object.assign(fail('MNV_RUNTIME_FAILED', 'The engine exited 0 but wrote no source.'),
+        { detail: 'exit code 0 with no output file' });
+    }
     if (stat.size > maxOutput) throw fail('OUTPUT_LIMIT');
     const source = await fs.promises.readFile(target);
     if (source.length > maxOutput) throw fail('OUTPUT_LIMIT');
@@ -184,4 +220,4 @@ async function runMoonVeilRuntimeLocked(inputPath, outputPath, options = {}) {
   }
 }
 
-module.exports = { runMoonVeilRuntime, availability, commandPrefix, luauBinary, enabled, cliFailure, ENGINE_DIR };
+module.exports = { runMoonVeilRuntime, availability, commandPrefix, luauBinary, enabled, cliFailure, exitSummary, ENGINE_DIR };
