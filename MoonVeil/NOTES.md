@@ -682,3 +682,43 @@ three-operand instruction here is not `A, B, C`.
 operands resolved to values, constants included (`game`, `Enum`, `debug`, the
 string table). It reads the keys out of the chunk's own decoder, so nothing in
 it is specific to 2.0.5.
+
+## Which state ran for which opcode is a measurement, not a reading
+
+The state a chunk lists is not the state its machine runs: the dispatch is a
+tree, so the states visited between one instruction and the next are the
+routing, not the action. What an opcode *does* is therefore taken from a run
+rather than from the shape of the file. `DiscordBot/src/moonveil-v2/actions.js`
+plants one print at the door of every state (`H <id> <number>`) and one at the
+decoder's own door (`I <opcode>`), runs the chunk under `luau`, and reads the
+two back in order:
+
+```
+node src/moonveil-v2/actions.js <chunk.lua>          # states visited per opcode
+OP=95 SHOW=1 node src/moonveil-v2/actions.js <chunk> # one opcode, with bodies
+HANDLERS=1 node src/moonveil-v2/actions.js <chunk>   # opcode -> routing chain
+```
+
+The number travels with the state name because a range head does not spell one,
+and the number is what a jump in the machine names. That gives a map in one run
+that would otherwise cost one probe per state: on `2.0.5-beta` 718 states and
+30 opcodes in a third of a second, on `2.0.12-beta` 1357 states and 28 opcodes
+in under a second. Two builds route in two different idioms and the walk follows
+only the first:
+
+- `2.0.5-beta` routes by literal — `p = 95; o = m <= p; if o then b = 18878 else
+  b = 52009 end` — so an opcode's chain is walkable from the state that first
+  compares it, and each chain ends on a different action state (`0 -> 482 > 403
+  > 362 > 696 > 711 > 210 > 485`, `32 -> … > 259`).
+- `2.0.12-beta` collapses the whole tree into one state of nested `if b > 0x…`
+  whose jumps are computed (`b = l and 0xcb8f or 0x12f4c-b`), so there is no
+  literal chain to walk and the action is a path *inside* a state. Naming its
+  opcodes needs path-level attribution, which is the next step; `HANDLERS` says
+  `no routing chain` there rather than inventing one.
+
+The register file is written by the decoder as well as by the action (`o[14676]
+= p` is slot `A` being filled), so a register write alone does not name an
+action; what names it is the state the chain ends on, read against
+`decoder.slots`. Slot numbers are per build (`2.0.5-beta` writes `14676`,
+`2.0.12-beta` writes `0xcdd3`), so every comparison goes through the slot map
+after hex and binary are read as numbers — never through a constant.
