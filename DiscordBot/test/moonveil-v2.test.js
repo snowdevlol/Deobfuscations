@@ -207,3 +207,133 @@ test('the engine delivers the 2.x rewrite as a source file', async () => {
     await fs.promises.rm(dir, { recursive: true, force: true });
   }
 });
+
+test('the structural layout puts one statement per line and indents blocks', () => {
+  const source = 'return ({\n  r = function(a) local b = 1 if b > 0 then a.x = b else a.y = b end '
+    + 'while b < 9 do b = b + 1 end repeat b = b - 1 until b == 0 return b end,\n}):H(...)\n';
+  const laid = moonveil2.structureLayout(source);
+  assert.notEqual(laid, null);
+  assert.equal(moonveil2.layoutKeepsProgram(source, laid), true);
+  const lines = laid.split('\n').map(line => line.trimEnd());
+  // Statements inside a block get their own line, one level deeper than the
+  // `if` that owns them, and `end` comes back out to that level.
+  assert.ok(lines.includes('  local b = 1'));
+  assert.ok(lines.includes('  if b > 0 then'));
+  assert.ok(lines.includes('    a.x = b'));
+  assert.ok(lines.includes('  else'));
+  assert.ok(lines.includes('  end'));
+  assert.ok(lines.includes('  while b < 9 do'));
+  assert.ok(lines.includes('    b = b + 1'));
+  assert.ok(lines.includes('  until b == 0'));
+  // A long expression is never split; only statements are.
+  assert.equal(lines.includes('    b = b + 1'), true);
+  assert.equal(moonveil2.structureLayout('return f(a,\n b)'), 'return f(a, b)\n');
+});
+
+test('the structural layout gives up on a chunk that does not parse', () => {
+  assert.equal(moonveil2.structureLayout('return ({ '), null);
+});
+
+test('a boxed read collapses to the value the box holds', () => {
+  // `d = {[1] = 3, [3] = d} d[2] = d` is 2.0.5's shape: self under [2], the
+  // index it wants under [1], so `X[2][X[1]]` is `X[3]`.
+  const source = 'return({r=function(a)local i,d d={[1] = 3,[3] = d} d[2] = d '
+    + 'i = a[1][2][a[1][1]] return d[3],i end}):H(...)';
+  const collapsed = moonveil2.collapseBoxes(source);
+  assert.match(collapsed, /a\[1\]\[3\]/);
+  assert.doesNotMatch(collapsed, /\[2\]\[/);
+});
+
+test('the swapped box shape collapses on the same rule', () => {
+  // 2.0.26 writes the same box with the keys around: self under [1], the index
+  // under [3], so `X[1][X[3]]` is `X[2]`.
+  const source = 'return({r=function()local d d = {[3]=2,[2]=d} d[1]=d '
+    + 'return c[1][c[3]] end}):H(...)';
+  const collapsed = moonveil2.collapseBoxes(source);
+  assert.match(collapsed, /c\[2\]/);
+});
+
+test('a chunk with no box declaration, or with two, is left alone', () => {
+  const plain = 'return a[1][2][a[1][1]]';
+  assert.equal(moonveil2.collapseBoxes(plain), plain);
+  const twoShapes = 'local d = {[1]=3,[3]=d} d[2]=d local e = {[5]=1,[1]=e} e[4]=e return d[2][d[1]], e[4][e[5]]';
+  const out = moonveil2.collapseBoxes(twoShapes);
+  assert.match(out, /d\[2\]\[d\[1\]\]/);
+  assert.match(out, /e\[4\]\[e\[5\]\]/);
+});
+
+test('the parenthesis the rewrite needed is dropped once the chunk is re-spaced', () => {
+  // `b =(4534)repeat` needs the group because there is no space; with spacing
+  // there is no need for it.
+  assert.match(moonveil2.stripGroupedNumbers('local b =(4534)repeat b = b - 1 until b == 0'), /b = 4534 repeat/);
+  // A call is not a group, and `x - (-5)` would re-emit as `x--5`: a comment.
+  assert.equal(moonveil2.stripGroupedNumbers('return f(5)'), 'return f(5)');
+  assert.equal(moonveil2.stripGroupedNumbers('return x - (-5)'), 'return x - (-5)');
+});
+
+test('the dispatch search becomes a chain a reader can follow', () => {
+  const source = 'local b = 0 while true do\n'
+    + '  if b < 5 then\n'
+    + '    if b < 3 then f() b = 7 else g() b = 8 end\n'
+    + '  else\n'
+    + '    if b < 8 then h() b = 9 else i() return end\n'
+    + '  end\n'
+    + 'end\n';
+  const flat = moonveil2.flattenDispatch(source);
+  assert.match(flat, /if b < 3 then f\(\) b = 7/);
+  assert.match(flat, /elseif b < 5 then g\(\) b = 8/);
+  assert.match(flat, /elseif b < 8 then h\(\) b = 9/);
+  // The last interval is written out rather than left as `else`: it is the
+  // same program, and `b >= 8` says which states land there.
+  assert.match(flat, /elseif b >= 8 then i\(\) return end/);
+  // The loop shell stays; only the search inside it is rewritten.
+  assert.match(flat, /while true do/);
+});
+
+test('a dispatch that is not pure comparisons against literals is left alone', () => {
+  const notLiteral = 'local b = 0 while true do if b < x then f() else g() end end';
+  assert.equal(moonveil2.flattenDispatch(notLiteral), notLiteral);
+  const twoVariables = 'local a, b = 0, 0 while true do if a < 3 then f() else '
+    + 'if b < 4 then g() else h() end end end';
+  assert.equal(moonveil2.flattenDispatch(twoVariables), twoVariables);
+  const emptyBranch = 'local b = 0 while true do if b < 3 then f() else end end';
+  assert.equal(moonveil2.flattenDispatch(emptyBranch), emptyBranch);
+});
+
+test('the box declaration loses its decoy once nothing reads it', () => {
+  const source = 'return({r=function(a)local d d = a._["bit32"] d = {[1] = 3, [3] = d} d[2] = d '
+    + 'return d[3] end}):H(...)';
+  const simplified = moonveil2.simplifyBoxes(moonveil2.collapseBoxes(source));
+  assert.match(simplified, /d = \{\[3\] = d\}/);
+  assert.doesNotMatch(simplified, /\[1\] = 3/);
+  assert.doesNotMatch(simplified, /d\[2\] = d/);
+});
+
+test('a box name that is still read at its decoy keys is left alone', () => {
+  // `d[1]` is read somewhere else, so the index entry has to stay: this pass
+  // does not do scope analysis and must not pretend to.
+  const source = 'return({r=function(a)local d d = a._["bit32"] d = {[1] = 3, [3] = d} d[2] = d '
+    + 'print(d[1]) return d[3] end}):H(...)';
+  const simplified = moonveil2.simplifyBoxes(moonveil2.collapseBoxes(source));
+  assert.match(simplified, /\[1\] = 3/);
+});
+
+test('a table after an equals sign keeps its space', () => {
+  const laid = moonveil2.layout('local x = {1, 2}');
+  assert.match(laid, /local x = \{1, 2\}/);
+});
+
+test('the branch the machine writes as `and A or B` becomes an if', () => {
+  const source = 'local b, s = 0, true\ns = q > t\nb = s and 14092 or 16497\n';
+  const expanded = moonveil2.expandBranches(source);
+  assert.match(expanded, /if s then b = 14092 else b = 16497 end/);
+  // The parenthesis the operand rewrite adds does not stop it.
+  assert.match(moonveil2.expandBranches('b = s and(14092)or (16497)\n'), /b = \(?14092\)? else b = \(?16497\)?/);
+});
+
+test('a branch that is not two literals is left as the chunk wrote it', () => {
+  const call = 'b = s and f() or 16497\n';
+  assert.equal(moonveil2.expandBranches(call), call);
+  const multi = 'a, b = s and 1 or 2\n';
+  assert.equal(moonveil2.expandBranches(multi), multi);
+});

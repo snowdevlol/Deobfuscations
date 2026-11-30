@@ -2211,12 +2211,11 @@ async function handleMessage(message) {
       // here would claim a reconstruction that did not happen.
       result.reviewWarning = true;
       result.engine = `MoonVeil ${toolResult.moonveilV2.version}`;
-      result.note = toolResult.moonveilV2.layoutOnly
-        ? t('status_mnv_v2_layout', lang, { version: toolResult.moonveilV2.version })
-        : t('status_mnv_v2_constants', lang, {
-          inlined: toolResult.moonveilV2.inlined,
-          sites: toolResult.moonveilV2.sites,
-        });
+      const v2 = toolResult.moonveilV2;
+      // Which of the three deliveries this is comes from what happened, not
+      // from the build; `v2Note` holds that decision so it can be tested.
+      const note = require('./moonveil-engine').v2Note(v2);
+      result.note = t(note.key, lang, note.params);
     } else if ((toolKey === 'mnv') && toolResult?.runtimeEngine) {
       // The MoonVeil CLI dumps the VM by running the submission under
       // luau. That is a different claim from a static reconstruction, and the

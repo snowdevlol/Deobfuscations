@@ -143,33 +143,96 @@ such site, generates a `luau` probe that asks the chunk's **own** decoders for
 each value, writes each value back as a literal, and cuts the `:H(...)` call off
 before the probe runs: the decoder closures are called, the program body is not.
 
-Measured over the four published 2.x builds:
+Measured over every 2.x sample published in
+`terrorlua/obfuscator-samples` (four builds, ten files):
 
-| build | files | sites read | what comes back |
+| build | files | operands read | what comes back |
 |---|---|---|---|
-| `2.0.5-beta` | 1 | 924 / 924 | operands written back, runnable |
-| `2.0.12-beta` | 1 | 0 (literals already) | refused, layout could not be proved |
-| `2.0.15-beta` | 2 | 319 / 319, 331 / 331 | operands written back, runnable |
-| `2.0.26` | 3 | 0 (literals already) | 2 laid out and proved, 1 refused |
+| `2.0.5-beta` | 1 | 924 / 924 | decoded, folded, flat dispatch chain, branches written out, 4054 lines |
+| `2.0.12-beta` | 1 | 0 (literals already) | folded, flattened, original line structure |
+| `2.0.15-beta` | 2 | 319 / 319, 331 / 331 | decoded and folded, original line structure |
+| `2.0.26` | 6 | 0 / 1, rest literals | folded, flattened and laid out, all six |
 
-The later builds stopped hiding operands — `{[0b11]=0b10}` is already a
-literal — so for them the pass has nothing to decode and only the layout is on
-offer. The layout is not assumed to be free. A newline is only ever placed at a
-statement boundary (`then`, `do`, `else`, `repeat`, `;`, before `end`/`until`),
-never inside an expression, because `f(x)` split after `f` is still a call while
-a split before a `(` can end a statement — Luau warns and compiles a different
-program. Even that is not enough on its own: `2.0.12-beta` decodes its payload
-correctly flat and fails with `unpack: data string too short` once the same
-tokens are broken across lines at statement boundaries only, with no token
-changed. So the shipped layout is proved by behaviour: the upload and the
-laid-out file are each run once under `luau`, and the rewrite goes out with the
-markup only if stdout, stderr and exit status match after paths and line numbers
-are stripped. The reply says those runs happened. When they do not match, the
-file is refused with `MNV_V2_UNSUPPORTED` and the version instead of being
-delivered as a layout that is not the same program.
+Ten of ten come back as the same program: each delivered file was run next to
+its upload and behaved identically. One of the six `2.0.26` samples keeps an
+operand as written — its machine table has no `Q`, so the decoder the chunk
+calls is attached later, during a run the pass does not do — and that is
+delivered rather than refused, because everything else in it was proved.
 
-What that is: readable operands and line breaks where the program allows them,
-and a file that still runs. What it is not: a decompilation. The generated
+### The dispatch is a search, and it does not have to be read as one
+
+Every handler body is `while true do` around a binary search over the state
+variable — `if b <= 30448 then if b <= ... else ... end` — nested fifteen
+levels deep, each leaf assigning the next state. The search is over integers
+and its leaves partition the state space, so the same program is a chain of
+`elseif` tests, one per leaf: `if b < 3 then ... elseif b < 5 then ...`. The
+flattening only runs when every condition is `var <op> literal` (the operand
+pass is what makes them literals), every leaf carries code, and the intervals
+join without a gap, because reordering comparisons is only free when they are
+pure. A chain costs more comparisons per step than a search; it is delivered
+for reading, and it is the same program, not a faster one.
+
+### The branch is written out
+
+Every handler picks its next state with `b = cond and 417 or 918`, which means
+`if cond then b = 417 else b = 918 end` only because a number is always truthy.
+Both outcomes are numbers, so the branch is spelled out and a reader stops
+having to know the idiom. Only the literal form is touched: one target, one
+expression, both arms numeric.
+
+### The box fold is read out of the chunk
+
+Both generations hide a value behind an index table: `2.0.5-beta` writes
+`d = {[1] = 3, [3] = d} d[2] = d` and reads `c[2][c[1]]`, `2.0.26` writes
+`d = {[3] = 2, [2] = d} d[1] = d` and reads `c[1][c[3]]`. Both mean one plain
+index. The shape is parsed from the chunk's own declarations — all of them have
+to agree — and every matching read and write is folded, so
+`a[1][2][a[1][1]](i, j + 1, k)` comes back as `a[1][3](i, j + 1, k)`.
+
+### The declaration loses its decoy too
+
+Once nothing reads a box's recorded index or its self-pointer, the two
+statements that install them — `X = {[1] = 3, [3] = X}` and `X[2] = X` —
+carry nothing but the payload, so they become one: `X = {[3] = X}`. 52 of the
+63 declarations in `2.0.5-beta` go that way; the rest name a variable that is
+still read at `[1]` or `[2]` somewhere else, and a pass without scope
+analysis has no business guessing about those. One of the ten published samples
+rejects the change when run — the name is a local, and a read the scan did not
+see is enough — so it keeps its declarations and everything else, because the
+result is proved, not assumed.
+
+### The parentheses the rewrite had to add are dropped
+
+A decoded operand is written back as `(value)` only because the original text
+has no space for it (`b =(4534)repeat` would be a malformed number). Once the
+chunk is re-emitted with real spacing that group is noise, so it is dropped
+where the tokens on either side say it is a group rather than a call: `f(5)`
+stays, `x = (5)` becomes `x = 5`, and `x - (-5)` keeps its group because
+`x--5` is a comment. 854 of the 924 parentheses in `2.0.5-beta` go.
+
+### The layout is a real parse
+
+`tree-sitter-luau` gives the statement boundaries a token scan cannot see, so
+every statement of every `block` gets its own line and `end`, `else`,
+`elseif` and `until` come back out to the level of the construct that owns
+them. Nothing inside an expression is ever broken.
+
+### Nothing is trusted on inspection
+
+`luau` compiles the same tokens to the same bytecode for `2.0.15-beta` whether
+the file is one line or four thousand, and the two still decode their payload
+differently: some of these builds number their lines as part of the program, so
+a reflow is a semantic edit that no token comparison can see. Every rewrite is
+therefore proved by behaviour. The upload is run once under `luau`, and each
+candidate — operands, box fold, parentheses, dispatch, then the layouts — has to
+end exactly like it: same output, same diagnostics, same exit status, after the
+file name and line numbers are stripped. A candidate that fails is dropped.
+Only a build where nothing at all was proved is refused, with
+`MNV_V2_UNSUPPORTED` and its version.
+
+What that is: decoded operands, folded box reads, a dispatch a reader can
+follow, one statement per line where that can be proved, and a file that still
+runs. What it is not: recovered source — the handlers are still generated code. What it is not: a decompilation. The generated
 handlers, the boxed values (`{[1]=3,[3]=v}`), the flattened dispatch and the
 string pool stay as they are. `.detect` reports `MoonVeil 2.x` as its own family
 and offers `.mnv` for it, since that command is what reads it.

@@ -236,3 +236,146 @@ test('a 2.x chunk is read without the 1.4.x CLI, and says which build it is', as
     assert.equal(result.moonveilV2.inlined, 1);
   } finally { await fs.promises.rm(dir, { recursive: true, force: true }); }
 });
+
+test('the 2.x pass folds the boxed reads when the fold is proved', async () => {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mnv2-box-'));
+  try {
+    const input = path.join(dir, 'in.lua');
+    const output = path.join(dir, 'out.lua');
+    const luau = path.join(dir, 'luau');
+    await fs.promises.writeFile(luau, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    await fs.promises.writeFile(input, [
+      '-- This script was generated using MoonVeil 2.0.5-beta [https://moonveil.cc]',
+      'return({',
+      '  i = {},',
+      '  j = function(a, b, c, d) a.i[d] = b - c return a.i[d] end,',
+      '  H = function(a)',
+      '    local d, b d = {[1] = 3, [3] = d} d[2] = d',
+      '    b = a.i[3] or a:j(10, 3, 3)',
+      '    print(d[2][d[1]], x[2][x[1]])',
+      '    return b',
+      '  end,',
+      '}):H()',
+      '',
+    ].join('\n'));
+    const result = await engine.runMoonVeilRuntime(input, output, {
+      env: { MOONVEIL_CS_ENABLED: '1', LUAU_BIN: luau },
+      // Every run ends identically, so every candidate is proved and the most
+      // readable one wins: this is about the chain, not about luau.
+      runProcess: async () => ({ code: 0, stdout: '0\tN\t7\n', stderr: '' }),
+    });
+    assert.equal(result.moonveilV2.boxes, true);
+    assert.equal(result.moonveilV2.formatted, true);
+    const written = await fs.promises.readFile(output, 'utf8');
+    assert.match(written, /d\[3\]/);
+    assert.match(written, /x\[3\]/);
+    assert.doesNotMatch(written, /\[2\]\[/);
+  } finally {
+    await fs.promises.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('a build whose decoder cannot be reached still ships what was proved', async () => {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mnv2-partial-'));
+  try {
+    const input = path.join(dir, 'in.lua');
+    const output = path.join(dir, 'out.lua');
+    const luau = path.join(dir, 'luau');
+    await fs.promises.writeFile(luau, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    await fs.promises.writeFile(input, [
+      '-- This script was generated using MoonVeil 2.0.26 [https://moonveil.cc]',
+      'return({',
+      '  i = {},',
+      '  j = function(a, b, c, d) a.i[d] = b - c return a.i[d] end,',
+      '  H = function(a)',
+      '    local d, b b = 1',
+      '    repeat',
+      '      if b < 2 then d = a.i[3] or a:j(10, 3, 3) b = 5',
+      '      elseif b < 5 then d = 2 b = 8',
+      '      elseif b < 9 then d = 3 b = 11',
+      '      else return d end',
+      '    until false',
+      '  end,',
+      '}):H()',
+      '',
+    ].join('\n'));
+    const result = await engine.runMoonVeilRuntime(input, output, {
+      env: { MOONVEIL_CS_ENABLED: '1', LUAU_BIN: luau },
+      // `M` is what the probe says when the machine table has no such decoder:
+      // the operand stays as the chunk wrote it, and the rest still ships.
+      runProcess: async () => ({ code: 0, stdout: '0\tM\n', stderr: '' }),
+    });
+    assert.equal(result.moonveilV2.sites, 1);
+    assert.equal(result.moonveilV2.inlined, 0);
+    assert.equal(result.moonveilV2.linear, true);
+    assert.equal(result.moonveilV2.formatted, true);
+    const written = await fs.promises.readFile(output, 'utf8');
+    assert.match(written, /a\.i\[3\] or a:j\(10, 3, 3\)/);
+  } finally {
+    await fs.promises.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('the 2.x reply says which delivery happened, with no empty placeholder', () => {
+  const { v2Note } = engine;
+  const { t } = require('../src/i18n');
+  const cases = [
+    { info: { layoutOnly: true, formatted: false, version: '2.0.12-beta' }, expect: 'status_mnv_v2_folded' },
+    { info: { layoutOnly: true, formatted: true, version: '2.0.26' }, expect: 'status_mnv_v2_layout' },
+    { info: { layoutOnly: false, formatted: true, version: '2.0.5-beta', inlined: 924, sites: 924 }, expect: 'status_mnv_v2_constants' },
+    { info: { layoutOnly: false, formatted: false, version: '2.0.15-beta', inlined: 319, sites: 319 }, expect: 'status_mnv_v2_constants' },
+  ];
+  for (const { info, expect } of cases) {
+    const note = v2Note(info);
+    assert.equal(note.key, expect, info.version);
+    const text = t(note.key, 'en', note.params);
+    assert.doesNotMatch(text, /\{[a-z]+\}/, `${note.key} left a placeholder`);
+    assert.ok(text.includes(info.version) || note.key === 'status_mnv_v2_constants');
+  }
+});
+
+test('operands that cannot be proved are dropped, and the rest still ships', async () => {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mnv2-drop-'));
+  try {
+    const input = path.join(dir, 'in.lua');
+    const output = path.join(dir, 'out.lua');
+    const luau = path.join(dir, 'luau');
+    await fs.promises.writeFile(luau, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    await fs.promises.writeFile(input, [
+      '-- This script was generated using MoonVeil 2.0.5-beta [https://moonveil.cc]',
+      'return({',
+      '  i = {},',
+      '  j = function(a, b, c, d) a.i[d] = b - c return a.i[d] end,',
+      '  H = function(a)',
+      '    local d, b d = {[1] = 3, [3] = d} d[2] = d',
+      '    repeat',
+      '      if b < 2 then b = a.i[3] or a:j(10, 3, 3)',
+      '      elseif b < 5 then b = 8',
+      '      elseif b < 9 then b = 11',
+      '      else return d[2][d[1]] end',
+      '    until false',
+      '  end,',
+      '}):H()',
+      '',
+    ].join('\n'));
+    let calls = 0;
+    const result = await engine.runMoonVeilRuntime(input, output, {
+      env: { MOONVEIL_CS_ENABLED: '1', LUAU_BIN: luau },
+      runProcess: async () => {
+        calls += 1;
+        // 1: the decoder probe, 2: the upload, 3: the operand rewrite, then the
+        // folds. The rewrite runs one way and the upload another, so the pass
+        // must drop it and keep what the later steps prove.
+        if (calls === 1) return { code: 0, stdout: '0\tN\t7\n', stderr: '' };
+        return { code: 0, stdout: calls === 3 ? 'different\n' : 'same\n', stderr: '' };
+      },
+    });
+    assert.equal(result.moonveilV2.dropped, true);
+    assert.equal(result.moonveilV2.inlined, 0);
+    assert.equal(result.moonveilV2.boxes, true);
+    const written = await fs.promises.readFile(output, 'utf8');
+    assert.match(written, /a\.i\[3\] or a:j\(10, 3, 3\)/);
+  } finally {
+    await fs.promises.rm(dir, { recursive: true, force: true });
+  }
+});

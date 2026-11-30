@@ -367,7 +367,7 @@ function semanticSignature(source) {
   return kept.join('\u0000');
 }
 
-const NO_SPACE_BEFORE = new Set([',', ';', ')', ']', '}', '.', ':', '(', '[', '{', '...', '..']);
+const NO_SPACE_BEFORE = new Set([',', ';', ')', ']', '}', '.', ':', '(', '[', '...', '..']);
 const NO_SPACE_AFTER = new Set(['(', '[', '{', '.', ':', '#']);
 // Longest first: `<` and `=` are two tokens, `<=` is one.
 const OPERATORS = ['...', '..=', '..', '==', '~=', '<=', '>=', '//', '::', '->', '+=', '-=', '*=', '/=', '%=', '^=',
@@ -431,6 +431,564 @@ function layout(source) {
   }
   flush();
   return lines.join('\n') + '\n';
+}
+
+/**
+ * Drop the index table's decoy from the declarations too.
+ *
+ * After `collapseBoxes` nothing reads `X[1]` (the recorded index) or `X[2]`
+ * (the self-pointer) any more, so the two statements that install them —
+ * `X = {[1] = 3, [3] = X}` and `X[2] = X` — carry nothing but the payload.
+ * They become one: `X = {[3] = X}`. A name that is still read at those keys
+ * anywhere else in the chunk is left untouched, because the name is a local and
+ * this pass does not do scope analysis; the caller proves the result anyway.
+ */
+function simplifyBoxes(source) {
+  const text = String(source ?? '');
+  const tokens = tokensWithPositions(text).map(item => item.token);
+  const shape = boxShape(tokens);
+  if (!shape) return text;
+
+  const declarations = [];
+  for (let i = 0; i + 20 < tokens.length; i += 1) {
+    if (tokens[i + 4] === undefined) continue;
+    if (boxKey(tokens[i + 4]) !== Number(shape.key)) continue;
+    if (boxKey(tokens[i + 7]) !== Number(shape.value)) continue;
+    if (boxKey(tokens[i + 17]) !== Number(shape.self)) continue;
+    const name = tokens[i];
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) continue;
+    if (tokens[i + 1] !== '=' || tokens[i + 2] !== '{') continue;
+    if (tokens[i + 13] !== name || tokens[i + 15] !== name || tokens[i + 20] !== name) continue;
+    declarations.push({ start: i, end: i + 21, name });
+    i += 20;
+  }
+  if (!declarations.length) return text;
+
+  const inside = new Set();
+  for (const declaration of declarations) {
+    for (let i = declaration.start; i < declaration.end; i += 1) inside.add(i);
+  }
+  const dirty = new Set();
+  for (let i = 0; i + 2 < tokens.length; i += 1) {
+    if (inside.has(i)) continue;
+    if (tokens[i + 1] !== '[' || tokens[i + 3] !== ']') continue;
+    const key = boxKey(tokens[i + 2]);
+    if (key !== Number(shape.key) && key !== Number(shape.self)) continue;
+    dirty.add(tokens[i]);
+  }
+
+  const out = [];
+  let cursor = 0;
+  let changed = 0;
+  for (const declaration of declarations) {
+    if (dirty.has(declaration.name)) continue;
+    out.push(...tokens.slice(cursor, declaration.start));
+    out.push(declaration.name, '=', '{', '[', shape.value, ']', '=', declaration.name, '}');
+    cursor = declaration.end;
+    changed += 1;
+  }
+  if (!changed) return text;
+  out.push(...tokens.slice(cursor));
+  return renderTokens(out);
+}
+
+/**
+ * The shape 2.x uses to hide one value behind an index table.
+ *
+ * Older builds write `d = {[1] = 3, [3] = d} d[2] = d` and then read it as
+ * `c[2][c[1]]`: the box points at itself under one key, carries the index it
+ * wants under another, and holds the payload under that index. Newer ones swap
+ * the keys around (`{[3] = 2, [2] = d} d[1] = d`, read `c[1][c[3]]`). Neither
+ * spelling means anything to a reader, and both are the same shape, so the
+ * shape is read out of the chunk itself instead of being hard-coded per
+ * version. Reading `E[self][E[key]]` is then exactly `E[value]`, and that is
+ * what this does; the declarations stay, because they are what the shape was
+ * read from, and a chunk with two different shapes is left alone.
+ */
+function collapseBoxes(source) {
+  const text = String(source ?? '');
+  const tokens = tokensWithPositions(text).map(item => item.token);
+  const shape = boxShape(tokens);
+  if (!shape) return text;
+  const out = [];
+  let changed = 0;
+  let i = 0;
+  while (i < tokens.length) {
+    const end = matchBoxRead(tokens, i, shape);
+    if (end) {
+      out.push('[', shape.value, ']');
+      i = end;
+      changed += 1;
+      continue;
+    }
+    out.push(tokens[i]);
+    i += 1;
+  }
+  if (!changed) return text;
+  return renderTokens(out);
+}
+
+/** The numeric value of a literal key, so `0b11` and `3` compare equal. */
+function boxKey(token) {
+  const match = /^(0[xX][0-9a-fA-F_]+|0[bB][01_]+|[0-9][0-9_]*)$/.exec(String(token ?? ''));
+  if (!match) return null;
+  const raw = match[1].replace(/_/g, '');
+  const value = /^0[xX]/.test(raw) ? parseInt(raw.slice(2), 16)
+    : /^0[bB]/.test(raw) ? parseInt(raw.slice(2), 2)
+      : parseInt(raw, 10);
+  return Number.isFinite(value) ? value : null;
+}
+
+/** Every box declaration has to agree, or there is no one rule to apply. */
+function boxShape(tokens) {
+  const shapes = new Set();
+  const template = ['=', '{', '[', null, ']', '=', null, ',', '[', null, ']', '=', null, '}', null, '[', null, ']', '=', null];
+  for (let i = 0; i + template.length < tokens.length; i += 1) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(tokens[i])) continue;
+    const name = tokens[i];
+    let ok = true;
+    for (let k = 0; k < template.length && ok; k += 1) {
+      const want = template[k];
+      const got = tokens[i + 1 + k];
+      if (want === null) {
+        // name, value, name, name, name in order: the slots are checked below.
+        continue;
+      }
+      if (got !== want) ok = false;
+    }
+    if (!ok) continue;
+    // slots: 4 key, 7 value, 12 name, 14 name, 16 key, 18 name
+    if (tokens[i + 13] !== name || tokens[i + 15] !== name || tokens[i + 20] !== name) continue;
+    const key = boxKey(tokens[i + 4]);
+    const value = boxKey(tokens[i + 7]);
+    const self = boxKey(tokens[i + 17]);
+    if (key === null || value === null || self === null) continue;
+    shapes.add(`${key}|${value}|${self}`);
+  }
+  if (shapes.size !== 1) return null;
+  const [key, value, self] = [...shapes][0].split('|');
+  return { key, value, self };
+}
+
+/** Where the expression ending at `endIndex` starts, or -1 if it is not one. */
+function expressionStart(tokens, endIndex) {
+  let i = endIndex;
+  while (i >= 0) {
+    if (tokens[i] === ']') {
+      let depth = 0;
+      let open = -1;
+      for (let k = i; k >= 0; k -= 1) {
+        if (tokens[k] === ']') depth += 1;
+        else if (tokens[k] === '[') {
+          depth -= 1;
+          if (depth === 0) { open = k; break; }
+        }
+      }
+      if (open < 1) return -1;
+      i = open - 1;
+      if (tokens[i - 1] === '.') { i -= 2; continue; }
+      if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(tokens[i] ?? '')) return i;
+      if (tokens[i] === ')' || tokens[i] === ']') continue;
+      return -1;
+    }
+    if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(tokens[i] ?? '')) return i;
+    return -1;
+  }
+  return -1;
+}
+
+/** `E[self][E[key]]` starting at `start`: one past the match, or 0. */
+function matchBoxRead(tokens, start, shape) {
+  if (tokens[start] !== '[') return 0;
+  if (boxKey(tokens[start + 1]) !== Number(shape.self)) return 0;
+  if (tokens[start + 2] !== ']' || tokens[start + 3] !== '[') return 0;
+  const from = expressionStart(tokens, start - 1);
+  if (from < 0) return 0;
+  const receiver = tokens.slice(from, start);
+  let i = start + 4;
+  for (let k = 0; k < receiver.length; k += 1) {
+    if (tokens[i + k] !== receiver[k]) return 0;
+  }
+  i += receiver.length;
+  if (tokens[i] !== '[' || boxKey(tokens[i + 1]) !== Number(shape.key)) return 0;
+  if (tokens[i + 2] !== ']' || tokens[i + 3] !== ']') return 0;
+  return i + 4;
+}
+
+/**
+ * Drop the parentheses the operand rewrite had to add.
+ *
+ * A decoded operand is written back as `(value)` only because the original text
+ * had no space to put it in (`b =(4534)` would otherwise read `b =4534repeat`).
+ * Once the chunk is being re-emitted with real spacing, that parenthesis is
+ * noise — but only where it is genuinely a group and not a call. `f(5)` is a
+ * call, `x = (5)` is a group, so the token on either side decides.
+ */
+const GROUP_BEFORE = new Set(['=', '(', '[', '{', ',', '+', '-', '*', '/', '%', '^', '..', '<', '<=',
+  '>', '>=', '==', '~=', 'and', 'or', 'not', '#', 'then', 'do', 'else', 'return', 'until', ';',
+  'if', 'while', 'repeat', 'local', 'end']);
+const GROUP_AFTER = new Set([',', ')', ']', '}', ';', '+', '-', '*', '/', '%', '^', '..', '<', '<=',
+  '>', '>=', '==', '~=', 'and', 'or', 'then', 'do', 'else', 'end', 'until', 'repeat', 'if', 'while',
+  'return', 'local']);
+
+function stripGroupedNumbers(source) {
+  const text = String(source ?? '');
+  const tokens = tokensWithPositions(text).map(item => item.token);
+  const out = [];
+  let changed = 0;
+  for (let i = 0; i < tokens.length; i += 1) {
+    const isGroup = tokens[i] === '(' && boxKey(tokens[i + 1]) !== null && tokens[i + 2] === ')';
+    if (isGroup) {
+      const before = out[out.length - 1] ?? '';
+      const after = tokens[i + 3] ?? '';
+      // `x - (-5)` would re-emit as `x--5`, which is a comment.
+      const signed = before === '-' || before === '+';
+      if (GROUP_BEFORE.has(before) && GROUP_AFTER.has(after) && !signed) {
+        out.push(tokens[i + 1]);
+        i += 2;
+        changed += 1;
+        continue;
+      }
+    }
+    out.push(tokens[i]);
+  }
+  if (!changed) return text;
+  return renderTokens(out);
+}
+
+/**
+ * Turn the dispatch tree into a chain a reader can follow.
+ *
+ * Every 2.x handler body is one `while true do` around a binary search over the
+ * state variable: `if b <= 30448 then if b <= ... else ... end` nested fifteen
+ * levels deep, each leaf assigning the next state. The search is over integers
+ * and its leaves partition the state space, so the same program can be written
+ * as `if b <= 15268 then ... elseif b <= 15597 then ...`, one leaf per line. The
+ * conditions are pure comparisons against literals (after the operand pass they
+ * are literals), so reordering them cannot change what the program does; the
+ * caller still runs both before believing it.
+ *
+ * Anything that is not exactly that shape is left alone: a condition that is
+ * not `var <op> number`, a leaf set that is not a partition, two variables.
+ */
+function flattenDispatch(source) {
+  const text = String(source ?? '');
+  let tree;
+  try {
+    tree = luauParser().parse(text);
+  } catch {
+    return text;
+  }
+  if (!tree || tree.rootNode.hasError) return text;
+
+  const patches = [];
+  const visit = node => {
+    if (node.type === 'while_statement' || node.type === 'repeat_statement') {
+      const isTrueWhile = node.type === 'while_statement' && node.children.some(c => c.type === 'true');
+      const until = node.children.find(c => c.type === 'until');
+      const isFalseRepeat = node.type === 'repeat_statement' && until
+        && node.children[node.children.indexOf(until) + 1]?.type === 'false';
+      if (isTrueWhile || isFalseRepeat) {
+        const block = node.children.find(c => c.type === 'block');
+        const statements = block?.namedChildren ?? [];
+        if (statements.length === 1 && statements[0].type === 'if_statement') {
+          const flat = flattenIfTree(text, statements[0]);
+          if (flat) patches.push({ from: statements[0].startIndex, to: statements[0].endIndex, with: flat });
+        }
+      }
+    }
+    for (const child of node.children) visit(child);
+  };
+  visit(tree.rootNode);
+  if (!patches.length) return text;
+  let out = text;
+  for (const patch of patches.sort((a, b) => b.from - a.from)) {
+    out = out.slice(0, patch.from) + patch.with + out.slice(patch.to);
+  }
+  return out;
+}
+
+/** The condition of a dispatch branch, or null when it is not `var op number`. */
+function dispatchCondition(node) {
+  const binary = node.children?.find(c => c.type === 'binary_expression');
+  if (!binary || binary.children.length !== 3) return null;
+  const left = binary.children[0];
+  const operator = binary.children[1];
+  const right = binary.children[2];
+  if (left.type !== 'identifier') return null;
+  const value = boxKey(right.text);
+  if (value === null) return null;
+  if (!['<', '<=', '>', '>='].includes(operator.type)) return null;
+  return { name: left.text, op: operator.type, value };
+}
+
+/** The intervals under `node`, each with the block that runs for it. */
+function collectDispatchLeaves(node, range, leaves, state) {
+  const children = node.children;
+  const branches = [];
+  const first = dispatchCondition(node);
+  const thenBlock = children.slice(children.findIndex(c => c.type === 'then') + 1).find(c => c.type === 'block');
+  branches.push({ condition: first, block: thenBlock });
+  for (const child of children) {
+    if (child.type === 'elseif_statement') {
+      branches.push({
+        condition: dispatchCondition(child),
+        block: child.children.find(c => c.type === 'block'),
+      });
+    } else if (child.type === 'else_statement') {
+      branches.push({ condition: null, block: child.children.find(c => c.type === 'block') });
+    }
+  }
+  let rest = range;
+  for (const branch of branches) {
+    if (!branch.condition) {
+      collectDispatchLeaf(branch.block, rest, leaves, state);
+      continue;
+    }
+    const { name, op, value } = branch.condition;
+    if (state.name === null) state.name = name;
+    else if (state.name !== name) state.ok = false;
+    const taken = intersect(rest, op, value, true);
+    collectDispatchLeaf(branch.block, taken, leaves, state);
+    rest = intersect(rest, op, value, false);
+    if (op === '==' || op === '~=') state.ok = false;
+  }
+}
+
+function collectDispatchLeaf(block, range, leaves, state) {
+  const statements = block?.namedChildren ?? [];
+  if (statements.length === 1 && statements[0].type === 'if_statement') {
+    collectDispatchLeaves(statements[0], range, leaves, state);
+    return;
+  }
+  leaves.push({ range, text: block ? block.text : '' });
+}
+
+function intersect([low, high], op, value, positive) {
+  switch (op) {
+    case '<': return positive ? [low, Math.min(high, value - 1)] : [Math.max(low, value), high];
+    case '<=': return positive ? [low, Math.min(high, value)] : [Math.max(low, value + 1), high];
+    case '>': return positive ? [Math.max(low, value + 1), high] : [low, Math.min(high, value)];
+    case '>=': return positive ? [Math.max(low, value), high] : [low, Math.min(high, value - 1)];
+    default: return [low, high];
+  }
+}
+
+/** The flat chain for one dispatch tree, or null when the tree is not one. */
+function flattenIfTree(text, root) {
+  const leaves = [];
+  const state = { name: null, ok: true };
+  collectDispatchLeaves(root, [-Infinity, Infinity], leaves, state);
+  if (!state.ok || state.name === null || leaves.length < 4) return null;
+  // A trace of a state would jump out of the chain and run whatever came after
+  // the tree, which is what the tree's own nesting already did; only a
+  // partition can be written as a chain of `<=` tests.
+  const ordered = [...leaves].sort((a, b) => a.range[0] - b.range[0]);
+  if (ordered[0].range[0] !== -Infinity) return null;
+  if (ordered[ordered.length - 1].range[1] !== Infinity) return null;
+  for (let i = 1; i < ordered.length; i += 1) {
+    if (ordered[i].range[0] !== ordered[i - 1].range[1] + 1) return null;
+  }
+  // An empty branch has nothing to say and would end the chain early.
+  if (ordered.some(leaf => !leaf.text.trim())) return null;
+
+  const name = state.name;
+  const lines = [];
+  ordered.forEach((leaf, index) => {
+    const [low, high] = leaf.range;
+    const body = leaf.text.trim();
+    // The intervals are contiguous and are tested in order, so the upper bound
+    // alone decides each one: everything below it has already been taken.
+    const test = index === 0
+      ? (high === Infinity ? 'true' : `${name} < ${high + 1}`)
+      : index === ordered.length - 1
+        ? `${name} >= ${low}`
+        : `${name} < ${high + 1}`;
+    lines.push(`${index === 0 ? 'if' : 'elseif'} ${test} then ${body}`);
+  });
+  return lines.join(' ') + ' end';
+}
+
+
+/**
+ * Write the branch the machine encodes as `cond and A or B`.
+ *
+ * `x = cond and 417 or 918` is how every 2.x handler chooses its next state,
+ * and a reader has to know that `A` is a number — always truthy — for the idiom
+ * to mean what it looks like. Spelled out it is `if cond then x = 417 else x =
+ * 918 end`, which says the same thing to anyone. Only the literal shape is
+ * touched: one target, one expression, both outcomes numeric literals.
+ */
+function expandBranches(source) {
+  const text = String(source ?? '');
+  let tree;
+  try {
+    tree = luauParser().parse(text);
+  } catch {
+    return text;
+  }
+  if (!tree || tree.rootNode.hasError) return text;
+
+  const patches = [];
+  const visit = node => {
+    if (node.type === 'assignment_statement') {
+      const rewritten = branchRewrites(text, node);
+      if (rewritten) patches.push(rewritten);
+    }
+    for (const child of node.children) visit(child);
+  };
+  visit(tree.rootNode);
+  if (!patches.length) return text;
+  let out = text;
+  for (const patch of patches.sort((a, b) => b.from - a.from)) {
+    out = out.slice(0, patch.from) + patch.with + out.slice(patch.to);
+  }
+  return out;
+}
+
+/** A numeric literal, with the parentheses the rewrite may have added around it. */
+function numericText(text) {
+  let body = String(text ?? '').trim();
+  while (body.startsWith('(') && body.endsWith(')')) body = body.slice(1, -1).trim();
+  return boxKey(body) === null ? null : body;
+}
+
+/** One `target = cond and A or B` as an `if`, or null when it is not that. */
+function branchRewrites(text, node) {
+  const [variables, equals, expressions] = node.children;
+  if (!variables || !equals || equals.type !== '=' || !expressions) return null;
+  if (variables.namedChildren.length !== 1) return null;
+  if (expressions.namedChildren.length !== 1) return null;
+  const target = variables.namedChildren[0];
+  if (target.type !== 'identifier') return null;
+  const outer = expressions.namedChildren[0];
+  if (outer.type !== 'binary_expression') return null;
+  const [left, operator, right] = outer.children;
+  if (!left || operator?.type !== 'or' || !right) return null;
+  if (!numericText(right.text)) return null;
+  if (left.type !== 'binary_expression') return null;
+  const [condition, andOperator, then] = left.children;
+  if (!condition || andOperator?.type !== 'and' || !then) return null;
+  if (!numericText(then.text)) return null;
+  const name = target.text;
+  return {
+    from: node.startIndex,
+    to: node.endIndex,
+    with: `if ${condition.text} then ${name} = ${then.text} else ${name} = ${right.text} end`,
+  };
+}
+
+
+/**
+ * One statement per line, using a real Luau parse tree.
+ *
+ * `layout` above may only break at block boundaries, which leaves the body of
+ * every block on one long line. The statement boundaries it cannot see are the
+ * ones a parser can: a `block` node's children are whole statements, and a
+ * `;`-separated run inside a block is several of them. Nothing is ever broken
+ * inside an expression, because nothing outside a `block` is marked.
+ *
+ * Returns null when the chunk does not parse, so the caller keeps the token
+ * layout instead of guessing.
+ */
+function structureLayout(source) {
+  const text = String(source ?? '');
+  let tree;
+  try {
+    tree = luauParser().parse(text);
+  } catch {
+    return null;
+  }
+  if (!tree || tree.rootNode.hasError) return null;
+
+  const breaks = new Map();
+  const mark = (offset, depth) => {
+    if (!breaks.has(offset)) breaks.set(offset, Math.max(0, depth));
+  };
+  const walkBlock = (block, depth) => {
+    for (const statement of block.namedChildren) {
+      mark(statement.startIndex, depth);
+      walkNode(statement, depth);
+    }
+  };
+  const walkNode = (node, depth) => {
+    for (const child of node.children) {
+      switch (child.type) {
+        case 'block':
+          walkBlock(child, depth + 1);
+          break;
+        case 'elseif_statement':
+        case 'else_statement':
+          // `elseif`/`else` sit at the level of their `if`, and their own body
+          // is one level deeper.
+          mark(child.startIndex, depth);
+          walkNode(child, depth);
+          break;
+        case 'end':
+        case 'until':
+          mark(child.startIndex, depth);
+          break;
+        default:
+          walkNode(child, depth);
+      }
+    }
+  };
+  for (const statement of tree.rootNode.namedChildren) {
+    mark(statement.startIndex, 0);
+    walkNode(statement, 0);
+  }
+
+  return emitTokens(text, offsetOfToken => breaks.get(offsetOfToken));
+}
+
+/** The Luau grammar, loaded once. */
+let parserCache = null;
+function luauParser() {
+  if (parserCache) return parserCache;
+  const Parser = require('tree-sitter');
+  const Luau = require('tree-sitter-luau');
+  parserCache = new Parser();
+  parserCache.setLanguage(Luau);
+  return parserCache;
+}
+
+/**
+ * Re-emit a token sequence with the spacing this file already uses, breaking
+ * the line wherever `depthAt(index)` returns a depth for that token.
+ */
+function renderTokens(tokens, depthAt = () => undefined) {
+  const lines = [];
+  let line = '';
+  let indent = 0;
+  const flush = () => {
+    if (line.trim()) lines.push('  '.repeat(Math.max(0, indent)) + line.trim());
+    line = '';
+  };
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i];
+    const previous = tokens[i - 1] ?? '';
+    const beforePrevious = tokens[i - 2] ?? '';
+    const depth = depthAt(i);
+    if (depth !== undefined) {
+      flush();
+      indent = depth;
+    }
+    const unary = (token === '+' || token === '-') && (i === 0 || UNARY_CONTEXT.has(previous));
+    const compact = NO_SPACE_BEFORE.has(token) || NO_SPACE_AFTER.has(previous) || unary
+      || (previous === '+' || previous === '-') && (i < 2 || UNARY_CONTEXT.has(beforePrevious));
+    if (line && !compact) line += ' ';
+    line += token;
+  }
+  flush();
+  return lines.join('\n') + '\n';
+}
+
+/** The tokens of `source` laid out using a depth per token index. */
+function emitTokens(source, depthAt) {
+  const list = tokensWithPositions(source);
+  const tokens = list.map(item => item.token);
+  const byToken = new Map(list.map((item, index) => [item.start ?? index, index]));
+  return renderTokens(tokens, index => depthAt(list[index]?.start ?? index));
 }
 
 function tokensWithPositions(source) {
@@ -517,6 +1075,12 @@ module.exports = {
   tokensWithPositions,
   semanticSignature,
   layout,
+  structureLayout,
+  collapseBoxes,
+  simplifyBoxes,
+  flattenDispatch,
+  expandBranches,
+  stripGroupedNumbers,
   layoutKeepsProgram,
   VERSION_RE,
 };
