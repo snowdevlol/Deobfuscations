@@ -464,3 +464,24 @@ end
 
 Verified by feeding the program back in and getting the same sixteen lines out.
 That is the lever for naming opcodes: change one instruction, watch what moves.
+
+### The machine is three machines
+
+The chunk is not one interpreter. `H` wires five stages and then hands the
+program to `C`, and `C` is only the front of it:
+
+| piece | what it does |
+| --- | --- |
+| `A` (1638, 413 states) | **decode**: reads an opcode, picks its shape, reads the operands into a descriptor cell (`{[734]=opcode, …}`) |
+| `t` (1221) → `s` (1282), 168 states | **strings**: `rshift/lshift/band/bor/bxor/bnot`, `string.rep/char/byte` — the string pool |
+| `z` (1196) | **driver**, one instruction at a time: decode through `A`, then execute through `u` |
+| `u` (1467) | **executor builder**: `a:B(...)` for the operand/register side, `a:w(...)` for the operation itself |
+
+A decoded instruction never executes inside `A`: the trace shows decode, operands
+into the descriptor, and straight back to fetching the next opcode. `z` is what
+takes that descriptor and runs it, which is why naming opcodes means reading `w`
+rather than `A`.
+
+That is also why the disassembly is exact while the meaning is not: the format is
+`A`'s business and is now read out completely, but what an opcode *does* lives in
+`w`, and `w` is the next thing to read.
