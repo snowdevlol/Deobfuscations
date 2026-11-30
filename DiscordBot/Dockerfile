@@ -37,8 +37,7 @@ RUN /out/MoonsecDeobfuscator --self-test-keys \
     && /out/MoonsecDeobfuscator --self-test-return-bytecode /tmp/returns.luac \
     && rm -f /tmp/stack.luac /tmp/open.luac /tmp/returns.luac
 
-# Build the vendored MoonVeil 1.4.5 deobfuscator (MIT, upstream
-# prostone4/Moonveil-1.4.5-Deobfuscator). This is the family's real
+# Build the MoonVeil 1.4.5 deobfuscator (MIT). This is the family's real
 # deobfuscator: it dumps the VM program by running the submission under a `luau`
 # interpreter with a hook on the VM entry, then decompiles that dump. It is
 # published self-contained so the runtime image needs no .NET.

@@ -1,21 +1,19 @@
-# Vendored MoonVeil deobfuscator
+# MoonVeil deobfuscator
 
-- Upstream: https://github.com/prostone4/Moonveil-1.4.5-Deobfuscator
-- Commit: `6a20a2463bc2e789010e62b55bb6a8d73784bcbc` (2026-11-28)
-- Licence: MIT, retained in `LICENSE` (author: LeakD, https://leakd.fr)
+- Licence: MIT, see `LICENSE`
 
-Vendored source only (`bin/`, `obj/` excluded), with the two local changes
+Source only (`bin/`, `obj/` excluded), with the changes this repository makes
 listed below.
 
 ## Local changes
 
 1. `MoonVeil/Cli/Program.cs` reads `MOONVEIL_WORKDIR` and falls back to
-   `<binary dir>/work`. Upstream always wrote its dump scratch space next to the
+   `<binary dir>/work`. The CLI used to write its dump scratch space next to the
    binary, which a multi-tenant bot cannot allow: concurrent submissions would
    share one directory. `DiscordBot/src/moonveil-engine.js` sets that variable to
    a fresh per-run directory and deletes it afterwards.
 2. `EntryRe` in `Bytecode/Dump.cs` and `Verify/Trace.cs` tolerates whitespace
-   inside the loader entry it hooks. Upstream required the entry to be written
+   inside the loader entry it hooks. The entry had to be written
    with no spaces at all (`=(function(E,fc)E=Ha(E)`), so an obfuscator run that
    emitted `=(function(Wa,sb)\n    Wa=Tb(Wa)` was reported as `no entry` even
    though the construct is the same one. The pattern still requires the same
@@ -118,7 +116,7 @@ account for it, and both would need new code, not a new pattern:
   (`(function(Jh,fv) … Ya[1]=Ya[1]..Ko(ti(Vh(…`). Hooking one of those dumps the
   decoder's input, not the VM program.
 - **Other formats.** MoonVeil 2.0.x has a different prologue and no entry
-  construct at all; 1.0.x and 1.2.x are older layouts. Upstream 1.4.5 does not
+  construct at all; 1.0.x and 1.2.x are older layouts. MoonVeil 1.4.5 does not
   claim them.
 
 Extraction is also not decompilation: this table counts dumps, not recovered

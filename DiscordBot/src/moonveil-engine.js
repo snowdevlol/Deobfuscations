@@ -1,6 +1,5 @@
 'use strict';
-// MoonVeil runtime engine (vendored at TOOLS_ROOT/MoonVeil, MIT, upstream
-// github.com/prostone4/Moonveil-1.4.5-Deobfuscator).
+// MoonVeil runtime engine (TOOLS_ROOT/MoonVeil, MIT).
 //
 // This engine is different in kind from every other one in this bot: it dumps
 // the VM program by *executing the input* under a standalone `luau` interpreter

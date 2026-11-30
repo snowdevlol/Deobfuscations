@@ -121,7 +121,7 @@ const FAMILY_TO_TOOL = new Map([
   ['LuaObfuscator', 'luaobfuscator'], ['ExFuscator', 'exfuscator'], ['IronVeil', 'ironveil'], ['77fuscator', 'f77'], ['rbx.lol', 'rbxlol'], ['Obscura', 'obscura'],
 ]);
 // The detector names a specific version when it can prove one ("MoonVeil
-// v1.4.5") and the plain family otherwise; the vendored CLI is the only engine
+// v1.4.5") and the plain family otherwise; the MoonVeil CLI is the only engine
 // for either, and it reads 1.3.1 through 1.4.5.
 const engineForFamily = family => (typeof family === 'string' ? FAMILY_TO_TOOL.get(family) || null : null);
 
@@ -2202,7 +2202,7 @@ async function handleMessage(message) {
             : `XHider reconstruction did not produce a usable result (${toolResult.xhiderReason || 'unknown'}). The attached file is the unchanged input, not deobfuscated source. Do not execute it.`;
     }
     if ((toolKey === 'mnv') && toolResult?.runtimeEngine) {
-      // The vendored MoonVeil CLI dumps the VM by running the submission under
+      // The MoonVeil CLI dumps the VM by running the submission under
       // luau. That is a different claim from a static reconstruction, and the
       // reply has to say so rather than reuse the static wording.
       result.reviewWarning = true;
