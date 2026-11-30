@@ -162,6 +162,17 @@ forgets the earlier strikes; a permanent block only clears with
 `ABUSE_STATE_PATH`), so a restart cannot launder a block. A corrupt state file
 is refused and logged instead of being silently reset.
 
+Every enforcement message is one **case card**, built by `src/case-card.js`, so
+a notice reads like a moderation record instead of a sentence: a heading with
+its icon (`Commands Blocked`, `User Banned`), the user line with the avatar,
+the facts as bullet rows (`Case` → `Moderator` → `Date`), `Reason` and `Note` as
+quoted blocks, the user id, a divider and the bot's name. The case id is derived
+from the action (`B-` plus twelve hex characters), so the same action always
+reports the same id and staff and the account can quote the same reference. The
+card is a pure function of its arguments — `node scripts/preview-case-card.js`
+renders the exact lines without contacting Discord, and `test/case-card.test.js`
+pins the row order, the avatar accessory, the escaping and the length bound.
+
 ### Premium and bot bans
 
 In the configured guild, the bot owner and users with Discord Administrator

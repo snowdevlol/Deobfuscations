@@ -84,12 +84,19 @@ test('repeated malformed commands warn, block for five minutes, and alert staff'
   // Six broken options: the first five are ordinary errors, the sixth is a strike.
   for (let index = 0; index < 5; index += 1) {
     const { text } = await run('.snv --legacy');
-    assert.doesNotMatch(text, /Abuse guard/);
+    assert.doesNotMatch(text, /Commands Blocked/);
   }
   const sixth = await run('.snv --legacy');
-  assert.match(sixth.text, /Abuse guard/);
-  assert.match(sixth.text, /strike 1 of 3/);
+  assert.match(sixth.text, /Commands Blocked/);
+  assert.match(sixth.text, /Strike 1 of 3/);
   assert.match(sixth.text, /blocked for 5m/);
+  // The card carries the case facts, how to lift it, and no live mention.
+  assert.match(sixth.text, /Case/);
+  assert.match(sixth.text, /Reason/);
+  assert.match(sixth.text, /Note/);
+  assert.match(sixth.text, /malformed commands/);
+  assert.ok(sixth.text.includes('.guard reset @member'), 'the card says how to lift the block');
+  assert.match(sixth.text, /ID: /);
   assert.equal(sixth.staff.length, 1, 'staff see the account and the strike');
   assert.match(JSON.stringify(sixth.staff[0]), new RegExp(MEMBER));
   assert.deepEqual(sixth.staff[0].allowedMentions, { parse: [] });
@@ -97,8 +104,10 @@ test('repeated malformed commands warn, block for five minutes, and alert staff'
   // While blocked, every command is refused without running.
   for (const command of ['.ping', '.status', '.snv --legacy', '.help']) {
     const blocked = await run(command);
+    assert.match(blocked.text, /Commands Blocked/, command);
     assert.match(blocked.text, /blocked from bot commands/, command);
     assert.match(blocked.text, /5m|4m/, command);
+    assert.ok(blocked.text.includes('.guard reset @member'), `${command}: the card says how to lift the block`);
   }
 
   const status = await run(`.guard status <@${MEMBER}>`, { userId: OWNER });
@@ -118,12 +127,12 @@ test('a command flood is stopped before the command runs', async () => {
   let warned = null;
   for (let index = 0; index < 12; index += 1) {
     const result = await run('.ping', { userId: flooded });
-    if (/Abuse guard/.test(result.text)) { warned = result; break; }
+    if (/Commands Blocked/.test(result.text)) { warned = result; break; }
     assert.match(result.text, /Pong/);
   }
   assert.ok(warned, 'the flood produced a warning');
   assert.match(warned.text, /command flooding/);
-  assert.match(warned.text, /strike 1 of 3/);
+  assert.match(warned.text, /Strike 1 of 3/);
   assert.doesNotMatch(warned.text, /Pong/, 'the warning replaced the answer');
   resetGuard(flooded);
 });

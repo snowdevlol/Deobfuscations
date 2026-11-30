@@ -36,6 +36,7 @@ const accessStore = createAccessStore();
 const attachmentMonitor = createDeletedAttachmentMonitor({guildId:config.guildId, userId:config.monitoredUserId,
   isEnabled: () => accessStore.isMonitorEnabled()});
 const { textMessage } = require('./v2');
+const { caseMessage, caseId } = require('./case-card');
 const { blocksJob, createHostileScreen } = require('./hostile-screen');
 const { createCooldownStore } = require('./cooldown');
 const { createAbuseGuard, createAbuseDetector } = require('./abuse-guard');
@@ -164,13 +165,42 @@ function guardReasonText(reason, lang) {
   return key ? t(key, lang) : t('guard_reason_unknown', lang);
 }
 
-/** The reply an account gets while its block is active. */
+/** The reply an account gets while its block is active: the same card shape. */
 function guardBlockedText(state, lang) {
   if (state.permanent) return t('guard_blocked_permanent', lang, { reason: guardReasonText(state.reason, lang) });
   return t('guard_blocked', lang, {
     duration: formatDuration(state.remainingMs),
     strike: state.strike || 1,
     reason: guardReasonText(state.reason, lang),
+  });
+}
+
+function guardBlockedNotice(state, message, lang) {
+  const userId = state?.userId || message?.author?.id || '';
+  const permanent = Boolean(state?.permanent);
+  const strike = state?.strike || 1;
+  const body = permanent
+    ? t('guard_blocked_permanent', lang, { reason: guardReasonText(state?.reason, lang) })
+    : t('guard_blocked', lang, {
+      duration: formatDuration(state?.remainingMs),
+      strike,
+      reason: guardReasonText(state?.reason, lang),
+    });
+  return caseMessage({
+    title: permanent ? t('case_title_blocked_permanent', lang) : t('case_title_blocked', lang),
+    tone: permanent ? 'fail' : 'warn',
+    user: { name: message?.author?.username || userId, id: userId },
+    avatarUrl: typeof message?.author?.displayAvatarURL === 'function'
+      ? message.author.displayAvatarURL({ extension: 'png', size: 128 })
+      : null,
+    caseId: caseId({ userId, reason: state?.reason || '', at: 0, strike, action: permanent ? 'permanent' : 'blocked' }),
+    reason: { title: t('case_reason', lang), body: guardReasonText(state?.reason, lang) },
+    note: {
+      title: t('case_note', lang),
+      body: `${t('case_strike_line', lang, { strike })}\n${body}${permanent ? '' : `\n${t('case_lift_line', lang)}`}`,
+    },
+    id: userId,
+    footer: message?.client?.user?.username || null,
   });
 }
 
@@ -207,26 +237,53 @@ async function recordAbuse(message, kind, lang) {
     console.warn(`Abuse guard storage failure: ${/^[A-Za-z0-9_]{1,40}$/.test(String(error?.code || '')) ? error.code : 'unknown'}`);
     return false;
   }
-  const text = outcome.action === 'permanent'
-    ? t('guard_warning_permanent', lang, { reason: guardReasonText(reason, lang) })
-    : t('guard_warning', lang, {
-      reason: guardReasonText(reason, lang),
-      duration: formatDuration(outcome.remainingMs),
-      strike: outcome.strike,
-    });
-  await safeReply(message, textMessage(text)).catch(() => {});
+  // The account gets the same card staff see, minus the moderator row: the
+  // reason, what it means for them and the reference to quote back.
+  const at = Date.now();
+  const permanent = outcome.action === 'permanent';
+  const reference = caseId({ userId, reason, at, strike: outcome.strike, action: outcome.action });
+  const actionText = permanent
+    ? t('guard_staff_permanent', lang)
+    : t('guard_staff_temporary', lang, { duration: formatDuration(outcome.remainingMs) });
+  const avatarUrl = typeof message?.author?.displayAvatarURL === 'function'
+    ? message.author.displayAvatarURL({ extension: 'png', size: 128 })
+    : null;
+  const notice = caseMessage({
+    title: permanent ? t('case_title_blocked_permanent', lang) : t('case_title_blocked', lang),
+    tone: permanent ? 'fail' : 'warn',
+    user: { name: message?.author?.username || userId, id: userId },
+    avatarUrl,
+    caseId: reference,
+    date: at,
+    reason: { title: t('case_reason', lang), body: guardReasonText(reason, lang) },
+    note: {
+      title: t('case_note', lang),
+      body: `${t('case_strike_line', lang, { strike: outcome.strike })}\n${actionText}${permanent ? '' : `\n${t('case_lift_line', lang)}`}`,
+    },
+    id: userId,
+    footer: message?.client?.user?.username || null,
+  });
+  await safeReply(message, notice).catch(() => {});
   // Staff see the account and what it did; the user id is never a live mention.
   try {
     const channel = await guardAlertChannel(message);
     if (channel) {
-      await channel.send(textMessage(t('guard_staff_alert', lang, {
-        user: `\`${userId}\``,
-        strike: outcome.strike,
-        reason: guardReasonText(reason, lang),
-        action: outcome.action === 'permanent'
-          ? t('guard_staff_permanent', lang)
-          : t('guard_staff_temporary', lang, { duration: formatDuration(outcome.remainingMs) }),
-      })));
+      await channel.send(caseMessage({
+        title: permanent ? t('case_title_banned', lang) : t('case_title_warned', lang),
+        tone: permanent ? 'fail' : 'warn',
+        user: { name: message?.author?.username || 'unknown', id: userId },
+        avatarUrl,
+        caseId: reference,
+        moderator: message?.client?.user?.username || t('case_moderator_bot', lang),
+        date: at,
+        reason: { title: t('case_reason', lang), body: guardReasonText(reason, lang) },
+        note: {
+          title: t('case_note', lang),
+          body: `${t('case_strike_line', lang, { strike: outcome.strike })}\n${actionText}`,
+        },
+        id: userId,
+        footer: message?.client?.user?.username || null,
+      }));
     }
   } catch { /* an alert that cannot be delivered must not break the request */ }
   return true;
@@ -952,7 +1009,7 @@ async function handleMessage(message) {
       try { guardState = abuseGuard.blocked(message.author.id); }
       catch { console.warn('Abuse guard state could not be read; commands continue until it is restored.'); }
       if (guardState?.blocked) {
-        await safeReply(message, textMessage(guardBlockedText(guardState, getUserLanguage(message.author.id))));
+        await safeReply(message, guardBlockedNotice(guardState, message, getUserLanguage(message.author.id)));
         return;
       }
     }
@@ -984,7 +1041,45 @@ async function handleMessage(message) {
       const text = accessCommand.action === 'unban' ? `Bot ban removed for ${subject}.` :
         accessCommand.remove ? `Individual premium grant removed for ${subject}. An active everyone grant still applies.` :
         `${accessCommand.action === 'ban' ? 'Bot ban' : 'Premium'} granted to ${subject} until <t:${Math.floor(expiry / 1000)}:F>.`;
-      await safeReply(message, textMessage(text));
+      const accessLang = getUserLanguage(message.author?.id);
+      // The same card as the abuse guard: an administrator's ban reads like a
+      // case, not like a log line, and both sides quote the same reference.
+      const at = Date.now();
+      const isBan = accessCommand.action === 'ban';
+      const removed = accessCommand.action === 'unban' || accessCommand.remove;
+      const targetId = accessCommand.target === 'everyone' ? null : accessCommand.target;
+      const member = targetId ? message?.guild?.members?.cache?.get?.(targetId)?.user || null : null;
+      await safeReply(message, caseMessage({
+        title: accessCommand.action === 'unban' ? t('case_title_unbanned', accessLang)
+          : isBan ? t('case_title_banned', accessLang)
+            : removed ? t('case_title_premium_removed', accessLang) : t('case_title_premium', accessLang),
+        tone: accessCommand.action === 'unban' || (!isBan && !removed) ? 'done' : 'fail',
+        user: { name: member?.username || accessCommand.target, id: targetId },
+        avatarUrl: typeof member?.displayAvatarURL === 'function'
+          ? member.displayAvatarURL({ extension: 'png', size: 128 })
+          : null,
+        caseId: caseId({
+          userId: accessCommand.target,
+          reason: accessCommand.action,
+          at,
+          strike: 0,
+          action: accessCommand.remove ? 'remove' : 'apply',
+        }),
+        moderator: message?.author?.username || (message?.author?.id ? `\`${message.author.id}\`` : null),
+        date: at,
+        extraRows: removed ? [] : [{ label: t('case_row_expires', accessLang), value: `<t:${Math.floor(expiry / 1000)}:F>` }],
+        reason: {
+          title: t('case_reason', accessLang),
+          body: isBan ? t('case_access_ban', accessLang)
+            : t('case_access_premium', accessLang),
+        },
+        note: {
+          title: t('case_note', accessLang),
+          body: `${text}${isBan && !removed ? `\n${t('case_access_lift', accessLang)}` : ''}`,
+        },
+        id: targetId,
+        footer: message?.client?.user?.username || null,
+      }));
     } catch (error) { await safeReply(message, textMessage(accessFailure(error))); }
     return;
   }
@@ -1108,14 +1203,35 @@ async function handleMessage(message) {
           ? t('guard_state_permanent', lang)
           : blocked.blocked ? t('guard_state_muted', lang, { duration: formatDuration(blocked.remainingMs) })
             : t('guard_state_clear', lang);
-        await safeReply(message, textMessage(state.strikes || blocked.blocked
-          ? t('guard_status_entry', lang, {
-            subject: `\`${parsed.target}\``,
-            strike: Math.max(1, state.strikes || blocked.strike || 1),
-            state: stateText,
-            reason: guardReasonText(state.reason, lang),
-          })
-          : t('guard_status_clear', lang, { subject: `\`${parsed.target}\`` })));
+        const strike = Math.max(1, state.strikes || blocked.strike || 1);
+        const onRecord = Boolean(state.strikes || blocked.blocked);
+        const subject = message?.guild?.members?.cache?.get?.(parsed.target)?.user || null;
+        await safeReply(message, caseMessage({
+          title: t('case_title_status', lang),
+          tone: blocked.permanent ? 'fail' : blocked.blocked ? 'warn' : 'done',
+          user: { name: subject?.username || parsed.target, id: parsed.target },
+          avatarUrl: typeof subject?.displayAvatarURL === 'function'
+            ? subject.displayAvatarURL({ extension: 'png', size: 128 })
+            : null,
+          caseId: caseId({ userId: parsed.target, reason: state.reason || '', at: 0, strike, action: 'status' }),
+          reason: {
+            title: t('case_reason', lang),
+            body: onRecord ? guardReasonText(state.reason, lang) : t('case_no_strikes', lang),
+          },
+          note: {
+            title: t('case_note', lang),
+            body: onRecord
+              ? t('guard_status_entry', lang, {
+                subject: `\`${parsed.target}\``,
+                strike,
+                state: stateText,
+                reason: guardReasonText(state.reason, lang),
+              })
+              : t('guard_status_clear', lang, { subject: `\`${parsed.target}\`` }),
+          },
+          id: parsed.target,
+          footer: message?.client?.user?.username || null,
+        }));
         return;
       }
       const summary = abuseGuard.summary();
