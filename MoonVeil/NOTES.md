@@ -352,3 +352,52 @@ runs. What it is not: recovered source — the handlers are still generated code
 handlers, the boxed values (`{[1]=3,[3]=v}`), the flattened dispatch and the
 string pool stay as they are. `.detect` reports `MoonVeil 2.x` as its own family
 and offers `.mnv` for it, since that command is what reads it.
+
+## Reading the interpreter (2.0.5-beta)
+
+The virtual machine is not a black box: it is Lua, and it can be made to say
+which block it runs. `DiscordBot/src/moonveil-vmtrace.js` injects one
+`print` at the top of the dispatch loop and dumps the blocks in the order the
+machine executes them. For the sample here that is **413 states, 10,769 steps**
+to print its sixteen lines and `hello world!`.
+
+The payload's own path was settled first, statically:
+
+| step | what | size |
+| --- | --- | --- |
+| `a:n` | XOR over the literal in the chunk (`string.gsub` + `char`, key `_dmscXnKJjpMhNEzT`) | 1239 chars |
+| `a:p` | base64 (`>I2`, `bit32.rshift/band`) | **929 bytes** |
+| `a:C`/`a:f` | LZSS, 2048-byte window, `length = (w & 31) + 3`, `distance = w >> 5` | **1658 bytes** |
+
+The 929 bytes are the *compressed* stream, which is why a captured
+`string.byte(…, 1)` returns 929 while the program is 1658 long. The 1658-byte
+form is byte-identical to the payload this repository already extracts, so the
+whole path is reproducible without running the chunk.
+
+What the state trace then shows, in the machine's own words:
+
+```lua
+-- state 5309
+e, f, g, h = c[1][3], "B", c[2][3], c[3][3]   -- unpack, "B", bytes, pc
+-- state 1891
+e = e(f, g, h)                                 -- string.unpack("B", bytes, pc)
+g, h = c[3][3], 1
+f = g + h                                      -- pc = pc + 1
+c[3][3], d = f, e                              -- store pc, d = the byte
+-- state 44793
+f = 1
+e = d == f                                     -- header byte must be 1
+-- state 15975
+k, l, m, n, o, p = c[4][3], f, c[5][3], c[6][3], j, 127
+-- state 32492 / 29796
+n = n(o, p)                                    -- bit32.band(j, 127)
+m = a.c(m(n, o))                               -- handler = decoder(opcode, flag * 7)
+```
+
+So an instruction is read **one byte at a time** with `string.unpack("B", …)` and
+the program counter is a cell, `c[3][3]`. The low seven bits of a byte are the
+opcode; the eighth bit is a flag that picks between two handler tables, and the
+handler number itself is produced by the chunk's constant decoder (`a.c`) rather
+than sitting in the stream. That is why no opcode number in the stream can be
+matched to a statement by reading alone — and it is what the next step has to
+undo.
