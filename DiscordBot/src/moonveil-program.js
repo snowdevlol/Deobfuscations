@@ -142,8 +142,10 @@ function probe(source) {
   const slots = decoder.slots.map(key => ` .. "\\t" .. ${typeOf(`${dispatch.descriptor}[${key}]`)}`).join('');
   // The opcode travels with the values: the descriptors are printed when the
   // machine *runs* an instruction, which is not the order it decodes them in.
-  const descriptorProbe = '        print("P\\t" .. tostring(' + dispatch.index + ') .. "\\t" .. tostring('
-    + dispatch.opcode + ')' + slots + ')\n'
+  // The instruction array is printed too: one program can hold several function
+  // bodies, and an index only means something inside the body it came from.
+  const descriptorProbe = '        print("P\\t" .. tostring(' + dispatch.instructions + ') .. "\\t" .. tostring('
+    + dispatch.index + ') .. "\\t" .. tostring(' + dispatch.opcode + ')' + slots + ')\n'
     + '        do local bf = {} for k, v in pairs(' + REGISTERS + ') do bf[#bf + 1] = tostring(k) .. "=" .. type(v) .. ":" .. tostring(v) end '
     + 'table.sort(bf) print("D\\t" .. tostring(' + dispatch.index + ') .. "\\t" .. table.concat(bf, "\\1")) end\n';
 
@@ -247,10 +249,10 @@ function dump(file, options = {}) {
       continue;
     }
     if (parts[0] === 'P') {
-      const values = parts.slice(3).map(decodeValue);
+      const values = parts.slice(4).map(decodeValue);
       const byKey = new Map();
       decoder.slots.forEach((key, index) => byKey.set(key, values[index]));
-      instructions.push({ index: Number(parts[1]), opcode: Number(parts[2]), operands: byKey });
+      instructions.push({ body: parts[1], index: Number(parts[2]), opcode: Number(parts[3]), operands: byKey });
     }
   }
   finish();
@@ -270,6 +272,7 @@ function dump(file, options = {}) {
     }
     const ordered = shapeRoles.map(role => operands[role] ?? null);
     return {
+      body: entry.body,
       index: entry.index,
       opcode: entry.opcode,
       shape,

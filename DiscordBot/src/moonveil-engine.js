@@ -187,6 +187,27 @@ async function sameBehaviour(options, original, candidate, luau) {
  * cannot be read the run refuses — a half-rewritten dispatch is a broken file,
  * not a deobfuscation.
  */
+/**
+ * The program written back out as Lua, or null.
+ *
+ * Lifting is the only delivery here that is not a machine: instructions in,
+ * source out. It refuses rather than approximates — an opcode with no emitter
+ * rule comes back as null, and the caller keeps what it had. What it produces is
+ * proved by the caller, by running it.
+ */
+function tryLift(source, options) {
+  try {
+    const program = require('./moonveil-program').dump(source, {
+      LUAU_BIN: options.luau,
+      timeoutMs: options.timeoutMs,
+      tmpDir: options.tmpDir,
+    });
+    return require('./moonveil-emit').lift(program);
+  } catch {
+    return null;
+  }
+}
+
 async function runConstantsPass(data, outputPath, version, options = {}) {
   let source;
   try {
@@ -288,6 +309,41 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
       break;
     }
     if (formatted) break;
+  }
+  // Laid out, the chunk's dispatch is one statement per line, which is what the
+  // lifter reads. If the program can be written back out as Lua at all, that is
+  // a different kind of answer from a tidier machine, and it carries the same
+  // proof as every other rewrite: the lifted chunk runs exactly like the upload.
+  {
+    const lifted = tryLift(code, options);
+    if (lifted && sameRun(baseline, await runChunk(options, lifted, options.luau))) {
+      const sourceBytes = Buffer.from(`${lifted.trimEnd()}\n`, 'utf8');
+      if (sourceBytes.length > maxOutput) throw fail('OUTPUT_LIMIT');
+      const handle = await fs.promises.open(outputPath, 'wx', 0o600);
+      try {
+        await handle.writeFile(sourceBytes);
+      } catch (error) {
+        await fs.promises.rm(outputPath, { force: true }).catch(() => {});
+        throw error;
+      } finally {
+        await handle.close();
+      }
+      return {
+        outputPath,
+        size: sourceBytes.length,
+        provider: 'local',
+        engine: 'moonveil-2x',
+        runtimeEngine: true,
+        reviewWarning: true,
+        moonveilV2: {
+          version: result.version, sites: result.sites, inlined: result.inlined, decoders: result.decoders,
+          layoutOnly: false, boxes: false, linear: false, dropped: false, formatted: true, cleaned: [],
+          // The delivery is source, not a machine: no dispatch, no register
+          // file, no handler states.
+          lifted: true,
+        },
+      };
+    }
   }
   // Names and control flow last: the library detours become the functions they
   // name, and each state test names the block it serves. The boxed variant goes
@@ -484,6 +540,11 @@ async function runMoonVeilRuntimeLocked(inputPath, outputPath, options = {}) {
  * layout that did not happen.
  */
 function v2Note(info) {
+  // A lifted delivery is not a tidier machine: it has no dispatch, no register
+  // file and no handler states, so it is described as source and nothing else.
+  if (info.lifted) {
+    return { key: 'status_mnv_v2_source', params: { version: info.version } };
+  }
   // The cleaner is the last thing to touch the file and the only thing that
   // gives its names back, so the reply has to say whether it ran at all.
   const steps = Array.isArray(info.cleaned) ? info.cleaned : [];
@@ -510,4 +571,4 @@ function v2Note(info) {
   };
 }
 
-module.exports = { runMoonVeilRuntime, runConstantsPass, sameBehaviour, runChunk, v2Note, availability, commandPrefix, luauBinary, enabled, cliFailure, exitSummary, ENGINE_DIR };
+module.exports = { runMoonVeilRuntime, runConstantsPass, sameBehaviour, runChunk, v2Note, tryLift, availability, commandPrefix, luauBinary, enabled, cliFailure, exitSummary, ENGINE_DIR };
