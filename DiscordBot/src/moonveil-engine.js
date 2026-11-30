@@ -361,7 +361,19 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
       });
     }
     if (proved) {
-      const sourceBytes = Buffer.from(`${lifted.source.trimEnd()}\n`, 'utf8');
+      // The lift writes the machine's own names: `r1`, `r4`, and the `, 1` its
+      // loop instruction carries. Tidying is offered like every other rewrite —
+      // the tidied program has to run exactly like the upload, or the lift's own
+      // text is what ships.
+      const tidy = require('./moonveil-v2/readable').readable(lifted.source);
+      let delivered = lifted.source;
+      let cleaned = [];
+      if (tidy.code && tidy.code !== lifted.source
+        && sameRun(baseline, await runChunk(options, tidy.code, options.luau))) {
+        delivered = tidy.code;
+        cleaned = tidy.steps;
+      }
+      const sourceBytes = Buffer.from(`${delivered.trimEnd()}\n`, 'utf8');
       if (sourceBytes.length > maxOutput) throw fail('OUTPUT_LIMIT');
       const handle = await fs.promises.open(outputPath, 'wx', 0o600);
       try {
@@ -388,6 +400,10 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
           // difference between source and a transcription of one path.
           lifted: true,
           lift: lifted.coverage,
+          // Which tidying steps the delivered source carries. Empty means the
+          // program shipped with the names the machine gave it, because the
+          // tidier could not prove a rewrite on it.
+          cleaned,
         },
       };
     }
@@ -603,9 +619,24 @@ function v2Note(info) {
   // file and no handler states, so it is described as source and nothing else.
   if (info.lifted) {
     const unseen = info.lift?.unseen ?? 0;
+    // The lifted file is written from the machine's registers, and the tidier is
+    // the only thing that gives the file names a reader would use. Saying which
+    // steps it proved is the difference between "source" and "registers with
+    // nicer indentation".
+    const tidied = Array.isArray(info.cleaned) ? info.cleaned : [];
+    const naming = !tidied.length
+      ? ' It still carries the names the machine gave its registers: the tidier could not prove a rewrite on this program.'
+      : [
+          tidied.includes('register-names') ? ' The registers are named for what they hold (`i`, `index`, `value`), not for the slot number.' : '',
+          tidied.includes('loop-declarations') || tidied.includes('unused-locals')
+            ? ' The slots nothing reads are not declared.'
+            : '',
+          tidied.includes('unit-for-step') ? ' The `, 1` the machine carries on a numeric loop is not written out.' : '',
+          tidied.includes('inline-temporaries') ? ' A register that only ever held a library function or a literal is written where it was read.' : '',
+        ].filter(Boolean).join('');
     return {
       key: unseen > 0 ? 'status_mnv_v2_source_partial' : 'status_mnv_v2_source',
-      params: { version: info.version, unseen, complete: info.lift?.complete ?? 0 },
+      params: { version: info.version, unseen, complete: info.lift?.complete ?? 0, naming },
     };
   }
   // The cleaner is the last thing to touch the file and the only thing that
