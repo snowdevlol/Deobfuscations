@@ -305,6 +305,52 @@ before the jump into it (`n = 251; b = 52131`). Everything else — the operand
 order, the instruction descriptors, the register snapshots — is read in the same
 run as on an equality build.
 
+### The registers become a program
+
+The lift writes what the machine holds, and what the machine holds is registers.
+A correct lift of the `2.0.5-beta` sample still came out as
+
+```lua
+local r1, r4, r5
+for r1 = 1, 10, 1 do
+    print(r1)
+end
+for r4, r5 in pairs({ "h", "e", "l", "l", "o" }) do
+    print(r4, r5)
+end
+print("hello world!")
+```
+
+`DiscordBot/src/moonveil-v2/readable.js` is the last step, and every rewrite it
+offers is one a reader can check by eye:
+
+| step | what it does |
+| --- | --- |
+| `unit-for-step` | `for i = 1, 10, 1` → `for i = 1, 10`: the step is the machine's, and 1 is what it always is |
+| `loop-declarations` | `local r1, r4, r5` goes when the names are only ever `for` variables: a `for` header declares its own |
+| `register-names` | a numeric loop's counter is `i` (then `j`, `k` when they nest), a `pairs`/`ipairs` loop's two slots are `index` and `value`, a leftover slot is named after the first value put in it (`n` for `0`, `text` for a string) |
+| `inline-temporaries` | a register that was only ever a name for a value is written where it was read: `f = print` then `f(x)` is `print(x)` |
+| `unused-locals` | a declaration whose names nothing reads is not declared |
+| `block-spacing` | one blank line between top-level blocks, so the shape is visible |
+
+Nothing here decides what ships. The engine runs the upload, the lifted program
+and the tidied program and keeps the tidied one only when it ends exactly like
+the upload; a rewrite that changes behaviour is dropped and the lifted text is
+delivered instead. On the sample above every step is proved and the delivered
+file is
+
+```lua
+for i = 1, 10 do
+    print(i)
+end
+
+for index, value in pairs({ "h", "e", "l", "l", "o" }) do
+    print(index, value)
+end
+
+print("hello world!")
+```
+
 ### Some builds count their lines
 
 `2.0.15-beta` takes its layout with it. Inserting a **single** newline anywhere

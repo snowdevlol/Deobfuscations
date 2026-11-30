@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const engine = require('../src/moonveil-engine');
 
 /** A stand-in for the built CLI: copies a fixture over the -o target. */
@@ -423,4 +424,35 @@ test('`.mnv2` refuses instead of delivering the machine when the lift fails', as
     // Nothing was written under the name that promises source.
     assert.equal(fs.existsSync(output), false);
   } finally { await fs.promises.rm(dir, { recursive: true, force: true }); }
+});
+
+test('the delivered 2.x file is a program, not the register file it came from', async (t) => {
+  const bin = process.env.LUAU_BIN || 'luau';
+  if (spawnSync(bin, ['--version'], { encoding: 'utf8', timeout: 10000 }).error) {
+    return t.skip('luau is not installed');
+  }
+  const sample = path.join(__dirname, '..', '..', 'MoonVeil', 'samples', '2.0.5-beta-d08ee75a.deob.lua');
+  if (!fs.existsSync(sample)) return t.skip('sample is not in this checkout');
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mnv2-tidy-'));
+  try {
+    const output = path.join(dir, 'out.lua');
+    const result = await engine.runMoonVeilRuntime(sample, output, {
+      mode: 'v2',
+      env: { MOONVEIL_CS_ENABLED: '1', LUAU_BIN: bin },
+      tmpDir: dir,
+      timeoutMs: 180000,
+    });
+    const written = await fs.promises.readFile(output, 'utf8');
+    // The names are the program's: no slot number survives the tidy.
+    assert.doesNotMatch(written, /\br\d+\b/);
+    assert.doesNotMatch(written, /for i = 1, 10, 1/);
+    assert.match(written, /for i = 1, 10 do/);
+    assert.match(written, /for index, value in pairs/);
+    assert.match(written, /print\("hello world!"\)/);
+    // And the reply knows which steps it proved.
+    assert.ok(result.moonveilV2.cleaned.includes('register-names'));
+    assert.ok(result.moonveilV2.cleaned.includes('unit-for-step'));
+  } finally {
+    await fs.promises.rm(dir, { recursive: true, force: true });
+  }
 });
