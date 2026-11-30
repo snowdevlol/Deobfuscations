@@ -150,13 +150,36 @@ const CAPTURE_HOOK = `
 __dumperCaptured = {}
 local __realLoad = load
 local __realLoadstring = loadstring
-local function __capture(source, name, fn)
+-- Only text is compiled here. A Lua 5.4 binary chunk is machine code for the VM:
+-- it cannot be read by the recorder around it, and a chunk assembled by hand is
+-- the one kind of input that can reach the interpreter's own bugs. Source is a
+-- string, so every sample that decodes itself to source still arrives.
+local function __textMode(source, mode)
+  if type(source) == "string" and #source > 0 and string.byte(source, 1) == 27 then
+    return nil, "binary chunks are not executed here"
+  end
+  if type(mode) == "string" and string.find(mode, "b", 1, true) then mode = "t" end
+  return mode or "t"
+end
+local function __capture(source, name, fn, mode, env)
+  local textMode, why = __textMode(source, mode)
+  if textMode == nil then return nil, why end
   if type(source) == "string" and #source > 64 then
     table.insert(__dumperCaptured, source)
   end
-  return fn(source, name)
+  -- An explicit nil environment is not the same as none: Lua 5.4 sets the
+  -- chunk's _ENV to whatever is passed, so a nil fourth argument would leave
+  -- every name in the loaded chunk resolving against nil.
+  local ok, result
+  if env == nil then
+    ok, result = pcall(fn, source, name, textMode)
+  else
+    ok, result = pcall(fn, source, name, textMode, env)
+  end
+  if not ok then return nil, result end
+  return result
 end
-load = function(source, name) return __capture(source, name, __realLoad) end
+load = function(source, name, mode, env) return __capture(source, name, __realLoad, mode, env) end
 if type(__realLoadstring) == "function" then
   loadstring = function(source, name) return __capture(source, name, __realLoadstring) end
 end
