@@ -412,52 +412,23 @@ undo.
 | 2..5 | four header bytes (`03 00 00 08` in the 2.0.5-beta sample) |
 | 5.. | instructions |
 
-An instruction is an opcode byte followed by its operands, and **every number is
-a 7-bit little-endian varint**: `value |= (byte & 0x7F) << shift`, with the high
-bit meaning "one more group". The interpreter says so itself — it accumulates
-with `bit32.bor(value, bit32.band(byte, 127))`, shifts by `7 * continuation` and
-tests with `bit32.btest(byte, 128)`.
+An instruction is an **opcode byte followed by a fixed number of operand bytes**.
+The opcode picks a shape out of a comparison tree (`m > 99`, `m <= 123`, …) — 30
+ranges over 0..255, each leaf a state that stores one number and jumps — and the
+shape decides how many operands follow: 1, 2, 3 or 4 of them, always one byte
+each. Shape 109 is the odd one out: its operand is read with `unpack("b", …)`,
+signed, the rest with `unpack("B", …)`.
 
-The opcode selects a **shape** out of a comparison tree (`m > 99`, `m <= 123`,
-…): 30 ranges over 0..255, each leaf a state that stores one number and jumps.
-The width of the operands is then a property of the opcode — measured, not
-assumed, and constant for every opcode seen except **77**, which carries an
-11-byte blob at the entry point and 2 bytes elsewhere. That one is left open in
-the table rather than guessed.
+That is the whole format. The 2.0.5-beta program is **476 instructions in 1658
+bytes**, it disassembles to the last byte with no leftovers, and every one of the
+279 instructions the machine actually runs agrees with this reading — address,
+opcode and operands.
 
-What this buys, checked against the interpreter step for step: the first
-instructions of the sample come out as
-
-```
-    5:  99   1  0  1     (shape 251)
-    9:  95   3  1        (shape 196)
-   12:  32   3  1  2
-   16:  29   2  0  3  2
-   21:  95   3  2
-   24: 218   4  0
-   27:  32   0  0  8
-```
-
-`test/moonveil-opmap.test.js` pins those bytes, the varint rule and the two
-opcode ranges (`122 → 238`, `123 → 196`) that a careless interval walk gets
-wrong. What is still missing is the meaning of each opcode: the handlers are
-not named yet, so the listing is an address space, not source.
-
-### Naming the pipeline for what it is
-
-Reading the builders settles what each stage is, rather than what it looks like:
-
-| builder | helpers it closes over | what it is |
-| --- | --- | --- |
-| `a:m` (1259) | `gsub`, `char` | base64 **decoder** |
-| `a:n` (1184) | calls `a:m` | the same decoder, as a stage |
-| `a:o` (3923) | `concat`, `byte`, `band`, `sub`, `unpack`, `rshift` | LZSS **decompressor**, 2048-byte window |
-| `a:p` (1615) | calls `a:o` | that decompressor, as a stage |
-| `a:C` (1486) | the eighteen helpers | the VM **constructor** |
-
-So `a:C(a:p(a:n(literal)))` is: base64 → LZSS → program, and the 929/1658
-split is exactly that. `H` wires all five stages once, then calls
-`a:f()(...)`, and `f` is the one line that feeds the literal in.
+(An earlier pass here guessed 7-bit varints. The interpreter does contain varint
+arithmetic — `bit32.bor(value, bit32.band(byte, 127))`, shifted by
+`7 * continuation` — but it belongs to the machine's own bookkeeping, not to the
+program's operands, and taking it for the operand encoding is what made the
+stream look like it had variable-width instructions that were really jumps.)
 
 ### The LZSS match clamps, and that changes the program
 

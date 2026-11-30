@@ -77,9 +77,22 @@ test('the first instructions of the sample disassemble exactly as the machine de
   ]);
 });
 
-test('an opcode with an unknown width stops the walk instead of guessing', () => {
-  const bytes = Buffer.from([1, 0, 0, 0, 0, 199]);
-  const { instructions, warnings } = disassemble(bytes, [{ low: 0, high: 255, state: 1, shape: 196 }]);
+test('a shape with no operand count stops the walk instead of guessing', () => {
+  const bytes = Buffer.from([1, 0, 0, 0, 0, 199, 0, 0]);
+  const { instructions, warnings } = disassemble(bytes, [{ low: 0, high: 255, state: 1, shape: 77 }]);
   assert.equal(instructions.length, 0);
-  assert.match(warnings[0], /opcode 199 .* no known width/);
+  assert.match(warnings[0], /shape 77 .* no operand count/);
+});
+
+test('the whole program disassembles, down to the last byte', () => {
+  if (!has) return;
+  const source = fs.readFileSync(sample, 'utf8');
+  const bytes = decodePayload(payloadLiteral(source));
+  const { instructions, warnings, consumed } = disassemble(bytes, dispatchTree(source));
+  assert.deepEqual(warnings, []);
+  assert.equal(consumed, bytes.length);
+  assert.equal(instructions.length, 476);
+  // Every operand is one byte, so no instruction is longer than five bytes.
+  const widest = Math.max(...instructions.map(i => i.operands.length));
+  assert.equal(widest, 4);
 });

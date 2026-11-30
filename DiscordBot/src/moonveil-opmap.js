@@ -216,48 +216,59 @@ function shapeOf(ranges, opcode) {
   return hit ? { shape: hit.shape, state: hit.state } : null;
 }
 
-/**
- * Operand width per opcode, in bytes. Measured against a live run: for every
- * instruction the interpreter decodes, the bytes between two opcodes are read
- * as varints. The width is a property of the opcode, not of the shape (several
- * opcodes share a shape and still differ), and it is constant for every opcode
- * seen so far except 77, which carries a blob and is marked here.
- */
 /** The machine checks byte 1 is a version, then reads a four-byte header before code. */
 const HEADER = 5;
 
-const WIDTH = {
-  0: 1, 20: 3, 29: 4, 32: 3, 33: 4, 41: 2, 42: 2, 48: 3, 60: 3, 64: 2,
-  65: 1, 70: 1, 89: 3, 92: 3, 95: 2, 99: 3, 122: 4, 123: 2, 125: 4,
-  136: 2, 138: 3, 149: 1, 163: 2, 173: 3, 193: 2, 213: 3, 216: 1,
-  218: 2, 248: 2, 251: 2,
+/**
+ * Operand count per shape — and because every operand is a single byte, that is
+ * also its width. Measured against a live run: for each instruction the machine
+ * decodes, the bytes between two opcodes are the operands, and the count is
+ * constant for every instruction of a shape. One shape reads its operand as a
+ * signed byte (`unpack("b", …)`), the rest as unsigned (`unpack("B", …)`).
+ */
+const OPERANDS = {
+  33: 2,
+  39: 3,
+  60: 2,
+  109: 1,
+  141: 4,
+  162: 1,
+  172: 3,
+  190: 3,
+  196: 2,
+  238: 4,
+  251: 3,
 };
 
-/** Split a program into `{ address, opcode, shape, operands, width }`. */
-function disassemble(bytes, ranges, width = WIDTH, start = HEADER) {
+/** The one shape whose single operand the machine reads signed. */
+const SIGNED = new Set([109]);
+
+/** Split a program into `{ address, opcode, shape, operands }`. */
+function disassemble(bytes, ranges, operands = OPERANDS, start = HEADER) {
   const instructions = [];
-  let index = start;
   const warnings = [];
+  let index = start;
   while (index < bytes.length) {
     const address = index;
     const opcode = bytes[index];
     const info = shapeOf(ranges, opcode);
     if (!info) throw new Error(`opcode ${opcode} at ${address} has no shape`);
-    const size = width[opcode];
-    if (size === undefined) {
-      warnings.push(`opcode ${opcode} at ${address} has no known width; stopping`);
+    const count = operands[info.shape];
+    if (count === undefined) {
+      warnings.push(`shape ${info.shape} (opcode ${opcode}) at ${address} has no operand count; stopping`);
       break;
     }
-    const operands = [];
-    let cursor = index + 1;
-    for (let i = 0; i < size; /**/) {
-      const [value, next] = varint(bytes, cursor);
-      operands.push(value);
-      i += next - cursor;
-      cursor = next;
+    if (address + count >= bytes.length) {
+      warnings.push(`instruction at ${address} runs past the end; stopping`);
+      break;
     }
-    instructions.push({ address, opcode, shape: info.shape, operands });
-    index = cursor;
+    const args = [];
+    for (let i = 0; i < count; i += 1) {
+      const value = bytes[address + 1 + i];
+      args.push(SIGNED.has(info.shape) && value > 127 ? value - 256 : value);
+    }
+    instructions.push({ address, opcode, shape: info.shape, operands: args });
+    index = address + 1 + count;
   }
   return { instructions, warnings, consumed: index };
 }
@@ -300,4 +311,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { decodePayload, payloadLiteral, varint, dispatchTree, shapeOf, disassemble, WIDTH, HEADER };
+module.exports = { decodePayload, payloadLiteral, varint, dispatchTree, shapeOf, disassemble, OPERANDS, HEADER };
