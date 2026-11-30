@@ -47,10 +47,14 @@ test('a run produces the source the CLI wrote, marked as a runtime result', asyn
     const output = path.join(dir, 'out.lua');
     const result = await engine.runMoonVeilRuntime(input, output, {
       env: { MOONVEIL_CS_ENABLED: '1', MOONVEIL_EXECUTABLE: cli, LUAU_BIN: luau },
-      runProcess: async (command, args) => {
+      runProcess: async (command, args, options) => {
         // prlimit wraps the CLI when it exists; the last two arguments are in/out.
         assert.ok(args.includes('-o'));
         assert.equal(fs.readFileSync(args[args.length - 3], 'utf8'), 'local x = 1\n');
+        // The dump scratch space is this run's own directory, not the install tree.
+        const scratch = options.env.MOONVEIL_WORKDIR;
+        assert.ok(scratch && fs.statSync(scratch).isDirectory(), 'the run gets its own scratch dir');
+        assert.equal(scratch.startsWith(options.env.HOME), true, 'scratch stays inside the run directory');
         fs.writeFileSync(args[args.length - 1], 'print("recovered")\n');
         return { code: 0 };
       },
@@ -59,6 +63,9 @@ test('a run produces the source the CLI wrote, marked as a runtime result', asyn
     assert.equal(result.runtimeEngine, true);
     assert.equal(result.reviewWarning, true);
     assert.equal(fs.readFileSync(output, 'utf8'), 'print("recovered")\n');
+    // Nothing from the run outlives it, scratch space included.
+    assert.deepEqual(fs.readdirSync(dir).filter(name => name.startsWith('moonveil-runtime-')), [],
+      'the run directory and its scratch space are removed');
   } finally { await fs.promises.rm(dir, { recursive: true, force: true }); }
 });
 
@@ -83,7 +90,63 @@ test('an unchanged or empty answer is a failure, not a result', async () => {
   } finally { await fs.promises.rm(dir, { recursive: true, force: true }); }
 });
 
-test('.mnv keeps the static engine first and only falls back when it is enabled', async () => {
+test('.mnv runs the vendored deobfuscator first when the operator enabled it', async () => {
+  const luauvmp = require('../src/luauvmp');
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mnv-cs-'));
+  try {
+    const cli = await stubCli(dir, 'exit 0');
+    const luau = path.join(dir, 'luau');
+    await fs.promises.writeFile(luau, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    const input = path.join(dir, 'in.lua');
+    await fs.promises.writeFile(input, 'local x = 1\n');
+    const output = path.join(dir, 'out.lua');
+    const commands = [];
+    const result = await luauvmp.runVmp('mnv', input, output, {
+      tmpDir: dir,
+      env: { MOONVEIL_CS_ENABLED: '1', MOONVEIL_EXECUTABLE: cli, LUAU_BIN: luau },
+      runProcess: async (command, args, opts) => {
+        commands.push(command);
+        assert.equal(opts.cleanupProcessGroup, true);
+        assert.equal(fs.readFileSync(args[args.length - 3], 'utf8'), 'local x = 1\n');
+        fs.writeFileSync(args[args.length - 1], 'print("from the deobfuscator")\n');
+      },
+    });
+    assert.equal(result.engine, 'moonveil-runtime', 'the deobfuscator is the primary path');
+    assert.equal(result.runtimeEngine, true);
+    assert.equal(result.reviewWarning, true);
+    assert.equal(fs.readFileSync(output, 'utf8'), 'print("from the deobfuscator")\n');
+    assert.equal(commands.length, 1);
+  } finally { await fs.promises.rm(dir, { recursive: true, force: true }); }
+});
+
+test('a failed deobfuscator falls back to the static worker and says which ran', async () => {
+  const luauvmp = require('../src/luauvmp');
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mnv-cs-'));
+  try {
+    const cli = await stubCli(dir, 'exit 1');
+    const luau = path.join(dir, 'luau');
+    await fs.promises.writeFile(luau, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    const input = path.join(dir, 'in.lua');
+    await fs.promises.writeFile(input, 'local x = 1\n');
+    const result = await luauvmp.runVmp('mnv', input, path.join(dir, 'out.lua'), {
+      tmpDir: dir,
+      env: { MOONVEIL_CS_ENABLED: '1', MOONVEIL_EXECUTABLE: cli, LUAU_BIN: luau },
+      runProcess: async () => ({ code: 1 }),
+    }).catch(caught => caught);
+    if (result.code) {
+      // The static worker is missing or failed too; the reason the deobfuscator
+      // was skipped must still survive to the caller.
+      assert.ok(['MNV_RUNTIME_FAILED', 'VMP_FAILED', 'VMP_UNAVAILABLE'].includes(result.code), result.code);
+      assert.equal(result.runtimeFailure, 'MNV_RUNTIME_FAILED');
+    } else {
+      assert.equal(result.fallbackFrom, 'runtime');
+      assert.equal(result.runtimeFailure, 'MNV_RUNTIME_FAILED');
+      assert.notEqual(result.engine, 'moonveil-runtime');
+    }
+  } finally { await fs.promises.rm(dir, { recursive: true, force: true }); }
+});
+
+test('.mnv keeps the static worker when the deobfuscator is not enabled', async () => {
   const luauvmp = require('../src/luauvmp');
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mnv-cs-'));
   try {

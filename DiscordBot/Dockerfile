@@ -37,6 +37,32 @@ RUN /out/MoonsecDeobfuscator --self-test-keys \
     && /out/MoonsecDeobfuscator --self-test-return-bytecode /tmp/returns.luac \
     && rm -f /tmp/stack.luac /tmp/open.luac /tmp/returns.luac
 
+# Build the vendored MoonVeil 1.4.5 deobfuscator (MIT, upstream
+# prostone4/Moonveil-1.4.5-Deobfuscator). This is the family's real
+# deobfuscator: it dumps the VM program by running the submission under a `luau`
+# interpreter with a hook on the VM entry, then decompiles that dump. It is
+# published self-contained so the runtime image needs no .NET.
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS moonveil-build
+WORKDIR /src
+COPY MoonVeil/MoonVeil/MoonVeil.csproj ./MoonVeil/
+COPY MoonVeil/MoonVeil/ ./MoonVeil/
+# The project lists dump_prelude.luau and mock.luau explicitly, so the implicit
+# None glob is turned off rather than left to duplicate those two items.
+RUN dotnet publish MoonVeil/MoonVeil.csproj \
+    -c Release -r linux-x64 --self-contained true \
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+    -p:EnableDefaultNoneItems=false \
+    -o /out \
+    && test -s /out/MoonVeil \
+    && test -s /out/dump_prelude.luau \
+    && test -s /out/mock.luau
+
+# No arguments must be the usage exit (2), and must not execute anything.
+RUN set -eu; \
+    code=0; /out/MoonVeil >/tmp/moonveil-usage.txt 2>&1 || code=$?; \
+    test "$code" -eq 2; \
+    rm -f /tmp/moonveil-usage.txt
+
 FROM eclipse-temurin:17-jdk-jammy AS unluac-build
 WORKDIR /src/MoonSec
 COPY MoonSec/deps/unluac/source/ ./deps/unluac/source/
@@ -74,7 +100,11 @@ RUN set -eux; \
     curl -fsSL "https://github.com/luau-lang/luau/releases/download/${LUAU_VERSION}/luau-ubuntu.zip" -o /tmp/luau.zip; \
     echo '6a740240248e872815865a2cb03b0c327f24939478f1d0081a0540cdfd77fdaa  /tmp/luau.zip' | sha256sum -c -; \
     unzip -q /tmp/luau.zip -d /out; \
-    chmod 755 /out/luau-compile /out/luau-ast
+    for bin in luau luau-analyze luau-compile luau-ast luau-reduce; do \
+      if [ -f "/out/$bin" ]; then chmod 755 "/out/$bin"; fi; \
+    done; \
+    test -s /out/luau-compile; test -s /out/luau-ast; \
+    test -s /out/luau
 
 # Isolated Goofy Python dependencies; versions match the tested runtime.
 FROM python:3.11-slim-bookworm AS goofy-deps
@@ -102,6 +132,9 @@ ENV NODE_ENV=production \
     LUA_DECOMPILER_EXECUTABLE=/usr/local/bin/lua-decompiler \
     DARKLUA_EXECUTABLE=/usr/local/bin/darklua \
     LUAU_COMPILE_EXECUTABLE=/usr/local/bin/luau-compile \
+    MOONVEIL_EXECUTABLE=/app/tools/moonveil/MoonVeil \
+    MOONVEIL_CS_ENABLED=1 \
+    LUAU_BIN=/usr/local/bin/luau \
     HERCULES_PYTHON=/usr/bin/python3 \
     LUAST_PYTHON=/usr/bin/python3 \
     GOOFY_DEPS=/app/goofy-deps \
@@ -120,6 +153,12 @@ COPY --from=deobfuscation-tools --chown=node:node /out/darklua /usr/local/bin/da
 COPY --from=deobfuscation-tools --chown=node:node /out/lua-decompiler /usr/local/bin/lua-decompiler
 COPY --from=luau-tools --chown=node:node /out/luau-compile /usr/local/bin/luau-compile
 COPY --from=luau-tools --chown=node:node /out/luau-ast /usr/local/bin/luau-ast
+COPY --from=luau-tools --chown=node:node /out/luau /usr/local/bin/luau
+# The bot redirects the CLI's dump scratch space to a per-run directory
+# (MOONVEIL_WORKDIR); this tree and its `work` directory are for the default the
+# CLI falls back to, so an operator can run it by hand as `node`.
+COPY --from=moonveil-build --chown=node:node /out/ /app/tools/moonveil/
+RUN mkdir -p /app/tools/moonveil/work && chown -R node:node /app/tools/moonveil
 COPY --from=deobfuscation-tools --chown=node:node /out/licenses/ /app/licenses/
 COPY --chown=node:node DiscordBot/release-notes.json ./release-notes.json
 COPY --chown=node:node DiscordBot/src ./src
@@ -197,6 +236,10 @@ RUN set -eu; \
     node --input-type=module -e "const {clean}=await import('file:///app/tools/ArenaCleaner/src/cleaner.js'); if(!clean('return 1').ok || !clean('local x: number = 1;return x',{dialect:'luau'}).ok || !clean('local x <const> = 1;return x',{dialect:'lua54'}).ok) process.exit(1)"; \
     PYTHONPATH=/app/goofy-deps python3 -c "import lupa.lua52, lupa.lua54, luaparser"; \
     PYTHONPATH=/app/tools/LuauVMP python3 -m luauvmp --help >/dev/null; \
+    test -x /usr/local/bin/luau; test -s "$MOONVEIL_EXECUTABLE"; \
+    code=0; mo_out="$("$MOONVEIL_EXECUTABLE" 2>&1)" || code=$?; \
+    test "$code" -eq 2; \
+    node -e "const a=require('/app/src/moonveil-engine').availability(); if(!a.available) { console.error('MoonVeil unavailable: '+a.reason); process.exit(1); }"; \
     python3 -B -s -E /app/tools/Eatfuscator/inner_image.py --help >/dev/null; \
     test -s /app/tools/ExFuscator/decompile.py; \
     test -s /app/src/exfuscator-sandbox.py; \

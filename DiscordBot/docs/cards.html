@@ -146,7 +146,7 @@ Heuristic identification only; banners can be forged. Detection does not mean th
     <div class="card"><h2>Select Method</h2>
 <p>• <strong>Engine</strong> MoonVeil v1.4.5</p>
 <p>• <strong>Family</strong> MoonVeil</p>
-<p>• <strong>Dumper</strong> Arena Env, MoonVeil</p>
+<p>• <strong>Dumper</strong> Arena Env</p>
 <div class="gap"></div>
 <p class="block-title"><strong>Deobfuscation</strong></p>
 <blockquote>
@@ -155,7 +155,7 @@ Reconstructs source from the input and returns the cleaned file plus a report. I
 <div class="gap"></div>
 <p class="block-title"><strong>Dumper</strong></p>
 <blockquote>
-Observes what the VM does the way an environment logger does — MoonVeil, Luraph and SnowVeil have their own dumpers — and returns a trace and captured buffers, not recovered source.
+Observes what the VM does the way an environment logger does — Luraph and SnowVeil have dumpers of their own — and returns a trace and captured buffers, not recovered source. MoonVeil is a deobfuscator, so it lives under Deobfuscation.
 </blockquote>
 <div class="buttons"><span class="button primary">Deobfuscation</span><span class="button">Dumper</span><span class="button">Back to engines</span></div>
 <hr>
@@ -165,13 +165,18 @@ Observes what the VM does the way an environment logger does — MoonVeil, Lurap
     <div class="label">step 3 — Select Dumper</div>
     <div class="card"><h2>Select Dumper</h2>
 <p>• <strong>Engine</strong> MoonVeil v1.4.5</p>
-<p>• <strong>Dumper</strong> Arena Env, MoonVeil</p>
+<p>• <strong>Dumper</strong> Arena Env</p>
 <div class="gap"></div>
 <p class="block-title"><strong>Note</strong></p>
 <blockquote>
 A dumper records behaviour: the simulation never grants real file access, and a trace is not the original script. Only the dumper that matches this engine is enabled.
 </blockquote>
-<div class="buttons"><span class="button primary">Arena Env</span><span class="button">MoonVeil</span><span class="button disabled">Luraph</span><span class="button disabled">SnowVeil</span></div>
+<div class="gap"></div>
+<p class="block-title"><strong>Deobfuscation</strong></p>
+<blockquote>
+MoonVeil has no dumper: the vendored MoonVeil 1.4.5 CLI is a deobfuscator, and it is what <code>Deobfuscation</code> runs — it dumps the VM program by running the submission under a Luau interpreter, then decompiles that dump. The dumper here records behaviour and captured buffers only.
+</blockquote>
+<div class="buttons"><span class="button primary">Arena Env</span><span class="button disabled">Luraph</span><span class="button disabled">SnowVeil</span></div>
 <div class="buttons"><span class="button">Deobfuscation</span><span class="button">Back to engines</span></div>
 <hr>
 <p class="small">Lunaris</p></div>

@@ -72,7 +72,21 @@ function availability(env = process.env) {
   return { available: true, reason: null };
 }
 
-async function runMoonVeilRuntime(inputPath, outputPath, options = {}) {
+// Each run gets its own scratch directory (MOONVEIL_WORKDIR), but two runs at
+// once would still compete for the same CPU and interpreter, and the CLI is a
+// short-lived process: queueing keeps one submission from starving another.
+let runQueue = Promise.resolve();
+function exclusive(task) {
+  const next = runQueue.then(task, task);
+  runQueue = next.then(() => {}, () => {});
+  return next;
+}
+
+function runMoonVeilRuntime(inputPath, outputPath, options = {}) {
+  return exclusive(() => runMoonVeilRuntimeLocked(inputPath, outputPath, options));
+}
+
+async function runMoonVeilRuntimeLocked(inputPath, outputPath, options = {}) {
   if (!enabled(options.env || process.env)) {
     throw fail('MNV_RUNTIME_DISABLED', 'The MoonVeil runtime engine is not enabled on this host.');
   }
@@ -96,8 +110,8 @@ async function runMoonVeilRuntime(inputPath, outputPath, options = {}) {
   let created = false;
   try {
     await fs.promises.chmod(dir, 0o700);
-    // The CLI writes its dump scratch space next to its own binary; give it a
-    // writable copy of the work directory instead of the install tree.
+    // The CLI's dump scratch space is redirected into this run's directory, so
+    // one submission can never read the next one's dump or the install tree.
     const work = path.join(dir, 'work');
     await fs.promises.mkdir(work, { mode: 0o700 });
     const src = path.join(dir, 'input.lua');
@@ -117,6 +131,7 @@ async function runMoonVeilRuntime(inputPath, outputPath, options = {}) {
       DOTNET_NOLOGO: '1',
       DOTNET_CLI_TELEMETRY_OPTOUT: '1',
       LANG: 'C.UTF-8',
+      MOONVEIL_WORKDIR: work,
     };
     await (options.runProcess || runProcess)(command, args, {
       cwd: work, cleanupProcessGroup: true, timeoutMs, maxOutputBytes: 256 * 1024, env,
@@ -142,6 +157,8 @@ async function runMoonVeilRuntime(inputPath, outputPath, options = {}) {
     if (['ENOENT', 'EACCES'].includes(error.code)) throw fail('MNV_RUNTIME_UNAVAILABLE');
     throw fail('MNV_RUNTIME_FAILED', 'The MoonVeil runtime engine failed.');
   } finally {
+    // The run directory holds the copy of the input, the recovered source and
+    // the dump scratch space; all of it goes.
     await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 }

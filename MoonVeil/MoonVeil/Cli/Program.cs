@@ -35,7 +35,14 @@ internal static class Program
         string? output = null;
         for (int i = 1; i + 1 < args.Length; i++)
             if (args[i] == "-o") output = args[i + 1];
-        Result res = Driver.ProcessFile(input, Path.Combine(AppContext.BaseDirectory, "work"));
+        // Local change: the dump scratch directory can be redirected, so a
+        // supervisor can give every run its own instead of sharing the one next
+        // to the binary.
+        string? workOverride = Environment.GetEnvironmentVariable("MOONVEIL_WORKDIR");
+        string work = string.IsNullOrEmpty(workOverride)
+            ? Path.Combine(AppContext.BaseDirectory, "work")
+            : workOverride!;
+        Result res = Driver.ProcessFile(input, work);
         if (res.Code is null && Environment.GetEnvironmentVariable("TB") == "1")
             Console.Error.WriteLine(res.Error);
         if (res.Code is null)

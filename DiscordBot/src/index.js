@@ -934,15 +934,15 @@ async function handleHelpPage(interaction) {
 
 // Which dumper command each family button runs. A dumper observes behaviour,
 // so it is a separate promise from deobfuscation and gets its own panel.
+// MoonVeil is not here: its CLI is the family deobfuscator, and running it
+// under a dumper button would have mislabelled recovered source as a trace.
 const DUMPER_COMMANDS = new Map([
   ['dump', '.dump'],
-  ['mnv', '.mnv'],
   ['luraph', '.lph'],
   ['snowveil', '.snv'],
 ]);
 const DUMPER_MATCHES = new Map([
   ['dump', () => true],
-  ['mnv', (engineKey) => engineKey === 'mnv'],
   ['luraph', (engineKey) => engineKey === 'luraph'],
   ['snowveil', (engineKey) => engineKey === 'snowveil'],
 ]);
@@ -2169,9 +2169,14 @@ async function handleMessage(message) {
       result.reviewWarning = true;
       const count = toolResult.unmappedInstructions;
       const comments = toolResult.unhandledComments;
-      result.note = Number.isSafeInteger(count)
+      const counts = Number.isSafeInteger(count)
         ? `Unverified output: ${count} unmapped instruction(s) and ${toolResult.unresolvedDecryptions} unresolved string decryption(s) in the parsed program; ${comments || 0} unhandled comment(s) in the output. These counts do not establish completeness or equivalence.`
         : `Unverified output: ${comments || 0} unhandled comment(s) in the output; full-program diagnostics unavailable. Completeness and equivalence are not established.`;
+      // When the vendored deobfuscator was tried and failed, say so: the reader
+      // is looking at the static worker's partial lift, not MoonVeil's output.
+      result.note = toolResult.fallbackFrom === 'runtime'
+        ? `${counts} ${t('status_mnv_runtime_failed_first', lang)} (${toolResult.runtimeFailure || 'MNV_RUNTIME_FAILED'}).`
+        : counts;
     }
     const { prepareSourceAttachment } = require('./output-branding');
     const outgoing = await Promise.all([{path: resultPath, name: resultName}, ...extraFiles].map((item, i) =>

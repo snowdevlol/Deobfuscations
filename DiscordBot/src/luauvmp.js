@@ -7,17 +7,30 @@ async function runVmp(mode,inputPath,outputPath,options={}) {
   const root=path.resolve(process.env.TOOLS_ROOT||path.join(__dirname,'../..'));
   const engine=path.join(root,'LuauVMP');
   if(mode!=='mnv')throw fail('VMP_FAILED');
-  // The static engine is preferred: it never runs the input. When it is not
-  // installed, the vendored MoonVeil runtime engine can take over — but only if
-  // the operator enabled it, because that one executes the submission.
   const staticReady=process.platform==='linux'&&fs.existsSync('/usr/bin/prlimit')&&fs.existsSync('/usr/bin/python3.11')&&fs.existsSync(path.join(engine,'luauvmp','cli.py'));
-  if(!staticReady){
-    const runtime=require('./moonveil-engine');
-    if(runtime.availability().available){
+  // MoonVeil is a deobfuscator, not a trace printer: the vendored CLI recovers
+  // source, while the static worker can only lift the instructions whose
+  // meaning it could prove. So when the operator has enabled the CLI it runs
+  // first, and the static worker is the fallback — it never executes input.
+  const runtime=require('./moonveil-engine');
+  const runtimeAvailability=runtime.availability(options.env||process.env);
+  let runtimeFailure=null;
+  if(runtimeAvailability.available){
+    try{
       const result=await runtime.runMoonVeilRuntime(inputPath,outputPath,options);
-      return {...result,fallbackFrom:'static'};
+      return {...result,engine:'moonveil-runtime'};
+    }catch(error){
+      // A refused limit or a disabled engine is the caller's answer, not a
+      // reason to quietly try something else that runs the input differently.
+      if(['INPUT_LIMIT','OUTPUT_LIMIT','ETIMEDOUT','MNV_RUNTIME_DISABLED'].includes(error.code))throw error;
+      runtimeFailure=error.code||'MNV_RUNTIME_FAILED';
+      if(!staticReady)throw error;
     }
-    throw fail('VMP_UNAVAILABLE');
+  }
+  if(!staticReady){
+    const error=fail('VMP_UNAVAILABLE');
+    error.detail=runtimeAvailability.reason||runtimeFailure||'not-installed';
+    throw error;
   }
   if(path.resolve(inputPath)===path.resolve(outputPath)||fs.existsSync(outputPath))throw fail('VMP_FAILED');
   const data=await fs.promises.readFile(inputPath);
@@ -51,12 +64,16 @@ async function runVmp(mode,inputPath,outputPath,options={}) {
         }
       }
     } catch { /* Missing diagnostics must not make the output look verified. */ }
-    return {outputPath,size:bytes.length,provider:'local',reviewWarning:true,unhandledComments,unmappedInstructions,unresolvedDecryptions};
+    return {outputPath,size:bytes.length,provider:'local',reviewWarning:true,unhandledComments,unmappedInstructions,unresolvedDecryptions,
+      ...(runtimeFailure?{fallbackFrom:'runtime',runtimeFailure}:{})};
   } catch(e) {
     if(created)await fs.promises.rm(outputPath,{force:true}).catch(()=>{});
-    if(['INPUT_LIMIT','OUTPUT_LIMIT','ETIMEDOUT','VMP_UNAVAILABLE'].includes(e.code))throw e;
-    if(['ENOENT','EACCES'].includes(e.code))throw fail('VMP_UNAVAILABLE');
-    console.warn('[mnv] worker failure');throw fail('VMP_FAILED');
+    // Keep the reason the deobfuscator was skipped: the operator needs it to
+    // tell "the CLI is broken" apart from "the static worker gave up".
+    const annotate=error=>{if(runtimeFailure)error.runtimeFailure=runtimeFailure;return error;};
+    if(['INPUT_LIMIT','OUTPUT_LIMIT','ETIMEDOUT','VMP_UNAVAILABLE'].includes(e.code))throw annotate(e);
+    if(['ENOENT','EACCES'].includes(e.code))throw annotate(fail('VMP_UNAVAILABLE'));
+    console.warn('[mnv] worker failure');throw annotate(fail('VMP_FAILED'));
   } finally {await fs.promises.rm(dir,{recursive:true,force:true}).catch(()=>{});}
 }
 module.exports={runVmp};
