@@ -10,8 +10,7 @@
  */
 
 const { escapeMarkdown } = require('discord.js');
-const { withIcon } = require('./components');
-const { textMessage } = require('./v2');
+const { card, cardMessage, fact, block } = require('./card');
 
 const MAX_FINDINGS = 5;
 const MAX_EVIDENCE_PER_FINDING = 2;
@@ -44,29 +43,38 @@ function buildHostileAlert({ scan, userId, userTag, fileName, bytes, channelId, 
   const mentions = [];
   if (ownerId) mentions.push(`<@${ownerId}>`);
   if (roleId) mentions.push(`<@&${roleId}>`);
-  const header = mentions.length ? `${mentions.join(' ')}\n## ${withIcon('warn', 'Hostile file detected')}` : `## ${withIcon('warn', 'Hostile file detected')}`;
 
-  const lines = [header, ''];
-  lines.push(`**Submitted by:** <@${userId || '0'}>${userTag ? ` (${clip(userTag, 60)})` : ''}${channelId ? ` in <#${channelId}>` : ''}`);
-  lines.push(`**File:** \`${clip(fileName || 'input.lua', 80)}\` (${formatBytes(bytes)})`);
-  if (quarantine?.sha256) lines.push(`**SHA-256:** \`${quarantine.sha256}\``);
-  lines.push('');
-  lines.push('**What it tried to do:**');
-  for (const finding of (scan?.findings ?? []).slice(0, MAX_FINDINGS)) {
-    lines.push(`• **${clip(finding.category, 60)}** (${clip(finding.severity, 12)}) — ${clip(finding.detail, 100)}`);
+  // The alert is the same card as every other message: heading, who and what,
+  // the findings as a quoted block, then what was done about it.
+  const facts = [
+    fact('Submitted by:', `<@${userId || '0'}>${userTag ? ` (${clip(userTag, 60)})` : ''}${channelId ? ` in <#${channelId}>` : ''}`),
+    fact('File:', `\`${clip(fileName || 'input.lua', 80)}\` (${formatBytes(bytes)})`),
+  ];
+  if (quarantine?.sha256) facts.push(fact('SHA-256:', `\`${quarantine.sha256}\``));
+
+  const findings = (scan?.findings ?? []).slice(0, MAX_FINDINGS).map((finding) => {
+    const lines = [`• **${clip(finding.category, 60)}** (${clip(finding.severity, 12)}) — ${clip(finding.detail, 100)}`];
     for (const evidence of (finding.evidence ?? []).slice(0, MAX_EVIDENCE_PER_FINDING)) {
       lines.push(`  - line ${evidence.line}: \`${clip(evidence.snippet, 120)}\``);
     }
-  }
-  lines.push('');
-  lines.push(quarantine?.stored
-    ? `**Stored for review:** \`${clip(quarantine.id, 80)}\` — the file was saved and was not executed on the host.`
-    : '**Stored for review:** no — the copy could not be written; the details above are all the evidence.');
-  lines.push('');
-  lines.push('-# Detection is static. The sandbox never gives a target real file access, so nothing on disk was changed.');
+    return lines.join('\n');
+  });
+
+  facts.push(fact('Stored for review:', quarantine?.stored
+    ? `\`${clip(quarantine.id, 80)}\` — the file was saved and was not executed on the host.`
+    : 'no — the copy could not be written; the details above are all the evidence.'));
 
   return {
-    payload: textMessage(lines.join('\n')),
+    payload: cardMessage([card({
+      title: 'Hostile file detected',
+      tone: 'warn',
+      lead: mentions.length ? mentions.join(' ') : null,
+      facts,
+      blocks: [
+        block('What it tried to do', findings.join('\n') || '• no finding was recorded'),
+        block('Caution', 'Detection is static. The sandbox never gives a target real file access, so nothing on disk was changed.'),
+      ],
+    })]),
     allowedMentions: {
       parse: [],
       users: [ownerId, userId].filter(Boolean),

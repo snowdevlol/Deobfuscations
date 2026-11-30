@@ -33,8 +33,13 @@ test('long engine warnings do not hide the report or drop the warning',()=>{
  result.report=buildResultReport({detection:{status:'unknown'},toolKey:'hercules',result});
  const card=buildResultContainer(result,'en',t,['x.lua'])[0].toJSON();
  const displays=card.components.filter(c=>c.type===10);
- assert.equal(displays.length,2);assert.match(displays[0].content,/Result report/);assert.match(displays[1].content,/ENGINE WARNING/);
- assert.ok(displays.every(c=>c.content.length<=3900));assert.ok(displays[1].content.endsWith('…'));
+ // The heading and the facts come first, then the report block, then the note;
+ // a warning longer than one display is split, never dropped.
+ const text=displays.map(c=>c.content).join('\n');
+ assert.match(text,/Result report/);assert.match(text,/ENGINE WARNING/);
+ assert.ok(text.indexOf('Result report')<text.indexOf('ENGINE WARNING'),'the report stays above the warning');
+ assert.ok((text.match(/x/g)||[]).length>=5000,'the long warning is split, not truncated');
+ assert.ok(displays.every(c=>c.content.length<=3900));
 });
 test('size report describes exact bytes and does not present reduction as success',()=>{
  const {buildResultReport}=require('../src/result-report');

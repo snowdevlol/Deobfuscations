@@ -62,9 +62,10 @@ test('.ping answers with the measurements it can take', async () => {
   const { replies, text } = await run('.ping');
   assert.equal(replies.length, 1);
   assert.match(text, /Pong/);
-  assert.match(text, /Gateway 37 ms/);
-  assert.match(text, /round trip \d+ ms/);
-  assert.match(text, /up 2h 0m/);
+  // The ping is a card now: the same numbers as labelled rows.
+  assert.match(text, /\*\*Gateway\*\* 37 ms/);
+  assert.match(text, /\*\*Round trip\*\* \d+ ms/);
+  assert.match(text, /\*\*Uptime\*\* 2h 0m/);
 });
 
 test('.status lists the engines and their states', async () => {

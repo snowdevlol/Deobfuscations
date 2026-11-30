@@ -37,16 +37,19 @@ const attachmentMonitor = createDeletedAttachmentMonitor({guildId:config.guildId
   isEnabled: () => accessStore.isMonitorEnabled()});
 const { textMessage } = require('./v2');
 const { caseMessage, caseId } = require('./case-card');
+const { card, cardMessage, setCardBrand, fact: cardFact, block: cardBlock } = require('./card');
 const { blocksJob, createHostileScreen } = require('./hostile-screen');
 const { createCooldownStore } = require('./cooldown');
 const { createAbuseGuard, createAbuseDetector } = require('./abuse-guard');
-const { buildStatusReport, formatStatusReport, measurePing, formatPing, formatDuration } = require('./self-status');
+const { buildStatusReport, measurePing, formatDuration } = require('./self-status');
 const scriptHost = require('./script-host');
 const { t, DEFAULT_LANGUAGE, isSupportedLanguage } = require('./i18n');
 const { parseEmojiArgs, runEmojiCommand } = require('./emoji-command');
 const {
   IS_COMPONENTS_V2,
   buildProcessingContainer,
+  buildPingContainer,
+  buildStatusContainer,
   buildResultContainer,
   buildEmojiContainer,
   buildErrorContainer,
@@ -1169,17 +1172,16 @@ async function handleMessage(message) {
   if (await recordAbuse(message, 'flood', lang)) return;
 
   if (parsed.kind === 'ping') {
-    await safeReply(message, textMessage(formatPing(measurePing({
+    await safeReply(message, cardMessage(buildPingContainer(measurePing({
       client: message.client,
       receivedAt,
       queue: jobQueue,
-      cooldownMs: currentCooldownMs(),
-    }))));
+    }), lang, t, formatDuration)));
     return;
   }
 
   if (parsed.kind === 'status') {
-    await safeReply(message, textMessage(formatStatusReport(buildStatusReport())));
+    await safeReply(message, cardMessage(buildStatusContainer(buildStatusReport(), lang, t)));
     return;
   }
 
@@ -1235,11 +1237,20 @@ async function handleMessage(message) {
         return;
       }
       const summary = abuseGuard.summary();
-      await safeReply(message, textMessage(t('guard_status_summary', lang, {
-        tracked: summary.tracked,
-        muted: summary.muted,
-        permanent: summary.permanent,
-      })));
+      await safeReply(message, cardMessage([card({
+        title: t('card_title_guard', lang),
+        tone: 'warn',
+        facts: [
+          cardFact(t('card_row_tracked', lang), String(summary.tracked)),
+          cardFact(t('card_row_blocked', lang), String(summary.muted)),
+          cardFact(t('card_row_permanent', lang), String(summary.permanent)),
+        ],
+        blocks: [cardBlock(t('card_block_summary', lang), t('guard_status_summary', lang, {
+          tracked: summary.tracked,
+          muted: summary.muted,
+          permanent: summary.permanent,
+        }))],
+      })]));
     } catch { await sendError(message, t('guard_storage_error', lang), lang); }
     return;
   }
@@ -2154,6 +2165,9 @@ async function start() {
   });
   client.once('ready', (readyClient) => {
     console.log(`Deobfuscations bot ready as ${readyClient.user.tag}`);
+    // Every card signs itself with the bot's own name, so the footer is the
+    // account people are talking to rather than a constant in the source.
+    setCardBrand(readyClient.user.username);
     // The pack is already on the server: adopt it before the first reply, so no
     // one has to run `.emojis` to see icons.
     syncEmojiMap(readyClient, { guildId: config.guildId })
