@@ -557,6 +557,47 @@ function matchBoxRead(tokens, start, shape) {
 }
 
 /**
+ * Drop the parentheses the operand rewrite had to add.
+ *
+ * A decoded operand is written back as `(value)` only because the original text
+ * had no space to put it in (`b =(4534)` would otherwise read `b =4534repeat`).
+ * Once the chunk is being re-emitted with real spacing, that parenthesis is
+ * noise — but only where it is genuinely a group and not a call. `f(5)` is a
+ * call, `x = (5)` is a group, so the token on either side decides.
+ */
+const GROUP_BEFORE = new Set(['=', '(', '[', '{', ',', '+', '-', '*', '/', '%', '^', '..', '<', '<=',
+  '>', '>=', '==', '~=', 'and', 'or', 'not', '#', 'then', 'do', 'else', 'return', 'until', ';',
+  'if', 'while', 'repeat', 'local', 'end']);
+const GROUP_AFTER = new Set([',', ')', ']', '}', ';', '+', '-', '*', '/', '%', '^', '..', '<', '<=',
+  '>', '>=', '==', '~=', 'and', 'or', 'then', 'do', 'else', 'end', 'until', 'repeat', 'if', 'while',
+  'return', 'local']);
+
+function stripGroupedNumbers(source) {
+  const text = String(source ?? '');
+  const tokens = tokensWithPositions(text).map(item => item.token);
+  const out = [];
+  let changed = 0;
+  for (let i = 0; i < tokens.length; i += 1) {
+    const isGroup = tokens[i] === '(' && boxKey(tokens[i + 1]) !== null && tokens[i + 2] === ')';
+    if (isGroup) {
+      const before = out[out.length - 1] ?? '';
+      const after = tokens[i + 3] ?? '';
+      // `x - (-5)` would re-emit as `x--5`, which is a comment.
+      const signed = before === '-' || before === '+';
+      if (GROUP_BEFORE.has(before) && GROUP_AFTER.has(after) && !signed) {
+        out.push(tokens[i + 1]);
+        i += 2;
+        changed += 1;
+        continue;
+      }
+    }
+    out.push(tokens[i]);
+  }
+  if (!changed) return text;
+  return renderTokens(out);
+}
+
+/**
  * One statement per line, using a real Luau parse tree.
  *
  * `layout` above may only break at block boundaries, which leaves the body of
@@ -754,6 +795,7 @@ module.exports = {
   layout,
   structureLayout,
   collapseBoxes,
+  stripGroupedNumbers,
   layoutKeepsProgram,
   VERSION_RE,
 };

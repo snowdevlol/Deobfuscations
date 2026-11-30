@@ -242,6 +242,13 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
     code = boxed;
     collapsed = true;
   }
+  // The operand rewrite writes each value back as `(value)` because the text it
+  // lands in has no space to give. Re-emitting the chunk with real spacing
+  // makes that parenthesis noise, except where it is a call rather than a group.
+  const ungrouped = moonveil2.stripGroupedNumbers(code);
+  if (ungrouped !== code && sameRun(baseline, await runChunk(options, ungrouped, options.luau))) {
+    code = ungrouped;
+  }
   // Most readable first, and the un-collapsed body is still worth laying out if
   // the collapsed one cannot be.
   for (const base of collapsed ? [code, result.code] : [code]) {

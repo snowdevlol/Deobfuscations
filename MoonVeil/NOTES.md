@@ -169,6 +169,15 @@ rewritten, so the delivered file says `a[1][3](i, j + 1, k)` instead of
 `a[1][2][a[1][1]](i, j + 1, k)`. A chunk with two different shapes is left
 alone rather than guessed at.
 
+### The parentheses the rewrite had to add are dropped
+
+A decoded operand is written back as `(value)` only because the original text
+has no space for it (`b =(4534)repeat` would be a malformed number). Once the
+chunk is re-emitted with real spacing that group is noise, so it is dropped
+where the tokens on either side say it is a group rather than a call: `f(5)`
+stays, `x = (5)` becomes `x = 5`, and `x - (-5)` keeps its group because
+`x--5` is a comment. 854 of the 924 parentheses in `2.0.5-beta` go.
+
 ### The layout is a real parse
 
 `tree-sitter-luau` gives the statement boundaries a token scan cannot see, so

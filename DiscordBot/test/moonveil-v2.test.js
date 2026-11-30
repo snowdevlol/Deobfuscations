@@ -261,3 +261,12 @@ test('a chunk with no box declaration, or with two, is left alone', () => {
   assert.match(out, /d\[2\]\[d\[1\]\]/);
   assert.match(out, /e\[4\]\[e\[5\]\]/);
 });
+
+test('the parenthesis the rewrite needed is dropped once the chunk is re-spaced', () => {
+  // `b =(4534)repeat` needs the group because there is no space; with spacing
+  // there is no need for it.
+  assert.match(moonveil2.stripGroupedNumbers('local b =(4534)repeat b = b - 1 until b == 0'), /b = 4534 repeat/);
+  // A call is not a group, and `x - (-5)` would re-emit as `x--5`: a comment.
+  assert.equal(moonveil2.stripGroupedNumbers('return f(5)'), 'return f(5)');
+  assert.equal(moonveil2.stripGroupedNumbers('return x - (-5)'), 'return x - (-5)');
+});
