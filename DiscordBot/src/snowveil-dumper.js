@@ -1,7 +1,4 @@
 'use strict';
-
-const { validateLuau, formatLuau } = require('./lua-formatter');
-const { summariseLiterals } = require('./snowveil-text');
 /**
  * SnowVeil dumper.
  *
@@ -293,43 +290,35 @@ function capturePrelude() {
   // The sandbox hands scripts read-only library tables, exactly as Luau does, so
   // the hooks install themselves by shadowing the *globals* with copies that keep
   // every original member and override the few builders the decoder uses.
-  //
-  // Everything the hooks build with must be the *original* concat: the shadowed
-  // one would call back into the reporter, and the reporter would then capture its
-  // own hex, doubling the buffer until the report budget was gone. `busy` closes
-  // that loop from the other side.
-  return `local __snv_string_orig, __snv_table_orig = string, table
-local __snv = { chars = 0, concat = 0, chunks = 0, bytes = 0, biggest = 0, loads = 0, reported = 0, textReported = 0, busy = false }
+  return `local __snv = { chars = 0, concat = 0, chunks = 0, bytes = 0, biggest = 0, loads = 0, reported = 0, textReported = 0 }
 local function __snv_strings(text, limit)
   local out, count = {}, 0
-  for word in __snv_string_orig.gmatch(text, "[%g ]+") do
+  for word in string.gmatch(text, "[%g ]+") do
     if #word >= 6 then
-      out[#out + 1] = __snv_string_orig.sub(word, 1, 96)
+      out[#out + 1] = string.sub(word, 1, 96)
       count = count + 1
       if count >= limit then break end
     end
   end
-  return __snv_table_orig.concat(out, " | ")
+  return table.concat(out, " | ")
 end
 local function __snv_hex(text, count)
   local head = math.min(count or 16, #text)
   local out = {}
-  for index = 1, head do out[index] = __snv_string_orig.format("%02x", __snv_string_orig.byte(text, index)) end
-  return __snv_table_orig.concat(out)
+  for index = 1, head do out[index] = string.format("%02x", string.byte(text, index)) end
+  return table.concat(out)
 end
 local function __snv_ascii(text)
   local sample = math.min(256, #text)
   local printable = 0
   for index = 1, sample do
-    local byte = __snv_string_orig.byte(text, index)
+    local byte = string.byte(text, index)
     if byte >= 32 and byte <= 126 then printable = printable + 1 end
   end
   return math.floor(printable * 100 / sample)
 end
 local function __snv_note(text, kind)
-  if __snv.busy then return end
   if type(text) ~= "string" or #text < 2048 then return end
-  __snv.busy = true
   __snv.chunks = __snv.chunks + 1
   __snv.bytes = __snv.bytes + #text
   if #text > __snv.biggest then __snv.biggest = #text end
@@ -340,19 +329,19 @@ local function __snv_note(text, kind)
   local grew = #text > (__snv.growth or 0) + 512
   if grew then __snv.growth = #text end
   local worthReporting = __snv.reported == 0 or grew
-  if __snv.reported < 8 and worthReporting then
+  if __snv.reported < 6 and worthReporting then
     __snv.reported = __snv.reported + 1
     print("##SNV-CAP idx=" .. tostring(__snv.reported) .. " kind=" .. kind .. " size=" .. tostring(#text)
       .. " ascii=" .. tostring(ascii) .. " head=" .. __snv_hex(text) .. " strings=" .. __snv_strings(text, 6))
     -- A buffer that is essentially text is the payload's own decoding; carry the
     -- bytes out as hex so the trace never has to carry raw source.
-    if ascii >= 90 and #text >= 256 and __snv.textReported < 8 then
+    if ascii >= 90 and #text >= 256 and __snv.textReported < 6 then
       __snv.textReported = __snv.textReported + 1
-      print("##SNV-TEXT idx=" .. tostring(__snv.textReported) .. " hex=" .. __snv_hex(text, 196608))
+      print("##SNV-TEXT idx=" .. tostring(__snv.textReported) .. " hex=" .. __snv_hex(text, 131072))
     end
   end
-  __snv.busy = false
 end
+local __snv_string_orig, __snv_table_orig = string, table
 local __snv_string, __snv_table = {}, {}
 for __snv_key, __snv_value in __snv_string_orig do __snv_string[__snv_key] = __snv_value end
 for __snv_key, __snv_value in __snv_table_orig do __snv_table[__snv_key] = __snv_value end
@@ -393,7 +382,6 @@ if type(__snv_loadstring_orig) == "function" then
 end
 `;
 }
-
 function parseCapture(trace) {
   const captures = [];
   const pattern = /##SNV-CAP idx=(\d+) kind=([a-z]+) size=(\d+) ascii=(\d+) head=([0-9a-f]*) strings=([^\n"]*)/g;
@@ -435,26 +423,6 @@ function sourceScore(text) {
   return (text.match(/\blocal\b|\bfunction\b|\bend\b|\breturn\b|\bif\b|\bthen\b/g) || []).length;
 }
 
-/** A real decoded chunk uses these keywords constantly; an encoded blob almost never does. */
-const MIN_KEYWORDS = 4;
-const MIN_KEYWORDS_PER_KB = 2;
-
-/**
- * True when a captured buffer reads as script rather than as encoded payload.
- *
- * Printable is not enough: a base85 payload is printable, word-like and can even
- * contain the letters of `end` once in a hundred kilobytes. Measured on the
- * samples, decoded Lua carries 30–65 keywords per KiB while a payload carries
- * 0.01, so keyword density separates them cleanly.
- */
-function isSourceText(text) {
-  if (!text || text.length < 16) return false;
-  if (readableShare(text) < 0.95 || wordShare(text) < 0.7) return false;
-  const keywords = sourceScore(text);
-  if (keywords < MIN_KEYWORDS) return false;
-  return keywords / (text.length / 1024) >= MIN_KEYWORDS_PER_KB;
-}
-
 function tailHeadOverlap(existing, next) {
   const limit = Math.min(existing.length, next.length);
   for (let size = limit; size > 64; size -= 1) {
@@ -482,7 +450,13 @@ function assembleDecodedStream(blocks) {
   // The longest block that reads as script text is the best single window; a
   // shorter one is usually the same stream cut mid-way, so it only adds bytes
   // when its head continues the tail or it extends the whole prefix.
-  const pool = candidates.filter(isSourceText).sort((a, b) => b.length - a.length);
+  // A window only counts as text if it is printable and word-like; the strongest
+  // windows (script keywords) win, else the ones with at least one keyword. A
+  // base85 payload is printable and word-like but never scores, so it stays out.
+  const readable = candidates.filter(text => text.length >= 16
+    && readableShare(text) >= 0.95 && wordShare(text) >= 0.7 && sourceScore(text) >= 1);
+  const strong = readable.filter(text => sourceScore(text) >= 4);
+  const pool = (strong.length ? strong : readable).sort((a, b) => b.length - a.length);
   let stream = pool[0] || '';
   let used = stream ? 1 : 0;
   if (!stream) return { stream: '', folded: 0 };
@@ -615,39 +589,13 @@ async function dumpSnowveil(source, options = {}) {
   }
   const assembled = capture.text?.length ? assembleDecodedStream(capture.text) : { stream: '', folded: 0 };
   const decodedStream = assembled.stream;
-  // The carried text is the decoder's own output. A third of a decoded chunk can
-  // be encoded literals the wrapper carries around, so they are shortened inline
-  // (and kept verbatim for the appendix) before formatting: that is what turns a
-  // 129 KB single line into something a person can read. Parsing the result tells
-  // the reader whether it is a complete chunk or a fragment, without executing it.
-  const shortened = decodedStream.length ? summariseLiterals(decodedStream) : { text: '', literals: [] };
-  let decodedBody = shortened.text;
-  let decodedFormatted = false;
-  let decodedSyntax = null;
-  if (decodedStream.length >= 1024) {
-    try {
-      decodedBody = await formatLuau(decodedBody, { timeoutMs: 15000 });
-      decodedFormatted = true;
-    } catch { /* the shortened text is still shipped, unformatted */ }
-    try {
-      await validateLuau(decodedBody, { timeoutMs: 15000 });
-      decodedSyntax = 'valid';
-    } catch { decodedSyntax = 'incomplete'; }
-  }
   if (decodedStream) {
     sections.push('--');
     sections.push(`-- ── Decoded text observed in the sandbox (${decodedStream.length} bytes carried out)`);
-    const shown = decodedBody.slice(0, 3072).replace(/[^\x09\x0a\x0d\x20-\x7e]/g, '·');
+    const shown = decodedStream.slice(0, 3072).replace(/[^\x09\x0a\x0d\x20-\x7e]/g, '·');
     for (const line of shown.split(/\r?\n/)) {
       if (!line.trim()) continue;
       sections.push(`--   ${line.replace(/\t/g, '    ').slice(0, 200)}`);
-    }
-    if (decodedSyntax === 'valid') sections.push('--   syntax: valid Luau — this is the chunk the decoder handed back, not the original source');
-    else if (decodedSyntax === 'incomplete') sections.push('--   syntax: does not parse as one chunk; treat it as a fragment');
-    if (decodedFormatted) sections.push('--   formatted by the bundled formatter; the attachment holds the same text');
-    if (shortened.literals.length) {
-      const total = shortened.literals.reduce((sum, literal) => sum + literal.length, 0);
-      sections.push(`--   literals: ${shortened.literals.length} encoded literal(s) (${total} chars) shortened inline to "<literal #N: L chars>"; verbatim in the attachment`);
     }
     if (decodedStream.length > shown.length) sections.push(`--   … ${decodedStream.length - shown.length} further byte(s); the complete text is attached separately`);
     if (assembled.folded) sections.push(`--   ${assembled.folded} other block(s) repeated this text or did not continue it`);
@@ -671,9 +619,6 @@ async function dumpSnowveil(source, options = {}) {
     `    alphabet = ${alphabet ? alphabet.text.length : 'nil'},`,
     `    alphabetLiteralsDecoded = ${alphabetChunks.length},`,
     `    decodedTextBytes = ${decodedStream.length},`,
-    `    decodedTextSyntax = ${decodedSyntax ? `"${decodedSyntax}"` : 'nil'},`,
-    `    decodedTextLiterals = ${shortened.literals.length},`,
-    `    decodedTextFormatted = ${decodedFormatted},`,
     `    captureChunks = ${capture.captures.length},`,
     `    partial = ${!recovered || recovered.partial || !capture.ran},`,
     '}',
@@ -692,16 +637,10 @@ async function dumpSnowveil(source, options = {}) {
     alphabet: alphabet ? alphabet.text.length : null,
     alphabetLiteralsDecoded: alphabetChunks.length,
     decodedTextBytes: decodedStream.length,
-    decodedTextSyntax: decodedSyntax,
-    decodedTextLiterals: shortened.literals.length,
-    decodedTextFormatted: decodedFormatted,
     captureChunks: capture.captures.length,
     captureRan: capture.ran,
   };
-  return {
-    source: `${sections.join('\n')}\n${table.join('\n')}\n`, stats, warnings,
-    decodedStream, decodedSyntax, decodedBody, decodedLiterals: shortened.literals, decodedFormatted,
-  };
+  return { source: `${sections.join('\n')}\n${table.join('\n')}\n`, stats, warnings, decodedStream };
 }
 
 module.exports = {
@@ -717,7 +656,6 @@ module.exports = {
   parseCapture,
   assembleDecodedStream,
   sourceScore,
-  isSourceText,
   readableShare,
   wordShare,
   parseTextBlocks,

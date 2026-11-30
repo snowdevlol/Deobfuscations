@@ -698,16 +698,13 @@ async function runDump(inputPath, outputPath, options = {}) {
     let snowveilDecodedPath;
     if (outcome.decodedStream && outcome.decodedStream.length >= 1024) {
       const decodedPath = `${outputPath}.decoded.txt`;
-      // Readable body first (literals shortened, formatted), then every shortened
-      // literal verbatim, so the attachment loses nothing and reads as code.
-      const attachment = require('./snowveil-text').formatDecodedAttachment({
-        body: outcome.decodedBody || outcome.decodedStream,
-        literals: outcome.decodedLiterals || [],
-        bytes: outcome.decodedStream.length,
-        syntax: outcome.decodedSyntax,
-        formatted: outcome.decodedFormatted === true,
-      });
-      await fs.promises.writeFile(decodedPath, attachment, { encoding: 'utf8', mode: 0o600 });
+      const banner = [
+        '-- SnowVeil decoded text observed in the sandbox (Arena Env).',
+        `-- ${outcome.decodedStream.length} byte(s) carried out; this is a prefix of a larger stream, not recovered source.`,
+        '-- Do not execute it.',
+        '',
+      ].join('\n');
+      await fs.promises.writeFile(decodedPath, banner + outcome.decodedStream, { encoding: 'utf8', mode: 0o600 });
       snowveilDecodedPath = decodedPath;
     }
     return {
