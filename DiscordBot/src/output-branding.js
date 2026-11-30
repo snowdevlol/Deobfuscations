@@ -2,6 +2,7 @@
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { foldStringTables } = require('./strings-table-fold');
 // Every source file the bot hands back opens with this one plain line.
 const BANNER = '-- This File Deobfuscation With Arena Devs.';
 // Only source-producing deobfuscators are branded. Raw downloads, format/rename,
@@ -81,6 +82,13 @@ async function prepareSourceAttachment(item, engine, directory, index, maxBytes)
     encoding = 'latin1';
   }
   if (source.includes('\0')) return item;
+  // A chunk that looks its strings up in a table it builds is carrying them, not
+  // hiding them: `get(58383)` is the value the table already holds. The fold is
+  // offered here because this is where every source engine's file passes; it
+  // only applies when every key is present and the result still parses, and a
+  // file it does not change is delivered exactly as it came.
+  const folded = foldStringTables(source, { maxBytes: 4 * 1024 * 1024 });
+  if (folded.changed) source = folded.source;
   let branded = Buffer.from(brandSource(source, engine), encoding);
   if (rawBom) branded = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), branded]);
   if (branded.length > maxBytes) throw Object.assign(new Error('branded output exceeded limit'), {code:'OUTPUT_LIMIT'});
