@@ -8,7 +8,7 @@ namespace MoonVeil.Core.Bytecode;
 
 public static class Dump
 {
-    private static readonly Regex EntryRe = new(@"(?:=\(function|local function [A-Za-z_]\w*)\(([A-Za-z_]\w*),([A-Za-z_]\w*)\)\1=([A-Za-z_]\w*)\(\1\)");
+    private static readonly Regex EntryRe = new(@"(?:=\s*\(\s*function|local\s+function\s+[A-Za-z_]\w*)\s*\(\s*([A-Za-z_]\w*)\s*,\s*([A-Za-z_]\w*)\s*\)\s*\1\s*=\s*([A-Za-z_]\w*)\s*\(\s*\1\s*\)");
     private static readonly Regex ChunkRe = new(@"local\s+[\w,\s]+=\s*(?:type|getmetatable|pairs|bit32\s*\.\s*bxor)(?:\s*,\s*(?:type|getmetatable|pairs|bit32\s*\.\s*bxor)){3}");
 
     public static (string Pre, string Chunk) Split(string src)
