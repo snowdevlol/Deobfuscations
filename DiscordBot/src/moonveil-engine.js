@@ -444,6 +444,15 @@ async function runMoonVeilRuntimeLocked(inputPath, outputPath, options = {}) {
   // needs the interpreter but not the CLI.
   const banner = data.subarray(0, 4096).toString('latin1');
   const v2 = /MoonVeil\s+(2\.[0-9][0-9a-z.\-]*)/i.exec(banner);
+  // Two machines, two commands: `.mnv` is the 1.x dumper and `.mnv2` the 2.x
+  // reader, and each one says so when it is handed the other family instead of
+  // failing somewhere inside it.
+  if (options.mode === 'v2' && !v2) {
+    throw fail('MNV_V2_UNSUPPORTED', 'This file is not a MoonVeil 2.x chunk.');
+  }
+  if (options.mode === 'v1' && v2) {
+    throw fail('MNV_V1_WRONG_FAMILY', 'This is a MoonVeil 2.x chunk, not a 1.x one.');
+  }
   if (v2) {
     return runConstantsPass(data, outputPath, v2[1], { ...options, luau, maxOutput, prefix });
   }

@@ -15,14 +15,16 @@ const { runMoonVeilRuntime, availability } = require('./moonveil-engine');
 const fail = code => Object.assign(new Error(code), { code });
 
 async function runVmp(mode, inputPath, outputPath, options = {}) {
-  if (mode !== 'mnv') throw fail('VMP_FAILED');
+  if (mode !== 'mnv' && mode !== 'mnv2') throw fail('VMP_FAILED');
   const state = availability(options.env || process.env);
   if (!state.available) {
     const error = fail(state.reason === 'disabled' ? 'MNV_RUNTIME_DISABLED' : 'MNV_RUNTIME_UNAVAILABLE');
     error.detail = state.reason;
     throw error;
   }
-  return runMoonVeilRuntime(inputPath, outputPath, options);
+  // `.mnv` is the 1.x dumper and `.mnv2` is the 2.x reader: two machines, two
+  // commands. Each one refuses the other's files instead of failing inside it.
+  return runMoonVeilRuntime(inputPath, outputPath, { ...options, mode: mode === 'mnv2' ? 'v2' : 'v1' });
 }
 
 module.exports = { runVmp };

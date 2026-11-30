@@ -97,7 +97,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
-  '.luac', '.lbc', '.psu', '.ib2', '.hec', '.irv', '.gof', '.exf', '.phs', '.azt', '.mnv', '.eat', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
+  '.luac', '.lbc', '.psu', '.ib2', '.hec', '.irv', '.gof', '.exf', '.phs', '.azt', '.mnv', '.mnv2', '.eat', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
   '.dump', '.snv', '.exfenv', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier', '.xh', '.lph',
   // .25ms and .wyn were both added to commands.js without being registered here,
   // so the router treated them as ordinary chat and never dispatched them.
@@ -116,7 +116,7 @@ const DEOBF_DETECTION = [
 ];
 
 const FAMILY_TO_TOOL = new Map([
-  ['IronBrew 2', 'ironbrew2'], ['IronBrew', 'ironbrew2'], ['IronBrew-like', 'ironbrew2'], ['AZT', 'azt'], ['PHS1XO', 'phs1xo'], ['MoonVeil v1.4.5', 'mnv'], ['MoonVeil', 'mnv'], ['MoonVeil 2.x', 'mnv'], ['Luraph v14.3', 'luraph'], ['Luraph v14.7', 'luraph'], ['PSU', 'psu'], ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
+  ['IronBrew 2', 'ironbrew2'], ['IronBrew', 'ironbrew2'], ['IronBrew-like', 'ironbrew2'], ['AZT', 'azt'], ['PHS1XO', 'phs1xo'], ['MoonVeil v1.4.5', 'mnv'], ['MoonVeil', 'mnv'], ['MoonVeil 2.x', 'mnv2'], ['MoonVeil 2.x (beta)', 'mnv2'], ['Luraph v14.3', 'luraph'], ['Luraph v14.7', 'luraph'], ['PSU', 'psu'], ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
   ['Luast', 'luast'], ['Goofy', 'goofy'], ['Clyde', 'clyde'], ['MoonSec V2', 'moonsecv2'], ['MoonSec V3', 'moonsec'],
   ['LuaObfuscator', 'luaobfuscator'], ['ExFuscator', 'exfuscator'], ['IronVeil', 'ironveil'], ['77fuscator', 'f77'], ['rbx.lol', 'rbxlol'], ['Obscura', 'obscura'],
 ]);
@@ -126,7 +126,7 @@ const FAMILY_TO_TOOL = new Map([
 const engineForFamily = family => (typeof family === 'string' ? FAMILY_TO_TOOL.get(family) || null : null);
 
 const TOOL_COMMAND_FOR_KEY = new Map([
-  ['ironbrew2', '.ib2'], ['azt', '.azt'], ['phs1xo', '.phs'], ['mnv', '.mnv'], ['psu', '.psu'], ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
+  ['ironbrew2', '.ib2'], ['azt', '.azt'], ['phs1xo', '.phs'], ['mnv', '.mnv'], ['mnv2', '.mnv2'], ['psu', '.psu'], ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
   ['moonsecv2', '.ms2'], ['moonsec', '.ms3'], ['wearedevs', '.wrd'],
   ['luaobfuscator', '.lob'], ['exfuscator', '.exf'], ['ironveil', '.irv'], ['f77', '.77'], ['goofy', '.gof'], ['eat', '.eat'], ['xhider', '.xh'], ['luraph', '.lph'], ['25ms', '.25ms'], ['snowveil', '.snv'], ['wynfuscate', '.wyn'], ['obscura', '.obs'],
 ]);
@@ -332,6 +332,8 @@ function safeOutputName(inputName, outputExtension, suffix = '.deobfuscated') {
 function outputExtensionFor(tool, inputName) {
   if (tool?.key === 'eat') return '.lua';
   if (tool?.key === 'luau-bytecode' || tool?.key === 'mnv') return '.luau';
+  // 2.x is delivered as Lua source when the lift holds, so it is not a `.luau`.
+  if (tool?.key === 'mnv2') return '.lua';
   if (tool?.key === 'luac' || tool?.key === 'psu' || tool?.key === 'ironbrew2' || tool?.key === 'hercules' || tool?.key === 'exfuscator') return '.lua';
   return path.extname(String(inputName || '')).toLowerCase() === '.luau' ? '.luau' : tool.outputExtension;
 }
@@ -495,6 +497,7 @@ function userError(error, lang) {
   // `.obs` only speaks for the two Obscura shapes it can actually read. Saying
   // which ones, and pointing at the engines that may know the input, is the
   // answer; an "internal error" hid that behind a fault that never happened.
+  if (code === 'MNV_V1_WRONG_FAMILY') return t('err_mnv_wrong_family', resolvedLang, { right: '.mnv2' });
   if (code === 'MNV_RUNTIME_DISABLED') return t('err_mnv_runtime_disabled', resolvedLang);
   if (code === 'MNV_V2_UNSUPPORTED') {
     const version = typeof error?.detail === 'string' && error.detail.trim() ? error.detail.trim() : '2.x';
@@ -2220,7 +2223,7 @@ async function handleMessage(message) {
             ? `Partial static VM image analysis only, not recovered source; ${toolResult.xhiderMissing ?? 'unknown number of'} instructions have unresolved meanings. Image and constants are unverified. Do not execute the output.`
             : `XHider reconstruction did not produce a usable result (${toolResult.xhiderReason || 'unknown'}). The attached file is the unchanged input, not deobfuscated source. Do not execute it.`;
     }
-    if ((toolKey === 'mnv') && toolResult?.moonveilV2) {
+    if ((toolKey === 'mnv' || toolKey === 'mnv2') && toolResult?.moonveilV2) {
       // 2.x is not a VM dump: the pass reads the operands behind the chunk's
       // decoders and leaves the program itself alone. Saying "dumped the VM"
       // here would claim a reconstruction that did not happen.
@@ -2231,7 +2234,7 @@ async function handleMessage(message) {
       // from the build; `v2Note` holds that decision so it can be tested.
       const note = require('./moonveil-engine').v2Note(v2);
       result.note = t(note.key, lang, note.params);
-    } else if ((toolKey === 'mnv') && toolResult?.runtimeEngine) {
+    } else if ((toolKey === 'mnv' || toolKey === 'mnv2') && toolResult?.runtimeEngine) {
       // The MoonVeil CLI dumps the VM by running the submission under
       // luau. That is a different claim from a static reconstruction, and the
       // reply has to say so rather than reuse the static wording.

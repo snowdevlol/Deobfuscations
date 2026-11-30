@@ -190,13 +190,13 @@ const ENGINES = [
   ['ironbrew2', 'IronBrew 2'], ['azt', 'AZT'], ['phs1xo', 'PHS1XO'], ['rbxlol', 'Rbx.lol'],
   ['obscura', 'Obscura VM'], ['ironveil', 'IronVeil'], ['luraph', 'Luraph (experimental)'], ['25ms', '25ms (experimental)'],
   ['moonsecv2', 'MoonSec V2'], ['moonsec', 'MoonSec V3'], ['wearedevs', 'WeAreDevs'], ['luaobfuscator', 'LuaObfuscator'],
-  ['f77', '77Fuscator'], ['snowveil', 'SnowVeil'], ['mnv', 'MoonVeil v1.4.5'], ['wynfuscate', 'wYnFuscate'],
+  ['f77', '77Fuscator'], ['snowveil', 'SnowVeil'], ['mnv', 'MoonVeil v1.4.5'], ['mnv2', 'MoonVeil v2.x'], ['wynfuscate', 'wYnFuscate'],
 ];
 const ENGINE_LABELS = new Map(ENGINES);
 const ENGINE_GROUPS = [
   { title: 'Lua VMs', keys: ['hercules', 'luast', 'clyde', 'goofy', 'psu', 'exfuscator', 'eat', 'xhider'] },
   { title: 'Bytecode and payloads', keys: ['ironbrew2', 'azt', 'phs1xo', 'rbxlol', 'obscura', 'ironveil', 'luraph', '25ms'] },
-  { title: 'Modern families', keys: ['moonsecv2', 'moonsec', 'wearedevs', 'luaobfuscator', 'f77', 'snowveil', 'mnv', 'wynfuscate'] },
+  { title: 'Modern families', keys: ['moonsecv2', 'moonsec', 'wearedevs', 'luaobfuscator', 'f77', 'snowveil', 'mnv', 'mnv2', 'wynfuscate'] },
 ];
 
 // Which dumper serves which engine: a dumper observes what the VM does, it does
@@ -401,7 +401,7 @@ function helpSections(lang, t) {
     { title: t('help_category_bytecode', lang) || 'Bytecode', icon: 'bytecode', lines: [line('help_cmd_luac'), line('help_cmd_lbc')] },
     { title: t('help_category_vm', lang) || 'VM families', icon: 'vm', lines: [
       line('help_cmd_lob'), line('help_cmd_hec'), line('help_cmd_ib2'), line('help_cmd_irv'), line('help_cmd_lus'),
-      line('help_cmd_gof'), line('help_cmd_psu'), line('help_cmd_exf'), line('help_cmd_exfenv'), line('help_cmd_mnv'),
+      line('help_cmd_gof'), line('help_cmd_psu'), line('help_cmd_exf'), line('help_cmd_exfenv'), line('help_cmd_mnv'), line('help_cmd_mnv2'),
       line('help_cmd_eat'), line('help_cmd_xh'), line('help_cmd_lph'), line('help_cmd_phs'), line('help_cmd_azt'),
       line('help_cmd_obs'), line('help_cmd_obsc'),
     ] },

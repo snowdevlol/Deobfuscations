@@ -9,7 +9,8 @@ const TOOLS = Object.freeze({
   '.irv': { key: 'ironveil', label: 'IronVeil V1', outputExtension: '.lua', outputNote: 'Static IronVeil V1 deobfuscation; the input script is not executed' },
   '.azt': { key: 'azt', label: 'AZT (experimental)', outputExtension: '.txt', outputNote: 'Unverified static AST candidate; not original source' },
   '.phs': { key: 'phs1xo', label: 'PHS1XO (static)', outputExtension: '.lua', outputNote: 'Extracted literal payload; wrapper behavior and original source are unverified' },
-  '.mnv': { key: 'mnv', label: 'MoonVeil v1.4.4 / 1.4.5 (experimental)', outputExtension: '.luau', outputNote: 'MoonVeil analysis; output can be incomplete. The static engine never runs the input; the fallback CLI (opt-in) does.' },
+  '.mnv': { key: 'mnv', label: 'MoonVeil v1.4.4 / 1.4.5 (experimental)', outputExtension: '.luau', outputNote: 'MoonVeil 1.x only. Reads the VM program by dumping it under a luau hook; output can be incomplete.' },
+  '.mnv2': { key: 'mnv2', label: 'MoonVeil v2.x', outputExtension: '.lua', outputNote: 'MoonVeil 2.x only. Reads the instruction stream and writes the program back out as Lua source, proved by running it.' },
   '.eat': { key: 'eat', label: 'Eatfuscator (experimental)', outputExtension: '.txt', outputNote: 'Static unverified analysis or candidate; not complete source recovery.' },
   '.lph': { key: 'luraph', label: 'Luraph 14.3 / 14.7 (experimental)', outputExtension: '.luau', outputNote: 'Experimental candidate or partial behavior trace, or formatted/unchanged protected wrapper; results unverified.' },
   '.xh': { key: 'xhider', label: 'XHider (experimental)', outputExtension: '.txt', outputNote: 'Unverified candidate or unchanged input; behavior not guaranteed.' },
@@ -85,7 +86,7 @@ function parseCommand(content) {
   // `.emojis` manages the application's own emoji pack; it never touches an
   // attachment except the zip the user attaches to the message.
   if (/^\.emojis(?:\s|$)/i.test(text)) return { kind: 'emojis', argument: text.replace(/^\.emojis\s*/i, '') };
-  const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof|\.azt|\.phs|\.mnv|\.eat|\.lph|\.xh|\.exfenv|\.exf|\.lus|\.77|\.25ms|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.obs|\.obsc|\.dump|\.snv|\.rbx|\.wyn|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
+  const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof|\.azt|\.phs|\.mnv2|\.mnv|\.eat|\.lph|\.xh|\.exfenv|\.exf|\.lus|\.77|\.25ms|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.obs|\.obsc|\.dump|\.snv|\.rbx|\.wyn|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();

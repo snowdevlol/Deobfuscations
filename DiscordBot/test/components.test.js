@@ -56,7 +56,7 @@ test('selection groups the engines, keeps one style, and disables the suggestion
     .flatMap(row => row.components || []).find(button => button.custom_id.endsWith(':auto'));
   assert.equal(auto(noSuggestion).disabled, true, 'nothing is suggested for unknown input');
   assert.equal(auto(json).disabled, false, 'the named engine fills the suggestion');
-  for (const key of ['ironbrew2', 'azt', 'phs1xo', 'psu', 'goofy', 'exfuscator', 'eat', 'xhider', 'luraph', '25ms', 'snowveil', 'mnv']) {
+  for (const key of ['ironbrew2', 'azt', 'phs1xo', 'psu', 'goofy', 'exfuscator', 'eat', 'xhider', 'luraph', '25ms', 'snowveil', 'mnv', 'mnv2']) {
     assert.ok(list.some(button => button.custom_id.endsWith(`:${key}`)), key);
   }
   // One style for a choice and one for the suggestion: colour is a signal, and
