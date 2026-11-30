@@ -116,13 +116,13 @@ const DEOBF_DETECTION = [
 ];
 
 const FAMILY_TO_TOOL = new Map([
-  ['IronBrew 2', 'ironbrew2'], ['IronBrew', 'ironbrew2'], ['IronBrew-like', 'ironbrew2'], ['AZT', 'azt'], ['PHS1XO', 'phs1xo'], ['MoonVeil v1.4.5', 'mnv'], ['MoonVeil', 'mnv'], ['Luraph v14.3', 'luraph'], ['Luraph v14.7', 'luraph'], ['PSU', 'psu'], ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
+  ['IronBrew 2', 'ironbrew2'], ['IronBrew', 'ironbrew2'], ['IronBrew-like', 'ironbrew2'], ['AZT', 'azt'], ['PHS1XO', 'phs1xo'], ['MoonVeil v1.4.5', 'mnv'], ['MoonVeil', 'mnv'], ['MoonVeil 2.x', 'mnv'], ['Luraph v14.3', 'luraph'], ['Luraph v14.7', 'luraph'], ['PSU', 'psu'], ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
   ['Luast', 'luast'], ['Goofy', 'goofy'], ['Clyde', 'clyde'], ['MoonSec V2', 'moonsecv2'], ['MoonSec V3', 'moonsec'],
   ['LuaObfuscator', 'luaobfuscator'], ['ExFuscator', 'exfuscator'], ['IronVeil', 'ironveil'], ['77fuscator', 'f77'], ['rbx.lol', 'rbxlol'], ['Obscura', 'obscura'],
 ]);
 // The detector names a specific version when it can prove one ("MoonVeil
-// v1.4.5") and the plain family otherwise; the MoonVeil CLI is the only engine
-// for either, and it reads 1.3.1 through 1.4.5.
+// v1.4.5") and the plain family otherwise. `.mnv` reads both: 1.3.1 through
+// 1.4.5 through the CLI, and 2.x through its own constants pass.
 const engineForFamily = family => (typeof family === 'string' ? FAMILY_TO_TOOL.get(family) || null : null);
 
 const TOOL_COMMAND_FOR_KEY = new Map([
@@ -2205,7 +2205,19 @@ async function handleMessage(message) {
             ? `Partial static VM image analysis only, not recovered source; ${toolResult.xhiderMissing ?? 'unknown number of'} instructions have unresolved meanings. Image and constants are unverified. Do not execute the output.`
             : `XHider reconstruction did not produce a usable result (${toolResult.xhiderReason || 'unknown'}). The attached file is the unchanged input, not deobfuscated source. Do not execute it.`;
     }
-    if ((toolKey === 'mnv') && toolResult?.runtimeEngine) {
+    if ((toolKey === 'mnv') && toolResult?.moonveilV2) {
+      // 2.x is not a VM dump: the pass reads the operands behind the chunk's
+      // decoders and leaves the program itself alone. Saying "dumped the VM"
+      // here would claim a reconstruction that did not happen.
+      result.reviewWarning = true;
+      result.engine = `MoonVeil ${toolResult.moonveilV2.version}`;
+      result.note = toolResult.moonveilV2.layoutOnly
+        ? t('status_mnv_v2_layout', lang, { version: toolResult.moonveilV2.version })
+        : t('status_mnv_v2_constants', lang, {
+          inlined: toolResult.moonveilV2.inlined,
+          sites: toolResult.moonveilV2.sites,
+        });
+    } else if ((toolKey === 'mnv') && toolResult?.runtimeEngine) {
       // The MoonVeil CLI dumps the VM by running the submission under
       // luau. That is a different claim from a static reconstruction, and the
       // reply has to say so rather than reuse the static wording.

@@ -16,6 +16,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { runProcess } = require('./process-runner');
+const moonveil2 = require('./moonveil-v2');
 
 const TOOLS_ROOT = path.resolve(process.env.TOOLS_ROOT || path.join(__dirname, '../..'));
 const ENGINE_DIR = path.join(TOOLS_ROOT, 'MoonVeil');
@@ -119,14 +120,152 @@ function runMoonVeilRuntime(inputPath, outputPath, options = {}) {
   return exclusive(() => runMoonVeilRuntimeLocked(inputPath, outputPath, options));
 }
 
+/**
+ * Run two chunks under `luau` and report whether they behaved the same.
+ *
+ * Every 2.x chunk here is a server-side script, so running it in this sandbox
+ * is the only way to compare behaviour, and it is the same trade the 1.4.x
+ * dumper already makes: the engine is opt-in for exactly this reason. Output,
+ * diagnostics and exit status all have to match; paths and line numbers are
+ * stripped first, because the layout is what moves them.
+ */
+async function sameBehaviour(options, original, candidate, luau) {
+  if (!luau) return false;
+  const timeoutMs = Math.min(Number(options.timeoutMs) || 60000, 60000);
+  const dir = await fs.promises.mkdtemp(path.join(options.tmpDir || os.tmpdir(), 'moonveil-2x-run-'));
+  const normalize = text => String(text ?? '')
+    .replaceAll(dir, '<run>')
+    .replace(/\.lua(?::\d+)?/g, '.lua')
+    .replace(/^[^\n]*?:\d+:\s*/gm, '');
+  const runOne = async (name, body) => {
+    const file = path.join(dir, name);
+    await fs.promises.writeFile(file, body, { encoding: 'utf8', mode: 0o600 });
+    try {
+      const result = await (options.runProcess || runProcess)(luau, [file], {
+        cwd: dir,
+        timeoutMs,
+        maxOutputBytes: 1024 * 1024,
+        env: { PATH: [path.dirname(luau), '/usr/bin', '/bin'].join(path.delimiter), HOME: dir, TMPDIR: dir, LANG: 'C.UTF-8' },
+        cleanupProcessGroup: true,
+      });
+      return { code: 0, out: normalize(result?.stdout), err: normalize(result?.stderr) };
+    } catch (error) {
+      if (error?.code === 'ETIMEDOUT') return null;
+      return { code: error?.exitCode ?? 1, out: normalize(error?.stdout), err: normalize(error?.stderr) };
+    }
+  };
+  try {
+    const before = await runOne('original.lua', original);
+    const after = await runOne('laid-out.lua', candidate);
+    if (!before || !after) return false;
+    return before.code === after.code && before.out === after.out && before.err === after.err;
+  } finally {
+    await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/**
+ * The 2.x path, and what it claims.
+ *
+ * It asks the chunk's own decoders for the operands behind every
+ * `a.i[k] or a:j(...)` site and writes the same program with those operands
+ * spelled out. The program body is not executed: only the decoder closures run,
+ * and only with the literal arguments the chunk itself gives them. When a site
+ * cannot be read the run refuses — a half-rewritten dispatch is a broken file,
+ * not a deobfuscation.
+ */
+async function runConstantsPass(data, outputPath, version, options = {}) {
+  let source;
+  try {
+    source = new TextDecoder('utf-8', { fatal: true }).decode(data);
+  } catch {
+    throw fail('INVALID_UTF8');
+  }
+  const maxOutput = Math.min(Number(options.maxOutputBytes) || 8 * 1024 * 1024, 8 * 1024 * 1024);
+  // `runMoonVeilRuntime` already holds the run queue, so nothing here queues
+  // again: an inner wait would be waiting on the slot this call occupies.
+  let result;
+  try {
+    result = await moonveil2.deobfuscate2(source, {
+      luau: options.luau,
+      timeoutMs: options.timeoutMs,
+      runProcess: options.runProcess,
+      tmpDir: options.tmpDir,
+    });
+  } catch (error) {
+    if (error?.code === 'MNV_RUNTIME_UNAVAILABLE') throw error;
+    // Anything this pass cannot account for is the engine gap it always was,
+    // said with the same code the reply already knows how to phrase.
+    throw Object.assign(fail('MNV_V2_UNSUPPORTED', error?.message || `MoonVeil ${version}`), {
+      detail: version,
+      pass: typeof error?.detail === 'string' ? error.detail : null,
+    });
+  }
+  if (!result.complete) {
+    throw Object.assign(fail('MNV_V2_UNSUPPORTED', 'The 2.x pass could not read every operand.'), {
+      detail: version,
+      pass: `${result.inlined}/${result.sites} operands`,
+    });
+  }
+  // Laying the rewrite out is optional and must be proved, not assumed: a
+  // newline at a statement boundary is enough to change what a 2.x chunk does
+  // (the payload decoders are that brittle), and no token-level check can see
+  // it. So the laid-out file runs, and only if it behaves exactly like the
+  // upload does the reply carry it.
+  let code = result.code;
+  let formatted = false;
+  const laidOut = moonveil2.layout(code);
+  if (moonveil2.layoutKeepsProgram(code, laidOut)) {
+    const proof = await sameBehaviour(options, source, laidOut, options.luau);
+    if (proof) { code = laidOut; formatted = true; }
+  }
+  if (result.layoutOnly && !formatted) {
+    // Nothing was decoded, so laying the chunk out was the whole offer, and it
+    // could not be proved that the laid-out chunk is still the same program.
+    throw Object.assign(fail('MNV_V2_UNSUPPORTED', 'This 2.x build could not be laid out faithfully.'), {
+      detail: version,
+      pass: 'layout could not be proved',
+    });
+  }
+  const bytes = Buffer.from(`${code.trimEnd()}\n`, 'utf8');
+  if (bytes.length > maxOutput) throw fail('OUTPUT_LIMIT');
+  const handle = await fs.promises.open(outputPath, 'wx', 0o600);
+  try {
+    await handle.writeFile(bytes);
+  } catch (error) {
+    await fs.promises.rm(outputPath, { force: true }).catch(() => {});
+    throw error;
+  } finally {
+    await handle.close();
+  }
+  return {
+    outputPath,
+    size: bytes.length,
+    provider: 'local',
+    engine: 'moonveil-2x',
+    // The decoders that produced these operands were executed; the label has
+    // to keep saying a machine ran something.
+    runtimeEngine: true,
+    reviewWarning: true,
+    moonveilV2: {
+      version: result.version,
+      sites: result.sites,
+      inlined: result.inlined,
+      decoders: result.decoders,
+      // Nothing to decode is a fact about the build, not a failure: 2.0.12 and
+      // 2.0.26 spell their numbers out already, and the reply must say that the
+      // delivery there is the program laid out, not operands recovered.
+      layoutOnly: result.layoutOnly,
+      formatted,
+    },
+  };
+}
+
 async function runMoonVeilRuntimeLocked(inputPath, outputPath, options = {}) {
   if (!enabled(options.env || process.env)) {
     throw fail('MNV_RUNTIME_DISABLED', 'The MoonVeil runtime engine is not enabled on this host.');
   }
   const prefix = commandPrefix(options.env || process.env);
-  if (!prefix) {
-    throw fail('MNV_RUNTIME_UNAVAILABLE', 'The MoonVeil CLI is not built on this host.');
-  }
   const luau = luauBinary(options.env || process.env);
   if (!luau) {
     throw fail('MNV_RUNTIME_UNAVAILABLE', 'The MoonVeil runtime engine needs a `luau` interpreter on PATH.');
@@ -138,13 +277,18 @@ async function runMoonVeilRuntimeLocked(inputPath, outputPath, options = {}) {
   const maxOutput = Math.min(Number(options.maxOutputBytes) || 8 * 1024 * 1024, 8 * 1024 * 1024);
   const data = await fs.promises.readFile(inputPath);
   if (!data.length || data.length > maxInput || data.includes(0)) throw fail('INPUT_LIMIT');
-  // MoonVeil 2.x is a different machine: it compiles the script into a table
-  // of generated handler functions instead of a VM table this dumper can
-  // capture, so the 1.4.x CLI has nothing to hook. Say so before spending a
-  // process on a run that can only end in "no entry".
+  // MoonVeil 2.x is a different machine: the chunk is one `return ({ }):H()`
+  // whose operands are decoded lazily, so the 1.4.x CLI has no VM table to hook
+  // and no loader entry to land on. It is read by its own pass instead, which
+  // needs the interpreter but not the CLI.
   const banner = data.subarray(0, 4096).toString('latin1');
   const v2 = /MoonVeil\s+(2\.[0-9][0-9a-z.\-]*)/i.exec(banner);
-  if (v2) throw Object.assign(fail('MNV_V2_UNSUPPORTED', `MoonVeil ${v2[1]}`), { detail: v2[1] });
+  if (v2) {
+    return runConstantsPass(data, outputPath, v2[1], { ...options, luau, maxOutput, prefix });
+  }
+  if (!prefix) {
+    throw fail('MNV_RUNTIME_UNAVAILABLE', 'The MoonVeil CLI is not built on this host.');
+  }
 
   const dir = await fs.promises.mkdtemp(path.join(options.tmpDir || os.tmpdir(), 'moonveil-runtime-'));
   let created = false;
@@ -226,4 +370,4 @@ async function runMoonVeilRuntimeLocked(inputPath, outputPath, options = {}) {
   }
 }
 
-module.exports = { runMoonVeilRuntime, availability, commandPrefix, luauBinary, enabled, cliFailure, exitSummary, ENGINE_DIR };
+module.exports = { runMoonVeilRuntime, runConstantsPass, sameBehaviour, availability, commandPrefix, luauBinary, enabled, cliFailure, exitSummary, ENGINE_DIR };

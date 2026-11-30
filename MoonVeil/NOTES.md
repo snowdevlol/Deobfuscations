@@ -132,7 +132,44 @@ functions, one per handler, called through `H`. There is no loader entry of the
 the same file run under `luau` with the 1.4.5 prelude produces no `@@MVDUMP`
 layer because the hook never lands.
 
-The bot therefore refuses 2.x by name (`MNV_V2_UNSUPPORTED`, version read from
-the banner) before spending a process on it, and `.detect` reports
-`MoonVeil 2.x` as its own family so no engine is suggested for it. Reading the
-format needs a 2.x decompiler; a wider 1.x pattern does not help.
+### What the bot does with 2.x instead
+
+The 1.4.x decompiler still cannot read it, and a wider 1.x pattern does not
+help. What 2.x does expose is its operands: in the older builds every one is
+fetched through `a.i[k] or a:j(x, y, k)`, and `j`, `k`, `l`, `E`, `F`, `G` are
+pure functions of their literal arguments — `a.i[d] = bxor(b, K1) - bxor(c, K2)`
+and the like. `DiscordBot/src/moonveil-v2.js` parses the chunk, collects every
+such site, generates a `luau` probe that asks the chunk's **own** decoders for
+each value, writes each value back as a literal, and cuts the `:H(...)` call off
+before the probe runs: the decoder closures are called, the program body is not.
+
+Measured over the four published 2.x builds:
+
+| build | files | sites read | what comes back |
+|---|---|---|---|
+| `2.0.5-beta` | 1 | 924 / 924 | operands written back, runnable |
+| `2.0.12-beta` | 1 | 0 (literals already) | refused, layout could not be proved |
+| `2.0.15-beta` | 2 | 319 / 319, 331 / 331 | operands written back, runnable |
+| `2.0.26` | 3 | 0 (literals already) | 2 laid out and proved, 1 refused |
+
+The later builds stopped hiding operands — `{[0b11]=0b10}` is already a
+literal — so for them the pass has nothing to decode and only the layout is on
+offer. The layout is not assumed to be free. A newline is only ever placed at a
+statement boundary (`then`, `do`, `else`, `repeat`, `;`, before `end`/`until`),
+never inside an expression, because `f(x)` split after `f` is still a call while
+a split before a `(` can end a statement — Luau warns and compiles a different
+program. Even that is not enough on its own: `2.0.12-beta` decodes its payload
+correctly flat and fails with `unpack: data string too short` once the same
+tokens are broken across lines at statement boundaries only, with no token
+changed. So the shipped layout is proved by behaviour: the upload and the
+laid-out file are each run once under `luau`, and the rewrite goes out with the
+markup only if stdout, stderr and exit status match after paths and line numbers
+are stripped. The reply says those runs happened. When they do not match, the
+file is refused with `MNV_V2_UNSUPPORTED` and the version instead of being
+delivered as a layout that is not the same program.
+
+What that is: readable operands and line breaks where the program allows them,
+and a file that still runs. What it is not: a decompilation. The generated
+handlers, the boxed values (`{[1]=3,[3]=v}`), the flattened dispatch and the
+string pool stay as they are. `.detect` reports `MoonVeil 2.x` as its own family
+and offers `.mnv` for it, since that command is what reads it.

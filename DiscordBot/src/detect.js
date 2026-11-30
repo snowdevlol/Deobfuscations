@@ -47,7 +47,7 @@ function analyze(source) {
     add(`Luraph v${match[1]}`, 'banner');
   // 2.x is its own machine, not a newer 1.4.x: it compiles the script into a
   // table of generated handler functions instead of a dumpable VM table, so
-  // naming it "MoonVeil" would suggest the 1.4.x engine can read it.
+  // naming it "MoonVeil" would lose the version the pass reports back.
   if (/\b(?:generated|protected) using (?:the )?MoonVeil\b/i.test(comments))
     add(/\bMoonVeil\s+2\.\d/i.test(comments) ? 'MoonVeil 2.x'
       : /\bMoonVeil Obfuscator v1\.4\.5(?![\d.])/i.test(comments) ? 'MoonVeil v1.4.5' : 'MoonVeil', 'banner');

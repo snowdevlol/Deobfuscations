@@ -398,6 +398,6 @@ test('every MoonVeil the detector can name leads to the one Mnv engine', () => {
   const index = require('../src/index');
   assert.equal(index.engineForFamily('MoonVeil'), 'mnv');
   assert.equal(index.engineForFamily('MoonVeil v1.4.5'), 'mnv');
-  assert.equal(index.engineForFamily('MoonVeil 2.0.26'), null, 'an unproven variant is not guessed');
+  assert.equal(index.engineForFamily('MoonVeil 2.x'), 'mnv', '`.mnv` reads 2.x through its own pass');
   assert.equal(index.engineForFamily(undefined), null);
 });

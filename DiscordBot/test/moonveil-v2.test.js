@@ -1,0 +1,209 @@
+'use strict';
+
+// The 2.x pass reads operands through the chunk's own decoders. These tests
+// keep the two halves honest: the parts that can be checked without a process
+// (parsing, site detection, splicing, escaping), and one end-to-end run against
+// a real interpreter when the host has one.
+
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { runProcess } = require('../src/process-runner');
+
+const moonveil2 = require('../src/moonveil-v2');
+const engine = require('../src/moonveil-engine');
+
+const BANNER = '-- This script was generated using MoonVeil 2.0.test [https://moonveil.cc]\n';
+
+// A chunk of the same shape as the real ones: a machine table returned from a
+// `:H()` call, operands behind a cache-or-decode site, and a dispatcher that
+// compares against one of them.
+const CHUNK = `${BANNER}return ({
+  i = {},
+  j = function(self, b, c, d) self.i[d] = b - c return self.i[d] end,
+  run = function(a)
+    local b = a.i[7] or a:j(10, 3, 7)
+    local label = "low"
+    repeat
+      if b < 5 then
+        print(label)
+        return "low"
+      else
+        print(b)
+        return b
+      end
+    until false
+  end,
+  H = function(self) return self.run(self) end,
+}):H()
+`;
+
+function luauPath() {
+  const explicit = String(process.env.LUAU_BIN || '').trim();
+  if (explicit && fs.existsSync(explicit)) return explicit;
+  for (const dir of String(process.env.PATH || '').split(path.delimiter).filter(Boolean)) {
+    const candidate = path.join(dir, 'luau');
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+test('the version comes from the banner, and 1.x is not mistaken for 2.x', () => {
+  assert.equal(moonveil2.versionOf(BANNER), '2.0.test');
+  assert.equal(moonveil2.versionOf('-- This script was generated using MoonVeil 2.0.5-beta\n'), '2.0.5-beta');
+  assert.equal(moonveil2.versionOf('-- This script was generated using MoonVeil 1.4.5\n'), null);
+  assert.equal(moonveil2.versionOf('return 1\n'), null);
+});
+
+test('a cache-or-decode site is found, and other `or` shapes are left alone', () => {
+  const { table, sites } = moonveil2.collectDecodeSites(CHUNK);
+  assert.ok(table, 'the machine table is located');
+  assert.equal(sites.length, 1);
+  assert.equal(sites[0].decoder, 'j');
+  assert.deepEqual(sites[0].args, [10, 3, 7]);
+
+  // The cache key and the decoder key differ here, so this is some other
+  // construct and must not be spliced.
+  const other = 'return ({\n  i = {},\n  y = function(a) return a.i[1] or a:j(1, 2, 9) end,\n  H = function(self) return 1 end,\n}):H()\n';
+  assert.equal(moonveil2.collectDecodeSites(other).sites.length, 0);
+});
+
+test('inlined operands do not glue onto a neighbouring token', () => {
+  const source = 'return ({\n  i = {},\n  H = function(a) local b=a.i[3]or a:j(1,2,3)if b then return b end end,\n}):H()\n';
+  const { sites } = moonveil2.collectDecodeSites(source);
+  assert.equal(sites.length, 1);
+  const { code, inlined } = moonveil2.inlineConstants(source, sites, new Map([[0, { kind: 'N', literal: '951' }]]));
+  assert.equal(inlined, 1);
+  // Both neighbours are name characters, so the literal is parenthesised:
+  // `b=(951)if` parses, `b=951if` does not.
+  assert.match(code, /b=\(951\)if/);
+});
+
+test('decoded strings become Lua literals whatever bytes they carry', () => {
+  assert.equal(moonveil2.luaString('hello'), '"hello"');
+  assert.equal(moonveil2.luaString('a"b'), '"a\\"b"');
+  assert.equal(moonveil2.luaString('a\\b'), '"a\\\\b"');
+  assert.equal(moonveil2.luaString('\n\t'), '"\\n\\t"');
+  assert.equal(moonveil2.luaString('\x00\xff'), '"\\000\\255"');
+});
+
+test('a probe line is read back as the value it names, and junk is ignored', () => {
+  const sites = [{ decoder: 'j' }, { decoder: 'k' }];
+  const values = moonveil2.parseProbeOutput([
+    '0\tN\t-12',
+    '1\tS\t6869', // "hi"
+    '2\tN\t99', // out of range for two sites
+    'not-a-line',
+    '',
+  ].join('\n'), sites);
+  assert.equal(values.get(0).literal, '-12');
+  assert.equal(values.get(1).literal, '"hi"');
+  assert.equal(values.has(2), false);
+  assert.equal(values.size, 2);
+});
+
+test('the pass refuses a chunk whose operands cannot be read', async () => {
+  const error = await moonveil2.deobfuscate2(CHUNK, { luau: '' }).catch(caught => caught);
+  assert.equal(error.code, 'MNV_RUNTIME_UNAVAILABLE');
+});
+
+test('a chunk with no lazy operands is a layout, not a failure', async () => {
+  const source = `${BANNER}return ({\n  i = {},\n  H = function(self) return 0x2a end,\n}):H()\n`;
+  const result = await moonveil2.deobfuscate2(source, {});
+  assert.equal(result.layoutOnly, true);
+  assert.equal(result.sites, 0);
+  assert.equal(result.inlined, 0);
+  assert.equal(result.complete, true);
+  assert.equal(result.code, source);
+});
+
+test('a chunk with no machine table is refused with its version', async () => {
+  const error = await moonveil2.deobfuscate2(`${BANNER}print("not a machine")\n`, { luau: '/bin/true' })
+    .catch(caught => caught);
+  assert.equal(error.code, 'MNV_V2_UNSUPPORTED');
+});
+
+test('the layout only adds whitespace, and says so', () => {
+  const source = `${BANNER}return ({ j = function(a) local b=a.i[3]or a:j(10,3,7) if b<5 then print("low") else print(b) end end }):H()\n`;
+  const laid = moonveil2.layout(source);
+  assert.equal(moonveil2.layoutKeepsProgram(source, laid), true);
+  assert.match(laid, /if b < 5 then\n/);
+  // A statement boundary is where lines may end; an expression is not broken.
+  assert.doesNotMatch(laid, /b = a\.i\[3\] or\n/);
+});
+
+test('the pass rewrites every operand and reports what it read', async () => {
+  const calls = [];
+  const result = await moonveil2.deobfuscate2(CHUNK, {
+    luau: '/usr/bin/luau',
+    tmpDir: os.tmpdir(),
+    runProcess: async (command, args) => {
+      calls.push({ command, args });
+      return { code: 0, stdout: '0\tN\t7\n', stderr: '' };
+    },
+  });
+  assert.equal(result.complete, true);
+  assert.equal(result.inlined, 1);
+  assert.equal(result.sites, 1);
+  assert.deepEqual(result.decoders, ['j']);
+  assert.equal(calls.length, 1, 'one probe process, not one per site');
+  assert.match(result.code, /local b = 7\b/);
+  assert.doesNotMatch(result.code, /a\.i\[7\]/);
+});
+
+test('a probe that answers nothing is not reported as a deobfuscation', async () => {
+  const result = await moonveil2.deobfuscate2(CHUNK, {
+    luau: '/usr/bin/luau',
+    runProcess: async () => ({ code: 0, stdout: '', stderr: '' }),
+  });
+  assert.equal(result.complete, false);
+  assert.equal(result.inlined, 0);
+});
+
+test('the rewritten chunk still runs and prints what the original printed', async (t) => {
+  const luau = luauPath();
+  if (!luau) return t.skip('no luau interpreter on this host');
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mnv2-test-'));
+  try {
+    const before = path.join(dir, 'before.lua');
+    const after = path.join(dir, 'after.lua');
+    await fs.promises.writeFile(before, CHUNK);
+    const result = await moonveil2.deobfuscate2(CHUNK, { luau, runProcess });
+    await fs.promises.writeFile(after, result.code);
+    const first = await runProcess(luau, [before], { timeoutMs: 30000, maxOutputBytes: 65536 });
+    const second = await runProcess(luau, [after], { timeoutMs: 30000, maxOutputBytes: 65536 });
+    assert.equal(String(second.stdout), String(first.stdout));
+    assert.match(String(first.stdout), /\b7\b/);
+  } finally {
+    await fs.promises.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('the engine delivers the 2.x rewrite as a source file', async () => {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mnv2-run-'));
+  try {
+    const input = path.join(dir, 'in.lua');
+    const output = path.join(dir, 'out.lua');
+    // The host check insists on a real file; the process itself is stubbed, so
+    // this stands in for an installed interpreter.
+    const luau = path.join(dir, 'luau');
+    await fs.promises.writeFile(luau, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    await fs.promises.writeFile(input, CHUNK);
+    const result = await engine.runMoonVeilRuntime(input, output, {
+      env: { MOONVEIL_CS_ENABLED: '1', LUAU_BIN: luau },
+      // The CLI is irrelevant for 2.x, and the probe is stubbed: this test is
+      // about the plumbing, not about luau being installed.
+      runProcess: async () => ({ code: 0, stdout: '0\tN\t7\n', stderr: '' }),
+    });
+    assert.equal(result.engine, 'moonveil-2x');
+    assert.equal(result.moonveilV2.inlined, 1);
+    assert.equal(result.moonveilV2.sites, 1);
+    assert.equal(result.moonveilV2.layoutOnly, false);
+    const written = await fs.promises.readFile(output, 'utf8');
+    assert.match(written, /local b = 7\b/);
+  } finally {
+    await fs.promises.rm(dir, { recursive: true, force: true });
+  }
+});
