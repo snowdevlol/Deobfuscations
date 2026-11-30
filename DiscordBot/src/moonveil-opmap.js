@@ -27,28 +27,49 @@
 const fs = require('fs');
 const { parse, walk } = require('./moonveil-clean');
 
-/** The XOR + base64 + LZSS path, implemented directly from the chunk's own code. */
+/** Lua's `string.sub`, which clamps instead of wrapping past the ends. */
+function luaSub(bytes, first, last) {
+  const length = bytes.length;
+  let from = first < 0 ? length + first + 1 : first;
+  let to = last < 0 ? length + last + 1 : last;
+  from = Math.max(from, 1);
+  to = Math.min(to, length);
+  return from <= to ? bytes.subarray(from - 1, to) : bytes.subarray(0, 0);
+}
+
+/**
+ * base64 → LZSS, exactly as the chunk does it: a 2048-byte window that is
+ * trimmed with `string.sub(Y, -2048)`, and a match copied with
+ * `string.sub(Y, #Y - distance, … + length - 1)` — which **clamps**, so an
+ * overlapping match yields only the bytes that already exist rather than
+ * repeating. Getting that wrong changes the program from byte 29 on.
+ */
 function decodePayload(base64) {
   const raw = Buffer.from(base64.replace(/[^A-Za-z0-9+/=]/g, ''), 'base64');
-  const out = [];
-  let i = 0;
-  while (i < raw.length) {
-    const flags = raw[i++];
-    for (let bit = 0; bit < 8 && i <= raw.length; bit += 1) {
-      if ((flags >> bit) & 1) {
-        if (i < raw.length) out.push(raw[i++]);
-      } else if (i + 1 < raw.length) {
-        const word = (raw[i] << 8) | raw[i + 1];
-        i += 2;
+  const pieces = [];
+  let window = Buffer.alloc(0);
+  let index = 0;
+  while (index < raw.length) {
+    let flags = raw[index++];
+    for (let bit = 0; bit < 8; bit += 1) {
+      let piece = null;
+      if (flags & 1) {
+        if (index < raw.length) piece = raw.subarray(index, ++index);
+      } else if (index + 1 < raw.length) {
+        const word = (raw[index] << 8) | raw[index + 1];
+        index += 2;
         const distance = word >> 5;
         const length = (word & 31) + 3;
-        const start = out.length - distance;
-        for (let k = 0; k < length; k += 1) out.push(out[start + k]);
+        piece = luaSub(window, window.length - distance, window.length - distance + length - 1);
       }
-      if (out.length > 2048) out.splice(0, out.length - 2048);
+      flags >>= 1;
+      if (piece) {
+        pieces.push(piece);
+        window = luaSub(Buffer.concat([window, piece]), -2048, window.length + piece.length);
+      }
     }
   }
-  return Buffer.from(out);
+  return Buffer.concat(pieces);
 }
 
 /** The literal the chunk hands to `a.n` — the XOR'd, base64'd program. */

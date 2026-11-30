@@ -458,3 +458,38 @@ Reading the builders settles what each stage is, rather than what it looks like:
 So `a:C(a:p(a:n(literal)))` is: base64 → LZSS → program, and the 929/1658
 split is exactly that. `H` wires all five stages once, then calls
 `a:f()(...)`, and `f` is the one line that feeds the literal in.
+
+### The LZSS match clamps, and that changes the program
+
+The decompressor copies a match with `string.sub(Y, #Y - distance, … + length - 1)`.
+Lua clamps a `string.sub` range, so a match that would overlap the data it is
+producing yields **only the bytes that already exist** — it does not repeat them
+the way a conventional LZSS decoder does. Decoding it the conventional way gets
+the first 28 bytes right and then quietly disagrees: byte 29 comes out `00`
+where the machine holds `03`, and everything after is shifted.
+
+The check that catches it is dumping `c[2][3]` out of the running interpreter,
+at its entry, and comparing: the program is
+
+```
+sha256 330ef32c3028ad314c4e1728c6cd07f106efb528ff22e62d2846925c3fe069e7
+```
+
+With the clamp implemented, the decoder reproduces that exactly, and
+`test/moonveil-opmap.test.js` pins the hash.
+
+### Running a program of our own
+
+`c[2][3]` is the program cell. Handing the interpreter a different string there
+runs a different program — the whole chunk stays as it is:
+
+```lua
+__PROG = "<bytes>"
+-- at the top of A:
+if type(c[2]) == "table" and type(c[2][3]) == "string" and #c[2][3] == 1658 then
+  c[2][3] = __PROG
+end
+```
+
+Verified by feeding the program back in and getting the same sixteen lines out.
+That is the lever for naming opcodes: change one instruction, watch what moves.

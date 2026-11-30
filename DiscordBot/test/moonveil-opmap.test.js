@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const crypto = require('node:crypto');
 const { decodePayload, payloadLiteral, varint, dispatchTree, disassemble, shapeOf } = require('../src/moonveil-opmap');
 
 const sample = path.join(__dirname, '..', '..', 'MoonVeil', 'samples', '2.0.5-beta-d08ee75a.deob.lua');
@@ -21,6 +22,19 @@ test('the payload decodes to the program the interpreter runs', () => {
   const bytes = decodePayload(payloadLiteral(source));
   assert.equal(bytes.length, 1658);
   assert.deepEqual([...bytes.subarray(0, 10)], [1, 3, 0, 0, 8, 99, 1, 0, 1, 95]);
+  // Dumped out of the running machine (`c[2][3]` at the interpreter's entry),
+  // so this is the program as the VM holds it, not as a decoder hopes.
+  assert.equal(
+    crypto.createHash('sha256').update(bytes).digest('hex'),
+    '330ef32c3028ad314c4e1728c6cd07f106efb528ff22e62d2846925c3fe069e7',
+  );
+});
+
+test('an LZSS match clamps instead of repeating, which is what the chunk does', () => {
+  // flags 0b00000010: one match, then literals; distance 1, length 6 at the
+  // start of an empty window yields nothing at all, exactly like string.sub.
+  const stream = Buffer.from([0x02, 0x00, 0x21, 0x41]);
+  assert.deepEqual([...decodePayload(stream.toString('base64'))], [0x41]);
 });
 
 test('a varint is seven bits at a time, low group first', () => {
@@ -59,7 +73,7 @@ test('the first instructions of the sample disassemble exactly as the machine de
     [16, 29, [2, 0, 3, 2]],
     [21, 95, [3, 2]],
     [24, 218, [4, 0]],
-    [27, 32, [0, 0, 8]],
+    [27, 32, [3, 0, 0]],
   ]);
 });
 
