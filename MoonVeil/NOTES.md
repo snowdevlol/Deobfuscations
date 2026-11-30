@@ -442,3 +442,19 @@ instructions of the sample come out as
 opcode ranges (`122 → 238`, `123 → 196`) that a careless interval walk gets
 wrong. What is still missing is the meaning of each opcode: the handlers are
 not named yet, so the listing is an address space, not source.
+
+### Naming the pipeline for what it is
+
+Reading the builders settles what each stage is, rather than what it looks like:
+
+| builder | helpers it closes over | what it is |
+| --- | --- | --- |
+| `a:m` (1259) | `gsub`, `char` | base64 **decoder** |
+| `a:n` (1184) | calls `a:m` | the same decoder, as a stage |
+| `a:o` (3923) | `concat`, `byte`, `band`, `sub`, `unpack`, `rshift` | LZSS **decompressor**, 2048-byte window |
+| `a:p` (1615) | calls `a:o` | that decompressor, as a stage |
+| `a:C` (1486) | the eighteen helpers | the VM **constructor** |
+
+So `a:C(a:p(a:n(literal)))` is: base64 → LZSS → program, and the 929/1658
+split is exactly that. `H` wires all five stages once, then calls
+`a:f()(...)`, and `f` is the one line that feeds the literal in.
