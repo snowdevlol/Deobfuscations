@@ -207,3 +207,29 @@ test('the engine delivers the 2.x rewrite as a source file', async () => {
     await fs.promises.rm(dir, { recursive: true, force: true });
   }
 });
+
+test('the structural layout puts one statement per line and indents blocks', () => {
+  const source = 'return ({\n  r = function(a) local b = 1 if b > 0 then a.x = b else a.y = b end '
+    + 'while b < 9 do b = b + 1 end repeat b = b - 1 until b == 0 return b end,\n}):H(...)\n';
+  const laid = moonveil2.structureLayout(source);
+  assert.notEqual(laid, null);
+  assert.equal(moonveil2.layoutKeepsProgram(source, laid), true);
+  const lines = laid.split('\n').map(line => line.trimEnd());
+  // Statements inside a block get their own line, one level deeper than the
+  // `if` that owns them, and `end` comes back out to that level.
+  assert.ok(lines.includes('  local b = 1'));
+  assert.ok(lines.includes('  if b > 0 then'));
+  assert.ok(lines.includes('    a.x = b'));
+  assert.ok(lines.includes('  else'));
+  assert.ok(lines.includes('  end'));
+  assert.ok(lines.includes('  while b < 9 do'));
+  assert.ok(lines.includes('    b = b + 1'));
+  assert.ok(lines.includes('  until b == 0'));
+  // A long expression is never split; only statements are.
+  assert.equal(lines.includes('    b = b + 1'), true);
+  assert.equal(moonveil2.structureLayout('return f(a,\n b)'), 'return f(a, b)\n');
+});
+
+test('the structural layout gives up on a chunk that does not parse', () => {
+  assert.equal(moonveil2.structureLayout('return ({ '), null);
+});

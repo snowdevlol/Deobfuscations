@@ -433,6 +433,111 @@ function layout(source) {
   return lines.join('\n') + '\n';
 }
 
+/**
+ * One statement per line, using a real Luau parse tree.
+ *
+ * `layout` above may only break at block boundaries, which leaves the body of
+ * every block on one long line. The statement boundaries it cannot see are the
+ * ones a parser can: a `block` node's children are whole statements, and a
+ * `;`-separated run inside a block is several of them. Nothing is ever broken
+ * inside an expression, because nothing outside a `block` is marked.
+ *
+ * Returns null when the chunk does not parse, so the caller keeps the token
+ * layout instead of guessing.
+ */
+function structureLayout(source) {
+  const text = String(source ?? '');
+  let tree;
+  try {
+    tree = luauParser().parse(text);
+  } catch {
+    return null;
+  }
+  if (!tree || tree.rootNode.hasError) return null;
+
+  const breaks = new Map();
+  const mark = (offset, depth) => {
+    if (!breaks.has(offset)) breaks.set(offset, Math.max(0, depth));
+  };
+  const walkBlock = (block, depth) => {
+    for (const statement of block.namedChildren) {
+      mark(statement.startIndex, depth);
+      walkNode(statement, depth);
+    }
+  };
+  const walkNode = (node, depth) => {
+    for (const child of node.children) {
+      switch (child.type) {
+        case 'block':
+          walkBlock(child, depth + 1);
+          break;
+        case 'elseif_statement':
+        case 'else_statement':
+          // `elseif`/`else` sit at the level of their `if`, and their own body
+          // is one level deeper.
+          mark(child.startIndex, depth);
+          walkNode(child, depth);
+          break;
+        case 'end':
+        case 'until':
+          mark(child.startIndex, depth);
+          break;
+        default:
+          walkNode(child, depth);
+      }
+    }
+  };
+  for (const statement of tree.rootNode.namedChildren) {
+    mark(statement.startIndex, 0);
+    walkNode(statement, 0);
+  }
+
+  return emitTokens(text, offsetOfToken => breaks.get(offsetOfToken));
+}
+
+/** The Luau grammar, loaded once. */
+let parserCache = null;
+function luauParser() {
+  if (parserCache) return parserCache;
+  const Parser = require('tree-sitter');
+  const Luau = require('tree-sitter-luau');
+  parserCache = new Parser();
+  parserCache.setLanguage(Luau);
+  return parserCache;
+}
+
+/**
+ * Re-emit the tokens of `source` with the spacing this file already uses, and
+ * a line break wherever `depthAt(offset)` returns a depth for the next token.
+ */
+function emitTokens(source, depthAt) {
+  const list = tokensWithPositions(source);
+  const lines = [];
+  let line = '';
+  let indent = 0;
+  const flush = () => {
+    if (line.trim()) lines.push('  '.repeat(Math.max(0, indent)) + line.trim());
+    line = '';
+  };
+  for (let i = 0; i < list.length; i += 1) {
+    const { token, start } = list[i];
+    const previous = list[i - 1]?.token ?? '';
+    const beforePrevious = list[i - 2]?.token ?? '';
+    const depth = depthAt(start);
+    if (depth !== undefined) {
+      flush();
+      indent = depth;
+    }
+    const unary = (token === '+' || token === '-') && (i === 0 || UNARY_CONTEXT.has(previous));
+    const compact = NO_SPACE_BEFORE.has(token) || NO_SPACE_AFTER.has(previous) || unary
+      || (previous === '+' || previous === '-') && (i < 2 || UNARY_CONTEXT.has(beforePrevious));
+    if (line && !compact) line += ' ';
+    line += token;
+  }
+  flush();
+  return lines.join('\n') + '\n';
+}
+
 function tokensWithPositions(source) {
   const text = String(source ?? '');
   const out = [];
@@ -517,6 +622,7 @@ module.exports = {
   tokensWithPositions,
   semanticSignature,
   layout,
+  structureLayout,
   layoutKeepsProgram,
   VERSION_RE,
 };

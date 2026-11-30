@@ -133,10 +133,12 @@ async function sameBehaviour(options, original, candidate, luau) {
   if (!luau) return false;
   const timeoutMs = Math.min(Number(options.timeoutMs) || 60000, 60000);
   const dir = await fs.promises.mkdtemp(path.join(options.tmpDir || os.tmpdir(), 'moonveil-2x-run-'));
-  const normalize = text => String(text ?? '')
-    .replaceAll(dir, '<run>')
-    .replace(/\.lua(?::\d+)?/g, '.lua')
-    .replace(/^[^\n]*?:\d+:\s*/gm, '');
+  // Line numbers and the file name are the only things that differ between two
+  // spellings of one program, so they are what the comparison ignores.
+  const normalize = (text, file) => String(text ?? '')
+    .split(file).join('<chunk>')
+    .replace(/<chunk>:\d+/g, '<chunk>')
+    .replace(/^\s+/gm, '');
   const runOne = async (name, body) => {
     const file = path.join(dir, name);
     await fs.promises.writeFile(file, body, { encoding: 'utf8', mode: 0o600 });
@@ -145,13 +147,22 @@ async function sameBehaviour(options, original, candidate, luau) {
         cwd: dir,
         timeoutMs,
         maxOutputBytes: 1024 * 1024,
-        env: { PATH: [path.dirname(luau), '/usr/bin', '/bin'].join(path.delimiter), HOME: dir, TMPDIR: dir, LANG: 'C.UTF-8' },
+        env: {
+          PATH: [path.dirname(luau), '/usr/bin', '/bin'].join(path.delimiter),
+          HOME: dir,
+          TMPDIR: dir,
+          LANG: 'C.UTF-8',
+        },
         cleanupProcessGroup: true,
       });
-      return { code: 0, out: normalize(result?.stdout), err: normalize(result?.stderr) };
+      return { code: 0, out: normalize(result?.stdout, file), err: normalize(result?.stderr, file) };
     } catch (error) {
       if (error?.code === 'ETIMEDOUT') return null;
-      return { code: error?.exitCode ?? 1, out: normalize(error?.stdout), err: normalize(error?.stderr) };
+      return {
+        code: error?.exitCode ?? 1,
+        out: normalize(error?.stdout, file),
+        err: normalize(error?.stderr, file),
+      };
     }
   };
   try {
@@ -207,17 +218,25 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
       pass: `${result.inlined}/${result.sites} operands`,
     });
   }
-  // Laying the rewrite out is optional and must be proved, not assumed: a
-  // newline at a statement boundary is enough to change what a 2.x chunk does
-  // (the payload decoders are that brittle), and no token-level check can see
-  // it. So the laid-out file runs, and only if it behaves exactly like the
-  // upload does the reply carry it.
+  // Both steps are rewrites, and a rewrite is only worth anything if it is the
+  // same program. Operand decoding is checked first: the values come out of the
+  // chunk's own decoders, but what is written back still has to behave like the
+  // upload. Then the layouts, one at a time, most readable first.
   let code = result.code;
   let formatted = false;
-  const laidOut = moonveil2.layout(code);
-  if (moonveil2.layoutKeepsProgram(code, laidOut)) {
-    const proof = await sameBehaviour(options, source, laidOut, options.luau);
-    if (proof) { code = laidOut; formatted = true; }
+  if (code !== source && !(await sameBehaviour(options, source, code, options.luau))) {
+    throw Object.assign(fail('MNV_V2_UNSUPPORTED', 'This 2.x build did not survive its own operand rewrite.'), {
+      detail: version,
+      pass: 'decoded operands changed the program',
+    });
+  }
+  for (const candidate of [moonveil2.structureLayout(code), moonveil2.layout(code)]) {
+    if (!candidate) continue;
+    if (!moonveil2.layoutKeepsProgram(code, candidate)) continue;
+    if (!(await sameBehaviour(options, source, candidate, options.luau))) continue;
+    code = candidate;
+    formatted = true;
+    break;
   }
   if (result.layoutOnly && !formatted) {
     // Nothing was decoded, so laying the chunk out was the whole offer, and it

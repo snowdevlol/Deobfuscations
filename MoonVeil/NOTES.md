@@ -145,31 +145,38 @@ before the probe runs: the decoder closures are called, the program body is not.
 
 Measured over the four published 2.x builds:
 
-| build | files | sites read | what comes back |
+| build | files | operands read | what comes back |
 |---|---|---|---|
-| `2.0.5-beta` | 1 | 924 / 924 | operands written back, runnable |
-| `2.0.12-beta` | 1 | 0 (literals already) | refused, layout could not be proved |
-| `2.0.15-beta` | 2 | 319 / 319, 331 / 331 | operands written back, runnable |
-| `2.0.26` | 3 | 0 (literals already) | 2 laid out and proved, 1 refused |
+| `2.0.5-beta` | 1 | 924 / 924 | rewritten, one statement per line |
+| `2.0.12-beta` | 1 | 0 (literals already) | refused: no layout could be proved |
+| `2.0.15-beta` | 2 | 319 / 319, 331 / 331 | rewritten in its original line, no reflow |
+| `2.0.26` | 3 | 0 (literals already) | all three laid out and proved |
 
 The later builds stopped hiding operands — `{[0b11]=0b10}` is already a
 literal — so for them the pass has nothing to decode and only the layout is on
-offer. The layout is not assumed to be free. A newline is only ever placed at a
-statement boundary (`then`, `do`, `else`, `repeat`, `;`, before `end`/`until`),
-never inside an expression, because `f(x)` split after `f` is still a call while
-a split before a `(` can end a statement — Luau warns and compiles a different
-program. Even that is not enough on its own: `2.0.12-beta` decodes its payload
-correctly flat and fails with `unpack: data string too short` once the same
-tokens are broken across lines at statement boundaries only, with no token
-changed. So the shipped layout is proved by behaviour: the upload and the
-laid-out file are each run once under `luau`, and the rewrite goes out with the
-markup only if stdout, stderr and exit status match after paths and line numbers
-are stripped. The reply says those runs happened. When they do not match, the
-file is refused with `MNV_V2_UNSUPPORTED` and the version instead of being
-delivered as a layout that is not the same program.
+offer. The layout is a real Luau parse (`tree-sitter-luau`), so every
+statement of every `block` gets its own line and `end`/`else`/`elseif`/`until`
+come back out to the level of the construct that owns them; nothing inside an
+expression is ever broken.
 
-What that is: readable operands and line breaks where the program allows them,
-and a file that still runs. What it is not: a decompilation. The generated
+Neither layout nor rewrite is trusted on inspection. `luau` compiles the same
+tokens to the same bytecode for `2.0.15-beta` whether the file is one line or
+four thousand, and the two still decode their payload differently, which is the
+whole problem: some of these builds number their lines as part of the program,
+so a reflow is a semantic edit. The rule that follows is behavioural — the
+upload and the candidate are each run once under `luau` and must match on
+stdout, stderr and exit status after the file name and line numbers are
+stripped. The operand rewrite is checked the same way before anything is laid
+out, the layout is tried (parse tree first, block breaks second) and kept only
+if it also matches, and a layout-only build that cannot be proved is refused
+with `MNV_V2_UNSUPPORTED` and its version rather than shipped. `2.0.15-beta`
+therefore arrives with its operands decoded and its original line structure
+intact, and `2.0.12-beta` — which decodes its payload flat and fails with
+`unpack: data string too short` once the same tokens are broken across lines —
+is refused.
+
+What that is: readable operands, one statement per line where that can be
+proved, and a file that still runs. What it is not: a decompilation. The generated
 handlers, the boxed values (`{[1]=3,[3]=v}`), the flattened dispatch and the
 string pool stay as they are. `.detect` reports `MoonVeil 2.x` as its own family
 and offers `.mnv` for it, since that command is what reads it.
