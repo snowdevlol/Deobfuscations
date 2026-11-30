@@ -510,6 +510,8 @@ const translations = {
     err_mnv_runtime_failed: "The vendored MoonVeil deobfuscator ran and failed: {said}.{hint}",
     err_mnv_runtime_failed_no_entry: " That is the upstream engine's own reason and not a bot fault: its dumper looks for one specific loader entry pattern, so a missing entry means this file is not a MoonVeil VM this version can read. Run `.detect` and use the engine it names.",
     err_mnv_runtime_failed_no_chunk: " The loader did not hand over the chunk shape MoonVeil extracts, so this variant of the envelope is not one it can dump; that is a limit of the upstream tool, not a damaged file.",
+    err_mnv_runtime_failed_no_dump: " MoonVeil found the loader and executed the file, but the hook that captures the VM program never produced one, so this build cannot see the VM inside it. That is an envelope shape it does not handle, not a damaged file.",
+    err_mnv_runtime_failed_no_env: " The patched script raised a Lua error before the VM entry could run: MoonVeil executes the file in a plain `luau` interpreter that has no Roblox API, so a load-time `game`, `Instance` or `workspace` call stops it there. That is the tool's missing environment, not a corrupt file.",
     err_mnv_runtime_failed_resource: " The process was stopped by a resource limit, not by a rejection of your file — that is a bot-side limit and worth reporting.",
     err_mnv_runtime_failed_runtime: " The .NET or `luau` runtime under MoonVeil failed before it read the file, so the image is the suspect, not your input.",
     err_mnv_runtime_failed_timeout: " The dump hook did not finish inside its own budget, which usually means this variant resists it; running it again will give the same answer.",
