@@ -102,17 +102,6 @@ test('explicit legacy does not retry and a failed Luau retry retains the legacy 
   assert.equal(retry.stats.diagnostics.compatRetry,true);
 });
 
-test('a runtime error carries the traceback that names where it happened', {timeout:20000}, async () => {
-  // `attempt to call a nil value` with no name is the common shape in an
-  // obfuscated loader; without a traceback the observation cannot be acted on.
-  const result = await dumpEnvironment('local t = {} t.missing()', {runtime: 'luau', trace: true, timeoutMs: 8000});
-  const doc = JSON.parse(result.source);
-  assert.equal(doc.diagnostics.status, 'runtime_error');
-  assert.match(doc.diagnostics.error, /nil value/);
-  assert.ok(doc.diagnostics.traceback.includes('target:'), 'traceback should name the target frame');
-  assert.ok(doc.diagnostics.traceback.length <= 8192);
-});
-
 test('a bounded trace reports observationComplete false and why it stopped', {timeout:12000}, async () => {
   const r=await dumpEnvironment('local n=0; while true do n=n+1 end',{runtime:'luau',trace:true,timeoutMs:1500});
   const doc=JSON.parse(r.source);

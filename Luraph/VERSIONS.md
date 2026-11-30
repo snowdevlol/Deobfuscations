@@ -97,7 +97,8 @@ and the tool reports that instead of guessing.
 
 ```
 node Luraph/capture_loadstring.js <sample.lua> [out.luau]
-node Luraph/recover_envelope.js <sample.lua> <out-dir>    # v11.6+ containers
 ```
 
-Both refuse to overwrite an existing output. Nothing decoded is executed.
+It refuses to overwrite an existing output, and nothing decoded is executed. The survey above came
+from running that one command over each sample in a throwaway directory; the numbers are in the
+table, not restated here.
