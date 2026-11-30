@@ -434,4 +434,25 @@ async function runMoonVeilRuntimeLocked(inputPath, outputPath, options = {}) {
   }
 }
 
-module.exports = { runMoonVeilRuntime, runConstantsPass, sameBehaviour, runChunk, availability, commandPrefix, luauBinary, enabled, cliFailure, exitSummary, ENGINE_DIR };
+/**
+ * Which reply a 2.x delivery gets.
+ *
+ * The three cases are what actually happened, not what the build is: a chunk
+ * with no operands can still come back folded but un-laid-out when reflowing it
+ * would change the program, and the reply has to say that rather than claim a
+ * layout that did not happen.
+ */
+function v2Note(info) {
+  if (info.layoutOnly && !info.formatted) {
+    return { key: 'status_mnv_v2_folded', params: { version: info.version } };
+  }
+  if (info.layoutOnly) {
+    return { key: 'status_mnv_v2_layout', params: { version: info.version } };
+  }
+  return {
+    key: 'status_mnv_v2_constants',
+    params: { version: info.version, inlined: info.inlined, sites: info.sites },
+  };
+}
+
+module.exports = { runMoonVeilRuntime, runConstantsPass, sameBehaviour, runChunk, v2Note, availability, commandPrefix, luauBinary, enabled, cliFailure, exitSummary, ENGINE_DIR };

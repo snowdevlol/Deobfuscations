@@ -315,3 +315,21 @@ test('a build whose decoder cannot be reached still ships what was proved', asyn
     await fs.promises.rm(dir, { recursive: true, force: true });
   }
 });
+
+test('the 2.x reply says which delivery happened, with no empty placeholder', () => {
+  const { v2Note } = engine;
+  const { t } = require('../src/i18n');
+  const cases = [
+    { info: { layoutOnly: true, formatted: false, version: '2.0.12-beta' }, expect: 'status_mnv_v2_folded' },
+    { info: { layoutOnly: true, formatted: true, version: '2.0.26' }, expect: 'status_mnv_v2_layout' },
+    { info: { layoutOnly: false, formatted: true, version: '2.0.5-beta', inlined: 924, sites: 924 }, expect: 'status_mnv_v2_constants' },
+    { info: { layoutOnly: false, formatted: false, version: '2.0.15-beta', inlined: 319, sites: 319 }, expect: 'status_mnv_v2_constants' },
+  ];
+  for (const { info, expect } of cases) {
+    const note = v2Note(info);
+    assert.equal(note.key, expect, info.version);
+    const text = t(note.key, 'en', note.params);
+    assert.doesNotMatch(text, /\{[a-z]+\}/, `${note.key} left a placeholder`);
+    assert.ok(text.includes(info.version) || note.key === 'status_mnv_v2_constants');
+  }
+});
