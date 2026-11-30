@@ -45,7 +45,12 @@ function analyze(source) {
   if (/\bobfuscated by Hercules\b/i.test(comments)) add('Hercules', 'banner');
   for (const match of comments.matchAll(/\bThis file was protected using Luraph Obfuscator v(14\.(?:3|7))(?![\d.])/gi))
     add(`Luraph v${match[1]}`, 'banner');
-  if (/\b(?:generated|protected) using (?:the )?MoonVeil\b/i.test(comments)) add(/\bMoonVeil Obfuscator v1\.4\.5(?![\d.])/i.test(comments) ? 'MoonVeil v1.4.5' : 'MoonVeil', 'banner');
+  // 2.x is its own machine, not a newer 1.4.x: it compiles the script into a
+  // table of generated handler functions instead of a dumpable VM table, so
+  // naming it "MoonVeil" would suggest the 1.4.x engine can read it.
+  if (/\b(?:generated|protected) using (?:the )?MoonVeil\b/i.test(comments))
+    add(/\bMoonVeil\s+2\.\d/i.test(comments) ? 'MoonVeil 2.x'
+      : /\bMoonVeil Obfuscator v1\.4\.5(?![\d.])/i.test(comments) ? 'MoonVeil v1.4.5' : 'MoonVeil', 'banner');
   if (/\bherrtt'?s obfuscator\b/i.test(comments)) add('Boronide', 'banner');
   if (/\bSynapse\s+Xen\s+v[\d.]+/i.test(comments)) add('SynapseXen', 'banner');
   // wYnFuscate banners are not uniform. Measured shapes that all mean the same

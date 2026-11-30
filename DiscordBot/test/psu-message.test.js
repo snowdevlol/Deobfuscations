@@ -1,5 +1,7 @@
 'use strict';
 const {test} = require('node:test');
+const {BANNER}=require('../src/output-branding');
+const branded=text=>`${BANNER}\n\n${text}`;
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const download = require('../src/download');
@@ -26,7 +28,7 @@ test('Discord .psu sends exactly one source file with a result component', async
   assert.equal(sends.length,1);
   assert.equal(sends[0].files.length,1);
   assert.match(sends[0].files[0].name,/\.lua$/);
-  assert.equal(sends[0].contents[0],'return 1\n');
+  assert.equal(sends[0].contents[0],branded('return 1\n'));
   assert.equal(sends[0].content,undefined);
   assert.ok(sends[0].components.length > 0);
   assert.ok(sends[0].components[0].components.some(c => c.type === 13 && c.file.url === `attachment://${sends[0].files[0].name}`));
@@ -42,7 +44,7 @@ test('Discord .psu retries an unreported upload with one source attachment', asy
     return sends.length===1 ? {attachments:{size:0},delete:async()=>deleted.push('empty')} : {attachments:{size:1}};
   }};
   await handleMessage({content:'.psu https://example.org/sample.luau',attachments:{values:()=>[]},author:{id:'psu-retry-test',bot:false},guildId:'1562196937506295928',channelId:'c',channel,reply:async()=>({channel,delete:async()=>deleted.push('status')})});
-  assert.deepEqual(sends,['return 1\n','return 1\n']);
+  assert.deepEqual(sends,[branded('return 1\n'),branded('return 1\n')]);
   assert.deepEqual(deleted,['empty','status']);
 });
 test('Discord .psu reports a fixed code if both attachment uploads fail', async () => {
@@ -68,7 +70,7 @@ test('Discord .psu labels raw fallback and still sends just one source file', as
     }};
     await handleMessage({content:'.psu https://example.org/sample.luau',attachments:{values:()=>[]},author:{id:'psu-fallback-test',bot:false},guildId:'1562196937506295928',channelId:'c',channel,reply:async()=>({channel,delete:async()=>{}})});
     assert.equal(sends.length,1); assert.equal(sends[0].files.length,1);
-    assert.equal(sends[0].contents[0],'return 1\n');
+    assert.equal(sends[0].contents[0],branded('return 1\n'));
     assert.match(JSON.stringify(sends[0].components),/Deobfuscation complete/);assert.doesNotMatch(JSON.stringify(sends[0].components),/cleanup|runtime observations/i);
   } finally { cleanupFallback=false; }
 });
@@ -79,7 +81,7 @@ test('Discord warns when the unchanged PSU source is Lua 5.2 and not Luau',async
   const channel={send:async payload=>{sends.push({...payload,contents:payload.files.map(f=>fs.readFileSync(f.attachment,'utf8'))});return {attachments:{size:1},delete:async()=>assert.fail('must not delete result')};}};
   await handleMessage({content:'.psu https://example.org/sample.luau',attachments:{values:()=>[]},author:{id:'psu-lua52-test',bot:false},guildId:'1562196937506295928',channelId:'c',channel,reply:async()=>({channel,delete:async()=>{}})});
   assert.equal(sends.length,1);assert.equal(sends[0].files.length,1);assert.match(sends[0].files[0].name,/\.lua$/);
-  assert.equal(sends[0].contents[0],'goto done\n::done::\nreturn 1\n');
+  assert.equal(sends[0].contents[0],branded('goto done\n::done::\nreturn 1\n'));
   assert.match(JSON.stringify(sends[0].components),/Lua 5.2 \(not Luau\)/);
  } finally {lua52Fallback=false;}
 });

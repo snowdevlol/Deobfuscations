@@ -481,6 +481,10 @@ function userError(error, lang) {
   // which ones, and pointing at the engines that may know the input, is the
   // answer; an "internal error" hid that behind a fault that never happened.
   if (code === 'MNV_RUNTIME_DISABLED') return t('err_mnv_runtime_disabled', resolvedLang);
+  if (code === 'MNV_V2_UNSUPPORTED') {
+    const version = typeof error?.detail === 'string' && error.detail.trim() ? error.detail.trim() : '2.x';
+    return t('err_mnv_v2_unsupported', resolvedLang, { version });
+  }
   if (code === 'MNV_RUNTIME_FAILED') {
     const raw = typeof error?.detail === 'string' ? error.detail.trim() : '';
     // Turn the CLI's own words into the next action instead of leaving the
@@ -2211,7 +2215,7 @@ async function handleMessage(message) {
     }
     const { prepareSourceAttachment } = require('./output-branding');
     const outgoing = await Promise.all([{path: resultPath, name: resultName}, ...extraFiles].map((item, i) =>
-      i === 0 && (autoLuac || partialAnalysis || toolResult?.inspectionOnly === true || toolKey === 'decomplier' || toolKey === 'ironbrew2' || toolKey === 'mnv') ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
+      i === 0 && (autoLuac || partialAnalysis || toolResult?.inspectionOnly === true) ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
     const outputBytes = (await fs.promises.stat(outgoing[0].path)).size;
     const toolLabel = outputTool?.label || toolKey;
     if (toolKey !== 'ironbrew2' && toolKey !== 'mnv' && toolKey !== 'eat' && toolKey !== 'xhider' && toolKey !== 'luraph') result.report = buildResultReport({detection, toolLabel,
