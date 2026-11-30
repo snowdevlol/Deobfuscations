@@ -72,6 +72,18 @@ published binary, both `.luau` files, the interpreter, the CLI's usage exit code
 and finally `moonveil-engine.availability()` inside the finished stage.
 
 To run MoonVeil outside this image, build it yourself and point
-`MOONVEIL_EXECUTABLE`/`MOONVEIL_DLL` and `LUAU_BIN` at the results; without those
-the bot falls back to the static engine in `LuauVMP/`, whose output reports the
-instructions and string decryptions it could not map.
+`MOONVEIL_EXECUTABLE`/`MOONVEIL_DLL` and `LUAU_BIN` at the results. Without those
+`.mnv` says which piece is missing; there is no second engine behind the command,
+so an unbuilt host has nothing to fall back to.
+
+## What the dump stage can and cannot do
+
+`Dump.Run` executes the submission in a bare `luau` interpreter whose only
+concession to Roblox is `require` being disabled (`dump_prelude.luau`). A file
+that touches `game`, `Instance` or `workspace` while it loads therefore raises a
+Lua error. That is harmless when the VM entry has already been hooked — the dump
+is captured first and the error arrives afterwards, which is why a genuine
+v1.4.5 sample still yields one layer of `@@MVDUMP_*` output — but a file whose
+load-time path dies before the entry produces `VM program extraction failed:
+<lua error>` and nothing else. The bot reports that as a missing environment
+rather than as a broken input.

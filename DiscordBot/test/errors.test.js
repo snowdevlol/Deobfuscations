@@ -115,6 +115,19 @@ test('a MoonVeil failure repeats the deobfuscator reason and points somewhere', 
     detail: 'exit code 1: Unhandled exception. System.Exception: VM program extraction failed: no chunk' }));
   assert.match(chunk, /no chunk/);
   assert.match(chunk, /limit of the upstream tool/);
+  // A patched loader whose hook never fired is an envelope this build cannot
+  // see into; it must not be reported as a broken .NET image or a crash.
+  const noDump = userError(Object.assign(new Error('x'), { code: 'MNV_RUNTIME_FAILED',
+    detail: 'exit code 1: FAILED: InvalidOperationException: VM program extraction failed: ' }));
+  assert.match(noDump, /never produced one/);
+  assert.doesNotMatch(noDump, /image is the suspect/);
+  assert.doesNotMatch(noDump, /bug in the upstream tool/);
+  // The dump stage runs the file in plain luau; a Roblox call at load time
+  // stops it before the VM entry, which is the environment, not the file.
+  const noEnv = userError(Object.assign(new Error('x'), { code: 'MNV_RUNTIME_FAILED',
+    detail: "exit code 1: FAILED: InvalidOperationException: VM program extraction failed: attempt to index nil with 'IsLoaded'" }));
+  assert.match(noEnv, /no Roblox API/);
+  assert.doesNotMatch(noEnv, /never produced one/);
   // A success that wrote nothing is the tool, not the file.
   const empty = userError(Object.assign(new Error('x'), { code: 'MNV_RUNTIME_FAILED',
     detail: 'exit code 0 with no output file' }));
