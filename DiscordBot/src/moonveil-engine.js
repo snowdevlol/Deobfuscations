@@ -213,12 +213,10 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
       pass: typeof error?.detail === 'string' ? error.detail : null,
     });
   }
-  if (!result.complete) {
-    throw Object.assign(fail('MNV_V2_UNSUPPORTED', 'The 2.x pass could not read every operand.'), {
-      detail: version,
-      pass: `${result.inlined}/${result.sites} operands`,
-    });
-  }
+  // Reading only some of the operands is not a failure: the ones that were not
+  // read stay as the chunk wrote them and the file still runs. What would be a
+  // failure is a delivery where nothing at all was proved, and that is decided
+  // once every candidate has had its turn.
   // Three rewrites stack here — operands, boxes, layout — and each one is only
   // worth anything if it is still the same program. The upload is run once, and
   // every candidate has to end exactly like it, down to the exit status.
@@ -272,12 +270,13 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
     }
     if (formatted) break;
   }
-  if (result.layoutOnly && !formatted && !collapsed && !linear) {
+  const improved = formatted || collapsed || linear || result.inlined > 0;
+  if (!improved) {
     // Nothing was decoded, so laying the chunk out was the whole offer, and it
     // could not be proved that the laid-out chunk is still the same program.
-    throw Object.assign(fail('MNV_V2_UNSUPPORTED', 'This 2.x build could not be laid out faithfully.'), {
+    throw Object.assign(fail('MNV_V2_UNSUPPORTED', 'None of what this pass could offer held up when it was run.'), {
       detail: version,
-      pass: 'layout could not be proved',
+      pass: 'no rewrite could be proved',
     });
   }
   const bytes = Buffer.from(`${code.trimEnd()}\n`, 'utf8');

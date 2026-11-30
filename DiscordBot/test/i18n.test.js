@@ -1,5 +1,7 @@
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { t, isSupportedLanguage, DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES } = require('../src/i18n');
@@ -94,4 +96,12 @@ test('every get_ error key the router can ask for exists', () => {
     assert.match(text, /roblox-session/, key);
     assert.doesNotMatch(text, /^__/, key);
   }
+});
+
+test('a message key is defined once, so an edit cannot be shadowed by a stale copy', () => {
+  const text = fs.readFileSync(path.join(__dirname, '..', 'src', 'i18n.js'), 'utf8');
+  const keys = [...text.matchAll(/^ {4}([a-z0-9_]+): /gm)].map(match => match[1]);
+  const seen = new Map();
+  for (const key of keys) seen.set(key, (seen.get(key) || 0) + 1);
+  assert.deepEqual([...seen].filter(([, count]) => count > 1), []);
 });

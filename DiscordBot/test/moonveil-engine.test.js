@@ -274,3 +274,44 @@ test('the 2.x pass folds the boxed reads when the fold is proved', async () => {
     await fs.promises.rm(dir, { recursive: true, force: true });
   }
 });
+
+test('a build whose decoder cannot be reached still ships what was proved', async () => {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mnv2-partial-'));
+  try {
+    const input = path.join(dir, 'in.lua');
+    const output = path.join(dir, 'out.lua');
+    const luau = path.join(dir, 'luau');
+    await fs.promises.writeFile(luau, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    await fs.promises.writeFile(input, [
+      '-- This script was generated using MoonVeil 2.0.26 [https://moonveil.cc]',
+      'return({',
+      '  i = {},',
+      '  j = function(a, b, c, d) a.i[d] = b - c return a.i[d] end,',
+      '  H = function(a)',
+      '    local d, b b = 1',
+      '    repeat',
+      '      if b < 2 then d = a.i[3] or a:j(10, 3, 3) b = 5',
+      '      elseif b < 5 then d = 2 b = 8',
+      '      elseif b < 9 then d = 3 b = 11',
+      '      else return d end',
+      '    until false',
+      '  end,',
+      '}):H()',
+      '',
+    ].join('\n'));
+    const result = await engine.runMoonVeilRuntime(input, output, {
+      env: { MOONVEIL_CS_ENABLED: '1', LUAU_BIN: luau },
+      // `M` is what the probe says when the machine table has no such decoder:
+      // the operand stays as the chunk wrote it, and the rest still ships.
+      runProcess: async () => ({ code: 0, stdout: '0\tM\n', stderr: '' }),
+    });
+    assert.equal(result.moonveilV2.sites, 1);
+    assert.equal(result.moonveilV2.inlined, 0);
+    assert.equal(result.moonveilV2.linear, true);
+    assert.equal(result.moonveilV2.formatted, true);
+    const written = await fs.promises.readFile(output, 'utf8');
+    assert.match(written, /a\.i\[3\] or a:j\(10, 3, 3\)/);
+  } finally {
+    await fs.promises.rm(dir, { recursive: true, force: true });
+  }
+});

@@ -143,14 +143,21 @@ such site, generates a `luau` probe that asks the chunk's **own** decoders for
 each value, writes each value back as a literal, and cuts the `:H(...)` call off
 before the probe runs: the decoder closures are called, the program body is not.
 
-Measured over the four published 2.x builds:
+Measured over every 2.x sample published in
+`terrorlua/obfuscator-samples` (four builds, ten files):
 
 | build | files | operands read | what comes back |
 |---|---|---|---|
-| `2.0.5-beta` | 1 | 924 / 924 | decoded, folded, one flat dispatch chain, 2898 lines |
-| `2.0.12-beta` | 1 | 0 (literals already) | folded and flattened, original line structure |
+| `2.0.5-beta` | 1 | 924 / 924 | decoded, folded, flat dispatch chain, laid out |
+| `2.0.12-beta` | 1 | 0 (literals already) | folded, flattened, original line structure |
 | `2.0.15-beta` | 2 | 319 / 319, 331 / 331 | decoded and folded, original line structure |
-| `2.0.26` | 3 | 0 (literals already) | folded, flattened and laid out, all three |
+| `2.0.26` | 6 | 0 / 1, rest literals | folded, flattened and laid out, all six |
+
+Ten of ten come back as the same program: each delivered file was run next to
+its upload and behaved identically. One of the six `2.0.26` samples keeps an
+operand as written — its machine table has no `Q`, so the decoder the chunk
+calls is attached later, during a run the pass does not do — and that is
+delivered rather than refused, because everything else in it was proved.
 
 ### The dispatch is a search, and it does not have to be read as one
 
