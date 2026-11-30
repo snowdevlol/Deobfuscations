@@ -202,7 +202,7 @@ function tryLift(source, options) {
       timeoutMs: options.timeoutMs,
       tmpDir: options.tmpDir,
     });
-    return require('./moonveil-emit').lift(program);
+    return require('./moonveil-emit').liftWithReport(program);
   } catch {
     return null;
   }
@@ -316,8 +316,8 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
   // proof as every other rewrite: the lifted chunk runs exactly like the upload.
   {
     const lifted = tryLift(code, options);
-    if (lifted && sameRun(baseline, await runChunk(options, lifted, options.luau))) {
-      const sourceBytes = Buffer.from(`${lifted.trimEnd()}\n`, 'utf8');
+    if (lifted && sameRun(baseline, await runChunk(options, lifted.source, options.luau))) {
+      const sourceBytes = Buffer.from(`${lifted.source.trimEnd()}\n`, 'utf8');
       if (sourceBytes.length > maxOutput) throw fail('OUTPUT_LIMIT');
       const handle = await fs.promises.open(outputPath, 'wx', 0o600);
       try {
@@ -339,8 +339,11 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
           version: result.version, sites: result.sites, inlined: result.inlined, decoders: result.decoders,
           layoutOnly: false, boxes: false, linear: false, dropped: false, formatted: true, cleaned: [],
           // The delivery is source, not a machine: no dispatch, no register
-          // file, no handler states.
+          // file, no handler states. What it covers travels with it: a branch
+          // the run never reached cannot be lifted, and saying so is the
+          // difference between source and a transcription of one path.
           lifted: true,
+          lift: lifted.coverage,
         },
       };
     }
@@ -552,7 +555,11 @@ function v2Note(info) {
   // A lifted delivery is not a tidier machine: it has no dispatch, no register
   // file and no handler states, so it is described as source and nothing else.
   if (info.lifted) {
-    return { key: 'status_mnv_v2_source', params: { version: info.version } };
+    const unseen = info.lift?.unseen ?? 0;
+    return {
+      key: unseen > 0 ? 'status_mnv_v2_source_partial' : 'status_mnv_v2_source',
+      params: { version: info.version, unseen, complete: info.lift?.complete ?? 0 },
+    };
   }
   // The cleaner is the last thing to touch the file and the only thing that
   // gives its names back, so the reply has to say whether it ran at all.

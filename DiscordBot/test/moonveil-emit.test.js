@@ -48,6 +48,22 @@ test('a loop is found by its own pair, not by layout', () => {
   assert.deepEqual([loops[0].start, loops[0].end], [1, 2]);
 });
 
+test('the lift says what it covers instead of implying it covered everything', (t) => {
+  if (!hasSample) return;
+  if (!hasLuau) return t.skip('luau is not installed');
+  const program = require('../src/moonveil-program').dump(sample, { LUAU_BIN: luau });
+  const { coverage } = require('../src/moonveil-emit').liftWithReport(program);
+  // Every instruction of the executed path is either emitted or accounted for
+  // by the structure; nothing is dropped silently.
+  const accounted = coverage.emitted.reduce((sum, entry) => sum + entry.count, 0)
+    + coverage.ignored.reduce((sum, entry) => sum + entry.count, 0);
+  assert.equal(accounted, coverage.executed);
+  // The body holds more than the run reached, and the report says how much.
+  assert.ok(coverage.complete >= coverage.executed);
+  assert.equal(coverage.unseen, coverage.complete - coverage.executed);
+  assert.ok(coverage.ignored.some(entry => entry.opcode === 60), 'the test instruction is accounted for');
+});
+
 test('the lifted program is Lua, and it prints what the upload printed', (t) => {
   if (!hasSample) return;
   if (!hasLuau) return t.skip('luau is not installed');

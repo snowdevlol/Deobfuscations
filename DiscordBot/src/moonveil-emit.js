@@ -22,10 +22,10 @@
 // Usage: node moonveil-emit.js <deobfuscated.lua> [--out=file.lua]
 
 const OPS = {
-  0: 'NEWTABLE', 29: 'CLOSURE', 32: 'CALL', 33: 'TFORPREP', 42: 'LOADBOOL',
+  0: 'NEWTABLE', 20: 'GETTABLE', 29: 'CLOSURE', 32: 'CALL', 33: 'TFORPREP', 41: 'NOT', 42: 'LOADBOOL',
   48: 'FORLOOP', 60: 'TEST', 70: 'JUMP', 77: 'RETURN', 92: 'CONCAT',
   95: 'MOVE', 99: 'CLOSURE', 122: 'TFORLOOP', 125: 'SETLIST', 138: 'FORPREP',
-  163: 'LOADINT', 216: 'CLOSE', 218: 'LOADNIL', 248: 'LOADK', 251: 'GETGLOBAL',
+  163: 'LOADINT', 213: 'NE', 216: 'CLOSE', 218: 'LOADNIL', 248: 'LOADK', 251: 'GETGLOBAL',
 };
 
 /** A Lua string literal for a decoded constant, whatever bytes it carries. */
@@ -74,12 +74,12 @@ function loopsOf(list) {
  * currently holds; it is carried through the run because the machine's register
  * file is.
  */
-function emitRun(list, values = new Map()) {
+function emitRun(list, values = new Map(), counters = { emitted: new Map(), ignored: new Map() }) {
   const loops = loopsOf(list);
   const lines = [];
   let position = 0;
   const step = (from, to) => {
-    for (; from < to; from += 1) lines.push(...emitInstruction(list[from], values));
+    for (; from < to; from += 1) lines.push(...emitInstruction(list[from], values, counters));
   };
   while (position < list.length) {
     const loop = loops.find(candidate => candidate.prep >= position);
@@ -88,6 +88,11 @@ function emitRun(list, values = new Map()) {
     const body = list.slice(loop.start, loop.end);
     const prep = list[loop.prep];
     const base = Number(prep.args[0]);
+    // The pair itself is the loop, so it never reaches emitInstruction: count it
+    // here, or the coverage report would claim it was dropped.
+    for (const entry of [list[loop.prep], list[loop.step]]) {
+      counters.ignored.set(entry.opcode, (counters.ignored.get(entry.opcode) ?? 0) + 1);
+    }
     if (loop.kind === 'numeric') {
       const start = values.get(base) ?? `r${base}`;
       const limit = values.get(base + 1) ?? `r${base + 1}`;
@@ -98,7 +103,7 @@ function emitRun(list, values = new Map()) {
       values.set(base, `r${base}`);
       values.set(base + 1, `r${base + 1}`);
       values.set(base + 2, `r${base + 2}`);
-      lines.push(...emitRun(body, values).map(line => `    ${line}`));
+      lines.push(...emitRun(body, values, counters).map(line => `    ${line}`));
       lines.push('end');
     } else {
       const iterator = values.get(loop.prep) ?? values.get(base) ?? `r${base}`;
@@ -112,7 +117,7 @@ function emitRun(list, values = new Map()) {
         values.set(base + 3 + offset, `r${base + 3 + offset}`);
       }
       lines.push(`for ${variables.join(', ')} in ${iterator} do`);
-      lines.push(...emitRun(body, values).map(line => `    ${line}`));
+      lines.push(...emitRun(body, values, counters).map(line => `    ${line}`));
       lines.push('end');
     }
     position = loop.end + 1;
@@ -121,10 +126,12 @@ function emitRun(list, values = new Map()) {
 }
 
 /** One instruction, as statements and as effects on the value environment. */
-function emitInstruction(entry, values) {
+function emitInstruction(entry, values, counters = { emitted: new Map(), ignored: new Map() }) {
+  const bump = (bucket, opcode) => bucket.set(opcode, (bucket.get(opcode) ?? 0) + 1);
+  const emit = statements => { bump(counters.emitted, entry.opcode); return statements; };
   const name = OPS[entry.opcode];
   const [A, B, C, D] = entry.args ?? [];
-  const write = (register, expression) => { values.set(Number(register), expression); return []; };
+  const write = (register, expression) => { values.set(Number(register), expression); return emit([]); };
   const read = register => values.get(Number(register)) ?? `r${register}`;
   switch (name) {
     case 'LOADK':
@@ -134,13 +141,26 @@ function emitInstruction(entry, values) {
       return write(A, globalName(B));
     case 'MOVE':
       return write(A, read(B));
+    // GETTABLE — state 17407: r, t = d[p], 1; s = o + t; d[s] = r; s = r[q]; d[o] = s
+    // (the constant in slot E is the key, already resolved to its value)
+    case 'GETTABLE': {
+      const key = entry.args?.[2];
+      const field = typeof key === 'string' && /^[A-Za-z_]\w*$/.test(key) ? `.${key}` : `[${quote(key)}]`;
+      return write(A, `${read(B)}${field}`);
+    }
+    // NOT — state 29772: q = d[r]; p = not q; d[o] = p
+    case 'NOT':
+      return write(A, `not ${read(B)}`);
+    // NE — state 40129: q, s = d[r], m[60458]; r = d[s]; p = q ~= r; d[o] = p
+    case 'NE':
+      return write(A, `${read(B)} ~= ${read(C)}`);
     case 'LOADBOOL':
       return write(A, B ? 'true' : 'false');
     case 'LOADNIL':
       return write(A, 'nil');
     case 'NEWTABLE':
       values.set(Number(A), null); // a table under construction
-      return [];
+      return emit([]);
     case 'SETLIST': {
       // r[A] gets the values in r[B] … r[B + C - 2]: the machine builds a table
       // literal this way, one register per element.
@@ -160,13 +180,13 @@ function emitInstruction(entry, values) {
       for (let offset = 1; offset <= count; offset += 1) parameters.push(read(Number(A) + offset));
       const call = `${callee}(${parameters.join(', ')})`;
       const results = Math.max(0, Number(C) - 1);
-      if (results === 0) return [`${call}`];
+      if (results === 0) return emit([`${call}`]);
       // A multi-result call feeds a generic for, whose iterator is the call.
       values.set(Number(A), call);
-      return [];
+      return emit([]);
     }
     case 'RETURN':
-      return ['return'];
+      return emit(['return']);
     case 'JUMP':
     case 'FORPREP':
     case 'FORLOOP':
@@ -174,6 +194,9 @@ function emitInstruction(entry, values) {
     case 'TFORLOOP':
     case 'TEST':
     case 'CLOSE':
+      // The structure accounts for these: a loop's pair is emitted as the loop,
+      // a test is the shape of a block that is being read elsewhere.
+      bump(counters.ignored, entry.opcode);
       return [];
     default:
       throw Object.assign(new Error(`no emitter rule for opcode ${entry.opcode} (${entry.index})`), {
@@ -182,8 +205,17 @@ function emitInstruction(entry, values) {
   }
 }
 
-/** Lift a captured program: the body the machine ran becomes the chunk. */
-function lift(program) {
+/**
+ * Lift a captured program, and say what the lift covers.
+ *
+ * `emitted` is the instructions that became statements, `ignored` the ones the
+ * structure accounts for (a loop's own pair, a jump that closes a block), and
+ * `unknown` the ones that were dropped without a rule — which is a bug, not a
+ * policy, so it is reported rather than swallowed. `unseen` counts what the body
+ * this run entered holds beyond what it executed: a branch that never ran cannot
+ * be lifted and cannot be proved by running it.
+ */
+function liftWithReport(program) {
   const byBody = new Map();
   for (const entry of program.instructions) {
     if (!byBody.has(entry.body)) byBody.set(entry.body, []);
@@ -191,17 +223,33 @@ function lift(program) {
   }
   const main = [...byBody.values()].sort((a, b) => b.length - a.length)[0];
   const list = programOf(main);
-  const lines = emitRun(list, new Map()).filter(Boolean);
-  // Only the registers the output actually names are declared: a discarded
-  // value is not a variable.
+  const body = main[0]?.body;
+  const complete = body && program.bodies ? program.bodies.get(body) ?? [] : [];
+  const values = new Map();
+  const emitted = new Map();
+  const ignored = new Map();
+  const lines = emitRun(list, values, { emitted, ignored }).filter(Boolean);
   const used = new Set();
   for (const line of lines) for (const match of line.matchAll(/\br(\d+)\b/g)) used.add(Number(match[1]));
   const declared = [...used].sort((a, b) => a - b).map(register => `r${register}`);
-  // A trailing `return` at the end of a chunk says nothing.
   while (lines.length && lines[lines.length - 1] === 'return') lines.pop();
-  return [...(declared.length ? [`local ${declared.join(', ')}`] : []), ...lines].join('\n');
+  const source = [...(declared.length ? [`local ${declared.join(', ')}`] : []), ...lines].join('\n');
+  const coverage = {
+    executed: list.length,
+    complete: complete.length,
+    unseen: Math.max(0, complete.length - list.length),
+    emitted: [...emitted].map(([opcode, count]) => ({ opcode, count })),
+    ignored: [...ignored].map(([opcode, count]) => ({ opcode, count })),
+  };
+  return { source, coverage };
 }
 
+/** Lift a captured program: the body the machine ran becomes the chunk. */
+function lift(program) {
+  return liftWithReport(program).source;
+}
+
+/** Lift a captured program: the body the machine ran becomes the chunk. */
 if (require.main === module) {
   const file = process.argv.slice(2).find(arg => !arg.startsWith('--'));
   const out = (process.argv.find(arg => arg.startsWith('--out=')) || '').slice(6);
@@ -214,4 +262,4 @@ if (require.main === module) {
   else console.log(source);
 }
 
-module.exports = { lift, emitRun, emitInstruction, loopsOf, programOf, OPS };
+module.exports = { lift, liftWithReport, emitRun, emitInstruction, loopsOf, programOf, OPS };

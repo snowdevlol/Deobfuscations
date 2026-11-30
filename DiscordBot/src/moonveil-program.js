@@ -146,6 +146,14 @@ function probe(source) {
   // bodies, and an index only means something inside the body it came from.
   const descriptorProbe = '        print("P\\t" .. tostring(' + dispatch.instructions + ') .. "\\t" .. tostring('
     + dispatch.index + ') .. "\\t" .. tostring(' + dispatch.opcode + ')' + slots + ')\n'
+    // Every instruction of a body, not only the ones that ran: the machine
+    // decodes lazily, but the body it is decoding is already a table, and that
+    // table is the program. Without this a branch that never executed would be
+    // missing from the lift and nothing would say so.
+    + '        if __body ~= ' + dispatch.instructions + ' then __body = ' + dispatch.instructions + '\n'
+    + '          for __i, __d in pairs(' + dispatch.instructions + ') do print("G\\t" .. tostring(' + dispatch.instructions + ') .. "\\t" .. tostring(__i) .. "\\t" .. tostring(__d['
+    + dispatch.key + '])' + decoder.slots.map(key => ` .. "\\t" .. ${typeOf(`__d[${key}]`)}`).join('') + ') end\n'
+    + '        end\n'
     + '        do local bf = {} for k, v in pairs(' + REGISTERS + ') do bf[#bf + 1] = tostring(k) .. "=" .. type(v) .. ":" .. tostring(v) end '
     + 'table.sort(bf) print("D\\t" .. tostring(' + dispatch.index + ') .. "\\t" .. table.concat(bf, "\\1")) end\n';
 
@@ -173,7 +181,13 @@ function probe(source) {
     }).join('');
     instrumented = instrumented.replace(head, `${head}${probes}`);
   }
-  return { instrumented, dispatch, decoder, shapeVariable };
+  // `__body` remembers which instruction array has been dumped, so the probe
+  // prints each body once instead of on every instruction it runs.
+  const declaration = /(\n\s*local [\w, ]+\n)/.exec(instrumented.slice(0, instrumented.indexOf('while true do')));
+  const instrumentedWithState = declaration
+    ? instrumented.replace(declaration[0], `${declaration[0]}  local __body\n`, 1)
+    : instrumented;
+  return { instrumented: instrumentedWithState, dispatch, decoder, shapeVariable };
 }
 
 /** The register file the instruction bodies read and write. */
@@ -220,6 +234,8 @@ function dump(file, options = {}) {
   const orders = new Map();
   const decoded = new Map();
   const instructions = [];
+  // Every instruction of every body the machine entered, decoded or not.
+  const complete = new Map();
   let pending = null;
   const finish = () => {
     if (!pending) return;
@@ -236,6 +252,16 @@ function dump(file, options = {}) {
       continue;
     }
     if (parts[0] === 'O' && pending) { pending.slots.push(parts[1]); continue; }
+    if (parts[0] === 'G') {
+      const body = parts[1];
+      const index = Number(parts[2]);
+      if (!complete.has(body)) complete.set(body, new Map());
+      const values = parts.slice(4).map(decodeValue);
+      const operands = new Map();
+      decoder.slots.forEach((key, position) => operands.set(key, values[position]));
+      complete.get(body).set(index, { opcode: Number(parts[3]), operands });
+      continue;
+    }
     if (parts[0] === 'D') {
       // A snapshot of the register file as this instruction starts.
       const registers = new Map();
@@ -286,7 +312,22 @@ function dump(file, options = {}) {
 
   const registers = instructions.map(entry => entry.registers ?? new Map());
   const out = named.map((entry, index) => ({ ...entry, registers: registers[index] }));
-  return { slots: Object.fromEntries(names), roles, instructions: out, decoded: instructions, slotKeys: decoder.slots };
+  const bodies = new Map();
+  for (const [body, entries] of complete) {
+    const list = [];
+    for (const [index, entry] of [...entries].sort((a, b) => a[0] - b[0])) {
+      const shape = decoded.get(`${entry.opcode}`) ?? null;
+      const shapeRoles = roles.get(shape) ?? [];
+      const operands = {};
+      for (const [key, value] of entry.operands) {
+        const name = names.get(key);
+        if (name) operands[name] = value;
+      }
+      list.push({ body, index, opcode: entry.opcode, shape, operands, args: shapeRoles.map(role => operands[role] ?? null) });
+    }
+    bodies.set(body, list);
+  }
+  return { slots: Object.fromEntries(names), roles, instructions: out, decoded: instructions, slotKeys: decoder.slots, bodies };
 }
 
 if (require.main === module) {
