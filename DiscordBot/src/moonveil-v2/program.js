@@ -735,7 +735,7 @@ function probe(source, options = {}) {
   // The decoder's door: which instruction is being decoded, and in which shape.
   edits.push({
     at: decoder.body.bodyStart,
-    text: `${indentOf(decoder.body)}print("I\t" .. tostring(${decoder.opcodeVariable}) .. "\t" .. tostring(${shapeVariable}))\n`,
+    text: ` ${indentOf(decoder.body)}print("I\t" .. tostring(${decoder.opcodeVariable}) .. "\t" .. tostring(${shapeVariable}))\n`,
   });
 
   // Operand order: one probe per store, in the order the decoder performs them.
@@ -755,6 +755,24 @@ function probe(source, options = {}) {
     }).join('');
     edits.push({ at: body.bodyStart, text: probes });
   }
+  // Which state ran while an opcode was the current one: one probe per state,
+  // each printing only its own name. That is what names an opcode without
+  // assuming its number — the state that ran is read, and what it does is read
+  // out of the state itself.
+  const stateIds = new Map();
+  if (options.traceStates) {
+    let next = 0;
+    for (const body of states.values()) {
+      if (typeof body.bodyStart !== 'number') continue;
+      const id = String(++next);
+      stateIds.set(id, body);
+      // The state's own number travels with its name: a range head does not
+      // spell one, and the number is what a jump in the machine names.
+      const stateVar = body.variable ?? decoder.variable ?? 'b';
+      edits.push({ at: body.bodyStart, text: ` print("H\\t${id}\\t" .. tostring(${stateVar}))\n` });
+    }
+  }
+
   // `__body` remembers which instruction array has been dumped, so the probe
   // prints each body once instead of on every instruction it runs. It has to
   // live as long as the dispatch does, so it is declared in the function that
@@ -765,7 +783,7 @@ function probe(source, options = {}) {
   const declaration = cacheDeclarationPoint(source, dispatch.body.bodyStart);
   if (declaration) edits.push(declaration);
   const instrumented = splice(source, edits);
-  return { instrumented, dispatch, decoder, shapeVariable, stateNumber };
+  return { instrumented, dispatch, decoder, shapeVariable, stateNumber, stateIds };
 }
 
 /** The register file the instruction bodies read and write. */
