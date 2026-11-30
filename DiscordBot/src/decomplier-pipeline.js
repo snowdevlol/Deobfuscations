@@ -110,10 +110,9 @@ async function runDecomplier(inputPath, outputPath, options = {}) {
   // Uniform Arena headers intentionally do not encode a family. Bot output
   // filenames carry the family for these three plugins; this is a forgeable
   // hint, not proof. Restore the plugin marker only in a temporary copy.
-  const {BANNER} = require('./output-branding');
+  const {isBranded} = require('./output-branding');
   const named = /\.(luast|hercules|goofy)\.(?:deobfuscated|partial-candidate|readable-candidate)\.lua(?:u)?$/i.exec(path.basename(String(options.sourceFilename || '')));
-  const prefix = /^(?:\uFEFF)?(?:#![^\r\n]*(?:\r?\n))?(?:--![^\r\n]*(?:\r?\n))*([^\r\n]*)/.exec(source);
-  if (named && [BANNER, '-- This File Deobfuscation By Arena Devs,'].includes(prefix?.[1])) {
+  if (named && isBranded(source)) {
     const family = named[1].toLowerCase();
     const markers = {
       luast: '-- Deobfuscated by Arena Deobfuscations (Luast Deobfuscation)',

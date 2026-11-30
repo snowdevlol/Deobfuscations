@@ -121,3 +121,18 @@ account for it, and both would need new code, not a new pattern:
 
 Extraction is also not decompilation: this table counts dumps, not recovered
 source. The .NET stage is what consumes the dump, and it was not exercised here.
+
+## MoonVeil 2.x is a different machine
+
+`2.0.x` files carry `-- This script was generated using MoonVeil 2.0.x-beta` and
+open with `return({v=…, r=…, a=bit32.bxor, …}):H(…)`: a table of single-letter
+functions, one per handler, called through `H`. There is no loader entry of the
+`a = f(a)` shape and no program table, so `Dump.Patch` has nothing to hook and
+`VmSpecBuilder` has no spec to build — the 1.4.x decompiler cannot read it, and
+the same file run under `luau` with the 1.4.5 prelude produces no `@@MVDUMP`
+layer because the hook never lands.
+
+The bot therefore refuses 2.x by name (`MNV_V2_UNSUPPORTED`, version read from
+the banner) before spending a process on it, and `.detect` reports
+`MoonVeil 2.x` as its own family so no engine is suggested for it. Reading the
+format needs a 2.x decompiler; a wider 1.x pattern does not help.

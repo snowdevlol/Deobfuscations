@@ -7,6 +7,7 @@ const engine=path.join(engineDir,'engine');
 fs.writeFileSync(engine, '#!/bin/sh\nif grep -q "^-- IronBrew 2$" "$1"; then exit 2; fi\nmkdir -p "$2"\nprintf "print(\\"total\\", 42)\\n" > "$2/input_deobfuscated.lua"\n', {mode:0o700});
 const oldEngine=process.env.IB2_EXECUTABLE; process.env.IB2_EXECUTABLE=engine;
 test.after(()=>{if(oldEngine===undefined) delete process.env.IB2_EXECUTABLE; else process.env.IB2_EXECUTABLE=oldEngine; fs.rmSync(engineDir,{recursive:true,force:true});});
+const {BANNER}=require('../src/output-branding');
 const download=require('../src/download'); let data, downloads;
 download.downloadFromUrl=async()=>{downloads++;return {buffer:data,name:'input.lua'};};
 // Exercise bot delivery through the Editon route with a deterministic CLI.
@@ -26,7 +27,7 @@ function verify(e){
   assert.equal(downloads,1);assert.equal(e.sent.length,1);const {files,payload}=e.sent[0];
   assert.deepEqual(files.map(x=>x.name),['input.deobfuscated.lua']);
   const output=files[0].bytes.toString('utf8');
-  assert.equal(output, 'print("total", 42)\n');
+  assert.equal(output, `${BANNER}\n\nprint("total", 42)\n`);
   assert.doesNotMatch(output, /that.?s not original source/i);
   const content=JSON.stringify(payload.components);
   assert.doesNotMatch(content,/Unverified|assum|warning/i);

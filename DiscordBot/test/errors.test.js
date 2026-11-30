@@ -89,6 +89,16 @@ test('the internal fallback self-reports a bounded code and stage', () => {
   assert.doesNotMatch(notice, /secret|tmp/);
 });
 
+test('a MoonVeil 2.x file is explained as another engine, not a broken file', () => {
+  const v2 = userError(Object.assign(new Error('x'), { code: 'MNV_V2_UNSUPPORTED', detail: '2.0.5-beta' }));
+  assert.match(v2, /MoonVeil 2\.0\.5-beta/);
+  assert.match(v2, /different machine/);
+  assert.match(v2, /not a damaged file/);
+  assert.doesNotMatch(v2, /no entry/);
+  const unknownVersion = userError(Object.assign(new Error('x'), { code: 'MNV_V2_UNSUPPORTED' }));
+  assert.match(unknownVersion, /MoonVeil 2\.x/);
+});
+
 test('a MoonVeil failure repeats the deobfuscator reason and points somewhere', () => {
   const noEntry = userError(Object.assign(new Error('x'),
     { code: 'MNV_RUNTIME_FAILED', detail: 'exit code 1: FAILED: no entry' }));

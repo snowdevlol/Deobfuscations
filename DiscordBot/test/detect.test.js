@@ -110,7 +110,7 @@ test('identifies observed family banners and wrappers without confusing unrelate
   for (const [src, expected] of [
     ['--[Obfuscated by Hercules v1.6.2 | example]\nreturn 1', 'Hercules'],
     ['-- This script was generated using the MoonVeil Obfuscator v1.3.3\nreturn 1', 'MoonVeil'],
-    ['-- This script was generated using MoonVeil 2.0.26\nreturn 1', 'MoonVeil'],
+    ['-- This script was generated using MoonVeil 2.0.26\nreturn 1', 'MoonVeil 2.x'],
     ['-- This script was protected using the MoonVeil Obfuscator v1.0.1\nreturn 1', 'MoonVeil'],
     ['--[[ herrtt\'s obfuscator, v0.2.4 ]]\nreturn 1', 'Boronide'],
     ['-- this file was generated using ironbrew1\nreturn 1', 'IronBrew 1'],

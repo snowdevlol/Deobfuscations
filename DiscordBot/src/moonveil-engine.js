@@ -138,6 +138,13 @@ async function runMoonVeilRuntimeLocked(inputPath, outputPath, options = {}) {
   const maxOutput = Math.min(Number(options.maxOutputBytes) || 8 * 1024 * 1024, 8 * 1024 * 1024);
   const data = await fs.promises.readFile(inputPath);
   if (!data.length || data.length > maxInput || data.includes(0)) throw fail('INPUT_LIMIT');
+  // MoonVeil 2.x is a different machine: it compiles the script into a table
+  // of generated handler functions instead of a VM table this dumper can
+  // capture, so the 1.4.x CLI has nothing to hook. Say so before spending a
+  // process on a run that can only end in "no entry".
+  const banner = data.subarray(0, 4096).toString('latin1');
+  const v2 = /MoonVeil\s+(2\.[0-9][0-9a-z.\-]*)/i.exec(banner);
+  if (v2) throw Object.assign(fail('MNV_V2_UNSUPPORTED', `MoonVeil ${v2[1]}`), { detail: v2[1] });
 
   const dir = await fs.promises.mkdtemp(path.join(options.tmpDir || os.tmpdir(), 'moonveil-runtime-'));
   let created = false;
