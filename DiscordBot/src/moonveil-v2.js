@@ -1082,5 +1082,6 @@ module.exports = {
   expandBranches,
   stripGroupedNumbers,
   layoutKeepsProgram,
+  luauParser,
   VERSION_RE,
 };

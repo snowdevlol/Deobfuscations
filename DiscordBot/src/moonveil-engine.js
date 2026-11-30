@@ -17,6 +17,7 @@ const path = require('node:path');
 const os = require('node:os');
 const { runProcess } = require('./process-runner');
 const moonveil2 = require('./moonveil-v2');
+const cleaner = require('./moonveil-clean');
 
 const TOOLS_ROOT = path.resolve(process.env.TOOLS_ROOT || path.join(__dirname, '../..'));
 const ENGINE_DIR = path.join(TOOLS_ROOT, 'MoonVeil');
@@ -288,7 +289,31 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
     }
     if (formatted) break;
   }
-  const improved = formatted || collapsed || linear || result.inlined > 0;
+  // Names and control flow last: the library detours become the functions they
+  // name, and each state test names the block it serves. The boxed variant goes
+  // first because it is the one that reads best; it is kept only if it runs.
+  const cleaningEnv = (options.env || process.env);
+  const cleaningOn = !/^(0|false|no|off)$/i.test(String(cleaningEnv.MOONVEIL_CLEAN ?? '1'));
+  let cleaned = [];
+  if (cleaningOn) {
+    // Most readable first: boxes unfolded and the dispatch structured, then
+    // each of those on its own, then names only. The first one that runs like
+    // the upload is the one that ships.
+    for (const settings of [
+      { unbox: true, deflat: true },
+      { unbox: true },
+      { unbox: false, deflat: true },
+      { unbox: false },
+    ]) {
+      const candidate = cleaner.clean2(code, settings);
+      if (candidate.code === code || !candidate.steps.length) continue;
+      if (!sameRun(baseline, await runChunk(options, candidate.code, options.luau))) continue;
+      code = candidate.code;
+      cleaned = candidate.steps;
+      break;
+    }
+  }
+  const improved = formatted || collapsed || linear || result.inlined > 0 || cleaned.length > 0;
   if (!improved) {
     // Nothing was decoded, so laying the chunk out was the whole offer, and it
     // could not be proved that the laid-out chunk is still the same program.
@@ -334,6 +359,9 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
       // the reply counts them as not decoded.
       dropped,
       formatted,
+      // Which cleanup steps the delivered file carries. Empty means the cleaner
+      // could not prove a single one of them and the file is as it was.
+      cleaned,
     },
   };
 }
@@ -456,15 +484,29 @@ async function runMoonVeilRuntimeLocked(inputPath, outputPath, options = {}) {
  * layout that did not happen.
  */
 function v2Note(info) {
+  // The cleaner is the last thing to touch the file and the only thing that
+  // gives its names back, so the reply has to say whether it ran at all.
+  const steps = Array.isArray(info.cleaned) ? info.cleaned : [];
+  const naming = !steps.length
+    ? ' The cleanup pass could not prove a single rewrite on this build, so the file is exactly what the earlier steps produced.'
+    : [
+        steps.includes('globals') || steps.includes('reads')
+          ? ' Its library detours are written out as the functions they name (`bit32.bxor` instead of the `getfenv()` hop).'
+          : '',
+        steps.includes('states') ? ' Each state test is labelled by the block it serves instead of by an interval.' : '',
+        steps.includes('names') ? ' Locals are named after the value they were proved to hold.' : '',
+        steps.includes('boxes') ? ' The boxes the chunk wraps its ring in are gone, so the values are the values.' : '',
+        steps.includes('deflat') ? ' The handler states whose graph could be read are folded back into the loops and branches they spell, and the ones that could not stay as state tests.' : '',
+      ].filter(Boolean).join('');
   if (info.layoutOnly && !info.formatted) {
-    return { key: 'status_mnv_v2_folded', params: { version: info.version } };
+    return { key: 'status_mnv_v2_folded', params: { version: info.version, naming } };
   }
   if (info.layoutOnly) {
-    return { key: 'status_mnv_v2_layout', params: { version: info.version } };
+    return { key: 'status_mnv_v2_layout', params: { version: info.version, naming } };
   }
   return {
     key: 'status_mnv_v2_constants',
-    params: { version: info.version, inlined: info.inlined, sites: info.sites },
+    params: { version: info.version, inlined: info.inlined, sites: info.sites, naming },
   };
 }
 

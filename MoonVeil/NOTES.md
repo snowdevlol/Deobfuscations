@@ -153,6 +153,106 @@ Measured over every 2.x sample published in
 | `2.0.15-beta` | 2 | 319 / 319, 331 / 331 | decoded and folded; keeps its own lines, whose placement this build depends on |
 | `2.0.26` | 6 | 0 / 1, rest literals | folded, flattened and laid out, all six |
 
+### The cleanup pass
+
+What the 2.x pass does to the program's shape is one thing; what the chunk is
+called is another, and that is `DiscordBot/src/moonveil-clean.js`. It runs last,
+on the chunk the other steps produced, and each of its steps is offered and then
+kept only if the file still runs like the upload:
+
+- `resolveGlobals` / `foldLibraryReads` — the `getfenv()` hop the chunk builds
+  (`a.a.a.a.a.a.a._["bit32"]["bxor"]`) becomes `bit32.bxor`, and a local that
+  holds one of those functions takes its name (`local bxor = bit32.bxor`).
+- `unboxLocals` / `dropRingBoxReads` — `X = {[3] = X}` (both spellings, with and
+  without the `[1] = 3` key) is read back to the value it holds, and the ring the
+  machine hands over through `:q({…})` is read by slot instead of by box, when
+  every reader of that ring can be told apart from the other rings in the file.
+- `nameLocals` — a local is named after the value it was proved to hold, never
+  after a library it merely shares a letter with.
+- `statesToCases` — the dispatch stops being a search: a leaf written as
+  `if b < N` becomes one test per state that lands in it, `if b == 9402`.
+- `dropUnusedLocals`, `structureLayout` — the dead header line and the layout.
+
+The boxed variant is tried first because it reads best, and the plain one second
+because some builds hand the ring to more than one consumer: on
+`2.0.5-beta` the ring readers (`c[9][3]`) look exactly like the readers of
+another ring (`a[1][3]`), so unboxing the ring that the second one feeds would
+change what the first one reads. The run catches that and the delivered file
+keeps its boxes; everything else in it is still named.
+
+### Where the program actually is
+
+A 2.x chunk carries no Lua text. What it carries is bytecode that it assembles
+at runtime — `string.char` + `string.pack` + `table.concat` — and then runs on
+the machine it ships with. `DiscordBot/src/moonveil-payload.js` gets that blob
+out: it swaps the `getfenv()` the chunk starts from for one whose `string` and
+`table` are instrumented, runs the chunk under `luau`, and prints every string
+of 200 bytes or more that gets assembled. On the `2.0.5-beta` sample that is one
+blob of 1658 bytes, and its string table still spells the program's own
+identifiers and library calls:
+
+```
+game · GetService · workspace · Enum · Font · Material · pcall · debug · type ·
+find · userdata
+```
+
+So the program is recoverable as bytecode, in a format of the machine's own
+(header `01 03 00 00`, not Luau's `\x06 03`). Turning that into source is a
+devirtualisation job: the opcode table has to be read out of the machine's
+handlers — the same table this repository already folds — and each opcode
+written back as the Lua it means.
+
+`DiscordBot/src/moonveil-devirt.js` is the first pass of it, and it only claims
+what the bytes prove. Of the 1658 bytes, 24 are strings — the program's own
+names, in load order — and the rest is code:
+
+```
+@0044 "{"
+@0231 "game"      @0237 "Enum"      @023d "debug"   @0244 "pcall"
+@025f "find"      @029b "type"      @02a1 "userdata"
+@0364 "GetService" @03fa "workspace" @048f "Font"    @0550 "Material"
+```
+
+The marker `l_dmscXnKJjpMhNEzT` is byte-identical in all five places it appears
+and sits immediately after `pcall`, `GetService`, `workspace`, `Font` and
+`Material`, so it is a marker the build puts beside a global, not a name.
+
+What is *not* settled is how the code bytes group into tokens, and two things are
+known about it. The chunk joins **754 pieces** in its `table.concat`, but those
+pieces are the output of its decryption — some one byte, some twenty — so they are
+not tokens. And the machine hands the finished blob to its VM as one array
+(`string.byte(payload)` returns every byte at once, which was checked by wrapping
+`string.byte` in the environment the chunk starts from); there is no byte-at-a-time
+fetch to follow, so the grouping lives entirely inside the interpreter's own
+arithmetic.
+
+That makes the remaining work a static read of the interpreter — ~400 handler
+states — rather than a trace. Until it is done, this pass prints the string table
+and a hexdump and names no opcodes: a listing that guessed which byte is a call
+would be worse than none.
+
+### Folding the dispatch back into code
+
+A 2.x chunk keeps no source: there is no `loadstring` in it and no bytecode
+chunk, so what a reader can be given is the program as the machine spells it.
+`DiscordBot/src/moonveil-deflat.js` is the last step and the closest thing to
+source the file allows. It reads the state variable as a graph: each `b = N` is
+an edge, `if cond then b = A else b = B end` is a branch, and a jump back to a
+state still being emitted is a loop. Two graph facts decide the shape rather
+than a guess — *dominators* (which states a loop body cannot leave) say where a
+loop starts and ends, and *post-dominators* (with one virtual exit, so two sides
+that both `return` are seen to end together) say where the two sides of a branch
+come back together.
+
+It is strict: a state it has to emit twice is shared code and is written again
+where it is arrived at; a state reached more often than that, a terminator it
+does not recognise, or a graph whose states it cannot all reach, and that loop
+is left exactly as it was — still readable as a chain of state tests. On
+`2.0.5-beta` it folds 41 of the 430 states: the payload decoder and the small
+handlers come back as `while` and `if` with real conditions, and the 413-state
+main handler, whose body is one cycle the compiler's optimiser folded together,
+still arrives as a chain.
+
 Ten of ten come back as the same program: each delivered file was run next to
 its upload and behaved identically. One of the six `2.0.26` samples keeps an
 operand as written — its machine table has no `Q`, so the decoder the chunk
@@ -252,3 +352,195 @@ runs. What it is not: recovered source — the handlers are still generated code
 handlers, the boxed values (`{[1]=3,[3]=v}`), the flattened dispatch and the
 string pool stay as they are. `.detect` reports `MoonVeil 2.x` as its own family
 and offers `.mnv` for it, since that command is what reads it.
+
+## Reading the interpreter (2.0.5-beta)
+
+The virtual machine is not a black box: it is Lua, and it can be made to say
+which block it runs. `DiscordBot/src/moonveil-vmtrace.js` injects one
+`print` at the top of the dispatch loop and dumps the blocks in the order the
+machine executes them. For the sample here that is **413 states, 10,769 steps**
+to print its sixteen lines and `hello world!`.
+
+The payload's own path was settled first, statically:
+
+| step | what | size |
+| --- | --- | --- |
+| `a:n` | XOR over the literal in the chunk (`string.gsub` + `char`, key `_dmscXnKJjpMhNEzT`) | 1239 chars |
+| `a:p` | base64 (`>I2`, `bit32.rshift/band`) | **929 bytes** |
+| `a:C`/`a:f` | LZSS, 2048-byte window, `length = (w & 31) + 3`, `distance = w >> 5` | **1658 bytes** |
+
+The 929 bytes are the *compressed* stream, which is why a captured
+`string.byte(…, 1)` returns 929 while the program is 1658 long. The 1658-byte
+form is byte-identical to the payload this repository already extracts, so the
+whole path is reproducible without running the chunk.
+
+What the state trace then shows, in the machine's own words:
+
+```lua
+-- state 5309
+e, f, g, h = c[1][3], "B", c[2][3], c[3][3]   -- unpack, "B", bytes, pc
+-- state 1891
+e = e(f, g, h)                                 -- string.unpack("B", bytes, pc)
+g, h = c[3][3], 1
+f = g + h                                      -- pc = pc + 1
+c[3][3], d = f, e                              -- store pc, d = the byte
+-- state 44793
+f = 1
+e = d == f                                     -- header byte must be 1
+-- state 15975
+k, l, m, n, o, p = c[4][3], f, c[5][3], c[6][3], j, 127
+-- state 32492 / 29796
+n = n(o, p)                                    -- bit32.band(j, 127)
+m = a.c(m(n, o))                               -- handler = decoder(opcode, flag * 7)
+```
+
+So an instruction is read **one byte at a time** with `string.unpack("B", …)` and
+the program counter is a cell, `c[3][3]`. The low seven bits of a byte are the
+opcode; the eighth bit is a flag that picks between two handler tables, and the
+handler number itself is produced by the chunk's constant decoder (`a.c`) rather
+than sitting in the stream. That is why no opcode number in the stream can be
+matched to a statement by reading alone — and it is what the next step has to
+undo.
+
+### The instruction stream
+
+`DiscordBot/src/moonveil-opmap.js` reads the stream without running it:
+
+| offset | what |
+| --- | --- |
+| 1 | version, must be `1` |
+| 2..5 | four header bytes (`03 00 00 08` in the 2.0.5-beta sample) |
+| 5.. | instructions |
+
+An instruction is an **opcode byte followed by a fixed number of operand bytes**.
+The opcode picks a shape out of a comparison tree (`m > 99`, `m <= 123`, …) — 30
+ranges over 0..255, each leaf a state that stores one number and jumps — and the
+shape decides how many operands follow: 1, 2, 3 or 4 of them, always one byte
+each. Shape 109 is the odd one out: its operand is read with `unpack("b", …)`,
+signed, the rest with `unpack("B", …)`.
+
+That is the whole format. The 2.0.5-beta program is **476 instructions in 1658
+bytes**, it disassembles to the last byte with no leftovers, and every one of the
+279 instructions the machine actually runs agrees with this reading — address,
+opcode and operands.
+
+(An earlier pass here guessed 7-bit varints. The interpreter does contain varint
+arithmetic — `bit32.bor(value, bit32.band(byte, 127))`, shifted by
+`7 * continuation` — but it belongs to the machine's own bookkeeping, not to the
+program's operands, and taking it for the operand encoding is what made the
+stream look like it had variable-width instructions that were really jumps.)
+
+### The LZSS match clamps, and that changes the program
+
+The decompressor copies a match with `string.sub(Y, #Y - distance, … + length - 1)`.
+Lua clamps a `string.sub` range, so a match that would overlap the data it is
+producing yields **only the bytes that already exist** — it does not repeat them
+the way a conventional LZSS decoder does. Decoding it the conventional way gets
+the first 28 bytes right and then quietly disagrees: byte 29 comes out `00`
+where the machine holds `03`, and everything after is shifted.
+
+The check that catches it is dumping `c[2][3]` out of the running interpreter,
+at its entry, and comparing: the program is
+
+```
+sha256 330ef32c3028ad314c4e1728c6cd07f106efb528ff22e62d2846925c3fe069e7
+```
+
+With the clamp implemented, the decoder reproduces that exactly, and
+`test/moonveil-opmap.test.js` pins the hash.
+
+### Running a program of our own
+
+`c[2][3]` is the program cell. Handing the interpreter a different string there
+runs a different program — the whole chunk stays as it is:
+
+```lua
+__PROG = "<bytes>"
+-- at the top of A:
+if type(c[2]) == "table" and type(c[2][3]) == "string" and #c[2][3] == 1658 then
+  c[2][3] = __PROG
+end
+```
+
+Verified by feeding the program back in and getting the same sixteen lines out.
+That is the lever for naming opcodes: change one instruction, watch what moves.
+
+### The machine is three machines
+
+The chunk is not one interpreter. `H` wires five stages and then hands the
+program to `C`, and `C` is only the front of it:
+
+| piece | what it does |
+| --- | --- |
+| `A` (1638, 413 states) | **decode**: reads an opcode, picks its shape, reads the operands into a descriptor cell (`{[734]=opcode, …}`) |
+| `t` (1221) → `s` (1282), 168 states | **strings**: `rshift/lshift/band/bor/bxor/bnot`, `string.rep/char/byte` — the string pool |
+| `z` (1196) | **driver**, one instruction at a time: decode through `A`, then execute through `u` |
+| `u` (1467) | **executor builder**: `a:B(...)` for the operand/register side, `a:w(...)` for the operation itself |
+
+A decoded instruction never executes inside `A`: the trace shows decode, operands
+into the descriptor, and straight back to fetching the next opcode. `z` is what
+takes that descriptor and runs it, which is why naming opcodes means reading `w`
+rather than `A`.
+
+That is also why the disassembly is exact while the meaning is not: the format is
+`A`'s business and is now read out completely, but what an opcode *does* lives in
+`w`, and `w` is the next thing to read.
+
+### What the program does, and the source that comes out
+
+The chunk contains no literal `print`: the machine builds its own environment and
+the program reaches names through `getfenv()`. Replacing `getfenv` with a proxy
+(`DiscordBot/src/moonveil-vmspy.js`) records what the program asks for and calls:
+
+```
+read  1357  game        call 135  print(1) … print(10)
+read  1357  Enum        call 135  print(1, "h") … print(5, "o")
+read  1357  debug       call 135  print("hello world!")
+```
+
+`MoonVeil/samples/2.0.5-beta-d08ee75a.source.lua` is that program written out:
+two loops and a final call, no interpreter, no payload, no chunk. It prints the
+same thirteen lines as the obfuscated file, checked with `diff`.
+
+This is a reconstruction from observed behaviour, and it is labelled as one in
+the file itself: exact for what the program does, not a claim about the shape of
+the original source.
+
+### It works on more than one file
+
+The payload is found by what it decodes *to*, not by the call site it sits in: the
+tool takes every long string literal in the chunk, decodes each, and keeps the one
+whose first byte is `1`. That matters because the call site changes between builds.
+
+Tested so far, with the same shape table for all of them — the instruction set is
+a property of MoonVeil 2.x, not of a single sample:
+
+| sample | program | instructions | consumed |
+| --- | --- | --- | --- |
+| 2.0.5-beta | 1658 bytes | 476 | all |
+| 2.0.12-beta | 1817 bytes | 470 | all |
+| 2.0.15-beta | — | — | payload is not a base64 literal |
+| 2.0.26 | — | — | no long literal at all |
+
+The last two carry the program some other way; extracting it from those is the
+next gap, and it fails loudly rather than guessing.
+
+## What each opcode means
+
+The decoder gives layout, the executor gives meaning. Its dispatch starts at the
+state that reads `m = g[j]; n = m[734]`; walking that comparison tree with an
+opcode lands on an action state, and tracking the temporaries inside it yields
+the operation:
+
+| opcode | action state | operation |
+| --- | --- | --- |
+| 0 | 30886 | `R(A) = {}` — newtable |
+| 41 | 29772 | `R(A) = not R(B)` |
+| 79 | 64914 | `R(A) = R(B) == R(C)` |
+| 95 | 65232 | `R(A) = R(B)` — move |
+| 194 | 40129 | `R(A) = R(B) ~= R(C)` |
+| 249 | 56037 | `R(A) = <upvalue>[..]` — getglobal |
+
+26 action states cover all 256 opcodes. Anything not read yet reports `null`
+instead of a guess. `node DiscordBot/src/moonveil-semantics.js <file.lua>` prints
+the whole table; it reads beautified source, the same shape `.deob.lua` has.
