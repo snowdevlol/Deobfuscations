@@ -33,11 +33,13 @@ and are **not** installed here.
 
 ## Verbatim, and how that is checked
 
-Every file was compared against the upstream git blob hash of the same path: 222
-upstream files, 222 matches — nothing added, dropped or reformatted. (223 rows in
-`MANIFEST.sha256`: the 222 upstream files plus the archive's own record of them.) A test re-checks this
+Every one of the 223 upstream files was compared against the upstream git blob
+hash of the same path: 223 matches — nothing added, dropped or reformatted, and
+even upstream's own `moonveil-2.1.0/MANIFEST.sha256` is kept as it was published. A test re-checks this
 tree against `MANIFEST.sha256` in this directory, so an edit to a vendored file
-fails the suite instead of changing the archive quietly.
+fails the suite instead of changing the archive quietly. `MANIFEST.sha256` has one
+row per upstream file (223); the only files here that are ours are this README and
+the manifest itself.
 
 `.git`, `__pycache__`, `*.pyc` and any other build residue are not part of the
 upstream trees and are not kept.
