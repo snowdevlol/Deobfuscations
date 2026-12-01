@@ -2525,3 +2525,329 @@ _G.QuantumOnyx.bestQuest = bestQuest
 _G.QuantumOnyx.currentSea = currentSea
 _G.QuantumOnyx.playerListUI = playerListUI
 _G.QuantumOnyx.subMenu = subMenu
+
+local FISHING_NPCS = {
+	"FishingNPC",
+	"Angler",
+	"Fisherman",
+}
+
+local function fishingRod()
+	local rod = findToolByName(Settings.SelectedRod or "Rod")
+	if rod then
+		return rod
+	end
+	for _, tool in ipairs((LocalPlayer.Character and LocalPlayer.Character:GetChildren()) or {}) do
+		if tool:IsA("Tool") and tool.Name:find("Rod") then
+			return tool
+		end
+	end
+	local backpack = LocalPlayer:FindFirstChild("Backpack")
+	for _, tool in ipairs((backpack and backpack:GetChildren()) or {}) do
+		if tool:IsA("Tool") and tool.Name:find("Rod") then
+			return tool
+		end
+	end
+end
+
+local function castRod()
+	local rod = fishingRod()
+	if not rod then
+		notify("Fishing", "No rod equipped", 2)
+		return false
+	end
+	equip(rod)
+	wait(0.2)
+	rod:Activate()
+	return true
+end
+
+local function sellFishAll()
+	for _, npc in ipairs(FISHING_NPCS) do
+		local found = NPCManager:FindFirstChild(npc)
+		if found and found.PrimaryPart then
+			teleport(found.PrimaryPart.CFrame + Vector3.new(0, 3, 0))
+			wait(1)
+			commF("SellFish")
+			break
+		end
+	end
+end
+
+local function fishingLoop()
+	while task.wait(1) do
+		if not Settings.AutoFish or not isAlive() then
+			continue
+		end
+
+		if not castRod() then
+			break
+		end
+
+		wait(Settings.FishDelay or 2)
+		commF("Fishing", "Reel")
+
+		if Settings.AutoSellFish then
+			sellFishAll()
+		end
+	end
+end
+
+local function seaBeastLoop()
+	while task.wait(0.5) do
+		if not Settings.AutoSeaBeast or not isAlive() then
+			continue
+		end
+
+		local root = getRoot()
+		if not root then
+			continue
+		end
+
+		for _, beast in ipairs(SeaBeasts:GetChildren()) do
+			local humanoid = beast:FindFirstChildOfClass("Humanoid")
+			local target = beast:FindFirstChild("HumanoidRootPart") or beast.PrimaryPart
+			if humanoid and humanoid.Health > 0 and target then
+				if distance(root, target) > 20 then
+					root.CFrame = target.CFrame * CFrame.new(0, 15, 0)
+				else
+					fastAttack()
+					autoAttack()
+					shootGun(beast)
+				end
+			end
+		end
+	end
+end
+
+local TRADE_STATE = {
+	open = false,
+	offered = {},
+	partner = nil,
+}
+
+local function tradeHub()
+	local gui = LocalPlayer.PlayerGui:FindFirstChild("QuantumOnyx")
+	if not gui then
+		return
+	end
+
+	local frame = gui:FindFirstChild("TradeHub")
+	if not frame then
+		frame = Instance.new("Frame")
+		frame.Name = "TradeHub"
+		frame.Size = UDim2.fromOffset(320, 300)
+		frame.Position = UDim2.fromScale(0.5, 0.5)
+		frame.AnchorPoint = Vector2.new(0.5, 0.5)
+		frame.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
+		frame.BorderSizePixel = 0
+		frame.Visible = false
+		frame.Parent = gui
+
+		local title = Instance.new("TextLabel")
+		title.Size = UDim2.new(1, 0, 0, 26)
+		title.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+		title.BorderSizePixel = 0
+		title.Font = Enum.Font.GothamBold
+		title.TextSize = 13
+		title.TextColor3 = Color3.fromRGB(255, 200, 90)
+		title.Text = "Trade Hub"
+		title.Parent = frame
+
+		local list = Instance.new("ScrollingFrame")
+		list.Name = "Items"
+		list.Position = UDim2.fromOffset(0, 26)
+		list.Size = UDim2.new(1, 0, 1, -60)
+		list.BackgroundTransparency = 1
+		list.BorderSizePixel = 0
+		list.ScrollBarThickness = 2
+		list.Parent = frame
+
+		local layout = Instance.new("UIListLayout")
+		layout.Padding = UDim.new(0, 3)
+		layout.Parent = list
+
+		local confirm = Instance.new("TextButton")
+		confirm.Position = UDim2.new(0, 6, 1, -30)
+		confirm.Size = UDim2.new(1, -12, 0, 24)
+		confirm.BackgroundColor3 = Color3.fromRGB(60, 140, 80)
+		confirm.BorderSizePixel = 0
+		confirm.Font = Enum.Font.GothamBold
+		confirm.TextSize = 13
+		confirm.TextColor3 = Color3.fromRGB(240, 240, 240)
+		confirm.Text = "Confirm trade"
+		confirm.Parent = frame
+		confirm.MouseButton1Click:Connect(function()
+			tradeItems(TRADE_STATE.offered)
+			TRADE_STATE.offered = {}
+			notify("Trade", "Offer sent", 2)
+		end)
+	end
+
+	local list = frame:FindFirstChild("Items")
+	for _, child in ipairs(list:GetChildren()) do
+		if child:IsA("TextButton") then
+			child:Destroy()
+		end
+	end
+
+	local containers = { LocalPlayer:FindFirstChild("Backpack"), LocalPlayer.Character }
+	for _, container in ipairs(containers) do
+		if container then
+			for _, item in ipairs(container:GetChildren()) do
+				if item:IsA("Tool") then
+					local row = Instance.new("TextButton")
+					row.Size = UDim2.new(1, -6, 0, 22)
+					row.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+					row.BorderSizePixel = 0
+					row.Font = Enum.Font.Gotham
+					row.TextSize = 12
+					row.TextColor3 = Color3.fromRGB(230, 230, 230)
+					row.Text = "  " .. item.Name
+					row.Parent = list
+					row.MouseButton1Click:Connect(function()
+						table.insert(TRADE_STATE.offered, item.Name)
+						row.BackgroundColor3 = Color3.fromRGB(60, 140, 80)
+						notify("Trade", "Added " .. item.Name, 1)
+					end)
+				end
+			end
+		end
+	end
+end
+
+local function openTradeHub()
+	local gui = LocalPlayer.PlayerGui:FindFirstChild("QuantumOnyx")
+	if not gui then
+		return
+	end
+	local frame = gui:FindFirstChild("TradeHub")
+	if frame then
+		tradeHub()
+		frame.Visible = not frame.Visible
+	end
+end
+
+local ISLAND_MODELS = {
+	"Kingdom of Rose",
+	"Ice Castle",
+	"Hydra Island",
+	"Great Tree",
+	"Castle on the Sea",
+	"Prehistoric Island",
+	"Kitsune Island",
+	"Temple of Time",
+}
+
+local function islandESP()
+	if not (Settings.IslandESP or Settings.ESPIsland) then
+		return
+	end
+
+	for _, name in ipairs(ISLAND_MODELS) do
+		local island = Map:FindFirstChild(name) or Workspace:FindFirstChild(name)
+		if island then
+			local target = island.PrimaryPart or island:FindFirstChildWhichIsA("BasePart")
+			if target then
+				tagESP(target, name, ESP_COLORS.Island, 25)
+			end
+		end
+	end
+end
+
+local function boatESP()
+	if not Settings.ESPMyBoat then
+		return
+	end
+
+	for _, boat in ipairs(Boats:GetChildren()) do
+		local target = boat.PrimaryPart or boat:FindFirstChildWhichIsA("BasePart")
+		if target then
+			tagESP(target, boat.Name, ESP_COLORS.Boat, 6)
+		end
+	end
+end
+
+local SETTINGS_LAYOUT = {
+	{
+		section = "Combat",
+		items = {
+			{ key = "AutoAttack", kind = "toggle", label = "Auto Attack" },
+			{ key = "AutoAttackGun", kind = "toggle", label = "Auto Attack Gun" },
+			{ key = "FastAttack", kind = "toggle", label = "Fast Attack" },
+			{ key = "FastAttackDelay", kind = "slider", label = "Fast Attack Delay", min = 0.01, max = 0.5 },
+			{ key = "AutoSkill", kind = "toggle", label = "Auto Skill" },
+			{ key = "SkillDelay", kind = "slider", label = "Skill Delay", min = 0.1, max = 2 },
+		},
+	},
+	{
+		section = "Farming",
+		items = {
+			{ key = "AutoFarmLevel", kind = "toggle", label = "Auto Farm Level" },
+			{ key = "AutoFarmBoss", kind = "toggle", label = "Auto Farm Boss" },
+			{ key = "AutoKillAllBosses", kind = "toggle", label = "Auto Kill All Bosses" },
+			{ key = "AutoChest", kind = "toggle", label = "Auto Chest" },
+			{ key = "AutoFish", kind = "toggle", label = "Auto Fish" },
+			{ key = "AutoSeaBeast", kind = "toggle", label = "Auto Sea Beast" },
+		},
+	},
+	{
+		section = "Fruit",
+		items = {
+			{ key = "AutoRollFruit", kind = "toggle", label = "Auto Roll Fruit" },
+			{ key = "AutoStoreFruit", kind = "toggle", label = "Auto Store Fruit" },
+			{ key = "HopIfNoFruit", kind = "toggle", label = "Hop If No Fruit" },
+			{ key = "FruitCheck", kind = "toggle", label = "Fruit Check" },
+		},
+	},
+	{
+		section = "World",
+		items = {
+			{ key = "AutoFindMirageIsland", kind = "toggle", label = "Auto Find Mirage Island" },
+			{ key = "BoatProtect", kind = "toggle", label = "Boat Protect" },
+			{ key = "AutoBoatSail", kind = "toggle", label = "Auto Boat Sail" },
+			{ key = "AutoFactoryRaid", kind = "toggle", label = "Auto Factory Raid" },
+		},
+	},
+	{
+		section = "Visuals",
+		items = {
+			{ key = "ESPPlayer", kind = "toggle", label = "Players ESP" },
+			{ key = "ChestESP", kind = "toggle", label = "Chest ESP" },
+			{ key = "FruitESP", kind = "toggle", label = "Fruit ESP" },
+			{ key = "IslandESP", kind = "toggle", label = "Islands ESP" },
+			{ key = "ESPMyBoat", kind = "toggle", label = "My Boat ESP" },
+		},
+	},
+}
+
+local function settingsScreen()
+	for _, group in ipairs(SETTINGS_LAYOUT) do
+		ui.addSection(group.section)
+		for _, item in ipairs(group.items) do
+			if item.kind == "toggle" then
+				ui.CreateToggle(item.key, group.section, item.label)
+			elseif item.kind == "slider" then
+				ui.CreateSlider(item.label, item.key, item.min, item.max)
+			end
+		end
+	end
+end
+
+settingsScreen()
+
+task.spawn(fishingLoop)
+task.spawn(seaBeastLoop)
+task.spawn(function()
+	while task.wait(1) do
+		islandESP()
+		boatESP()
+	end
+end)
+
+_G.QuantumOnyx.castRod = castRod
+_G.QuantumOnyx.sellFishAll = sellFishAll
+_G.QuantumOnyx.openTradeHub = openTradeHub
+_G.QuantumOnyx.tradeHub = tradeHub
+_G.QuantumOnyx.settingsScreen = settingsScreen
+_G.QuantumOnyx.tradeState = TRADE_STATE
