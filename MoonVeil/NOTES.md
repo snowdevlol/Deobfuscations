@@ -1059,3 +1059,25 @@ while the sixteen lines come from somewhere the trace never reaches. The next
 piece of work is that path — an interpreter inside the chunk — not another
 opcode table. `test/moonveil-profiles.test.js` pins these numbers so no later
 reading mistakes the 23 for the program.
+
+### The chunk's own shape, measured by the compiler
+
+The trace reads a 219-instruction machine and dispatches 23 of them. That is not
+the chunk. Compiled with `luau-compile --text`, the chunk is:
+
+| reading | value |
+| --- | --- |
+| Luau prototypes | 51 |
+| Luau instructions | 12,830 |
+| largest prototype | 5,240 |
+| register writes the sandbox sees in one run | 183,745 across 10 states |
+| instructions the VM dispatched | 23 |
+
+So the machine is under two percent of the program, and a run writes registers a
+hundred and eighty thousand times while the dispatcher prints twenty-three
+times. Both numbers are pinned by `test/moonveil-profiles.test.js`.
+
+That settles what kind of job this is. The payload is not "more opcodes in the
+same table": the chunk carries an interpreter large enough that the table the
+tracer reads is a corner of it, and the additions worth writing next are on the
+path that does the hundred and eighty thousand writes — not on the twenty-three.

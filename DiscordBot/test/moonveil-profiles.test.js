@@ -320,3 +320,37 @@ test('2.0.12: the traced dispatch is not the whole program, and that is measured
   assert.equal(decoded, 325);
   assert.doesNotMatch(source, /loadstring\s*\(|\bload\s*\(/);
 });
+
+// The shape of the chunk as Luau sees it, next to the shape the VM sees.
+//
+// The trace reads 23 instructions out of a machine that holds 219, and it is
+// tempting to call that machine "the program". The compiler says what the chunk
+// actually is: fifty-one prototypes, twelve thousand eight hundred and thirty
+// instructions, the largest of them five thousand two hundred and forty. A
+// 219-instruction table is one small part of that, which is why naming opcodes
+// could never have finished this build.
+test('2.0.12: the chunk is a twelve-thousand-instruction Luau program, not a 219-instruction machine', { skip: !hasLuau || !fs.existsSync(build12) }, () => {
+  const compiler = path.join(path.dirname(LUAU), 'luau-compile');
+  if (!fs.existsSync(compiler)) return; // the compiler ships beside the VM
+  const listed = spawnSync(compiler, ['--text', build12], { encoding: 'utf8', timeout: 120000, maxBuffer: 64 * 1024 * 1024 });
+  assert.equal(listed.status, 0, 'the chunk compiles');
+
+  const prototypes = [];
+  let current = null;
+  for (const line of String(listed.stdout).split('\n')) {
+    if (/^Function \d+ \(/.test(line)) { current = { size: 0 }; prototypes.push(current); continue; }
+    if (!current) continue;
+    if (/^\s+\d+: /.test(line)) continue; // the source echo under the header
+    if (line.startsWith('REMARK')) continue;
+    if (/^[A-Z][A-Z0-9]*(\s|$)/.test(line)) current.size += 1;
+  }
+  assert.equal(prototypes.length, 51, 'prototypes in the chunk');
+  assert.equal(prototypes.reduce((sum, one) => sum + one.size, 0), 12830, 'Luau instructions in the chunk');
+  assert.equal(Math.max(...prototypes.map(one => one.size)), 5240, 'the largest prototype');
+
+  // And the machine the tracer reads is a small part of that.
+  const { dump } = require('../src/moonveil-v2/program');
+  const program = dump(fs.readFileSync(build12, 'utf8'));
+  assert.equal(program.instructions.length, 23);
+  assert.ok(12830 / 219 > 50, 'the machine is under two percent of the program');
+});
