@@ -19,7 +19,8 @@ const { runVmp } = require('../src/moonveil-v1/luauvmp');
 const archive = path.join(__dirname, '..', '..', 'MoonVeil', 'external');
 const sample210 = path.join(archive, 'moonveil-2.1.0', 'samples', 'sample_6.obfuscated.lua');
 const sample226 = path.join(archive, 'axom-moonveil-deobfuscator', 'samples', '2.0.26', '1c063e429950c5ff.lua');
-const hasSample = fs.existsSync(sample210) && fs.existsSync(sample226);
+const sample212 = path.join(archive, 'axom-moonveil-deobfuscator', 'samples', '2.0.12-beta', '2b82cbb0937dffba.lua');
+const hasSample = fs.existsSync(sample210) && fs.existsSync(sample226) && fs.existsSync(sample212);
 
 // 3.10 is the floor both projects declare; an older interpreter would make the
 // end-to-end test fail for a reason that is not the code's fault.
@@ -28,6 +29,18 @@ const python = (() => {
   if (probe.status !== 0) return null;
   const [major, minor] = probe.stdout.trim().split('.').map(Number);
   return major > 3 || (major === 3 && minor >= 10) ? probe.stdout.trim() : null;
+})();
+
+// axom needs three packages that a plain host may not have. The candidate path is
+// only asserted where they are: MOONVEIL_AXOM_PYTHON points the test at an
+// interpreter that has them, and the test skips otherwise.
+const axomPython = (() => {
+  const candidates = [process.env.MOONVEIL_AXOM_PYTHON, 'python3'].filter(Boolean);
+  for (const candidate of candidates) {
+    const probe = spawnSync(candidate, ['-c', 'import luaparser, tree_sitter, tree_sitter_luau'], { encoding: 'utf8' });
+    if (probe.status === 0) return candidate;
+  }
+  return null;
 })();
 
 function tmp() {
@@ -123,7 +136,7 @@ test('the 2.1.0 analyzer is run for real, and delivered as comments only', { ski
   await external.deliver(advised, output, { inputPath: sample210 });
   const text = fs.readFileSync(output, 'utf8');
   assert.match(text, /Nonition\/MoonveilDeobfuscator/);
-  assert.match(text, /NOT this bot's own reading/);
+  assert.match(text, /NOT this bot's own reader/);
   assert.match(text, /NOT proved to behave like the upload/);
   // Comments only: a file delivered as analysis must contain no Lua at all.
   for (const line of text.split('\n').filter(Boolean)) {
@@ -155,7 +168,7 @@ test('a candidate is delivered behind a banner that names its author', () => {
   assert.match(rendered, /NOT proved to behave like the upload/);
   assert.match(rendered, /Candidate follows/);
   assert.ok(rendered.trimEnd().endsWith('print("candidate")'), 'the candidate text is kept as the tool wrote it');
-  assert.ok(rendered.startsWith('-- MoonVeil fallback analysis'), 'the banner comes first');
+  assert.ok(rendered.startsWith('-- MoonVeil reading, produced by one of the third-party'), 'the banner comes first');
 });
 
 test('the fallback never overwrites the upload', async () => {
@@ -186,7 +199,29 @@ test('.mnv rethrows its own refusal when the fallback is off or has nothing', as
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('.mnv falls back to the vendored analyzer instead of refusing outright', { skip: !(python && hasSample) }, async () => {
+test('.mnv falls back to the vendored analyzer when the old reader declines', { skip: !(python && hasSample) }, async () => {
+  const dir = tmp();
+  const output = path.join(dir, 'out.lua');
+  // `MOONVEIL_PRIMARY_TOOLS=0` keeps the old order so the fallback itself is
+  // what is being measured here.
+  const result = await runVmp('mnv2', sample210, output, {
+    env: { MOONVEIL_EXTERNAL_ANALYSIS: '1', MOONVEIL_PRIMARY_TOOLS: '0', MOONVEIL_PYTHON: 'python3' },
+    externalTools: ['moonveil21'],
+    externalTimeoutMs: 120000,
+  });
+  // Flagged as an inspection, never as a reading of our own.
+  assert.equal(result.inspectionOnly, true);
+  assert.equal(result.externalAnalysis.source, 'fallback');
+  assert.equal(result.externalAnalysis.cause, 'MNV_RUNTIME_DISABLED');
+  assert.equal(result.externalAnalysis.version, '2.1.0');
+  assert.deepEqual(result.externalAnalysis.tools.map(item => item.tool), ['moonveil21']);
+  const text = fs.readFileSync(output, 'utf8');
+  assert.match(text, /comments only/);
+  for (const line of text.split('\n').filter(Boolean)) assert.match(line, /^--/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('the vendored tools read first, and the old reader is only reached after them', { skip: !(python && hasSample) }, async () => {
   const dir = tmp();
   const output = path.join(dir, 'out.lua');
   const result = await runVmp('mnv2', sample210, output, {
@@ -194,14 +229,56 @@ test('.mnv falls back to the vendored analyzer instead of refusing outright', { 
     externalTools: ['moonveil21'],
     externalTimeoutMs: 120000,
   });
-  // Flagged as an inspection, never as a reading of our own.
-  assert.equal(result.inspectionOnly, true);
-  assert.equal(result.externalAnalysis.cause, 'MNV_RUNTIME_DISABLED');
-  assert.equal(result.externalAnalysis.version, '2.1.0');
+  // The 2.1.0 analyzer exports no candidate, so the delivery is its analysis —
+  // and it was the first thing asked, not a consolation prize.
   assert.deepEqual(result.externalAnalysis.tools.map(item => item.tool), ['moonveil21']);
+  assert.equal(result.externalAnalysis.candidate, null);
+  assert.equal(fs.existsSync(output), true);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a build no vendored tool claims still reaches the old reader', async () => {
+  const dir = tmp();
+  const output = path.join(dir, 'out.lua');
+  const input = hasSample ? sample226 : path.join(dir, 'missing.lua');
+  // 2.0.26 is axom's, and axom is unavailable here, so the chain has to fall
+  // through to the reader — which is switched off — and say so.
+  await assert.rejects(
+    runVmp('mnv2', input, output, {
+      env: { MOONVEIL_EXTERNAL_ANALYSIS: '1', MOONVEIL_PYTHON: 'python3', MOONVEIL_AXOM_PYTHON: path.join(dir, 'no-python') },
+      externalTools: ['axom'],
+    }),
+    error => error.code === 'MNV_RUNTIME_DISABLED',
+  );
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('the primary switch defaults to on and can be turned off', () => {
+  assert.equal(require('../src/moonveil-v1/luauvmp').primaryTools({}), true);
+  assert.equal(require('../src/moonveil-v1/luauvmp').primaryTools({ MOONVEIL_PRIMARY_TOOLS: '0' }), false);
+  assert.equal(require('../src/moonveil-v1/luauvmp').primaryTools({ MOONVEIL_PRIMARY_TOOLS: 'off' }), false);
+  assert.equal(require('../src/moonveil-v1/luauvmp').primaryTools({ MOONVEIL_PRIMARY_TOOLS: '1' }), true);
+});
+
+test('for a 2.0.12-beta upload the delivered answer is axom, not the machine dump', {
+  skip: !(hasSample && axomPython),
+}, async () => {
+  // The case that started this: `.mnv2` used to answer with our machine, because
+  // our reader ran first and succeeded. Now the vendored candidate is the answer,
+  // and it is Lua a reader can follow rather than a register dump.
+  const dir = tmp();
+  const output = path.join(dir, 'out.lua');
+  const result = await runVmp('mnv2', sample212, output, {
+    env: { MOONVEIL_EXTERNAL_ANALYSIS: '1', MOONVEIL_AXOM_PYTHON: axomPython, MOONVEIL_PYTHON: 'python3' },
+    externalTimeoutMs: 180000,
+  });
+  assert.equal(result.externalAnalysis.source, 'primary');
+  assert.equal(result.externalAnalysis.candidate.tool, 'axom');
   const text = fs.readFileSync(output, 'utf8');
-  assert.match(text, /comments only/);
-  for (const line of text.split('\n').filter(Boolean)) assert.match(line, /^--/);
+  assert.match(text, /axom0022\/moonveil-deobfuscator-byaxom/);
+  assert.match(text, /equivalence_proven: false/);
+  assert.match(text, /for v1 = 1, 10 do/, 'the candidate is the program, not the machine');
+  assert.doesNotMatch(text, /machine\.lua/, 'the machine dump is not what is delivered');
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

@@ -1,15 +1,28 @@
 'use strict';
-// `.mnv` is the vendored MoonVeil 1.4.5 deobfuscator and nothing else.
+// `.mnv` is the vendored MoonVeil 1.4.5 deobfuscator and `.mnv2` the 2.x reader.
 //
-// This file used to hold a static LuauVMP worker that tried to lift the VM
-// without running it. It could not name the opcodes it did not prove: whole
-// ranges came back as `unhandled OP228` next to strings it could not decode, so
-// a file that looked like output was not one. The upstream project
-// (MoonVeil/MoonVeil, MIT)
-// recovers source by dumping the VM program under a luau hook and decompiling
-// that dump. That is the only engine this command uses now; when it is not
-// available the command says exactly which piece is missing instead of printing
-// a partial lift under the same name.
+// Who reads a file, in order:
+//
+//   1. The two third-party projects vendored under MoonVeil/external/. They are
+//      the first reader: axom exports a candidate for the v1./2. families, and
+//      Nonition's 2.1.0 analyzer returns the constants, VM layout, prototypes
+//      and opcode handlers behind the loader. Both are static; neither runs the
+//      upload, so no interpreter and no `luau` are needed to answer.
+//   2. This bot's own reader (the upstream MoonVeil CLI for 1.x, the 2.x pass for
+//      2.x). It is what proves a delivery: it dumps the machine and runs it
+//      against the upload. It is asked when the vendored tools produce no
+//      candidate, and its result is the one that carries a behavioural proof.
+//
+// The order is a deliberate change (2026-11-16, at the repository owner's
+// direction): the vendored files replace the old engine as the first answer, so a
+// MoonVeil upload is not answered with "here is the machine, unread" when axom
+// can hand back a readable candidate. `MOONVEIL_PRIMARY_TOOLS=0` puts the old
+// reader first again, and `MOONVEIL_EXTERNAL_ANALYSIS=0` takes the vendored tools
+// out entirely.
+//
+// Nothing here renames a third-party result into our own. Whatever the vendored
+// tools produce travels behind a banner naming the tool, its commit and its own
+// status, and `.inspectionOnly` keeps it out of the source-branding path.
 
 const fs = require('node:fs');
 const { runMoonVeilRuntime, availability } = require('../moonveil-engine');
@@ -31,7 +44,7 @@ async function familySample(inputPath) {
     await handle.read(head, 0, head.length, 0);
     const tailLength = Math.min(span, size);
     const tail = Buffer.alloc(tailLength);
-    if (tailLength) await handle.read(tail, 0, tailLength, Math.max(0, size - tailLength));
+    if (tailLength) await handle.read(tail, 0, tail.length, Math.max(0, size - tailLength));
     return `${head.toString('latin1')}\n${tail.toString('latin1')}`;
   } catch {
     return '';
@@ -40,88 +53,115 @@ async function familySample(inputPath) {
   }
 }
 
-// The four answers a fallback may speak to: "no interpreter here", "the runtime
-// is switched off", and the two ways the reader itself comes back empty. A
-// malformed input, a size limit or a delivery failure are not among them —
-// another tool cannot turn those into a reading, and answering anyway would hide
-// the real problem.
-//
-// `MNV_RUNTIME_DISABLED` is included on purpose. MOONVEIL_CS_ENABLED decides
-// whether submitted scripts may be *executed*; the fallback executes nothing, it
-// runs two static analyzers, and it has its own flag. Leaving the runtime off is
-// not a reason to withhold a static reading.
+/** The vendored tools read first unless an operator says otherwise. */
+function primaryTools(env = process.env) {
+  const flag = String(env.MOONVEIL_PRIMARY_TOOLS ?? '').trim().toLowerCase();
+  if (!flag) return true;
+  return !['0', 'false', 'no', 'off'].includes(flag);
+}
+
+// The four answers the old reader can give that another tool may speak to: "no
+// interpreter here", "the runtime is switched off", and the two ways the reader
+// itself comes back empty. A malformed input, a size limit or a delivery failure
+// are not among them — another tool cannot turn those into a reading.
 const ANSWERABLE = new Set(['MNV_RUNTIME_UNAVAILABLE', 'MNV_RUNTIME_DISABLED', 'MNV_V2_NOT_READ', 'MNV_V2_NOT_LIFTED']);
 
-/**
- * Ask the vendored third-party tools when this bot's own reader comes back with
- * nothing. The result is an inspection, never a deobfuscation: it is flagged so
- * the reply and the attachment say who produced it, and the original refusal is
- * kept when the fallback has nothing either — "the runtime is missing" is a
- * better sentence than "no tool claimed this build".
- */
-async function fallback(error, inputPath, outputPath, options, env) {
-  if (!ANSWERABLE.has(error?.code)) throw error;
+function externalBudget(options) {
+  // The caller's own budget is the ceiling: a reader that outlives the command
+  // it was answering for is a hang, not an answer.
+  return Math.min(
+    Number(options.externalTimeoutMs) || 90000,
+    Number(options.timeoutMs) || 90000,
+  );
+}
+
+/** Ask the vendored tools once, and only once, per submission. */
+function adviser(inputPath, options, env) {
   const external = require('../moonveil-v2/external-analysis');
-  if (!external.enabled(env)) throw error;
-  let advised;
+  let asked = null;
+  return {
+    external,
+    async ask() {
+      if (asked) return asked;
+      asked = external
+        .advise(inputPath, {
+          env,
+          tmpDir: options.tmpDir,
+          timeoutMs: externalBudget(options),
+          tools: options.externalTools,
+        })
+        .catch(() => null);
+      return asked;
+    },
+  };
+}
+
+/**
+ * Deliver what the vendored tools produced, or hand back the reader's own
+ * refusal. `source` is `primary` when they were asked first and `fallback` when
+ * the old reader had already come back empty.
+ */
+async function deliver(advised, outputPath, inputPath, source, external, error) {
+  let written;
   try {
-    // The caller's own budget is the ceiling: a fallback that outlives the
-    // command it was answering for is a hang, not an answer.
-    const budget = Math.min(
-      Number(options.externalTimeoutMs) || 90000,
-      Number(options.timeoutMs) || 90000,
-    );
-    advised = await external.advise(inputPath, {
-      env,
-      tmpDir: options.tmpDir,
-      timeoutMs: budget,
-      tools: options.externalTools,
-    });
-  } catch {
-    throw error;
-  }
-  let delivered;
-  try {
-    delivered = await external.deliver(advised, outputPath, { inputPath });
-  } catch {
-    // A delivery problem is still not a deobfuscation: the original refusal is
-    // the honest answer, not a second failure on top of it.
-    throw error;
+    written = await external.deliver(advised, outputPath, { inputPath });
+  } catch (deliveryError) {
+    // A delivery problem is not a deobfuscation: keep the reader's own answer.
+    if (error) throw error;
+    throw deliveryError;
   }
   return {
     inspectionOnly: true,
     externalAnalysis: {
       ...advised,
-      delivered,
-      cause: error.code,
-      // What our own reader actually said, kept so the reply can repeat it
-      // instead of replacing a precise refusal with a vaguer one.
-      builtin: { code: error.code, reason: error.reason ?? null, detail: error.detail ?? null },
+      delivered: written,
+      source,
+      // `cause` says who answered first: `primary` is the normal path now, and a
+      // refusal code means the old reader was tried and had nothing.
+      cause: source === 'primary' ? 'primary' : error.code,
+      builtin: error ? { code: error.code, reason: error.reason ?? null, detail: error.detail ?? null } : null,
     },
   };
 }
 
 async function runVmp(mode, inputPath, outputPath, options = {}) {
   if (mode !== 'mnv' && mode !== 'mnv2') throw fail('VMP_FAILED');
-  // Which pieces this run needs is decided by the file, not by the command: a
-  // 2.x chunk sent to `.mnv` is read by the 2.x reader, which needs the
-  // interpreter and not the 1.x CLI, and a 1.x build sent to `.mnv2` needs the
-  // CLI. Asking for the wrong half would send the reader to the wrong fix.
-  const v2 = Boolean(versionOf(await familySample(inputPath)));
   const env = options.env || process.env;
+  const { external, ask } = adviser(inputPath, options, env);
+  const externalOn = external.enabled(env);
+
+  // 1. The vendored tools first. A candidate they export is the answer; an
+  //    analysis bundle is kept aside, because the old reader may still deliver
+  //    more than comments.
+  let advised = null;
+  if (externalOn && primaryTools(env)) {
+    advised = await ask();
+    if (advised?.candidate) return deliver(advised, outputPath, inputPath, 'primary', external, null);
+  }
+
+  // 2. This bot's own reader.
+  // Which pieces it needs is decided by the file, not by the command: a 2.x chunk
+  // sent to `.mnv` is read by the 2.x reader (interpreter), and a 1.x build sent
+  // to `.mnv2` needs the CLI. Asking for the wrong half sends the reader to the
+  // wrong fix.
+  const v2 = Boolean(versionOf(await familySample(inputPath)));
   const state = availability(env, { mode: v2 ? 'v2' : 'v1' });
   try {
     if (!state.available) {
-      const error = fail(state.reason === 'disabled' ? 'MNV_RUNTIME_DISABLED' : 'MNV_RUNTIME_UNAVAILABLE');
-      error.detail = state.reason;
-      throw error;
+      const refusal = fail(state.reason === 'disabled' ? 'MNV_RUNTIME_DISABLED' : 'MNV_RUNTIME_UNAVAILABLE');
+      refusal.detail = state.reason;
+      throw refusal;
     }
-    // `.mnv` is the 1.x dumper and `.mnv2` is the 2.x reader: two machines, two
-    // commands. Each one refuses the other's files instead of failing inside it.
     return await runMoonVeilRuntime(inputPath, outputPath, { ...options, mode: mode === 'mnv2' ? 'v2' : 'v1' });
   } catch (error) {
-    return fallback(error, inputPath, outputPath, options, env);
+    // 3. The old reader had nothing to say. An analysis already in hand is the
+    //    answer; otherwise the vendored tools get the one chance they have not
+    //    had yet.
+    if (!externalOn || !ANSWERABLE.has(error?.code)) throw error;
+    advised = advised || (await ask());
+    if (!advised) throw error;
+    return deliver(advised, outputPath, inputPath, 'fallback', external, error);
   }
 }
 
-module.exports = { runVmp };
+module.exports = { runVmp, primaryTools };

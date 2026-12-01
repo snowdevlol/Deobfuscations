@@ -79,7 +79,7 @@ function moonveilProbe() {
     try {
       const external = require('./moonveil-v2/external-analysis');
       if (external.enabled() && fs.existsSync(external.EXTERNAL)) {
-        return { available: false, note: `${note}; falls back to the vendored analyzers` };
+        return { available: false, note: `${note}; reads with the vendored analyzers instead` };
       }
     } catch {}
     return { available: false, note };

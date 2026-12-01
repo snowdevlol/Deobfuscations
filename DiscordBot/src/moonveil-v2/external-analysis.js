@@ -429,8 +429,8 @@ async function advise(inputPath, options = {}) {
 }
 
 const BANNER = [
-  '-- MoonVeil fallback analysis, produced by a third-party tool that is vendored',
-  '-- unmodified under MoonVeil/external/. It is NOT this bot\'s own reading, and',
+  '-- MoonVeil reading, produced by one of the third-party projects vendored',
+  '-- unmodified under MoonVeil/external/. It is NOT this bot\'s own reader, and',
   '-- it is NOT proved to behave like the upload.',
 ];
 
