@@ -796,3 +796,80 @@ vocabulary `what each opcode means` already established; nothing in that step ha
 to know this build's opcode numbers in advance. Until that
 exists this build keeps the delivery it has had — the folded, flattened machine —
 and refuses the lift by name rather than by guess.
+
+## Attribution on 2.0.12-beta: measured, not routed
+
+The successor of a state in this build is arithmetic, so the walk of
+`2.0.5-beta` has nothing to walk. What survives is measurement: the tracer prints
+every executor state that ran while an instruction was the current one, so the
+action of an opcode is somewhere in that list, and three rules take it out.
+
+1. **It is a leaf.** This build nests the whole tree inside one function, so an
+   outer state's body contains its children's guards (`if b>0x6d24 then`). A leaf
+   holds no guard on the state variable, and only a leaf is an action.
+2. **It writes the register file.** The write is an assignment whose targets are
+   `d[…]`. A read of `d[…]` on the right-hand side is not a write — a test reads
+   registers too, and that false positive is what attributed nine different
+   opcodes to the same routing state before it was fixed.
+3. **It is the last such leaf on the path.** The register write happens before
+   the fetch of the next instruction; the fetch is a leaf as well but does not
+   write registers.
+
+A leaf that only moves the program counter is deliberately not offered as a
+meaning: `o,l=1,false / p,j=0b1010110,j+o / o=n>p` appears on the path of
+opcodes 48, 96 and 216 alike, so it says that something ran, not which opcode.
+
+The body is then read with the slot map of the file it came from — every spelling
+of a key (decimal, hex, binary) becomes the letter the decoder's own slot order
+gives it — and read as the expression it performs, with Lua's evaluation order
+(the whole right-hand side before any target; `r,b,q=m.E,0xecc1,d[r]` reads `d`
+with the *old* `r`).
+
+**Calibration on 2.0.5-beta** — the build whose actions can also be walked
+statically. The reader gives back the names that walk gives, and every one of its
+registers is named with no offset:
+
+| opcode | reading | name |
+| --- | --- | --- |
+| 0 | `R(m.A) = {}` | NEWTABLE |
+| 95 | `R(m.A) = R(m.B)` | MOVE |
+| 251 | `R(m.A) = K(11,3)[m.E]` | GETGLOBAL |
+| 29, 99 | `R(r) = s(t, u)` | CALL |
+| 92 | `R(m.A) = R(m.B)..R(m.C)` | CONCAT |
+| 248 | `R(m.A) = m.E` | constant load |
+| 33, 122 | `R(o + 2) = R(o + 3)` | MOVE, +2/+3 as its own offset |
+
+**2.0.12-beta, the same reader, ten dispatched opcodes:**
+
+| opcode | reading | name |
+| --- | --- | --- |
+| 16 | `R(m.A - 2) = R(m.B - 54)..R(m.C - 57)` | CONCAT |
+| 62 | `R(m.A - 11) = R(m.B - 38)[m.E]` | GETTABLE |
+| 70 | `R(m.A - 7) = K(20,1,K(20,3))[m.E]` | GETGLOBAL |
+| 73 | `R(r) = s(t, u)` | CALL |
+| 83 | `R(m.A - 17) = m.E` | constant load |
+| 109 | `R(m.A - 42) = R(m.B - 25)` | MOVE |
+| 126 | `R(m.A - 31) = K(11,1,K(11,3))[m.B - 35][1][K(11,1,K(11,3))[m.B - 35][3]]` | GETGLOBAL, two levels |
+| 48, 96, 216 | — | no single action (loops and closes write no register) |
+
+What this changes and what it does not:
+
+- **The bias is per opcode, not per slot.** The earlier note read one action
+  (`0x31` then `{}`) and called it the build's offset. Ten readings give ten
+  offsets on the same slot `A`: 2, 7, 11, 17, 31, 42. So an emitter rule for this
+  build cannot subtract one constant; it has to carry the offset of the operand
+  it is naming, and that is why the reader reports it per opcode rather than
+  folding it away.
+- **The names are shapes, and they match.** `R(A) = R(B)` is MOVE in both
+  builds, `R(A) = R(B)..R(C)` is CONCAT in both, `R(A) = K(…)[E]` is GETGLOBAL
+  in both. The vocabulary does not need inventing; it needs the offset.
+- **The 23 instructions one run dispatches carry ten distinct opcodes**, and
+  three of those write no register at all. So seven action bodies are read; the
+  other fifteen opcodes the machine holds have no measurement behind them, which
+  is exactly why the lift still refuses: a table of seven names would emit a
+  program that runs and behaves differently.
+
+`node src/moonveil-v2/attribute.js <chunk.lua> [--json]` prints the table above
+for any chunk, and `test/moonveil-attribute.test.js` holds the calibration: if
+the reader ever stops reproducing the 2.0.5 names, the test fails before a
+2.0.12 reading is trusted.
