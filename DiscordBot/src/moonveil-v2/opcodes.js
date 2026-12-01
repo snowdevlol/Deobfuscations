@@ -26,10 +26,18 @@
  *   node src/moonveil-v2/opcodes.js <chunk.lua> [--json]
  */
 
-const { OPS } = require('./emit');
+const { forSource } = require('./profiles');
 
-/** One entry per opcode, from the instruction tables. */
-function opcodeTable(bodies) {
+/**
+ * One entry per opcode, from the instruction tables.
+ *
+ * Whether an opcode is "known" is a question about *this* build's emitter table,
+ * not about the default one: 2.x numbers are drawn per build, so a name in
+ * another build's table is at best a coincidence. 2.0.12 uses 48, 70 and 216,
+ * which 2.0.5's table calls FORLOOP, JUMP and CLOSE — and none of those three
+ * is what this build does with them.
+ */
+function opcodeTable(bodies, rules = {}) {
   const opcodes = new Map();
   for (const [body, entries] of bodies) {
     for (const entry of entries) {
@@ -50,7 +58,7 @@ function opcodeTable(bodies) {
       shapes: [...record.shapes].sort((a, b) => a - b),
       bodies: record.bodies.size,
       // The emitter's table is one build's numbering; see the note above.
-      knownToEmitter: OPS[record.opcode] ?? null,
+      knownToEmitter: rules[record.opcode] ?? null,
     }));
 }
 
@@ -73,10 +81,22 @@ function inventory(source, options = {}) {
     }))
     .sort((a, b) => b.count - a.count)
     .map((table, position) => ({ ...table, label: `table ${position + 1}` }));
-  const opcodes = opcodeTable(bodies);
+  const detected = forSource(source);
+  const rules = detected.profile?.ops ?? {};
+  const opcodes = opcodeTable(bodies, rules);
   const held = tables.reduce((sum, table) => sum + table.count, 0);
   return {
     version: require('./v2').versionOf(source),
+    // Which build's table was used to call an opcode known, and how that build
+    // was identified — a report that mixes two tables has to say so.
+    profile: {
+      version: detected.version,
+      label: detected.profile?.label ?? null,
+      complete: detected.profile?.complete ?? false,
+      evidence: detected.evidence,
+      rules: Object.keys(rules).length,
+      measured: detected.profile?.actions ?? null,
+    },
     // What ran, and what the machine holds. They are different numbers and the
     // difference is the part of the program no run can prove.
     executed: dumped.instructions.length,

@@ -763,7 +763,7 @@ build with `MNV_V2_NOT_LIFTED` at opcode 83 — the reply now carries the counts
 the refusal names the work item instead of only the instruction that hit it:
 
 > opcode 83 has no rule yet — this build uses 25 opcodes in 219 instructions
-> across 4 table(s), and 22 of them have no rule
+> across 4 table(s), and 25 of them have no rule
 
 Three facts were measured while getting there, and they are what the naming step
 needs rather than more runs:
@@ -873,3 +873,49 @@ What this changes and what it does not:
 for any chunk, and `test/moonveil-attribute.test.js` holds the calibration: if
 the reader ever stops reproducing the 2.0.5 names, the test fails before a
 2.0.12 reading is trusted.
+
+## One table per build, chosen by what the chunk says about itself
+
+The two builds' opcode numbers overlap by accident — 2.0.12-beta dispatches 16,
+48, 62, 70, 73, 83, 96, 109, 126 and 216, and 2.0.5-beta's table calls 48
+FORLOOP, 70 JUMP and 216 CLOSE. Left as one shared table, that is not a gap but a
+hazard: a chunk whose opcodes all happen to appear in it would be emitted with
+another build's meanings and run differently.
+
+`DiscordBot/src/moonveil-v2/profiles.js` therefore keeps one table per build and
+hands out nothing else:
+
+- `profileOf(version)` is an exact lookup. `2.0.5` and `2.1.0-beta` are not
+  `2.0.5-beta`, and a family is not a build.
+- A build whose rules are not complete has **no** table (`2.0.12-beta` carries
+  seven measured action names, and `ops: {}` — the shapes are known, the emitter
+  rules are not). `tableFor()` refuses with `LIFT_VERSION_INCOMPLETE` and names
+  the opcode that costs the most; a build nobody measured refuses with
+  `LIFT_VERSION_UNMEASURED`.
+- The version comes from the chunk. When the passes hand the same program under
+  several spellings, the upload's version wins, because the flattening rewrites
+  the banner: a delivered 2.0.5 chunk says only `2.x`.
+- An unbannered machine is identified by its shape instead — every successor a
+  literal and none computed (`routesByArithmetic`). Measured: 0 arithmetic
+  successors out of 1621 assignments in 2.0.5, 1263 out of 4885 in 2.0.12. A
+  chunk that computes its successors is never given the literal-jump table.
+
+So the refusal now reads, with the counts computed against *this* build:
+
+> opcode 83 has no rule yet — this build uses 25 opcodes in 219 instructions
+> across 4 table(s), and 25 of them have no rule
+
+The report in `opcodes.js` carries the same decision, so a table can no longer be
+applied to a file without the file saying which table was used:
+
+```
+profile: { version: '2.0.12-beta', label: '2.0.12-beta', complete: false,
+           evidence: 'banner', rules: 0,
+           measured: { 16: 'CONCAT', 62: 'GETTABLE', 70: 'GETGLOBAL',
+                       73: 'CALL', 83: 'LOADK', 109: 'MOVE', 126: 'GETGLOBAL' } }
+```
+
+`test/moonveil-profiles.test.js` holds the separation: exact lookup, refusal of an
+incomplete build, the 48-is-FORLOOP-there collision refused instead of emitted,
+banner-versus-shape detection, and the engine lifting 2.0.5 while refusing
+2.0.12 by name.
