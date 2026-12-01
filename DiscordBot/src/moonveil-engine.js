@@ -205,6 +205,10 @@ function tryLift(source, options = {}) {
   // back is a missing opcode rule. The stage travels with the refusal.
   let stage = 'dump';
   let program = null;
+  // How many opcode names this build has, kept outside the try because the
+  // refusal is assembled in the catch: a build's naming table is what turns
+  // "25 have no rule" into "ten are named, twenty-five have no rule".
+  let named = 0;
   try {
     program = options.program ?? require('./moonveil-v2/program').dump(source, {
       LUAU_BIN: options.luau,
@@ -227,6 +231,7 @@ function tryLift(source, options = {}) {
       const fromSource = source ? profiles.forSource(source) : null;
       if (fromSource) detected = fromSource.version;
     }
+    named = Object.keys(profiles.profileOf(detected)?.names || {}).length;
     return require('./moonveil-v2/emit').liftWithReport(program, { version: detected });
   } catch (error) {
     // A refusal is information: which opcode stopped it is the difference
@@ -248,6 +253,10 @@ function tryLift(source, options = {}) {
           tables: report.bodies.length,
           opcodes: report.opcodes.length,
           unnamed: report.unknown.length,
+          // How many opcodes this build has a name for, which is what makes the
+          // reply's numbers readable: "ten of twenty-five are named" says the
+          // gap is naming, not damage.
+          named,
         };
       } catch { read = null; }
     }
