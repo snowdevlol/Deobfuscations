@@ -58,3 +58,18 @@ Verified: parses as Lua 5.1 and gives the identical harness trace/failure point 
 * globals and calls restored (`pcall`, `game`, `obj:Method(...)`)
 
 Verified: parses as Lua 5.1, runs, and reproduces the same behaviour/trace as the original in the stub harness.
+
+## How `BloxFruits.clean.lua` is produced
+
+`tools/build_clean.py` regenerates the whole file from `BloxFruits.restored.lua`
+in one run:
+
+```
+python3 BloxFruits/tools/build_clean.py
+```
+
+Steps: drop the pool/sandbox header (34 lines) · inject the 27-line plain-Lua
+runtime · replace the sandbox entry call with a direct entry call · trim every
+prototype's register list to the registers it uses (1,332 lines) · collapse
+identical `if/else` arms · strip all comments with a lexer-aware scanner.
+Result: 1,739,884 bytes, 96,084 lines, 650 prototypes, compiles with Luau.

@@ -57,3 +57,19 @@ return function(settings, state, LocalPlayer)
     -- ToolTip / DoubleAttack handling, Utilities.Checkfruit, Utilities.CheckToolName,
     -- then the actual remote swing.
 end
+
+
+-- ============================================================
+-- BoatProtect cleaner     PROTO 13809506  (7 states)
+-- ============================================================
+-- x[1] = the model / folder to clean. Returns nothing.
+-- The VM form was: ipairs(model:GetDescendants()), then a two-name test
+-- (BoatProtectBP / BoatProtectBV) and Destroy() on a hit.
+return function(model)
+    for _, part in ipairs(model:GetDescendants()) do
+        local name = part.Name
+        if name == "BoatProtectBP" or name == "BoatProtectBV" then
+            part:Destroy()
+        end
+    end
+end
