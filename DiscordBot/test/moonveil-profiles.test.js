@@ -289,3 +289,34 @@ test('2.0.12: the committed deobfuscation runs exactly like the upload', { skip:
   assert.match(text, /MoonVeil|if b < \d+ then/);
   assert.ok(!/^for i = 1, 10 do$/m.test(text), 'this is not the lifted program');
 });
+
+// What the trace does not cover, stated as a number.
+//
+// The machine dispatches 23 instructions and the chunk prints 16 lines. Those
+// two facts cannot both come from the dispatch the tracer follows, and the gap
+// is the reason this build has no lift: the payload runs along a path that never
+// reaches the dispatcher again (the decoder is read 325 times against 23
+// dispatches, and no load/loadstring call happens at all). Naming opcodes cannot
+// close that gap, so the test pins the numbers instead of letting a later
+// reading assume the 23 instructions are the program.
+test('2.0.12: the traced dispatch is not the whole program, and that is measured', { skip: !hasLuau || !fs.existsSync(build12) }, () => {
+  const { dump } = require('../src/moonveil-v2/program');
+  const { visitedOf } = require('../src/moonveil-v2/actions');
+  const source = fs.readFileSync(build12, 'utf8');
+  const program = dump(source);
+  assert.equal(program.instructions.length, 23, 'what the dispatcher was seen doing');
+  assert.equal(new Set(program.instructions.map(entry => entry.opcode)).size, 10);
+
+  // The chunk itself prints sixteen lines, so execution continues elsewhere.
+  const run = spawnSync(LUAU, [build12], { encoding: 'utf8', timeout: 60000 });
+  assert.equal(run.status, 0);
+  assert.equal(run.stdout.split('\n').filter(Boolean).length, 16);
+
+  // The decoder is read far more often than the dispatcher runs, and nothing is
+  // loaded from a string: the inner path is neither a second dispatcher nor a
+  // `load`.
+  const traced = visitedOf(source);
+  const decoded = String(traced.stdout).split('\n').filter(line => line.startsWith('I\t')).length;
+  assert.equal(decoded, 325);
+  assert.doesNotMatch(source, /loadstring\s*\(|\bload\s*\(/);
+});
