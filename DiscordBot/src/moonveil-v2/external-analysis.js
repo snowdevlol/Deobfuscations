@@ -51,6 +51,17 @@ const fail = (code, message) => Object.assign(new Error(message || code), { code
 const CLAIM_RE = /MoonVeil(?:\s+Obfuscator)?\s+(v?\d+(?:\.\d+)+(?:-beta)?)/i;
 
 const DEFAULT_TIMEOUT_MS = 90000;
+const MAX_INPUT_BYTES = 3000000;
+
+// axom's own entry point, called with `keep_analysis=True` so `strings.json` and
+// `normalized.lua` survive the run. Nothing inside the vendored tree is edited:
+// this is our script importing their package.
+const DRIVER = [
+  'import json, sys',
+  'from moonveil.core import analyze',
+  'report = analyze(sys.argv[1], sys.argv[2], max_bytes=int(sys.argv[3]), keep_analysis=True)',
+  'print(json.dumps(report))',
+].join('\n');
 const MAX_CANDIDATE_BYTES = 4 * 1024 * 1024;
 const MAX_REPORT_BYTES = 2 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
@@ -301,13 +312,15 @@ async function runMoonveil21(python, inputPath, scratch, timeoutMs, extraEnv = {
 async function runAxom(python, inputPath, scratch, timeoutMs, extraEnv = {}) {
   const output = path.join(scratch, 'axom');
   fs.mkdirSync(output, { recursive: true });
+  const env = { ...process.env, ...extraEnv, PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8' };
   let completed;
   try {
-    // The worker entry point is the machine-readable one: it prints the report
-    // as its last stdout line and writes the candidate beside it.
-    completed = await runProcess(python, ['-m', 'moonveil', inputPath, '-o', output, '--_worker'], {
-      cwd: TOOLS.axom.dir, timeoutMs, maxOutputBytes: MAX_OUTPUT_BYTES,
-      env: { ...process.env, ...extraEnv, PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8' },
+    // Its `--_worker` entry point throws the analysis away; `keep_analysis=True`
+    // keeps it. Those artifacts — the decoded calls above all — are the only
+    // thing a sample that exports no candidate can offer, so the pipeline is
+    // driven through its own API instead of its CLI.
+    completed = await runProcess(python, ['-c', DRIVER, inputPath, output, String(MAX_INPUT_BYTES)], {
+      cwd: TOOLS.axom.dir, timeoutMs, maxOutputBytes: MAX_OUTPUT_BYTES, env,
     });
   } catch (error) {
     if (error?.code === 'ETIMEDOUT') throw fail('EXT_TIMEOUT', 'axom did not finish in time.');
@@ -324,6 +337,27 @@ async function runAxom(python, inputPath, scratch, timeoutMs, extraEnv = {}) {
   const produced = ['exported_candidate', 'exported_noop'].includes(String(exported.status));
   const text = produced ? readCapped(path.join(output, String(exported.filename || '')), MAX_CANDIDATE_BYTES) : null;
   const status = produced && text ? 'candidate' : (String(report.status) === 'unsupported' ? 'unsupported' : 'analysis');
+  // Where the pipeline stopped is the only useful thing it can say when it
+  // exports nothing: which stage ran, how many calls it decoded, what it could
+  // not construct. Those numbers are passed through instead of a bare failure.
+  const stage = report.vm_stage && typeof report.vm_stage === 'object' ? report.vm_stage : null;
+  const decoded = readCapped(path.join(output, 'strings.json'), MAX_REPORT_BYTES);
+  let strings = [];
+  if (decoded) {
+    try {
+      const parsed = JSON.parse(decoded);
+      const values = Array.isArray(parsed) ? parsed : Object.values(parsed);
+      // Each entry is `{ method, expression, text, base64, length }`; `text` is
+      // the decoded string, which is the part worth handing over.
+      strings = values
+        .map(item => (item && typeof item === 'object'
+          ? (typeof item.text === 'string' ? item.text : String(item.expression ?? ''))
+          : String(item ?? '')))
+        .filter(item => item.length)
+        .slice(0, 40)
+        .map(item => item.replace(/[\u0000-\u001f\u007f]/g, char => `\\${char.charCodeAt(0)}`).slice(0, 120));
+    } catch { strings = []; }
+  }
   return {
     status,
     detail: status === 'unsupported' ? (report.error || report.limitation || 'axom found no reader for this family').toString().slice(0, 200) : null,
@@ -339,6 +373,19 @@ async function runAxom(python, inputPath, scratch, timeoutMs, extraEnv = {}) {
       selectedCandidate: exported.selected_candidate ?? null,
       syntaxValid: exported.syntax_valid ?? null,
       cleanup: exported.cleanup ? Object.keys(exported.cleanup).length : 0,
+      wrapperFields: report.wrapper_fields_resolved ?? null,
+      decoderAttempts: report.decoder_attempts ?? null,
+      decoderFailures: report.decoder_failures && typeof report.decoder_failures === 'object'
+        ? Object.keys(report.decoder_failures).length : null,
+      decodedCalls: report.decoded_calls ?? null,
+      stage: stage ? {
+        status: String(stage.status || 'unknown'),
+        family: stage.family ?? null,
+        limitations: Array.isArray(stage.limitations) ? stage.limitations.slice(0, 3).map(item => String(item).slice(0, 160)) : [],
+      } : null,
+      limitation: typeof report.limitation === 'string' ? report.limitation.slice(0, 200) : null,
+      error: typeof report.error === 'string' ? report.error.slice(0, 200) : null,
+      strings,
     },
     artifacts: Array.isArray(report.artifacts) ? report.artifacts.slice(0, 32) : [],
     candidate: text ? { text, filename: String(exported.filename || 'axom.deobf.txt'), complete: report.recovery_complete === true } : null,
@@ -470,19 +517,49 @@ function render(advised) {
     const program = stripPreamble(advised.candidate.text).replace(/\s+$/, '');
     return `${FILE_BANNER}\n${program}\n`;
   }
+  // No program came back, so the useful answer is where each stage stopped. The
+  // numbers are the tools' own measurements, printed as they reported them.
   const lines = [FILE_BANNER];
   for (const result of advised.tools) {
-    lines.push(`-- MoonVeil ${result.version} · ${result.report?.status ?? result.status}`);
+    const report = result.report || {};
+    lines.push(`-- MoonVeil ${result.version} · ${report.status ?? result.status}`);
     if (result.tool === 'moonveil21') {
-      const report = result.report || {};
       lines.push(`--   header: ${report.header ?? 'not reported'} · constants decoded: ${report.constantsDecoded ?? 'not reported'}`
         + ` · prototypes: ${report.prototypes ?? 'not reported'} · instruction records: ${report.instructionRecords ?? 'not reported'}`);
     }
     if (result.tool === 'axom') {
-      const report = result.report || {};
-      lines.push(`--   detected: ${report.detectedVersion ?? 'not reported'} · recovery_complete: ${report.recoveryComplete === true}`
-        + ` · syntax_valid: ${report.syntaxValid ?? 'not reported'}`);
+      const counted = [
+        report.wrapperFields != null ? `wrapper fields ${report.wrapperFields}` : null,
+        report.decoderAttempts != null ? `decoder attempts ${report.decoderAttempts}` : null,
+        report.decoderFailures != null ? `failures ${report.decoderFailures}` : null,
+        report.decodedCalls != null ? `decoded calls ${report.decodedCalls}` : null,
+      ].filter(Boolean).join(' · ');
+      if (counted) lines.push(`--   ${counted}`);
+      if (report.stage) {
+        lines.push(`--   VM stage: ${report.stage.status}${report.stage.family ? ` (${report.stage.family})` : ''}`);
+        for (const limitation of report.stage.limitations) lines.push(`--     ${limitation}`);
+      }
+      if (report.limitation) lines.push(`--   stopped at: ${report.limitation}`);
+      if (report.error) lines.push(`--   error: ${report.error}`);
+      if (report.strings && report.strings.length) {
+        lines.push(`--   ${report.strings.length} decoded string(s), longest first 40:`);
+        for (const value of report.strings) lines.push(`--     ${value.replace(/[\r\n]+/g, ' ')}`);
+      }
     }
+  }
+  const read = advised.builtin?.read;
+  if (read && (read.instructions || read.opcodes)) {
+    // Our own reader's measurement of the same file, when it got far enough to
+    // take one.
+    const parts = [
+      read.instructions != null ? `${read.instructions} instructions` : null,
+      read.tables != null ? `${read.tables} table(s)` : null,
+      read.opcodes != null ? `${read.opcodes} opcodes` : null,
+      read.named != null ? `${read.named} named` : null,
+      read.unnamed != null ? `${read.unnamed} unnamed` : null,
+    ].filter(Boolean).join(' · ');
+    lines.push(`-- built-in reader: ${parts}`);
+    if (read.reason) lines.push(`--   stopped at: ${String(read.reason).slice(0, 120)}`);
   }
   lines.push('--');
   lines.push('-- This file is comments only: it carries no Lua code and cannot be run.');

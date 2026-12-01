@@ -290,6 +290,46 @@ test('for a 2.0.12-beta upload the delivered answer is axom, not the machine dum
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('a sample that exports no candidate still gets its stages and its strings', {
+  skip: !(python && axomPython && fs.existsSync(path.join(archive, 'moonveil-2.1.0', 'samples', 'sample_6.obfuscated.lua'))),
+}, async () => {
+  // A sample axom never published, from a different project. It exports nothing;
+  // the report is what the user gets, so the numbers and the decoded calls have to
+  // be in it.
+  const other = path.join(archive, 'moonveil-2.1.0', 'samples', 'sample_6.obfuscated.lua');
+  const dir = tmp();
+  const output = path.join(dir, 'out.txt');
+  const advised = await external.advise(other, {
+    env: { MOONVEIL_EXTERNAL_ANALYSIS: '1', MOONVEIL_AXOM_PYTHON: axomPython },
+    timeoutMs: 300000,
+  });
+  assert.equal(advised.candidate, null);
+  const axom = advised.tools.find(item => item.tool === 'axom');
+  assert.ok(axom, 'axom ran');
+  assert.equal(axom.report.detectedVersion, '2.1.0');
+  assert.ok(axom.report.decoderAttempts > 0, 'decoder attempts are reported');
+  assert.ok(axom.report.decodedCalls > 0, 'decoded calls are reported');
+  assert.ok(axom.report.strings.length > 0, 'decoded strings are kept, not thrown away');
+  await external.deliver(advised, output, { inputPath: other });
+  const text = fs.readFileSync(output, 'utf8');
+  assert.match(text, /decoded calls \d+/);
+  assert.match(text, /VM stage: /);
+  assert.match(text, /decoded string\(s\)/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("the built-in reader's own measurement is carried into the report", () => {
+  const rendered = external.render({
+    version: '2.0.12-beta',
+    tools: [],
+    skipped: [],
+    candidate: null,
+    builtin: { code: 'MNV_V2_NOT_LIFTED', reason: null, detail: '2.0.12-beta', read: { instructions: 254, tables: 5, opcodes: 30, named: 10, unnamed: 20, reason: 'LIFT_VERSION_INCOMPLETE' } },
+  });
+  assert.match(rendered, /built-in reader: 254 instructions · 5 table\(s\) · 30 opcodes · 10 named · 20 unnamed/);
+  assert.match(rendered, /stopped at: LIFT_VERSION_INCOMPLETE/);
+});
+
 test('the reply is two lines, and names nobody', () => {
   const { t } = require('../src/i18n');
   for (const key of ['note_mnv_external_primary', 'note_mnv_external_analysis']) {
