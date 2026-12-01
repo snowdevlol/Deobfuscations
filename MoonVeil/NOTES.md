@@ -846,7 +846,7 @@ registers is named with no offset:
 | 16 | `R(m.A - 2) = R(m.B - 54)..R(m.C - 57)` | CONCAT |
 | 62 | `R(m.A - 11) = R(m.B - 38)[m.E]` | GETTABLE |
 | 70 | `R(m.A - 7) = K(20,1,K(20,3))[m.E]` | GETGLOBAL |
-| 73 | `R(r) = s(t, u)` | CALL |
+| 73 | `R(r) = s(t, u)` | CLOSURE (the body 2.0.5 gives 29 and 99) |
 | 83 | `R(m.A - 17) = m.E` | constant load |
 | 109 | `R(m.A - 42) = R(m.B - 25)` | MOVE |
 | 126 | `R(m.A - 31) = K(3,1,K(3,3))[m.B - 35][1][K(3,1,K(3,3))[m.B - 35][3]]` | GETGLOBAL, two levels |
@@ -988,6 +988,7 @@ it names the instruction that starts. Measured on the sample: 23 dispatches
 become 23 paths, one per instruction, instead of one 130-state path per decode.
 
 Both groupings agree on everything that was already known (op 16 CONCAT, 62
-GETTABLE, 70 GETGLOBAL, 83 a constant load, 109 MOVE, 126 GETGLOBAL, 73 CALL),
+GETTABLE, 70 GETGLOBAL, 83 a constant load, 109 MOVE, 126 GETGLOBAL, 73's
+`R(r) = s(t, u)`),
 which is the check that the boundary is a boundary and not a shift: the same
 seven bodies come out of 130-state paths and out of 35–60 state ones.

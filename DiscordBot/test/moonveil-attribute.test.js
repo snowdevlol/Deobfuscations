@@ -106,7 +106,9 @@ test('on 2.0.12 the same reader measures the build\'s per-opcode bias', { skip: 
   // MOVE and a constant load: the two shapes a register is copied in.
   assert.equal(ops.get(109).meaning, 'R(m.A - 42) = R(m.B - 25)');
   assert.equal(ops.get(83).meaning, 'R(m.A - 17) = m.E');
-  assert.match(ops.get(73).meaning, /^R\(r\) = s\(/, 'CALL');
+  // `R(r) = s(t, u)` is the body 2.0.5 gives CLOSURE (29 and 99); 2.0.5's own
+  // CALL writes no register, so this shape is a function being built, not a call.
+  assert.match(ops.get(73).meaning, /^R\(r\) = s\(/, 'CLOSURE');
 
   // The bias belongs to the opcode, not to the slot: the same slot A arrives
   // with a different offset for each opcode, and every operand carries its own.
