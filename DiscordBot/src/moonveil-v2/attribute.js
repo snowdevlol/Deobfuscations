@@ -241,7 +241,10 @@ function pathsOf(stdout) {
   let current = null;
   for (const line of String(stdout).split('\n')) {
     const parts = line.split('\t');
-    // `P` opens one dispatch: index of the instruction, then the opcode.
+    // `P` opens one dispatch: index of the instruction, then the opcode. That
+    // print is the boundary that works — see NOTES: the instruction counter is
+    // bumped at the *next* dispatch, so grouping by it shifts every action by
+    // one instruction (measured: op 83 then reads GETTABLE's body, which is 62's).
     if (parts[0] === 'P') { current = { opcode: Number(parts[3]), index: Number(parts[2]), states: [] }; paths.push(current); continue; }
     if (parts[0] === 'H' && current) current.states.push({ id: parts[1], number: parts[2] });
   }
