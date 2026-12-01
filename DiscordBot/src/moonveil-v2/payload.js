@@ -56,6 +56,20 @@ const luauOf = options => options.LUAU_BIN || process.env.LUAU_BIN || 'luau';
 
 function extract(file, options = {}) {
   const source = fs.readFileSync(file, 'utf8');
+  // 2.0.5-beta and 2.0.12-beta carry the compressed program as a base64
+  // literal. Decode that evidence directly; do not run the submitted chunk just
+  // to recover bytes it already contains. Other 2.x layouts keep the runtime path.
+  if (/MoonVeil 2\.0\.(?:5|12)-beta\b/.test(source)) {
+    try {
+      const { decodePayload, payloadLiteral } = require('./opmap');
+      const bytes = decodePayload(payloadLiteral(source));
+      return { blobs: [{ from: 'literal', length: bytes.length, bytes }], stderr: '' };
+    } catch {
+      // A banner is not proof that this build carries a readable literal. Keep
+      // the established instrumented route as the fallback when static reading
+      // cannot establish the payload.
+    }
+  }
   // The 2.0.5 sample ships minified (`_=getfenv()`); anything the pass has
   // already laid out keeps the spaces.
   const anchor = /_ ?= ?getfenv\(\)/.exec(source);
