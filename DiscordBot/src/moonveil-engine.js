@@ -406,6 +406,45 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
     // the internal reader) still gets what it read.
     const promisesSource = options.requested === 'v2' || options.routed === 'v2';
     if (!proved && promisesSource) {
+      // Before refusing, hand back the one thing this pass can prove today: the
+      // machine, cleaned and run against the upload. It is not source and it is
+      // not named like source — the delivery says `machine` in the filename and
+      // in the note — but "send it again after the next update" was the whole
+      // answer before, and the person holding one file could do nothing with it.
+      // Only when the machine was actually read: a chunk the dump failed on has
+      // no machine to prove, and a chunk that needed no cleaning is not one
+      // either (its `code` is the upload).
+      if (code && code !== source && refused?.stage !== 'dump') {
+        const machineBytes = Buffer.from(`${code.trimEnd()}\n`, 'utf8');
+        if (machineBytes.length <= maxOutput) {
+          const handle = await fs.promises.open(outputPath, 'wx', 0o600);
+          try {
+            await handle.writeFile(machineBytes);
+          } catch (error) {
+            await fs.promises.rm(outputPath, { force: true }).catch(() => {});
+            throw error;
+          } finally {
+            await handle.close();
+          }
+          return {
+            outputPath,
+            size: machineBytes.length,
+            provider: 'local',
+            engine: 'moonveil-2x',
+            partialAnalysis: true,
+            partialKind: 'moonveil-machine',
+            // The machine is the machine: it is offered as its own artifact and
+            // carries the refusal that explains why the source could not be
+            // written, so the two never have to be guessed apart.
+            machine: true,
+            refused: {
+              code: refused?.code ?? 'LIFT_FAILED',
+              opcode: refused?.opcode ?? null,
+              read: refused?.read ?? null,
+            },
+          };
+        }
+      }
       // Nothing could be read out of the machine at all: that is the reader
       // failing on this build, and it is said as such rather than as a missing
       // opcode rule.

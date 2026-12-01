@@ -1110,3 +1110,19 @@ slots, which looks like a branch family. Then `83`, which is LOADK, carries them
 as well. A LOADK does not branch, so the shape is not a signature, and the note
 records the dead end rather than the family: four opcodes share the shape and the
 test pins the four.
+
+### Delivering the machine instead of delivering nothing
+
+For a while the answer to "2.0.12 cannot be lifted" was a refusal that ended in
+"send the same file again after the next update". True, and useless: the person
+holds one file, and the command sent nothing.
+
+The command now returns the machine it can prove. `.mnv2` on a build whose lift
+refuses writes `<name>.machine.lua.txt` — the name says `machine`, not `.lua` —
+and attaches the refusal to it: which opcode stopped the lift, and the inventory
+in numbers. The file is the same one committed beside the upload here, and it
+carries the same single claim: it runs like the upload.
+
+The lift still refuses source, and `tryLift` still returns null with the opcode
+that stopped it. What changed is the delivery: a machine, named as a machine,
+next to a sentence that says so.
