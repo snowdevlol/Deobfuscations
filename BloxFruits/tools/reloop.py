@@ -264,6 +264,44 @@ class Emitter:
         return True
 
 
+def expand_paths(graph, entry, max_lines=200000):
+    """Emit an acyclic region by walking every path (shared code is duplicated)."""
+    out = []
+    budget = [0]
+    active = set()
+
+    def walk(node, indent, depth):
+        if depth > 300:
+            raise Unsupported("depth")
+        if budget[0] > max_lines:
+            raise Unsupported("size")
+        if node in active:
+            raise Unsupported("cycle")
+        active.add(node)
+        block = graph.blocks[node]
+        pad = "  " * indent
+        for stmt in block["stmts"]:
+            out.append(pad + stmt)
+            budget[0] += 1
+        term = block["term"]
+        if term[0] == "ret":
+            if term[1]:
+                out.append(pad + term[1])
+        elif term[0] in ("jump", "goto"):
+            walk(term[1], indent, depth + 1)
+        else:
+            cond, a, b = term[1], term[2], term[3]
+            out.append(pad + "if " + cond + " then")
+            walk(a, indent + 1, depth + 1)
+            out.append(pad + "else")
+            walk(b, indent + 1, depth + 1)
+            out.append(pad + "end")
+        active.discard(node)
+
+    walk(entry, 0, 0)
+    return out
+
+
 def loop_info(graph, entry):
     """Map loop header -> (body nodes, unique exit target or None)."""
     dom = dominators(graph, entry)
@@ -301,7 +339,6 @@ def structure(graph, entry):
         body, after = headers[header]
         pad = "  " * indent
         out.append(pad + "while true do")
-        emitted.add(header)
         emit(header, indent + 1, None, header, body)
         out.append(pad + "end")
         return after
@@ -310,12 +347,14 @@ def structure(graph, entry):
         pad = "  " * indent
         while node is not None and node != stop:
             if node in emitted:
-                raise Unsupported("revisit %s" % node)
+                tail = expand_paths(graph, node, max_lines=400)
+                for line in tail:
+                    out.append(pad + line if line else line)
+                return
             if node in headers and node != loop_header and (loop_nodes is None or node in loop_nodes):
-                emitted.add(node)
                 after = emit_loop(node, indent)
                 if after is None:
-                    raise Unsupported("loop without exit")
+                    return
                 if after == stop:
                     return
                 node = after
