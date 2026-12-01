@@ -13,7 +13,6 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const { inventory } = require('../src/moonveil-v2/opcodes');
-const { OPS } = require('../src/moonveil-v2/emit');
 const { userError } = require('../src/index');
 
 const samples = path.join(__dirname, '..', '..', 'MoonVeil', 'samples');
@@ -41,12 +40,18 @@ test('every opcode of this build comes with its shape and its count', { skip: !h
   assert.equal(byOpcode.get(83).count, 29);
   assert.deepEqual(byOpcode.get(83).shapes, [134]);
   assert.equal(byOpcode.get(70).shapes[0], 134);
-  // The emitter's table is one build's numbering. What it *knows* is all this
-  // report may say; that a number is in it says nothing about this file.
-  assert.ok(report.known.length >= 1);
-  assert.equal(report.unknown.length, report.opcodes.length - report.known.length);
-  const knownToEmitter = report.opcodes.filter(entry => OPS[entry.opcode]);
-  assert.deepEqual(report.known.map(entry => entry.opcode), knownToEmitter.map(entry => entry.opcode));
+  // The emitter's table is one build's numbering, and this build is not that
+  // one: the report says so, and it counts against 2.0.12's own (empty) table.
+  assert.equal(report.profile.label, '2.0.12-beta');
+  assert.equal(report.profile.complete, false);
+  assert.equal(report.profile.rules, 0);
+  assert.equal(report.known.length, 0, 'the names 2.0.5 gives 48, 70 and 216 are not this build\'s');
+  assert.equal(report.unknown.length, report.opcodes.length);
+  // What was measured for it is reported separately, and never as a rule.
+  assert.equal(report.profile.measured[16], 'CONCAT');
+  assert.equal(report.profile.measured[70], 'GETGLOBAL');
+  const knownToProfile = report.opcodes.filter(entry => report.profile.measured?.[entry.opcode]);
+  assert.ok(knownToProfile.length >= 1);
 });
 
 test('the report is the same twice, and the same as what was dispatched', { skip: !hasLuau || !fs.existsSync(build12) }, () => {
@@ -75,11 +80,11 @@ test('the refusal names the opcode and the size of what is missing', () => {
     code: 'MNV_V2_NOT_LIFTED',
     detail: '2.0.12-beta',
     opcode: 83,
-    read: { held: 219, executed: 23, tables: 4, opcodes: 25, unnamed: 22 },
+    read: { held: 219, executed: 23, tables: 4, opcodes: 25, unnamed: 25 },
   }));
   assert.match(sentence, /2\.0\.12-beta/);
   assert.match(sentence, /opcode 83 has no rule yet/);
-  assert.match(sentence, /25 opcodes in 219 instructions across 4 table\(s\), and 22 of them have no rule/);
+  assert.match(sentence, /25 opcodes in 219 instructions across 4 table\(s\), and 25 of them have no rule/);
   // Without a measurement the sentence still has to read, and must not invent one.
   const bare = userError(Object.assign(new Error('x'), { code: 'MNV_V2_NOT_LIFTED', detail: '2.0.15-beta', opcode: 86 }));
   assert.match(bare, /opcode 86 has no rule yet/);

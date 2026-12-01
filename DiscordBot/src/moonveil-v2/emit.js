@@ -21,12 +21,12 @@
 //
 // Usage: node moonveil-emit.js <deobfuscated.lua> [--out=file.lua]
 
-const OPS = {
-  0: 'NEWTABLE', 20: 'GETTABLE', 29: 'CLOSURE', 32: 'CALL', 33: 'TFORPREP', 41: 'NOT', 42: 'LOADBOOL',
-  48: 'FORLOOP', 60: 'TEST', 70: 'JUMP', 77: 'RETURN', 92: 'CONCAT',
-  95: 'MOVE', 99: 'CLOSURE', 122: 'TFORLOOP', 125: 'SETLIST', 138: 'FORPREP',
-  163: 'LOADINT', 213: 'NE', 216: 'CLOSE', 218: 'LOADNIL', 248: 'LOADK', 251: 'GETGLOBAL',
-};
+// The default table is 2.0.5-beta's, and it is only the default for a caller
+// that has no version to go on (this file's CLI, and the unit tests that build a
+// program by hand). A chunk that names its build gets that build's table or a
+// refusal — `profiles.js` keeps the two apart, because 2.x opcode numbers are
+// drawn per build and 2.0.12 uses numbers this table already gives other names.
+const { OPS_2_0_5: OPS, tableFor } = require('./profiles');
 
 /** A Lua string literal for a decoded constant, whatever bytes it carries. */
 function quote(value) {
@@ -55,14 +55,14 @@ function programOf(instrs) {
 }
 
 /** The loop pairs of a body, as `{ kind, prep, step }` indices into `list`. */
-function loopsOf(list) {
+function loopsOf(list, ops = OPS) {
   const loops = [];
   for (let index = 0; index < list.length; index += 1) {
-    const name = OPS[list[index].opcode];
+    const name = ops[list[index].opcode];
     const kind = name === 'FORPREP' ? 'numeric' : name === 'TFORPREP' ? 'generic' : null;
     if (!kind) continue;
     const step = list.findIndex((entry, position) => position > index
-      && OPS[entry.opcode] === (kind === 'numeric' ? 'FORLOOP' : 'TFORLOOP'));
+      && ops[entry.opcode] === (kind === 'numeric' ? 'FORLOOP' : 'TFORLOOP'));
     if (step < 0) continue;
     loops.push({ kind, prep: index, step, start: index + 1, end: step });
   }
@@ -74,12 +74,12 @@ function loopsOf(list) {
  * currently holds; it is carried through the run because the machine's register
  * file is.
  */
-function emitRun(list, values = new Map(), counters = { emitted: new Map(), ignored: new Map() }) {
-  const loops = loopsOf(list);
+function emitRun(list, values = new Map(), counters = { emitted: new Map(), ignored: new Map() }, ops = OPS) {
+  const loops = loopsOf(list, ops);
   const lines = [];
   let position = 0;
   const step = (from, to) => {
-    for (; from < to; from += 1) lines.push(...emitInstruction(list[from], values, counters));
+    for (; from < to; from += 1) lines.push(...emitInstruction(list[from], values, counters, ops));
   };
   while (position < list.length) {
     const loop = loops.find(candidate => candidate.prep >= position);
@@ -103,7 +103,7 @@ function emitRun(list, values = new Map(), counters = { emitted: new Map(), igno
       values.set(base, `r${base}`);
       values.set(base + 1, `r${base + 1}`);
       values.set(base + 2, `r${base + 2}`);
-      lines.push(...emitRun(body, values, counters).map(line => `    ${line}`));
+      lines.push(...emitRun(body, values, counters, ops).map(line => `    ${line}`));
       lines.push('end');
     } else {
       const iterator = values.get(loop.prep) ?? values.get(base) ?? `r${base}`;
@@ -117,7 +117,7 @@ function emitRun(list, values = new Map(), counters = { emitted: new Map(), igno
         values.set(base + 3 + offset, `r${base + 3 + offset}`);
       }
       lines.push(`for ${variables.join(', ')} in ${iterator} do`);
-      lines.push(...emitRun(body, values, counters).map(line => `    ${line}`));
+      lines.push(...emitRun(body, values, counters, ops).map(line => `    ${line}`));
       lines.push('end');
     }
     position = loop.end + 1;
@@ -215,7 +215,17 @@ function emitInstruction(entry, values, counters = { emitted: new Map(), ignored
  * this run entered holds beyond what it executed: a branch that never ran cannot
  * be lifted and cannot be proved by running it.
  */
-function liftWithReport(program) {
+function liftWithReport(program, options = {}) {
+  // Which build's vocabulary to emit in. A caller that knows the version hands
+  // it over and gets that build's table or a refusal; a build whose rules are
+  // not complete refuses here, before a single line is written with rules that
+  // were measured on a different build.
+  // Most frequent first: when a build has no rule for something, the refusal
+  // should name the work item that buys the most, not the first one seen.
+  const counts = new Map();
+  for (const entry of program.instructions ?? []) counts.set(entry.opcode, (counts.get(entry.opcode) ?? 0) + 1);
+  const dispatched = [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a));
+  const ops = options.version ? tableFor(options.version, dispatched) : (options.ops ?? OPS);
   const byBody = new Map();
   for (const entry of program.instructions) {
     if (!byBody.has(entry.body)) byBody.set(entry.body, []);
@@ -228,7 +238,7 @@ function liftWithReport(program) {
   const values = new Map();
   const emitted = new Map();
   const ignored = new Map();
-  const lines = emitRun(list, values, { emitted, ignored }).filter(Boolean);
+  const lines = emitRun(list, values, { emitted, ignored }, ops).filter(Boolean);
   const used = new Set();
   for (const line of lines) for (const match of line.matchAll(/\br(\d+)\b/g)) used.add(Number(match[1]));
   const declared = [...used].sort((a, b) => a - b).map(register => `r${register}`);
@@ -245,8 +255,8 @@ function liftWithReport(program) {
 }
 
 /** Lift a captured program: the body the machine ran becomes the chunk. */
-function lift(program) {
-  return liftWithReport(program).source;
+function lift(program, options = {}) {
+  return liftWithReport(program, options).source;
 }
 
 /** Lift a captured program: the body the machine ran becomes the chunk. */
@@ -257,7 +267,8 @@ if (require.main === module) {
     console.error('usage: node moonveil-emit.js <deobfuscated.lua> [--out=file.lua]');
     process.exit(2);
   }
-  const source = lift(require('./program').dump(file));
+  const text = require('node:fs').readFileSync(file, 'utf8');
+  const source = lift(require('./program').dump(text), { version: require('./v2').versionOf(text) });
   if (out) require('node:fs').writeFileSync(out, `${source}\n`);
   else console.log(source);
 }

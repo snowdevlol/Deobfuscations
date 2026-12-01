@@ -212,7 +212,22 @@ function tryLift(source, options = {}) {
       tmpDir: options.tmpDir,
     });
     stage = 'emit';
-    return require('./moonveil-v2/emit').liftWithReport(program);
+    // The version the chunk names chooses the opcode table: 2.x numbers are
+    // drawn per build, so a table measured on one of them says nothing about the
+    // next, and applying it would emit a program that runs differently. A build
+    // with no complete table refuses here rather than lifting part of itself.
+    // The version is the upload's when the caller knows it and that version is
+    // one a table was measured for: the passes hand the same program under
+    // several spellings, and the constant pass has read the version off the file
+    // that named it. A caller with only a family (`2.x`, the banner the
+    // flattening rewrites) falls back to what the machine's own shape says.
+    const profiles = require('./moonveil-v2/profiles');
+    let detected = options.version ?? null;
+    if (!detected || !profiles.profileOf(detected)) {
+      const fromSource = source ? profiles.forSource(source) : null;
+      if (fromSource) detected = fromSource.version;
+    }
+    return require('./moonveil-v2/emit').liftWithReport(program, { version: detected });
   } catch (error) {
     // A refusal is information: which opcode stopped it is the difference
     // between "this engine cannot read your file" and "not yet" — and when the
@@ -366,7 +381,7 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
     let lifted = null;
     let refused = null;
     for (const candidate of new Set([code, result.code, source])) {
-      const attempt = tryLift(candidate, options);
+      const attempt = tryLift(candidate, { ...options, version });
       if (!attempt?.source) { refused = refused ?? attempt.refused; continue; }
       if (!sameRun(baseline, await runChunk(options, attempt.source, options.luau))) {
         refused = refused ?? { code: 'LIFT_UNPROVED', opcode: null, message: 'the lifted chunk did not run like the upload' };
