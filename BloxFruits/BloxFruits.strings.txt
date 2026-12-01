@@ -1,0 +1,4516 @@
+-- This File Deobfuscation With Arena Devs.
+0	hVqn4PUoHWnBG
+1	zuOgnXai8hyR
+2	AutoCraftScrolls
+3	ComboTime
+4	typeof
+5	Webhook Ping & Settings
+6	ItemType
+7	NVkWTX72X6bnA
+8	SelectGunTyrant
+9	Left Arm
+10	q36PEQE6tnUIe7
+11	Normal
+12	LeftUpperLeg
+13	AutoTeleportKitsune
+14	TeleportJobID
+15	TimeIn
+16	AutoDarkbeard
+17	Default
+18	Sparkles
+19	QPwSFSJUIjVK
+20	H7JSkbRUlUUoQn
+21	Trinket Refiner
+22	Buttons
+23	3kyvBEewJc0Kk
+24	At0
+25	TryUnlockDifficulty
+26	BPEdNfYkShe9
+27	DataLog Webhook URL (Optional)
+28	RichText
+29	d
+30	RusDHA5ePbEu
+31	Hotel
+32	Hellfire Gas
+33	Spring-Spring
+34	ArOPWboliz4qf4
+35	LibraryDoor
+36	AutoAttackGun
+37	Health Mob%
+38	Flamingo
+39	Berries ESP
+40	obvBtITuxZ6Al
+41	CgaMKLrbDrzW
+42	Change
+43	g00jdk8u9MIaUL
+44	AutoGetAnglerQuest
+45	Send Test Webhook
+46	)*\n**Beli:** $
+47	stop
+48	QKWq3SoOUAVHC7
+49	GiJRPfXz99buAX
+50	chandler
+51	God's Chalice
+52	RefineTrinket
+53	No Quest
+54	Max
+55	Kk41DBi1Gx4lA
+56	AutoFarmObservation
+57	\n**Distance:** 
+58	StopHopChestIfChalice
+59	State
+60	u8ln80VTK5dv
+61	Purple Jelly Berry
+62	CircleIsland
+63	Auto Get / Complete Angler Quest
+64	BuySelectedFruit
+65	getupvalue
+66	gK6Grsw7V5iO
+67	98N1SGivDnjts
+68	X4bYWyvSoLdcDW
+69	4iwjhD5O5ANjuf
+70	RequestQuest
+71	CheckInventory
+72	qS9H6KD829kwla
+73	fzd6CxFEk1XS6
+74	Hitbox
+75	ToolTip
+76	NearFullMoon
+77	AutoGetGhoulRace
+78	gs3WNG6OggtT
+79	Kazcw4qAhw8VN
+80	LoadLibrary
+81	T-Rex
+82	3UmUcQCR2fC486
+83	Send Webhook Prehistoric
+84	FuseTrinkets
+85	SafeZone
+86	Y2qr8vclHP95eX
+87	Sloop
+88	SUB2TOKIOCODES
+89	50
+90	GetPureWeaponName
+91	0A1LQNAM3gBOXg
+92	dFsDWfeReiEyB
+93	KcRIqCxssAS9rS
+94	Enforcer
+95	Buy Gun
+96	5bq1XRh6XXpZ
+97	DetectNpc
+98	InfiniteZoom
+99	Scanning for Information...
+100	aaiYcd4DB990
+101	5KJ2Soz8OaRmr
+102	Stats
+103	Phase %d (%d nights left)
+104	Main (minimal)
+105	Alpha
+106	c
+107	BonusMoment_Locations
+108	x8iMS7rc2J94Ky
+109	TiRPoqLLtKBYOe
+110	Bb4cUhOJjiWmKX
+111	HalloweenGacha26
+112	HasBuso
+113	makefolder
+114	Beast Hunter
+115	TitlesMenu
+116	can4tkpqd3c7B
+117	J85VCniGS0xZ5K
+118	Auto Law Raid
+119	SetupData
+120	Murkdld90QcCb
+121	SpokeNPC
+122	readfile
+123	None | 0
+124	PurchasesLeft
+125	DgWcMMzYvuBzRy
+126	nwa6Ji64zt2Y
+127	IK2PSr4rJQXJ
+128	%.$
+129	<b><font color='rgb(100,200,255)'>%s</font></b>\n<font color='rgb(200,200,200)'>%d studs</font>
+130	CtuBcBVYvgtyR3
+131	hxv3IF2cO9OKNF
+132	DuY7s0gz0NyB
+133	wait for me to update all v3, love from flazhy...
+134	xX6NhqwsgdnDF
+135	Server Uptime: 
+136	rJpZjMqxXuyuZ8
+137	YM4dDnN3EHKkT
+138	FishmanTrial
+139	Notification
+140	ndJ2UoKVJF8an
+141	Map
+142	NumberRange
+143	Handle
+144	RaceDetails
+145	trGQmee3AuIyv5
+146	Auto Dummy Training
+147	Rubber-Rubber
+148	Ray
+149	97T3lYXNnFaM
+150	Auto Farm Sea Events
+151	MeleeNames
+152	h5RanesfxG4RTN
+153	Cacti
+154	Falcon-Falcon
+155	BgTLA6sgiwaO
+156	Moveset
+157	st9hdDhWcynb
+158	Interact
+159	AutoGetChest
+160	IdType
+161	Zvt0xZnWYpkb5
+162	getmetatable
+163	X Hold Time (ms)
+164	Sea1/Colosseum/King's Apprentice
+165	ESPquantumONYX
+166	nTUFMd2B3aFXK
+167	Prehistoric Island
+168	Sky
+169	ToHZwN6X4UsqFd
+170	MainDeveloper
+171	AutoCollectEgg
+172	J6OgYnANsmER
+173	GqEyTNAw21QI
+174	AutoBuyChip
+175	Raid
+176	Statistics
+177	AdvancedFruitDealer
+178	YwC2fRtta1Bm
+179	Prison
+180	Archaeologist's Tablet
+181	bgtIkZsy38liw
+182	Auto Buy New Boat When dies
+183	BJfsQmcZPcTU3
+184	TextColor3
+185	Yama
+186	rXcTpJ8Fnfn0a
+187	46mmqNoXh78Xz
+188	DItXIKm1w1twZ
+189	FarmsCompleted
+190	Craft Dino Hood
+191	Gas
+192	SelectMelee
+193	TweenManager
+194	Sound
+195	Enable
+196	dXjZwYdtcZ5gh
+197	Auto Trick or Treat
+198	Dungeon Menu
+199	Ob5XTHV8ovft
+200	HumanRace
+201	PSVVAn7MKsiYtD
+202	don't turn off Auto Drive when farming sea events, it's connected
+203	TE6VaVlpQNijc
+204	Et7rtaBKGjcATu
+205	AutoFindMirageIsland
+206	pirate
+207	IsOwned
+208	Pineapple
+209	CreateTextbox
+210	adVVMcOUI1LSD
+211	Sea 2
+212	ToggleAntiAFK
+213	Sweet Chalice
+214	wqIjfyyhV7Drb
+215	XsytFsidGYMU
+216	b1vCtZnKGwVUp
+217	iD8Lt4zHmG4zZC
+218	Data Log webhook sent successfully!
+219	IsA
+220	Info
+221	Part
+222	Auto Refine Trinket
+223	Auto Hop Server On Chests
+224	GaZY0CjBH1vm
+225	isfile
+226	AutoGetCyborgRace
+227	legendarysword
+228	cat-quantum
+229	TurnSpeed
+230	RemoveObservationEffect
+231	FastAttack
+232	Timely Farm
+233	NormalizeBoatName
+234	 Fruit$
+235	[Arming] %s (%s)
+236	NQmzWH0t4FjL
+237	hKuJBAtazncU4
+238	NMvFmCDGTMKIF
+239	AutoRaidFull
+240	fqlWzPY9ruD4
+241	qf3G6uIIwebrD
+242	gJEQYuEmcknpb
+243	zN2wHbrEBwtLu
+244	HadPoint
+245	Weekday
+246	Auto Craft Selected Scroll
+247	DisableMovement
+248	Quantum Onyx - Manual Data Log Request
+249	Vvegp9z6b0iZI
+250	TouchInterest
+251	Fire Essence
+252	Brbh3HExhzYM6
+253	AutoActiveRacenear
+254	Auto Get Tushita (Fully)
+255	Core
+256	Escape from Alcatraz
+257	fudd10_v2
+258	xPPhBQtyQhOptu
+259	Sword Skills
+260	Craft T-Rex Skull
+261	lvNyftM3bO7ln
+262	Full Moon
+263	FruitShop
+264	NPCPos
+265	ojQKa0xnmGESlc
+266	PumpkinHunt
+267	GetAttributeChangedSignal
+268	YGpSIysvKzU3
+269	ARgjuMChdRnn
+270	Sf4VS4JKENyg7G
+271	MSY8eACjMoTGgi
+272	nUC0OvdKyh5w
+273	HCqfVOfwvfM8
+274	mAlQMa64BWnM0W
+275	hm6EL10AzH1E8s
+276	Enyu_is_Pro
+277	IntValue
+278	Azure Ember
+279	H2Em3vpV24qjJ
+280	9sendMn4urFsa
+281	Not Sea 3
+282	BanditQuest1
+283	SpectatePlayer
+284	GetActiveQuest
+285	Chest3
+286	Ee2Fs0N7ZK9G
+287	7HjHKfLkhkNd
+288	sfJPX7TNlTKDU
+289	oL5Ym97aVEzbiL
+290	Refresh Server Info
+291	HoldTime_V
+292	klIOxvikW93umz
+293	DapperJackArenaEnter
+294	EquipWeapon
+295	Microchip
+296	IWajVizSRvYu6W
+297	WaterTransparency
+298	Fishman Karate
+299	InitTempleOfTime
+300	8XkesclAtEmqD
+301	BodyGyro
+302	IndraIsland
+303	raids
+304	GetNearestPlayer
+305	canAccept
+306	StartMatchHitbox
+307	fivpa3yVJIwx
+308	9Vx8roQrCK6U
+309	Auto Third Sea Quest
+310	MasteryFarm
+311	c3A7QW9tVBuhW
+312	Next Roll: 
+313	DealerFruitList
+314	yes
+315	i9s6kBSsA0Er
+316	Rubber
+317	u7KxVWmb3TBjW8
+318	hf0UGdBl9VDBd
+319	 *(+
+320	DataLogInterval
+321	RE/RegisterAttack
+322	IsInitialized
+323	Sea3
+324	BringMonster
+325	wr1rhMtWLjJDK
+326	Island 
+327	Fruit Storage (
+328	StopAfkFarm
+329	Sand yellow
+330	Auto stop raid when fragments reach cap
+331	Terrain
+332	MaxValue
+333	Baits
+334	GetConnectMon
+335	EHrVXPKyYso2
+336	fireclickdetector
+337	Gear
+338	ZEZfiUH5IiXCK
+339	[ON] 
+340	evEawgVyhfwgFv
+341	Successfully purchased!
+342	Death
+343	Auto Load Script on Load
+344	WeaponType
+345	addToggle
+346	qItdfgkXIMEE
+347	Mirage Event
+348	Halloween_Door
+349	Grappling Hook
+350	Quantum Onyx - Periodic Farm Data Log
+351	Iyl0fxJ7ZnbHO
+352	RF/SubmarineTransportation
+353	FragsCap
+354	GothamBold
+355	Arming
+356	N19Kp2jiLwYa1
+357	Auto Dragon Talon
+358	22om6GY8uImUhd
+359	WalkSpeed
+360	OpenAdvFruitShop
+361	RegisterHit
+362	JCWK
+363	Auto Unlock Difficulties
+364	StorageName
+365	TravelMain
+366	GetPlayerHunterQuest
+367	Eye1
+368	Gun
+369	Baking Staff
+370	CreateSlider
+371	HoldDuration
+372	mlszb2OjM9ghq
+373	b8TQFFHjNWVO
+374	hkX3zFShSwQx
+375	Islands
+376	CharacterAdded
+377	t4nA9wQSKKrvhv
+378	AutoUnlockSaber
+379	jO2eQV9Pt9ckx
+380	kQ9mZ2xW7nR4vB1jY6tF3hD8pL5cG0sA
+381	_StatusServer
+382	BuyDeathStep
+383	fW5C1Pg4mtVE
+384	Lava.001
+385	entry
+386	red_game43
+387	Chests ESP
+388	Event Details
+389	GetUnlockables
+390	%-(.+)$
+391	AutoDebrisLagCleaner
+392	DodgeTerror
+393	Player Stats
+394	<b>%s</b> <font color='rgb(255,215,0)'>[Lv. %s]</font> • <font color='rgb(210,210,210)'>%dm</font>
+395	Use Shoot Gun for tree quest
+396	AbandonQuest
+397	kQ2JcjChP9BSP3
+398	Chocolate Bar Battler
+399	Frozen Dimension: 
+400	FL8ZsdhhZShHz
+401	ebdAXhpujUiZQ
+402	Challenge
+403	Validator2
+404	7hgLYjiLa8Uv
+405	<b><font color='rgb(%d,%d,%d)'>%s</font></b>\n<font color='rgb(200,200,200)'>%d studs</font>
+406	WniNS7XSH5Weu
+407	loadstring
+408	UpperTorso
+409	eKUMRr26Dlkafk
+410	My Boat
+411	 FPS | 
+412	Check
+413	Union
+414	SUB2GAMERROBOT_EXP1
+415	BillboardGui
+416	hwwP7CxbBc3DA
+417	dpKAJ3Qk6tpyZn
+418	Gear1
+419	InteractQuestGiver
+420	M5cVkBDWFVyMqe
+421	PreventHappen
+422	Holy Torch
+423	Water
+424	Buddha-Buddha
+425	Shooting
+426	AutoStartRaceV2
+427	hQ47sEQ7VDeahw
+428	zMr0IShPeY94E
+429	axU03rDyhpcx
+430	embeds
+431	VRQe6P8dM398
+432	AutoFarmPrince
+433	OCGHpZ20e6h9gl
+434	uwxusZUoWG9xF
+435	UTmjVAj22Who
+436	Fruit1
+437	5HSLeIOrtfaBL
+438	No purchases left — wait 
+439	QuantumBringTag
+440	BloxFruitKeys
+441	PostWebhook
+442	99F3mvmJYAOkSJ
+443	StartLevel
+444	TextButton
+445	pxNF4FjbK9heD
+446	RemoveTag
+447	Sea1/Jungle/Zipline Repair
+448	SelectSkills
+449	0Rdfw3CVHHGlil
+450	Cube_cell.006
+451	GUI
+452	^%-%-%s*
+453	8e8p5DFZldS1
+454	Polkster
+455	Pole v.2
+456	normal
+457	Spinner
+458	Mesh
+459	condition
+460	mMgltJD6tfpXS
+461	AutoSellFish
+462	EavSKnb1W1rZ7
+463	SunRaysEffect
+464	W6ue7KToFQsp
+465	Idle
+466	AuraSkin
+467	Auto Spooky Gacha
+468	B4dEnJaWpona
+469	V1tK1zy3dfZDUY
+470	gsub
+471	aAMuvWm3PHb1G
+472	Fishing Rods
+473	UIAEdgRKLs6gm
+474	DungeonShared
+475	V83uAZ3l7SBX
+476	m0Ep8DL83wBHb
+477	Dragon Update
+478	w1YTSu28Nrzmd
+479	SendNotify
+480	H51okvRVvQpxr
+481	BringEnemies
+482	getActiveDialogue
+483	>>> **User:** 
+484	Get Boss Quest
+485	Send Webhook Store Fruit
+486	NhAJ4OwyOrXiX
+487	WRUYw3cQ5jZPn
+488	jbsAlPmzKV8FK
+489	CurrentLocation
+490	SetFastMode
+491	KXzKcEW7eACDX
+492	Respawn
+493	Unit
+494	ui52SxviJQ8k
+495	Teleport to Temple of Time
+496	Complete Rainbow Haki Quest
+497	Anchored
+498	Thread
+499	SlEEblGM6keLG
+500	FIND_ISLAND
+501	wlXBIsBPMUsSg
+502	Assets
+503	rHg2Q8HPUgI9
+504	Dressrosa
+505	Tweening Speed
+506	IslandRaiding
+507	ClearESP
+508	Remotes
+509	y
+510	IsBoat
+511	Quantum_Berry_Anchors
+512	Enable Data Log Webhook
+513	AutoBartiloQuest
+514	blfdj1RsnbB8
+515	rcjEUtIcxPu0i
+516	4AfwLqVW6kPb1N
+517	Auto Upgrade Gear
+518	TextStrokeColor3
+519	FantasySky
+520	Shizu
+521	CoreSetup
+522	TeleportToDungeonHub
+523	ResetPlayerdestroyboat
+524	s2eQCb7QMBbLeh
+525	TuzOoBw328u3
+526	2m72qVtiQTqoNV
+527	QuantumOnyxActive
+528	Ship Steward
+529	doZhU5bYqX9Rh
+530	AutoServerRefresh
+531	Flower 2
+532	EagleBossArena
+533	Human-Human: Buddha
+534	Citizen
+535	AutoCursedCaptain
+536	MGCDABYd8LvUe
+537	Player
+538	`
+539	BlueMoonState
+540	%d/%d HP
+541	TempleOfTime
+542	6wr1jZ1o4ocs
+543	lxdSDgdRpUFR
+544	Sea Soldier
+545	Transparency
+546	[*] %s — $%d
+547	KdNW3nAX4RGtD
+548	Health
+549	ipairs
+550	FindPartOnRayWithIgnoreList
+551	yN4dJWGUdchkbI
+552	value
+553	C
+554	Trajectory
+555	DragonEgg
+556	y7zLWKJwj2zeLg
+557	ChangeState
+558	CurrentQuest
+559	silver
+560	u0rgLMzNoqLMBB
+561	RFj8skKuZsaAr5
+562	Rejoin Server
+563	CustomShoot
+564	cart-quantum
+565	Text
+566	XtA7YHva0agO
+567	R56YLjwiAflNny
+568	Wait
+569	It's just downright freezing out! What's with these ominous clouds? Something's happening..
+570	NhS0j0bnIz2AQ
+571	WL8NG6uQOqbrYL
+572	Teleport
+573	Buy Ability
+574	PVP Menu
+575	Auto Collect Berries
+576	Tyrant of the Skies
+577	game
+578	Max Vision reached!
+579	Task completed!
+580	Vyzwm20NkViw2
+581	Mob Leader
+582	http_request
+583	Bomb-Bomb
+584	DisplayName
+585	WeeboLogs
+586	fireproximityprompt
+587	RequirementsMet
+588	Toggles
+589	HalloweenEvent
+590	Fist of Darkness: 
+591	EgFAjJBwBOut
+592	Auto Farm Blaze Ember
+593	Finished Secret Quests
+594	sharkslam
+595	Random_Auto
+596	Auto Death Step
+597	AutoSkills
+598	_CancelHop
+599	RightLowerLeg
+600	F2K2H3Pfj1cd
+601	sVnz60XgI9zP0
+602	timestamp
+603	NPCName
+604	DummyTraining
+605	checknearestdist
+606	BLXFRUIT
+607	9V2JHiI0Ny5o
+608	AwqynObBiJLp
+609	MegaloGate
+610	7Q8N5Du6t2gVi
+611	MobsKilled
+612	vdvGohoPX3taZv
+613	ColorsDealer
+614	Remove Effects
+615	`)\n**Sea:** 
+616	KilledBoss
+617	1fLg3xUyHjUMm
+618	ChestHopCount
+619	Legit Attack
+620	FishSlapMinigame
+621	uCJ157ghFIGyf
+622	fhUxbBmMtY8z
+623	ArenaDoor
+624	aNx4PI7eBaurs
+625	CornerRadius
+626	IeyeTc9N9ypO
+627	7yYALJzulqsprN
+628	Folder
+629	Relic
+630	BossList
+631	9wOBHWzrl9utXP
+632	NameLabel
+633	DataModel
+634	Plate
+635	NoFog
+636	TextXAlignment
+637	k0eCRW7LlSEQ
+638	Content-Type
+639	DIMyji8BPOd5KO
+640	7KGAGtik6bmsd
+641	LastCastLocation
+642	SetAttribute
+643	JyB9XXT09xewx1
+644	45iX8Tvsq2TmG
+645	GetAllBoats
+646	xVokB19E85J2
+647	Data
+648	ItemConfig
+649	Spawned Fruit
+650	t4szV4baN0RNJ
+651	Mwt0Ktb2URHf
+652	UIK1PhtAORe3
+653	SkippedDoors
+654	Trial of Water
+655	AutoFindKitsuneIsland
+656	Awakener
+657	kwl91zUFT4FM
+658	uSngLxbhpCwQ0
+659	Auto Fuse / Merge Trinkets
+660	BlastPressure
+661	Interacting
+662	Frozen Dimension
+663	Draco
+664	ReelZone
+665	TradeAzureEmber
+666	NltdVnWhBn3P
+667	M1xe20k7Qg5as6
+668	K0m37ZBsTbv46
+669	Debris
+670	AbsolutePosition
+671	SlimeGeyser
+672	%s+
+673	Sea Farm
+674	Next Night in %dm %02ds
+675	Farm Observation Hopping
+676	gk2zDdBwa7WVdR
+677	Blox Fruit
+678	Not Ready
+679	AutoDataLogWebhook
+680	KGXqEsgzP6NlD7
+681	EliteHunter
+682	Reforge / Refine Trinket
+683	zbKxWsVOihymj7
+684	Smoke-Smoke
+685	Demonic Soul
+686	aua0QDCRMSPnv8
+687	%02d:%02d:%02d
+688	AutoLoadScriptonLoad
+689	Spawned Now! (%s)
+690	SellFish
+691	Sword: 
+692	tmjsOLZfuHQBW
+693	DataList
+694	EZQBfT3Bfpvsbn
+695	Frame
+696	Hellfire Torch
+697	M72rH5C3ejLzy4
+698	Teleport to Safe Zone
+699	text
+700	Beli Remaining
+701	8aWUm4CKalVNFU
+702	jTxrpQMce6LM
+703	[Quantum Onyx] %s initialized in %.4fs
+704	WXD36yZPx4qOtv
+705	Level 3
+706	GroundPickupGrapplingHook
+707	wfZedO4KorU8p
+708	 Fragments
+709	GetEnemies
+710	lM9HtKrDFd4rdU
+711	DangerDistance
+712	Berry Farm
+713	KeyCode
+714	RawName
+715	continue
+716	Blade
+717	BonesList
+718	AwQ3A0U5pIx6DK
+719	Call
+720	thumbnail
+721	nN1y0fC1GhPV
+722	GET
+723	Auto Hunt Pumpkin
+724	mi20fTCdDHg2C
+725	boSGiAr7rqMZ
+726	Mammoth
+727	D7ePzqGU9GlZ
+728	PrimaryPart
+729	SpawnedDragonEggs
+730	BringCache
+731	pn8twFj0x6lwLL
+732	Subtitle
+733	Get Player Quest
+734	StopBoatFlag
+735	HornedMan
+736	WgAFkEi9jPM58
+737	Player Status
+738	ArenaTrainer
+739	SpawnCache
+740	Auto Collect Bones
+741	pEuO0MHRsGar
+742	IsMultiFunction
+743	AutoFarmBones
+744	iyN2Mna0p59w
+745	Hopping server in %d seconds...
+746	fvjnHhlGhVrXQs
+747	owh9t95jQYv7iC
+748	AutoChooseGear
+749	Halloween26Gacha
+750	Gwz66MkrCS9D
+751	GetNearest
+752	Auto Hop When Admin Joined
+753	z3PIml7rw1kJHF
+754	n4c81iZY1hJz9
+755	Hallow Essence
+756	HoldTime_
+757	Kitsune
+758	ChestModels
+759	Godhuman
+760	AutoUpgradeDragonTalon
+761	JylD1ewEi1c2
+762	CurrentTarget
+763	DkJamq9P4scuI
+764	Close
+765	CursedSnowman
+766	hW7oL7aH83T2f
+767	hcfpDUksl4c8s
+768	Deferred
+769	GetWeaponData
+770	HalloweenFunction
+771	8ExljQieEnnR24
+772	StartFragments
+773	Teleport To Advanced Fruit Dealer
+774	Nepi6JEuB26sf1
+775	Pierce 
+776	OnTPPlayerToggle
+777	RareScroll
+778	Bandit
+779	hqcMZ9f7zXbkt
+780	left
+781	DwxHWkzSuHN25
+782	UZHCpRNTpBnnO
+783	IceCastle
+784	DtGdQScRnwxYhm
+785	toilamvidamme
+786	Start
+787	Phase
+788	TalkTrevor
+789	RodsList
+790	QETiqnyEAUPCtf
+791	ActiveFarm
+792	l1
+793	PaPjEozboCDbK
+794	Raid Menu
+795	Brigade
+796	6S1Ee94gdLnerr
+797	Level 1
+798	FnpfVDxrUKW1e
+799	JyGpPfdPmnJqBX
+800	Bone Roll: 
+801	Hydra Enforcer
+802	Disable Damage Counter
+803	Farm Settings
+804	BrickColor
+805	Blue Icicle Berry
+806	stored
+807	SealedKatana
+808	Gas-Gas
+809	AorXrqadS8Dt
+810	OverheatData
+811	[Deferred] %s (%s)
+812	IcebergHit
+813	delay
+814	Breaking the Ice
+815	Model
+816	PrehistoricRelic
+817	IgnoreCakePrince
+818	Shadow
+819	setmetatable
+820	Fragments
+821	Refresh
+822	VpQef9OCk9DqQm
+823	639ww62vxKOJ
+824	VehicleSeat
+825	Auto Find Prehistoric Island
+826	nJat4I2U3h1YG
+827	lava
+828	6CidCn1IzEK7
+829	Activated
+830	IJHCRE2uCr8yTf
+831	ejYiXPItAVJx
+832	Full Moon (Tonight)
+833	AutoFindPrehistoricIsland
+834	getnilinstances
+835	BuyBoatSafe
+836	TeleportIslandSelect
+837	Server found! Teleporting...
+838	BorderSizePixel
+839	Level 4
+840	5c5uRtKmDfyWLL
+841	Fruit Dealer
+842	SeaLevelSelected
+843	Law Menu
+844	RF/JobsRemoteFunction
+845	NoCheck
+846	Equipment & Status
+847	POST
+848	oVD7GCxZvaUL
+849	lua
+850	GnJ5ZV9WvE6uH7
+851	KyYhqJuIFuRWaQ
+852	j3zPHUP5MFjh
+853	Memory Cleaner
+854	LegendarySwordNames
+855	Visible
+856	NPC Travel
+857	5UUvr2YHCYT5xh
+858	Refined trinket!
+859	UI
+860	AcceptReward
+861	GetTagged
+862	Tween Option
+863	collectgarbage
+864	LvaPQv5VaXnBt
+865	bkTuxkrQaHEcH
+866	Triggered manually via UI button.
+867	9NEZtjpriQ1cBz
+868	Energy Core
+869	Normal Dealer\n%s\nRestock: %s\n\n%s\n\nMirage Dealer\n%s\nRestock: %s\n\n%s
+870	GetDungeonIslands
+871	1W6JHhGmrBOlD
+872	ESP My Boat
+873	tBLWSIZKPZwEA
+874	Rsd0v4qJ0j7q
+875	x20ljU4acS2C
+876	G0zFdj8rEcN7m
+877	Buy Haki Color
+878	Black Screen
+879	Secret Quests
+880	No fruit stock data
+881	Pain-Pain
+882	VzpLbUXYi8GOm
+883	5
+884	8SacP1TsK6FSP
+885	Mink
+886	CakesList
+887	spin
+888	AutoBuyTrinkets
+889	JRmtAybbVjQ0
+890	RlYaMA3JRQ6hj
+891	SubFunction
+892	Exn3x6vu5OVbq
+893	NwlY81JYnskJBG
+894	v2SY793IIZY2
+895	Hidden Key
+896	ClearNew
+897	LastHop
+898	Deandre
+899	Buy Accessory
+900	save
+901	Container
+902	PurchaseRawFruit
+903	fF3rMp2YJ9ULXr
+904	ForceField
+905	Hop If No Fruit In Server
+906	uormcg4c6mPc
+907	Headers
+908	PivotTo
+909	xQpJhY0t3yB1
+910	__index
+911	ParticleEmitter
+912	p1fUZIy51ZjV
+913	Torches
+914	ZiolesGacha
+915	FullMoon
+916	user-quantum
+917	CombatHooks
+918	j7JMXZK45nAD
+919	Ylhe1LW9kt4Ewy
+920	Buddha
+921	Dungeon
+922	Observation: 
+923	Auto True Form Rip Indra
+924	EquipSword
+925	8vboCvbzRHCOZ
+926	Automatically crafts scrolls when you have sufficient materials
+927	Attributes
+928	AimbotMob
+929	jSboPX341oFbv
+930	task
+931	AimbotTargetInstance
+932	tonumber
+933	getArcAim
+934	2oKXJRpmeZnxmY
+935	_IsJoiningActive
+936	AutoAwaken
+937	HazAGuxmUHIBi1
+938	AutoAggressiveGC
+939	^([^%d]*%d)(%d*)(.-)$
+940	SetJumpPower
+941	ShootGunVolcano
+942	TrainMethod
+943	Auto Use Skills
+944	Lerp
+945	Ddunv6ZKSBt7
+946	Evil Slime
+947	aamsAxEDxKtj1
+948	Tester
+949	Desert
+950	AutoTryLuck
+951	byte
+952	Join Raid Boss Server
+953	kenyIgrhIBCCo
+954	OnCamLockToggle
+955	LQ57mcvIUFXgoJ
+956	ProtectBoat
+957	Unbound Werewolf
+958	Sabi
+959	AutoTrialDracoTP
+960	Auto Factory Raid
+961	StrawHatMaine
+962	AFK farm & server hop stopped.
+963	Center
+964	AutoChest
+965	Qtdsf2nyNTQ4Ke
+966	786eTUsoKe0Dfp
+967	AutoRefineTrinkets
+968	Cakes
+969	Halloween Doors
+970	inyNiI4yeCvS
+971	JobID [
+972	53Xrj9OAVE81A
+973	Spin
+974	Digger
+975	BoatProtectBP
+976	Prisoner
+977	Linear
+978	hA8o4DsmEgrK
+979	Start Farm Observation
+980	round
+981	TiOGuByJ9zFgw
+982	qrwQMpgI3Mhzf
+983	Alchemist
+984	zt61tx6QlP4vh
+985	CZinoDlua2Jm6
+986	i1LfVOy0RBQcDX
+987	OpenDevConsole
+988	tTw4Ar2YAJpIJ
+989	ShootStyle
+990	[None]
+991	7yyVeZK1c17t0
+992	Leviathan Hunt
+993	AutoDungeonFull
+994	Root
+995	setclipboard
+996	Turtle
+997	Selection Shop
+998	kitsune
+999	Fast Attack
+1000	HumanoidStateType
+1001	now
+1002	ChestNearTime
+1003	ADMIN
+1004	Auto Electric Claw
+1005	Join 4 Hours Server
+1006	FDCqDjJqcvQxLq
+1007	Rumble-Rumble
+1008	mGcwFqalrmGLS
+1009	Spin-Spin
+1010	Reborn Skeleton
+1011	SpeedBoat
+1012	enter
+1013	Anti Afk
+1014	8OBjRJlYJ36g56
+1015	WVeuml7PUwr3G
+1016	Lhd9X21fNe1bj
+1017	zJHTzaPjmRaWP
+1018	TweenMode
+1019	Characters
+1020	OdDd5fQ4jAmv
+1021	Water Fighter
+1022	VO0hNXy3KBucYt
+1023	PumpkinState
+1024	hO8NfNbaGMecu
+1025	Description
+1026	PlayerGui
+1027	W1oTDoFxQUYF
+1028	Start Bring
+1029	Server Status
+1030	HttpService
+1031	MyBoat
+1032	4vxvEx3oT3blok
+1033	Water Body
+1034	Dual Flintlock
+1035	DodgeSeabeast
+1036	Diamond
+1037	SendWebhookStoreFruit
+1038	SECRET_ADMIN
+1039	FirstTimeFreeRod
+1040	C5T8GHXrAeGiiH
+1041	SweetChaliceNpc
+1042	Basic
+1043	AutoCompleteSecretQuests
+1044	KenTalk
+1045	Select Gun
+1046	AutoSeaEvents
+1047	n0P0kdC54Ycpb
+1048	Cursed
+1049	WaterBase-Plane
+1050	RH4O9fSkDgkF
+1051	nY7N3oRD3nAwX
+1052	ovsBQqZPpBoXz
+1053	jGsFjinKmbYu5
+1054	bz8HZWM3qSi6
+1055	Light-Light
+1056	CwPWRKJR9ujOF
+1057	Sea 1
+1058	Auto_Fishing
+1059	WaitForChild
+1060	_ChestTagged
+1061	DataLoaded
+1062	rjShcaxb9EjE0
+1063	J5P5Y7cd1JqJ
+1064	OBnQ8KSpUC1d
+1065	FQ5CPmAUAYDR1
+1066	Sea Event Targets
+1067	Shafi
+1068	KXyRSrQ8lM6w
+1069	Main
+1070	Fruit Bowl
+1071	ytwotMQpd2wBd
+1072	p4wWJ9V3BEOfV8
+1073	Reset Player Stats
+1074	Home
+1075	CardsSelection
+1076	Werewolf
+1077	Kill Players after Trial
+1078	oZfXhNSYOxVr2a
+1079	Gold Chest
+1080	misc-quantum
+1081	EmberTemplate
+1082	AutoBuyNewBoatWhendies
+1083	GetRealPhysicsFPS
+1084	2
+1085	FlamingoAccess
+1086	QBYS9JeCCyb2
+1087	BloxFruitDelay
+1088	RightFoot
+1089	ColorCorrection
+1090	%02d:%02d
+1091	98hhir6oUsjoz0
+1092	M5U4syHvZBuu5
+1093	GetSelectedBoat
+1094	kHW4Y7kGgb5N
+1095	AutoCollectFireFlowers
+1096	MapStash
+1097	Complete Citizen Quest
+1098	TPRaceDoor
+1099	kBfeqpVGcsVncw
+1100	Berry: <b><font color='rgb(%d,%d,%d)'>%s</font></b>\n<font color='rgb(220,220,220)'>%d studs</font>
+1101	UDim2
+1102	pd1IIG7vPTHV
+1103	okay
+1104	Hg1biuphvBMdH
+1105	YxeHeQzF45ltb
+1106	5WihBsjAeYb2UK
+1107	: 
+1108	VerifyQuest
+1109	gmatch
+1110	OWH7j3FkSog0dk
+1111	Single
+1112	nW1LokMaDUzz
+1113	spawn
+1114	MHaYeMNsZtjaK
+1115	Remove Fast Attack Animation
+1116	Temple of Time
+1117	9lQlujg1so3N9
+1118	Button
+1119	wQs0CjCtswroo
+1120	ThyDqWZj6oY7x
+1121	ColosseumEmperor
+1122	Q1WnghNjB9VBq
+1123	8FbcFgfEOFa5S1
+1124	OpenTrinketRefineGUI
+1125	Blizzard
+1126	atan
+1127	DialogueGui
+1128	BananaSpawner
+1129	%s (%s) in %dm %02ds
+1130	KaRJLuNr3ngbU
+1131	EZl5oIS9026Jw
+1132	step
+1133	Overheat
+1134	Auto Get Yama (Fully)
+1135	1X3CY4HALeuSsA
+1136	tostring
+1137	RF/ClaimBerry
+1138	GetRaidIslands
+1139	Dead
+1140	dMWID0uJaFH4
+1141	n4cQADUOdHHs
+1142	man
+1143	Auto Pirate Raid
+1144	Random Fruit
+1145	treat
+1146	addMenu
+1147	Quest Completed
+1148	$
+1149	Initialize
+1150	SetTeam
+1151	RaidSummon2
+1152	Redeem
+1153	ErrorLogs
+1154	Hits
+1155	Name
+1156	SelectBoss
+1157	SendWebhookDataLog
+1158	Not Spawned (Wait %dh %02dm %02ds)
+1159	Send Webhook Mirage
+1160	AutoScrapTrinkets
+1161	jJ2obqXAi5xy
+1162	hv4whmSe9I0a
+1163	DALhoLtwF3Ye0
+1164	TPtoNPC
+1165	Glow
+1166	No fruits in stock
+1167	RK9wUUHTp1a0G
+1168	UseDragonSforSeabeasts
+1169	Phase 1
+1170	Pumpkin Snowman
+1171	GetMovesetAnimCache
+1172	LastCombo
+1173	RequirementMet
+1174	KqO72l5LjaqQ
+1175	BonusMomentsRemoteEvent
+1176	OriginalName
+1177	Cake Stats: 
+1178	k7xHzzkbwsDiYf
+1179	LowerTorso
+1180	ChestTargetTime
+1181	next
+1182	Fruit Stock
+1183	4k9GhnE7M1vd5u
+1184	Attack Method
+1185	979IHrS4fzH1U
+1186	Proximity
+1187	Change to Draco Race
+1188	HopIfNoBerries
+1189	Raids_Chip
+1190	random
+1191	MoonPhase
+1192	giver
+1193	Enable Mastery
+1194	C1Wk88C61P4rx
+1195	chargemodel
+1196	MouseButton1Up
+1197	XDAhkBWg7BHf
+1198	Notifications
+1199	Daigrock
+1200	remove
+1201	NoLock
+1202	Completed: %d | Remaining: %d
+1203	AutoStoreFruit
+1204	ProQuestProgress
+1205	Prehistoric Event
+1206	Tree
+1207	PyMMlBGk5hQNN
+1208	SelectGunBlaze
+1209	y2dynNXWFxud
+1210	AutoGreybeard
+1211	Diamond & Gold
+1212	FragmentsGained
+1213	clamp
+1214	Manual Speed
+1215	Silver
+1216	AutoCardsDungeon
+1217	SecretTrackerLabel
+1218	Auto Get Cyborg Race [Fully]
+1219	Auto Get Ghoul Race [Fully]
+1220	ItemId
+1221	6
+1222	RaidSummon
+1223	FarmMode
+1224	Quantum Onyx Hub/
+1225	Quantum Onyx Project
+1226	Running
+1227	TcGJuEIjRQhE
+1228	05q9GwrRSRvJ
+1229	yTokX2LFDQ0VLZ
+1230	ActiveIslands
+1231	Auto Find Kitsune Island
+1232	Spike
+1233	WindmillRig
+1234	Fruit
+1235	Select Boat
+1236	StartTime
+1237	FindFirstChildOfClass
+1238	Town
+1239	Points
+1240	jobId
+1241	https://cdn.discordapp.com/attachments/1262751352791236620/1505931000948068513/Screenshot_2026-04-18_235959.png?ex=6a0c6b09&is=6a0b1989&hm=f43a97cbb0b52c83e79ef0247dac0e986d46d7455506a50e106993d36c1dea4b&
+1242	p
+1243	Fruit Dealer Purchase
+1244	Material Farm
+1245	addLabel
+1246	CoHbnxhvjqmqv
+1247	SvTzXZukaT4F
+1248	Black Leg
+1249	w40QqoKipsJS
+1250	3UfBFDUXWw7A
+1251	uodlRcKwj5TMTK
+1252	SwordList
+1253	iWNNE0ep2wAS
+1254	47Ir3RakYotl
+1255	Checkelites
+1256	CommF_
+1257	firetouchinterest
+1258	C3nxdsIsi9D
+1259	3c6MQIbkRJmPgj
+1260	nEu50ft8C9fN
+1261	default
+1262	Venom
+1263	HVLWdCZdsAUn
+1264	Heavenly Blood
+1265	BYFOvkjeNSvev
+1266	beam
+1267	sBtnhufw164G
+1268	gEHMU4hfXmIJ
+1269	Simulation Data: 
+1270	Beautiful Pirate
+1271	**New Level Reached:** 
+1272	CjoTW4Ri4Omp
+1273	Lwv1u8lf13yOQ
+1274	Boss Farm
+1275	AbilityNames
+1276	Usables
+1277	StopChest
+1278	SaveFile
+1279	InfoLeviathan
+1280	Send on Level Up
+1281	Gun Skill Delay (ms)
+1282	Tyrant Farm
+1283	Windmill Maintenance
+1284	PosY
+1285	K9kCucsMaXAhV
+1286	qkeuxgDRNDuO
+1287	Attachment
+1288	_IsHopping
+1289	trick
+1290	locked
+1291	ikhS0UVisG2Vkw
+1292	1saGEpqP6gm5
+1293	AutoThirdSea
+1294	LastDataLogTick
+1295	Quantum (INFO)
+1296	AutoCompleteDracoTrial
+1297	4JqQ3hUJosn7i1
+1298	AD9yBtpiSQmHZW
+1299	Auto Farm Material
+1300	Utilities
+1301	VKguF8cTht5Hl
+1302	TimePosition
+1303	Misc Trial
+1304	number
+1305	StartBeli
+1306	ESPChest
+1307	xbIRKPA7mp15i0
+1308	RX6rRVt3eoJe
+1309	card
+1310	QuestPlates
+1311	^%.
+1312	Toothpaste
+1313	RaceEnergy
+1314	BackgroundColor3
+1315	YCUZYx6ubnIDCM
+1316	Hop If No Berries
+1317	WezM6YyrBa81vK
+1318	nJMQlEe0rvuDE
+1319	title
+1320	OUAaqwbGJJqm
+1321	Cooldown
+1322	AL5fMJ9xxIeS
+1323	Body
+1324	PointsSlider
+1325	h17hJnVqjBWvu
+1326	DoubleAttack
+1327	Triggered
+1328	AutoFarm
+1329	Fleeing
+1330	Volcanic Magnet
+1331	GrVfjRAPLj2xne
+1332	Need $
+1333	Weekend Boost
+1334	38d1fO9KOeWzK
+1335	UnlockDungeonDifficulty
+1336	God's Chalice: 
+1337	Flower 1
+1338	BuySanguineArt
+1339	colormodel
+1340	P8oxnhCEH0pxS
+1341	krIXMnJJvxVOE
+1342	B
+1343	Farm Distance
+1344	8VY8Jw88FeWA
+1345	IsReady
+1346	Refresh Secret Quests Tracker
+1347	m
+1348	Tag
+1349	vQRYFb7VZ1Pi
+1350	R2CMhJbp49cAnc
+1351	l4imnmeGzVStGT
+1352	Jack o
+1353	uXToPogHaYw1
+1354	5WUX6YSJQuHP12
+1355	VZXMdeEHYmgYQ
+1356	RQ5XVPcaIOgx
+1357	Select Material
+1358	tIVuP5XnhQ4WG
+1359	TopHUDList
+1360	Refresh Player Info
+1361	Open Trinket Refiner GUI
+1362	Boat Dealer
+1363	Remove Observation Effect
+1364	Sanguine Art
+1365	BuySuperhuman
+1366	M1UP
+1367	fzCaPBOssJ1po
+1368	FishingRequest
+1369	FunctionDisplayNames
+1370	Orbitus
+1371	close
+1372	match
+1373	Cake Prince
+1374	)! Hopping...
+1375	HoldTime_C
+1376	JobId
+1377	BlurEffect
+1378	BartiloQuest
+1379	ReeledIn
+1380	Urban
+1381	AutoSecondSea
+1382	Webhook
+1383	Thickness
+1384	SandLayer1
+1385	nPnwYzsOtrtkk
+1386	BonusMomentsGuide
+1387	GetService
+1388	a0zUir35yCN4Nd
+1389	RemoteFunction
+1390	TPDungeonHub
+1391	EnemySpawns
+1392	BloomEffect
+1393	EndRelic1
+1394	TWVdxwanfkl7A8
+1395	KenTalk2
+1396	Agility
+1397	Uz2YKQyVPXUb
+1398	Auto Random Surprise
+1399	CornerWedgePart
+1400	instantly activates the race the moment 2+ accounts are ready there
+1401	9q186ZKiVGZN3
+1402	d4m0YzRZMkIs9
+1403	ieevfaV5tTwAq
+1404	RdVABIWqldRg3G
+1405	Spooky Gacha
+1406	rgvQFG8IgeiUp
+1407	DhJmL2WZ3gzY
+1408	SendWebhookFarmsAll
+1409	rbxassetid://0
+1410	K9ALDfWeDcOE
+1411	Font
+1412	ClaimQuest
+1413	Kitsune: 
+1414	Angler
+1415	Auto Bones
+1416	MobCycle
+1417	REACH
+1418	World Travel
+1419	HalloweenESP
+1420	05rBSsZJHN28C
+1421	Util/BloxFruitModule/Preload/Visuals.lua
+1422	Soul Guitar
+1423	slot
+1424	7802EZqxZhpY4U
+1425	HgUJKzaK3EhG
+1426	Magma
+1427	ShootGun
+1428	Particle
+1429	XY2CW3fzGEHn6w
+1430	Jack o' Lantern
+1431	 min
+1432	PosMethod
+1433	Auto Store Fruit
+1434	RightDoor
+1435	BbUzSKwf9EZv
+1436	<font color='rgb(200,200,200)'>[Gateway]</font>
+1437	1
+1438	Flower 3
+1439	S6Q5u7tnISWsda
+1440	rGDi5Yv7Dll5PO
+1441	2G0iwbl9aY1S5M
+1442	unpack
+1443	NHJMBBw62YOCk
+1444	h7mkMQcZVURqE
+1445	GetPlayers
+1446	RightLowerArm
+1447	Phoenix-Phoenix
+1448	Auto Drive
+1449	Tool
+1450	fkG8NhrKcM8j1H
+1451	Leopard-Leopard
+1452	The Leviathan is out there! Go find it before it causes more destruction.
+1453	zSjXgTus212P
+1454	getNPCsByName
+1455	3k7teedFifkWf8
+1456	7Upr3G6IiOcftv
+1457	8x7zNxZBe2JwiB
+1458	upper
+1459	AnqDiasLinEw
+1460	Ceiling
+1461	Trinkets
+1462	Darkbeard
+1463	Use M1 DragonStorm for Seabeast/ships
+1464	diamond
+1465	8ZSytCjt9TI8W
+1466	0F66NLt5ZqWtK
+1467	Sea 3
+1468	AntiAFK
+1469	Kabucha
+1470	find
+1471	<b><font color='rgb(%d,%d,%d)'>[Boss] %s</font></b>%s\n<font color='rgb(220,220,220)'>%d studs</font>
+1472	Luxury Boat
+1473	Craft Selected Scroll
+1474	TuQUFEI4nA4sBk
+1475	Mastery
+1476	Character
+1477	hDn6OmInRNx5
+1478	(%d%d%d)
+1479	Magnitude
+1480	AutoBuyFruitDealer
+1481	Duhmh7k3tRKVFi
+1482	Automatically buys trinkets when fragments/currency available
+1483	zzMji6on8BmyE
+1484	CameraMaxZoomDistance
+1485	yDCmrHnmkW53d
+1486	SUCCESS
+1487	JoinAPI
+1488	CO2LQIh28LlU5f
+1489	LeftClickRemote
+1490	ltKi7JWvZsb0u
+1491	TwIWP6d4yY7R
+1492	yRPaKuOGTIiHa
+1493	tfMWUwQZhuQC9e
+1494	SelectPlayer
+1495	Fish Crew Member
+1496	Rises in %dm %02ds
+1497	Shop
+1498	CurrentDracoStage
+1499	s0hz1R5NN9thD
+1500	JumpPower
+1501	VFXLayer
+1502	VXxOEkGiktmUQ
+1503	Sea 3 (Zou)
+1504	Auto-bought 
+1505	RF/FruitCustomizerRF
+1506	DoorOpen
+1507	h6baCO0Rt6Lx
+1508	Hit
+1509	SelectGunVolcano
+1510	Pink Pig Berry
+1511	PirateBrigade
+1512	FtzmN7ch3hmSR
+1513	CurrentChest
+1514	Travel
+1515	kgjTsj6IqjQ4KI
+1516	Npc
+1517	1sB18fDIwNbDn
+1518	4F89zvxcGubux
+1519	UBweMlz8G9KlR
+1520	jGekp0UIuxZq
+1521	S0Rj3aAlftGrx
+1522	FishingNPC
+1523	ESPMyBoat
+1524	LyaYCh5FzAL2z
+1525	Terror
+1526	NPCManager
+1527	tooltip
+1528	s8MJ5GDX9gX5
+1529	topos
+1530	Don Megalo
+1531	CraftScroll
+1532	GetFruitStock
+1533	General Webhook
+1534	GunKeys
+1535	P3u0o8cJA3diRA
+1536	nG00N8kiVMaWIQ
+1537	Phoeyu, the Reformed
+1538	Teleport to Mirage
+1539	OpenAwakenings
+1540	secretkey-wqe231weqweqweqweqweqwe
+1541	Select Owned Boat
+1542	Winter Sky
+1543	DHzIfnpsD7elIY
+1544	GwgRI9W8W9eXs7
+1545	nlXGEiQBCRnog
+1546	echRN8OC7xE2f
+1547	FireServer
+1548	Frags
+1549	Manual Increase Boat Speed
+1550	BartiloPlates
+1551	Force FPS BOOST
+1552	shadow
+1553	COMMANDS
+1554	KHM2yFnGmSaA
+1555	ToggleUpgradeDragonTalon
+1556	1mktHMcW6RAJ3
+1557	Task
+1558	GetDistance
+1559	CreateDropdown
+1560	Legendary Scroll
+1561	ZiplinePair
+1562	CakeQuest1
+1563	KilledIceBoss
+1564	6QOrahFGSAHct4
+1565	RootPart
+1566	nNsMSRi7cRq4
+1567	x8iohZKnYTCp
+1568	Index
+1569	bQUUB5bBP7xbQ3
+1570	Level 2
+1571	AutoRepairBoat
+1572	Take Quest
+1573	gmKOEyhKZfIsdR
+1574	Type
+1575	settings
+1576	os
+1577	Shark
+1578	TrussPart
+1579	F Hold Time (ms)
+1580	Armed
+1581	callback
+1582	Don Swan
+1583	RE/ShootGunEvent
+1584	^(%a+)
+1585	FastMode
+1586	__len
+1587	RZ54xf4uvT2G
+1588	gtQCtVL4ytM6l0
+1589	Rejoin
+1590	PlatesBartilo
+1591	Failed to craft scroll (check materials)
+1592	Fruit Menu
+1593	ProximityPrompt
+1594	CompleteCitizenQuest
+1595	Choose between Spread Damage or Single Damage for Dragonstorm gun
+1596	JSONEncode
+1597	)!
+1598	Server Travel
+1599	cutC4sxkDoStQ0
+1600	FishSlap Minigame
+1601	LightBullet
+1602	Outside
+1603	Chest Farm
+1604	Remote
+1605	AppleSpawner
+1606	EPqT0uw5Dqmk3
+1607	Mirage
+1608	global
+1609	Moon: 
+1610	_ActiveIslands
+1611	nANeZvizMfBk
+1612	InternalQuestName
+1613	Custom
+1614	DLCBoxData
+1615	ClickButton
+1616	Debounce Quests
+1617	home-quantum
+1618	Sea1/Magma Village/Evil Slimes
+1619	LocalTransparencyModifier
+1620	AutoMaterial
+1621	18VX7oWEJYv3
+1622	JSONDecode
+1623	ImageLabel
+1624	Auto Dodge Terror Shark
+1625	ooxda
+1626	zE8BjRrzaDFWA
+1627	TrainMethods
+1628	9Q290S6GailS
+1629	YhKUIrMIov4o
+1630	vGm4pYze0WBl
+1631	Auto Race Evolve V3
+1632	Fishing
+1633	DDmqpzMkwIMVD8
+1634	pRhHLQxxkaEa
+1635	aQkvkJ5lniLf
+1636	GKentyOZfmCU
+1637	map-quantum
+1638	qeZ7LD8PiHulT
+1639	ItemChanged
+1640	RE/SpinGacha
+1641	Clean Memory / Free RAM (GC)
+1642	0gHrKRmOU8wO
+1643	L2Qz57MloeFvwY
+1644	!*t
+1645	Diablo
+1646	DragonClaw
+1647	iqbj5cW72fIwY
+1648	CitizenQuestProgress
+1649	RequestHammer
+1650	Sea1/Desert/Archaeologist's Tablet
+1651	Role
+1652	Z9UY42jEts4p3
+1653	isOk
+1654	iNmhvL6QAE47i
+1655	Fill
+1656	DrKQSDnVDUuaT
+1657	ayOmCJSAxg3r
+1658	HydraIslandClient
+1659	SickMan
+1660	fGZlcdG9Pf7L
+1661	g6cgxdbwrfoaC
+1662	efxUHzLeleXjKW
+1663	Vqoh2qWVXszzdZ
+1664	this function will make the Auto Dough King only focus on boss and will not try to get chalice
+1665	TPAdvFruitDealer
+1666	F3SWwmCFXOQYyr
+1667	Auto Craft Bait
+1668	ServerOwner
+1669	OpenFishIndex
+1670	AmnIcsjjAMU8
+1671	efe7eNxib3xeT
+1672	N0UlA4VSff0L8
+1673	Auto Pray
+1674	Join Pirates Team
+1675	AddTab
+1676	XAB4oKLkyaZDs
+1677	DataRemote
+1678	L9GJDnTHfvZn
+1679	indra
+1680	D603IdRdLtBj
+1681	6vo68bQ1U3H4YU
+1682	is8mA32Vo5D1kc
+1683	Sea1/Prison/Don Megalo
+1684	wday
+1685	FKqrLWPWnYI1a
+1686	Previous Hero
+1687	W1sh2neRKsH3
+1688	ptXGL8iM6zX5
+1689	2FaF5wg99FlzH
+1690	application/json
+1691	Accept Quest for Bones/Cakes
+1692	RE/RegisterHit
+1693	Humanoid
+1694	Hard
+1695	Dragon Talon
+1696	FruitCheck
+1697	Devil Fruit
+1698	ZbXz7pMM0NTIpD
+1699	Spectate Player
+1700	Melee Skill Delay (ms)
+1701	0mGI4lXZUc1aP
+1702	HoldTime_X
+1703	gh7Li5OrW0QUL
+1704	Kitsune Event
+1705	p7fy1R2kMhMcI
+1706	Ping on Mirage / Kitsune
+1707	AutoFish
+1708	JXrdOGN2AGrCt
+1709	ToggleXray
+1710	ZOWFzalLyMay
+1711	Blade-Blade
+1712	Bartilo
+1713	visual-quantum
+1714	Auto Complete Trials
+1715	Teleport To Blue Gear
+1716	Teleport to Draco Trial
+1717	Spread Damage
+1718	WorldPosition
+1719	Sub
+1720	Mirage Island
+1721	Dark Step Teacher
+1722	UJoWWkoeiyMea
+1723	BuyAccessories
+1724	UIStroke
+1725	getupvalues
+1726	Auto Try Luck
+1727	LogError
+1728	Leopard
+1729	Available in Chests (Next: %dh %02dm)
+1730	ShootGunEvent
+1731	LocalTotalShots
+1732	WJIrDsTPVHGxd
+1733	[Used - Darkbeard Active!]
+1734	GunDebounce
+1735	Please enter a valid Webhook URL first.
+1736	Send Webhook Kitsune
+1737	Magma-Magma
+1738	Smoke
+1739	Sea Events
+1740	2FrIKIMTdbvssb
+1741	CwtLyhyR8PvY8n
+1742	Common Scroll
+1743	warn
+1744	GetGuiInset
+1745	AttackTarget
+1746	Arctic Warrior
+1747	VttQ2goHHueRLG
+1748	SUB2GAMERROBOT_RESET1
+1749	s
+1750	zwOXmK57MAGbR6
+1751	VirtualInputManager
+1752	ShOvRo7XZ27xUX
+1753	VHqAbVnOzIRTl
+1754	I heard it's been a bit chilly outside. That's a bit strange..
+1755	1Utayv85hiQZcy
+1756	Upgrades
+1757	wait
+1758	OnFastModeToggle
+1759	DoorBusy
+1760	Torso
+1761	Boats
+1762	Reflectance
+1763	Enum
+1764	BossNames
+1765	Trunk
+1766	Auto Darkbeard
+1767	BuyHaki
+1768	Quantum Premium [
+1769	WJSm8B6T1xTN
+1770	StorageKey
+1771	7
+1772	SetWalkSpeed
+1773	Teleport to Dojo Trainer
+1774	kxCibqtBnsgN
+1775	Rendering
+1776	Auto Fish Slap
+1777	Candy
+1778	NPC
+1779	o18ODZiS3hLwcg
+1780	**Fruit:** 
+1781	Auto Memory Cleaner (60s)
+1782	ValueBase
+1783	Id
+1784	Light
+1785	Main Webhook Url
+1786	Auto Buy Fruit (Normal Dealer)
+1787	P551DdThbrB3VU
+1788	Rescue Hasan
+1789	NvEHrWfeHtAJ
+1790	ReplicatedStorage
+1791	Factory Raid
+1792	BuyElectro
+1793	Cocoa Warrior
+1794	JoinRaidBossServer
+1795	AutoFarmSeaEvents
+1796	Main Farm
+1797	GoldChest
+1798	Barrier
+1799	Ancient One: 
+1800	Not enough fragments to buy Cyborg
+1801	Auto Cursed Captain
+1802	AutoAttack
+1803	Mythical Scroll
+1804	Craft Dragonstorm
+1805	Autostopraid
+1806	BuyCyborgRace
+1807	X6dkLqbMs15Lo
+1808	ScrollList
+1809	MaxHits
+1810	ItemsToBuy
+1811	FireInvoke
+1812	Complete Bartilo Quest
+1813	rad
+1814	Item Shop
+1815	Eye2
+1816	GKc1epWs4Uecb
+1817	Notify
+1818	BnqHiE2TgZId
+1819	Quantity
+1820	Human V3 Quest
+1821	mBZT1Mg67lyMT
+1822	GreatTree
+1823	d91Ujg33X6IwhK
+1824	NhkKkiofRRj1q
+1825	IYv76IjNA1uqs5
+1826	addSlider
+1827	ztUi7DGZHEXh
+1828	DjZykEptWjkRh
+1829	Auto Summon Kill Tyrant Of The Skies
+1830	Biting
+1831	Next Fruit Spawn: 
+1832	TikiOutpost
+1833	Pwk4shKOQZ9xI
+1834	AutoActiveRaceV4
+1835	rjtLy5VVHxSZ
+1836	71cSMzmFRtf7q
+1837	z7BiIiGgl7tt
+1838	Decal
+1839	Attempted to unlock difficulty
+1840	Auto Sharkman Karate
+1841	SelectLegendarySword
+1842	C0ZXV9OOt9cn8
+1843	Activate
+1844	ULvLRqMKnVyB
+1845	3BGJbBzAmGo70H
+1846	0BSHpJNWs6am
+1847	aObsvwcha9gC
+1848	BoxName
+1849	ManualIncreaseBoatSpeed
+1850	ZRoFTPVLo6Xusf
+1851	OkatmymduoPlE
+1852	aQkinkLbPyRo
+1853	Farms All Status
+1854	WaitMinutes
+1855	Parent
+1856	MobsNextSpawn
+1857	AutoMemoryCleaner
+1858	dxhQdK4D3y50qx
+1859	sARzrKY4Y9nn1
+1860	EfepbsyPtG7UVP
+1861	EquippedWeapon
+1862	emuadUGcSsY5z9
+1863	<b><font color='rgb(%d,%d,%d)'>%s</font></b>\n<font color='rgb(220,220,220)'>%d studs</font>
+1864	PYpvLOeFCISFF7
+1865	Gets the quest without teleporting to the quest NPC
+1866	Vector3
+1867	DeKaEpfYElqU
+1868	Seat
+1869	Teleport to Fruit
+1870	Automatically enables the game's built-in Fast Mode setting to maximize FPS
+1871	Pos Method
+1872	LoadFunctions
+1873	m3whlejGCnQy
+1874	Lava Pirate
+1875	Workspace
+1876	BuyDragonTalon
+1877	Eye3
+1878	GpPGnsBaKLscW9
+1879	Blox Fruit Skills
+1880	D
+1881	Teleport to Dungeon Map
+1882	min
+1883	e8c0OBqcFbVc
+1884	RefreshTitle
+1885	y96yOaalwbNWR
+1886	HumanoidRootPart
+1887	BackgroundTransparency
+1888	MII01RSj1vSQ8
+1889	ERuHNh5mT21KN
+1890	_modelState
+1891	3RMVjUSph7rau
+1892	Swan Pirates
+1893	LevelGained
+1894	bvsFl8pDyB0tDG
+1895	HCGq8f6WhzKdq
+1896	Disconnect
+1897	CudalPH 
+1898	Flame
+1899	AutoTrickOrTreat
+1900	DistributedGameTime
+1901	RBBrFP3geF2ANS
+1902	Pirate Brigade
+1903	Treasure
+1904	SendTestWebhook
+1905	Dragonstorm
+1906	Dialogue
+1907	StrawHat
+1908	RecallDoorMobs
+1909	Special Microchip
+1910	Select Fruit to Buy
+1911	mirage
+1912	Sword Skill Delay (ms)
+1913	Kiel 
+1914	DevilFruitESP
+1915	AutoMasterySwords
+1916	KNNFwKPYc4ZI
+1917	
+1918	Walk Speed
+1919	CreateToggle
+1920	Cousin
+1921	GetMoonDirection
+1922	qrOSBcPIbEqGY
+1923	ServerHop
+1924	Scroll Crafting & Trade
+1925	Zcfw5fdiJv7Up
+1926	zT90tD2VcF9VTd
+1927	Ghost-Ghost
+1928	Snow White
+1929	TempleClock
+1930	CyborgRace.json
+1931	7YY62rkMFeU9f4
+1932	L6A3wVMDStlk
+1933	PvpZone
+1934	dRC5HVROF2W1I
+1935	VG1uKJVSWMYLg
+1936	Boat Castle
+1937	All Functions, Modules, Dependencies, Successfully loaded.
+1938	Kz8v5K3uDVKAd
+1939	"
+1940	W2mUzfpmP57YB
+1941	Func
+1942	OnAutoLoadScript
+1943	Join Factory Raid Server
+1944	KenMaxDodges
+1945	5qEEGq5XNljf8
+1946	Inside
+1947	Assailant
+1948	Portal-Portal
+1949	q7glYlezGuy0
+1950	ubo66NnUf7zQ
+1951	Prickly Harvest
+1952	request
+1953	Quest
+1954	0HBFRt3mWvYJU
+1955	MatchActive
+1956	ShootGunBlaze
+1957	<b><font color='rgb(190,60,255)'>Dapper Jack Portal</font></b> %s\n<font color='rgb(220,220,220)'>%d studs</font>
+1958	LeftLowerArm
+1959	RF/SubmarineWorkerSpeak
+1960	AutoVolcanicEvent
+1961	GEf8RvzSxbJ3X
+1962	Orange Berry
+1963	BaitsList
+1964	Tushita
+1965	7XHNSls7AHIKu
+1966	Auto Use Rod Skill
+1967	HCeGxBQNxOeFB
+1968	Diamond-Diamond
+1969	qmFURazeMUb07F
+1970	AutoCollectBones
+1971	TotalOverheat
+1972	BoatsList
+1973	BribeLeviathan
+1974	Select Team
+1975	QFej3QBm5ekH
+1976	Z
+1977	CamLock
+1978	My Boat (%s)%s\n%d studs away
+1979	UNJGVK2YypPuSE
+1980	bENp3zQbnWo8CL
+1981	Corridor
+1982	7CgTIeWdUA3x
+1983	None
+1984	AutoWhiteBelt
+1985	confirmText
+1986	V Hold Time (ms)
+1987	Join Marines Team
+1988	funFuVrbDjwh
+1989	2EnaK25c4qOJ
+1990	Version
+1991	CameraShaker
+1992	gY7YWTmWPjdrw
+1993	AbsoluteSize
+1994	6u0dkxGCuAbX0
+1995	Fused 3 Trinkets successfully!
+1996	IsReloading_Client
+1997	Join Mirage Island Server
+1998	s92RnaGIsJsEi1
+1999	9JIhTW5a47mrV
+2000	A7w7PJV3tuYWKc
+2001	6MAHohpd5TLFxp
+2002	Disable Notifications
+2003	GJ1cp1LXBaJdWR
+2004	Failed to purchase trinket.
+2005	Quantum Onyx Hub
+2006	hntf1nhZQmbYp
+2007	zzSZ5LOSuQCp
+2008	TreatDialogueClosed
+2009	LastFruitRoll
+2010	ActiveTweens
+2011	HnqZAsEUIMFqM
+2012	fruit
+2013	Door
+2014	quest
+2015	bsJzU5gvNL8fx5
+2016	LocalShotsLeft
+2017	^[Dd]efeat%s*
+2018	EatRemote
+2019	Speak
+2020	ISqYbEn23azCEX
+2021	walang kayo sorry
+2022	PartVelocuty
+2023	nye9DiO6fx1b
+2024	rty719gimAXGrK
+2025	Automatically rerolls/refines trinket stats
+2026	LogService
+2027	SaveKey
+2028	^the%s+
+2029	CCpjC2gPxdxO
+2030	4c6nnukSIvNlr
+2031	Start Farming Chest
+2032	Supports Rabbit/Human/Sky V3
+2033	Net
+2034	ZE94Qm5vXtaZNZ
+2035	SeaBeast
+2036	Trinket
+2037	vhfoVpl6Dop9g
+2038	3
+2039	Gt4vstW4ssdSz
+2040	Need at least 3 trinkets (Found: 
+2041	V5PPKoSBBmYQb
+2042	BuyGear
+2043	X-ray Vision
+2044	RedeemAllCodes
+2045	BloxFruits
+2046	TyrantList
+2047	Gear3
+2048	vhgfPxCVMwlMd
+2049	bronze
+2050	floor
+2051	VisitedChests
+2052	 ($
+2053	aDrYHA7OoKXRgG
+2054	KtNEDO3DFAZKj6
+2055	tick
+2056	White Screen
+2057	[Spawned]
+2058	Sharkman Karate
+2059	SendWebhookInventory
+2060	Sea_2
+2061	LastTick
+2062	iPHdl38RPIuM9q
+2063	**Auto Purchased Fruit:** 
+2064	CgjMrhlCH05Nn
+2065	table
+2066	HSh3yU3YotEb
+2067	BtCi39CzwHnDGd
+2068	VyObdxssgHWn
+2069	SelectFruitDealerFruit
+2070	laR98b52aojRoL
+2071	Data Log Interval (Minutes)
+2072	Unknown
+2073	CreateAutoCache
+2074	InStock
+2075	IsPhysical
+2076	Fragment Shop
+2077	%dh %dm %ds
+2078	TdckWmoYArQn
+2079	s2hbdTOA8I7b
+2080	1nk5jNRLp6K4Cl
+2081	TP8ENXkiOyCbg
+2082	cjXV5IicSnAuQN
+2083	NumHits
+2084	M7euErcUDBgPqI
+2085	ESP_Berries
+2086	f9RYScaEuMiI4M
+2087	advancedRaids
+2088	IIWIQIHpjdMiis
+2089	qBlCGeWYiQVwU2
+2090	AutoTushita
+2091	3ZSG5yXDAhmN
+2092	TurnIn
+2093	Not Enough Frags
+2094	puBCsoiDICX55V
+2095	HazeMobs
+2096	Longma
+2097	RF/JobToolAbilities
+2098	checkv3boss
+2099	TheGreateAced
+2100	Vin 
+2101	 [%d HP]
+2102	 (x
+2103	success
+2104	Buy New Boat
+2105	AutoRengoku
+2106	description
+2107	vR1uxZL1VnNk3V
+2108	qHv5essgWRVf
+2109	r4r6qHuyIRapp
+2110	ebGKKgqtGrWNyH
+2111	Phoenix
+2112	Waiting for night time
+2113	Log Details
+2114	8CacPUEBPFrfJ
+2115	cfDaf4dUXPNscE
+2116	Wenlocktoad
+2117	5gKYLm7ifEVs3
+2118	hhwrjXJkTO48DT
+2119	ClickButton1
+2120	zgdbPBEnK8La
+2121	ServerStatus
+2122	Select Melee
+2123	9Vu5AJ968pPY
+2124	TakeCape
+2125	concat
+2126	ESPHalloween
+2127	S3mIUoEJ5mkD2Y
+2128	aMsGX2cDkygHoy
+2129	Pirate
+2130	Raft
+2131	mqIo1wa02g90
+2132	Y3SxZBCi8yW0d
+2133	Rocket
+2134	Speed
+2135	Failed to fuse trinkets.
+2136	Sea
+2137	StopHop
+2138	agVE7El6gjCDAn
+2139	slC3zVXX4nzBQA
+2140	IsHalloweenEventRunning
+2141	PIGzj4HB5AJZc8
+2142	Auto Farm Boss
+2143	o5o4aMdkWUeE
+2144	jUHbukuGsWxme
+2145	InteriorLava
+2146	Posessed Mummy
+2147	CFrame
+2148	_instance
+2149	SetSpawnPoint
+2150	cpNj2dRfXTRW
+2151	Infinite
+2152	kllmyH2AhYtq
+2153	AlwaysOnTop
+2154	FN6TSDZNfnMHe
+2155	Auto Greybeard
+2156	, 
+2157	42P6aAA1C3PlxZ
+2158	 has spawned in the map!
+2159	BlastRadius
+2160	-basic
+2161	Context
+2162	qHSuVeIDOAn2Ar
+2163	Data Log
+2164	BuyElectricClaw
+2165	Infinite Zoom
+2166	Spawner
+2167	GetHits
+2168	U6qe6LDMFI5j
+2169	All Completed!
+2170	eaWJHp5EOuEoph
+2171	GAyFC7WYbL62
+2172	klsEMmsdlsfynS
+2173	cJQgynvkHlSa
+2174	AutoRollSpookyGacha
+2175	Fishing_Cast Meter
+2176	advance
+2177	9mF60c6ndkqsJ
+2178	AutoUnstoreBelowFruit
+2179	Galley Captain
+2180	[Fist of Darkness - Held by 
+2181	FastSettings
+2182	ULxMuIhkzgfd8Q
+2183	StartWaves
+2184	C6HgQfv0nfEBGr
+2185	FoundTreasure
+2186	Ieo1Mj0OflPQq
+2187	ShootStyles
+2188	Invoke
+2189	knGgACGYJxDWv
+2190	EPRPn496khqq
+2191	RgGcn4B3rijVz
+2192	 (`
+2193	Oroshi
+2194	AutoFactoryRaid
+2195	AeASlvBNfQmBf
+2196	WUzANdWVfFKc04
+2197	GXCTIVqxk1WX0e
+2198	Works on higher unc executors
+2199	trick or treat
+2200	AutoSlap
+2201	UipynsIAa0EMj
+2202	G
+2203	CheckBoss
+2204	NextSpawnCooldown
+2205	Hydra Leader
+2206	RejoinServer
+2207	SecretLabDoors
+2208	Green Toad Berry
+2209	Blox Fruit Skill Delay (ms)
+2210	wuxciDbDkLcSw
+2211	5LKHKLZ8IvaHf
+2212	U2etUqQK9pLy
+2213	OnClientEvent
+2214	Slingshot
+2215	yYXy59b6vpUB
+2216	Level Up Detected!
+2217	AutoBuyMelee
+2218	ServerState
+2219	factory
+2220	dNWsATW66CyZjd
+2221	SecondButton
+2222	 Fruits Stored
+2223	WiKrzjLyPj52f
+2224	Ancient One (Draco): 
+2225	BossesKilled
+2226	ClearDebris
+2227	ActiveSword
+2228	Puncher
+2229	Raid Chip
+2230	sethiddenproperty
+2231	LastAttack
+2232	BuySharkmanKarate
+2233	Fish
+2234	Uzoth
+2235	Rocket-Rocket
+2236	FountainPipeNodes
+2237	Support
+2238	attack players
+2239	MeleeDelay
+2240	Auto Complete Volcanic Event
+2241	QFOjGuZQJOEuTN
+2242	yrXiLVu8LzETc5
+2243	Zipline Repair
+2244	Unlock Next Difficulty
+2245	MaterialEnemies
+2246	Gold
+2247	3EMhocCPDryJSJ
+2248	BuyGhoulRace
+2249	5apYe3rxtpQPai
+2250	HitscanBurst
+2251	EFuLyqBFiRfyn
+2252	Terrorshark
+2253	BaEiZhp3g0Xu5
+2254	ScreenGui
+2255	AIlUQRPfUazo3
+2256	error
+2257	cpWDG6oSenUoD
+2258	Open Advanced Shop
+2259	rqdBwnS2h54Hf
+2260	mPT6UPY2rPao8
+2261	Open Trinket Merge GUI
+2262	Ignore Katakuri
+2263	EZqfyCt4GKytfu
+2264	Need level 50
+2265	JobID
+2266	Hk4FT3LjXyhJOk
+2267	KtGGPA4pVfa39U
+2268	Active
+2269	Collected
+2270	Controllers
+2271	4pmQOwpMPVMs20
+2272	AttackTree
+2273	IsBlueMoon
+2274	Stored Fruit
+2275	GachaNetworkRF
+2276	Slash
+2277	Gravity-Gravity
+2278	Auto Third Sea
+2279	1EtDBB26r3hv
+2280	Secret Quests Tracker
+2281	Gun Skills
+2282	ClearError
+2283	NormalFruits
+2284	iug3dSpEOVHpFZ
+2285	COs8y3tJLhPoUa
+2286	Atmosphere
+2287	ClassName
+2288	BuyLegendSword
+2289	L6F8gMBrOtcWI1
+2290	Clock
+2291	ucem3B7D0s5X
+2292	%-
+2293	OpenTrinketScrapGUI
+2294	Join Full Moon Server
+2295	FtZTgKbVuGeLp
+2296	Relic3
+2297	Auto Purple Belt
+2298	HealthBar
+2299	RaidTimer
+2300	CooldownUntil
+2301	Set Azure Ember
+2302	75kxsw3l51vS
+2303	Full Moon (Active)
+2304	SeatPart
+2305	GetFarmCFrame
+2306	Quantum Onyx - Blox Fruit Data Log
+2307	Elite Hunter: 
+2308	DisableDamageCounter
+2309	Buy Trinket
+2310	Seconds
+2311	WebDesigner
+2312	Automatically selects and places your gear in the Ancient Clock upon winning the trial
+2313	8NnhX0z6ZhcsFx
+2314	gQTmnp14WwUzOa
+2315	SelectScrollType
+2316	v0gDvf0534C2s
+2317	%d/5000 (Lvl %s • %d/%d Dodges)
+2318	CreateWindow
+2319	uHvmUciSpCzaO
+2320	Trinkets & Refiner
+2321	Energy
+2322	FishBoat
+2323	Race
+2324	SpendPoint
+2325	Select Island
+2326	Iceberg
+2327	M1Down
+2328	oBtGliC8apGz
+2329	CheckToolName
+2330	Auto Look Moon
+2331	Hhh8yIbVIAUBG
+2332	ResetStatsSorry
+2333	Quantum Onyx | 
+2334	TPDungeonBack
+2335	XyTWdmrJwIYe6
+2336	OvARTD29Ps84T
+2337	InitiateTeleport
+2338	Qo8vym2uu6Tn
+2339	Teleport to Shrine
+2340	DxwShTPRBJXX
+2341	Diamond, Orbitus, or Jeremy not currently spawned.
+2342	BoatSelected
+2343	Sea 2 (Dressrosa)
+2344	Cannon
+2345	n8qPilexy2ZMLp
+2346	M90ZCZDLcKge6d
+2347	Dimensional Shift
+2348	UnionOperation
+2349	lRY5JU7yVmAIB
+2350	Walk in Water
+2351	keys
+2352	ChestsCollected
+2353	Pirate Grand Brigade
+2354	VY9Xix0KcQcr
+2355	Field2
+2356	Modules
+2357	m4lpg9CGVIvvP
+2358	UpgradeRace
+2359	Cookie Crafter
+2360	PQcbUaTm7EC6
+2361	Banana
+2362	Status
+2363	CombatUtils
+2364	ESPPlayer
+2365	CursedCaptain
+2366	Fountain Pipe Repair
+2367	CitizenQuest
+2368	mHSxPFnlF0d7K
+2369	GhoulTrial
+2370	sub
+2371	POi2QrEjefzBkB
+2372	GetWaterHeightAtLocation
+2373	LoadFruit
+2374	EnergyBar
+2375	[Spawned] %s (%s)
+2376	r3yzuTq9MAojK
+2377	pdd95C5NkzD8
+2378	Quest.*
+2379	SetCore
+2380	DapperJackGateway
+2381	OBuLG2xUTfhe
+2382	brhk5a1XHuCVZu
+2383	N8O8hRoIaNBvBc
+2384	3vvlSP9w6VsZJD
+2385	PirateGrandBrigade
+2386	InvokeServer
+2387	kHY1cJW438cvf
+2388	z7viPXcwYmrV
+2389	BuyTTK
+2390	Prehistoric
+2391	 [
+2392	^%l
+2393	uXMWRXQfnz5Y
+2394	Where are the items?
+2395	Ke2Tb3W39G9aT
+2396	HopIfNoFruit
+2397	zfVh5JbZxHA0c
+2398	ShootType
+2399	AutoStats
+2400	5ONhZaFw4TG8xN
+2401	SwordDelay
+2402	Price
+2403	tnB6t6S5ahNZq
+2404	Refresh Player List
+2405	Auto_Random_Surprise
+2406	WaterReflectance
+2407	_options
+2408	nBfLZIIPbnSSa
+2409	0rwiLhRc4gL7IY
+2410	2nRWb5xtfTCjdt
+2411	8u6Byst5pgAO7
+2412	IgnoreNPC
+2413	DetectChest
+2414	WVcvIQ9mvhKJ
+2415	in5Tkx4VDwnW
+2416	NetworkedUID
+2417	FRI0wgTOxqKw
+2418	N/A
+2419	AutoTaskEliteHunter
+2420	ServerStatsItem
+2421	AssemblyLinearVelocity
+2422	RNP5unx93gJT
+2423	Cg9a1t0S0Wg2xr
+2424	Race Complete
+2425	oQL5qliBhDSU
+2426	Stop Hop
+2427	Hall
+2428	MythicalScroll
+2429	[Spawned - Held by 
+2430	Dojo Trainer
+2431	AwakeningToggler
+2432	Mammoth-Mammoth
+2433	0uJiCuxYP133
+2434	vGvcnq4moTEZ6W
+2435	LlQLKKVInhM9vT
+2436	AutoHopChest
+2437	\n**Elapsed Time:** 
+2438	XtlYf5OgU1jw
+2439	weG8wR6Coijs
+2440	xWc7Um9Ak1Vkmq
+2441	ship-quantum
+2442	AutoTTK
+2443	GetQuest
+2444	VMNIXjCvD7Hg
+2445	cond
+2446	wc0MB9gLD3Qz
+2447	Gatling
+2448	function
+2449	AutoActivateObservationHaki
+2450	General
+2451	MGc9nSAkM1uD
+2452	idPAgP1NFmoWwi
+2453	You Are Lost!
+2454	yJxAV3TXHgP2
+2455	Skull Slayer
+2456	Cy4qzHUVCbNN3S
+2457	Teleport to Top of Great Tree
+2458	8wHzcbq1HNuI
+2459	zETUL1mex4H7
+2460	ESP_CursedSnowman
+2461	GetFruits
+2462	Order
+2463	Fight Style Obtainment
+2464	HasActiveQuest
+2465	Starcode_Axiore
+2466	z9k7DlNRQXnctr
+2467	All Secret Quests Completed!
+2468	SettingsMenu
+2469	mPt2rwAIavPni
+2470	Sub2NoobMaster123
+2471	Ma0eLhTGy8jusb
+2472	OkPFts7cGXTE
+2473	gold
+2474	Fire
+2475	Gear5
+2476	Q3OBxp4cy2zB
+2477	AutoKaitun
+2478	BnTBWpJFqWaZ
+2479	new
+2480	Data Log & Farm Tracker
+2481	BWfZ18bakyv8Oa
+2482	T72L11qyGwza
+2483	lpv7uKx1m3PJ
+2484	RightUpperArm
+2485	PlatformStand
+2486	P2SXOzfo4tBs
+2487	GetPathFruit
+2488	%dh %02dm %02ds
+2489	hookfunction
+2490	h4No2vtoS7pbV
+2491	GunValidator
+2492	AcceptQuests
+2493	SendWebhookMirage
+2494	OnSpectateToggle
+2495	RDj1qZrITgWMe
+2496	Plastic
+2497	writefile
+2498	hq8bc59vtXAu
+2499	toposboat
+2500	Relic2
+2501	2Lzv9VLLTARvQE
+2502	pcall
+2503	%dm %02ds
+2504	IaxqaeCtre7FPS
+2505	OTqCuwrwtjQl0f
+2506	DinoBone
+2507	KenDodgesLeft
+2508	Trials
+2509	MeleeKeys
+2510	nhGRc5kjYYadW
+2511	ActivationPrompt
+2512	Buy True Triple Katana
+2513	BEkCCSMdrPTxK
+2514	i9XZpJE4LZKbF
+2515	Tide Keeper
+2516	UPD17_TESTER
+2517	Primordial Reign
+2518	HalloweenBossPortalESP
+2519	\n```
+2520	Circle
+2521	HopWhenAdmin
+2522	y9ZhbQbm0VcfLH
+2523	Prehistoric: 
+2524	ActivateAbility
+2525	Sea1/Underwater City/Fishman Karate
+2526	Need More Training
+2527	1uy7zj2Nfg5W
+2528	0U2PgWY0X8LU
+2529	Leather + Scrap Metal
+2530	47QQqyki9pER
+2531	Z1KCi0vjMJYt
+2532	Mirage: 
+2533	y9vAYcrwPxAg
+2534	elrU7D5ViheU
+2535	9hOo4N7pOdA9
+2536	hY9tvR9MBavno
+2537	FishReplicated
+2538	REr5v6tNNYJjpk
+2539	vq41GYwWvUuhU
+2540	GetPropertyChangedSignal
+2541	QuestTitle
+2542	81ZMJc3LlVsG
+2543	Test Notification
+2544	 | 
+2545	izjmgUyEd8sgc
+2546	AutoFarmBoss
+2547	TeleportQuantumPremium
+2548	BlacklistChest
+2549	Buy Selected Fruit
+2550	LookVector
+2551	z4l78V2TE2mEcM
+2552	oWy9ylQ7RtcQj
+2553	I9j82yOjk6en
+2554	AutoFastMode
+2555	Quake
+2556	Server Menu
+2557	9W5zzCbUr7uia
+2558	yEtPUIHP7aNh2
+2559	yb1aM7YM4pzS
+2560	Chop-Chop
+2561	Callback
+2562	type
+2563	KFuzGWjuwDYg
+2564	rich
+2565	Begin
+2566	z3fAPkMekzSu
+2567	Eye4
+2568	GetInstanceAddedSignal
+2569	Q2wKKzXDE5w7t6
+2570	ILLY0pFmEsHVr
+2571	Pure Red
+2572	4GFe2IG60KsTr1
+2573	just a candy
+2574	men$
+2575	mQH6Ax9Gdmsed
+2576	PickupTool
+2577	9in1VxHipXGE
+2578	\n<font color='rgb(255,80,80)'>[%d/%d HP]</font>
+2579	YHopLyxZwVwvnC
+2580	Stone
+2581	wood
+2582	uet3IffpituOyp
+2583	ClickDetector
+2584	LKVp1Qogqnsee
+2585	RightUpperLeg
+2586	Auto Repair Boat
+2587	Auto Dough King
+2588	6piSXYNSMctu
+2589	ReiNDOUiDf9AhS
+2590	GetPlayerFromCharacter
+2591	NpcTween
+2592	KitsuneIsland
+2593	vFj5BNN15WTbtT
+2594	TakeKey
+2595	print
+2596	Auto Mastery Swords (Fully)
+2597	y7kxUaMz1yRN
+2598	ZQuestProgress
+2599	CollectAzure
+2600	FindFirstChild
+2601	Unknown Sea
+2602	DamageCounter
+2603	01xjaqrAtczzE
+2604	:
+2605	TushitaProgress
+2606	qJY9gemxy9Z8Q6
+2607	1fn8eSMJScD8SN
+2608	prehistoric
+2609	TerrorDodge
+2610	UpdateSecretTracker
+2611	bRHhq8uU6wEQ
+2612	Purchase
+2613	[%%%[%]]
+2614	AutoCraftBait
+2615	SendWebhookPrehistoric
+2616	RF/DungeonNPCNetworkFunction
+2617	HalloweenDoors
+2618	Ice Admiral
+2619	ken
+2620	CastMeter
+2621	9aRckcGPrbcZ
+2622	Theme
+2623	MaxLaunchDistance
+2624	GetFruitSpawnStatus
+2625	Sea2
+2626	SelectedRod
+2627	BindableFunction
+2628	4LILqnvCxYTr
+2629	KouSIXyubBFYo
+2630	FinishedSecretQuestsTracker
+2631	Kitsune Island
+2632	httprequest
+2633	Range
+2634	Heightened Senses
+2635	Fishman
+2636	GetDescendants
+2637	StopBoatTween
+2638	Util
+2639	DracoSequence
+2640	h65RzeaizWIVc
+2641	h3mFJs0FVXZci
+2642	LightInfluence
+2643	7ZHgUaD62iLb4j
+2644	AutoDragonTalon
+2645	Starcode_Fer999
+2646	x1hMehSKmwkv3
+2647	DapperJackActive
+2648	TeleportToIsland
+2649	TheGreatAce
+2650	GetBossQuest
+2651	Last Resort
+2652	Blur
+2653	Natural Fruits ESP (Pineapple, etc.)
+2654	E
+2655	:(%d*):
+2656	Ghoul
+2657	pairs
+2658	fudd10
+2659	Dragonheart
+2660	ClaimReward
+2661	yd9H6rX5lQ0SNd
+2662	candyId
+2663	textLabel
+2664	BarsContainer
+2665	No trinket available to refine.
+2666	AutoStartRaceV3
+2667	oejwhCpVhle1A
+2668	Fish Farm
+2669	under
+2670	Water Kung-fu Teacher
+2671	Auto Find Mirage Island
+2672	ChangeDracoRace
+2673	AutoCakePrince
+2674	UpdateProgress
+2675	rawset
+2676	AncientOne
+2677	DodgefSeabeast
+2678	Menu Openings
+2679	AVXQpuYEnZDk
+2680	None (Idle)
+2681	DateTime
+2682	HalloweenCursedSnowmanESP
+2683	RF/InteractDragonQuest
+2684	93IWmZhoLBZGhZ
+2685	Bone Farm
+2686	D9dd2EgUS5982J
+2687	Create
+2688	CAdPMV7hEbJF
+2689	Bribe: 
+2690	SharkCape
+2691	Fast Attack Delay
+2692	ToggleNotifications
+2693	Failed to refine trinket.
+2694	Engine
+2695	IEwYzBROVjVBn
+2696	HasTag
+2697	76bD7DJYzwir9
+2698	TZjlaW82KyCkL
+2699	Destroy
+2700	time
+2701	LENuneFAytCTQt
+2702	cqinDXCXYCUpe
+2703	nrrTIuf1YuA2S
+2704	**Active Farm:** `
+2705	RuntimeServices
+2706	ugTmwq2v1Crf
+2707	microchip not found
+2708	CactusHarvested
+2709	Ready ($
+2710	RURyaxnvnmZW
+2711	Bet
+2712	KenActive
+2713	OpenedDoor
+2714	Select
+2715	AutoUseRodSkill
+2716	GetAllItemValues
+2717	Category
+2718	MAP
+2719	candy
+2720	zOZ5Qhgb5Z2H
+2721	Players
+2722	86RcQ4ORFHDW
+2723	supply a <core brain>
+2724	HealthText
+2725	WgsxOwUDnHeE
+2726	RefreshDesc
+2727	RF/Craft
+2728	PvBsPoJYAFu1
+2729	Library Key
+2730	1AknAkVshqY2X
+2731	_
+2732	Trial
+2733	Underwater City
+2734	CnLWQyDrzvZO
+2735	GetDungeonProps
+2736	EOdk0msJA1Uq
+2737	RemoveEffects
+2738	^%d+%s*
+2739	BuyItem
+2740	Race Obtainment
+2741	RtW8s5phKJFZl
+2742	aJ1h9xWdobtd
+2743	stop skidding - flazhy
+2744	QuestData
+2745	Teleport to Dragon Hunter
+2746	Njt2bSpDhTy4nj
+2747	_fetchTick
+2748	rNPSheRd0krum
+2749	2Xz0SmTmlpCfk
+2750	Server Hop, Random Server
+2751	efeIf1yvoBXbVZ
+2752	XLFlkcDnYO5m
+2753	_AutoTrialDracoToggle
+2754	Flazhy 
+2755	Burst
+2756	White_Screen
+2757	E2iv5Nyj0MQr
+2758	Single Damage
+2759	Automatically merges 3 matching trinkets to upgrade grade
+2760	Garbage collection completed & memory trimmed!
+2761	YNYQRhJwcEfy
+2762	XJomj5VW2dlL
+2763	https://www.roblox.com/headshot-thumbnail/image?userId=
+2764	MaxForce
+2765	Boat Speed
+2766	wenlocktoad
+2767	&width=420&height=420&format=png
+2768	Action
+2769	Lifetime
+2770	mROq2qg02g3wj
+2771	fftjrXhaYqyC
+2772	lEJ4DdjCrUHn
+2773	sealed cavern
+2774	Gi2I9RdeFogDMQ
+2775	poCVUrZHgune
+2776	Time
+2777	IXHL8DkhYeesxe
+2778	TeamSelectLoad
+2779	SelectMaterial
+2780	LeftHand
+2781	Developer Console
+2782	PlayerScripts
+2783	2KBeEfncsgqa
+2784	Ancient Monk
+2785	CanCollide
+2786	TJQbWd0hCrCB4
+2787	TravelDressrosa
+2788	fourhours
+2789	gXFjTC7nxjOQ
+2790	SeaTerrorCC
+2791	ToggleBlackScreen
+2792	_pageStack
+2793	sPRNQcgKIYjlg
+2794	GM1bhO5d36ImS
+2795	TO46tJBUudI7
+2796	\n**Bounty/Honor:** 
+2797	WaterWaveSpeed
+2798	Send Data Log Now
+2799	Lunoven
+2800	TrialTeleport
+2801	TStzWM25fIXE9
+2802	Cs0zCtV8Jj37
+2803	_RepairHammer
+2804	ShootsPerTarget
+2805	Throw
+2806	TeleporttoPlayer
+2807	n8RgK8oyhQdx
+2808	 Training Sessions Left
+2809	LevelUp
+2810	Sevent
+2811	X3wbsb3qmc72xQ
+2812	7mjQouJw5JBby
+2813	Automatically takes the boss quest before attacking
+2814	Sound-Sound
+2815	3wyAZHnD1iEHI
+2816	...
+2817	Sun-kissed Warrior
+2818	Start Adding Stats
+2819	j4sCF93Q8TeuoU
+2820	isfolder
+2821	format
+2822	ZPSSOgrWHt6c
+2823	Auto Soul Reaper
+2824	Level Farm
+2825	LqSYW42Agt3Q
+2826	ScrollingFrame
+2827	R
+2828	<font color='rgb(80,255,100)'>[Active]</font>
+2829	Pain
+2830	Cyborg Race
+2831	VbuRgBtmY50zYu
+2832	ESP Menu
+2833	Some citizens claim they heard something strange, I doubt it though..
+2834	Auto Kill All Bosses
+2835	8aJomg9KHZbK38
+2836	ZJ1zOFcYSobY
+2837	bnWrTgzq0Vi5Ml
+2838	Hop
+2839	BossSpawn
+2840	BGErsnCcFVJx
+2841	Syf1TQAE9bvvi
+2842	FirstButton
+2843	ESP Pumpkin Snowman
+2844	Auto Activate Observation Haki
+2845	Pickup
+2846	/3 Upgrades Done
+2847	ESP Pumpkins
+2848	NBT4q5AbToU9a
+2849	%02dm %02ds (%s)
+2850	onGaiRlcnYYRl
+2851	Auto Open Colors Plate
+2852	N4ojkQe6jFua3v
+2853	addButton
+2854	0Xcyc56wfo6pg5
+2855	6pWU7yhlpVfVLb
+2856	LeftFoot
+2857	Auto Get Observation V2
+2858	LastErrorTick
+2859	Buy
+2860	Owt4aVIfeeisMV
+2861	Include Inventory in Data Log
+2862	B5ul6lbicoZA
+2863	AutoHaki
+2864	Inventory
+2865	zOzhYaEDuCHj
+2866	bzTRp01vbeD7A
+2867	BNzRI4JCOf5ng
+2868	q0HNsK83N8KS
+2869	Fruits Found: %d\nPosition: %.2f Studs Away
+2870	ueGkwlWeLfAP0Z
+2871	4yEyGu31JEEtA
+2872	Jump Power
+2873	TPDojoTrainer
+2874	content
+2875	RichSon
+2876	DungeonCards
+2877	Ship Engineer
+2878	CurrentCamera
+2879	Raid / Dungeon
+2880	Gladiator
+2881	QuestDebounce
+2882	**Status:** Webhook connection is active & working properly!
+2883	mRKBmnExMwmQeu
+2884	Automatically unlocks Hard and Challenge difficulties using Simulation Data
+2885	RjEVQYt5nchp8M
+2886	fcbrQY3nZfzWR4
+2887	attack mobs
+2888	Ls8DsDf4uaOeK
+2889	__ServerBrowser
+2890	Massless
+2891	Auto Upgrade Dragon Talon
+2892	select
+2893	Death_King
+2894	GdUmYYtD4EWFg
+2895	FogEnd
+2896	P762xKW7IfxH7
+2897	 *(+$
+2898	q114XaaoG0jU
+2899	SKmgdSR34D1K7a
+2900	4
+2901	cUz3VCkvsI5u3i
+2902	Enemies
+2903	Portal
+2904	Silver Chest
+2905	yLDtAV0Runo5
+2906	Windmill_rig
+2907	Empty
+2908	FishIndexVisible
+2909	Rolled Fruit
+2910	GhostChase
+2911	QqzT52IDxBozB
+2912	Dough-Dough
+2913	InfoContainer
+2914	HalloweenJackMoon
+2915	SetAzureEmber
+2916	GetRainbowHaki
+2917	Projectile
+2918	Use Skull Guitar for Vases
+2919	GoJInmT5cG1CcC
+2920	Y3FsiTaXfDAg81
+2921	ChestESP
+2922	ActiveBoatTween
+2923	Institutional white
+2924	SelectWeapon
+2925	Misc Travel
+2926	mIAHHtboEfkif
+2927	Join Prehistoric Island Server
+2928	Fist of Darkness
+2929	LoadLoops
+2930	nVCiLYmGvjns4f
+2931	insert
+2932	No fruits detected nearby.
+2933	Select Zone
+2934	DrVXgoTs5c8a8
+2935	Above
+2936	aLVWsDRDNFJq
+2937	xqXElFNBESCIaz
+2938	Auto Unstore Below 1m Fruit
+2939	A4AvI3Fa5n4Y
+2940	LOpl9I5x6g2Awr
+2941	Diamond Only
+2942	Train Method
+2943	RenderStepped
+2944	ImageButton
+2945	__gc
+2946	OKuDMNiIDOZsF
+2947	d8vH8vcTyGwZL
+2948	Auto Katakuri
+2949	clear
+2950	PlaceId
+2951	Fishman Raider
+2952	Teleport to World 2
+2953	Set3dRenderingEnabled
+2954	Ready For Trial
+2955	Stop Hop If Chalice / Fist
+2956	qAMH1ycDPKOhD
+2957	Bazooka
+2958	Auto White Belt
+2959	Materials (
+2960	F0zgS5vARZxxJQ
+2961	oUbaeCAvr5HZ
+2962	rawget
+2963	AutoElectricClaw
+2964	7YwPvCrTUV2K
+2965	%dm %ds
+2966	TPTrialArea
+2967	Magicbus
+2968	StarterGui
+2969	Scale
+2970	Spring
+2971	Sub Farm
+2972	98F3zoYvVQl6x
+2973	Teleport to Prehistoric Island
+2974	Auto Buy Chip
+2975	Saber Expert
+2976	Craft Dragonheart
+2977	aNARot2RJtub
+2978	j1Bhz7JAqNyv
+2979	OrbitAngle
+2980	ToggleHopAdmin
+2981	Rare Scroll
+2982	Island (%d+)
+2983	GetServerTimeNow
+2984	vV9WsL1nevS0Ec
+2985	SelectBosstoHop
+2986	subtoggles
+2987	IXIO9jxsarsNW
+2988	Meshes/volcanoisland_Plane.005
+2989	ZMPvJfHS927x7G
+2990	<[^>]+>
+2991	Phase 4 (Next Night Full Moon)
+2992	Discord User ID (For Ping)
+2993	AutoSoulReaper
+2994	Jungle
+2995	DefeatedIndraTrueForm
+2996	MoonTextureId
+2997	Blizzard-Blizzard
+2998	HitEffect
+2999	Auto Elite Hunter
+3000	DropRemote
+3001	Number of shots to fire per attack cycle
+3002	BartiloQuestProgress
+3003	Busy
+3004	xPcqdtIncEgDV
+3005	cS57N0rq9tzUeF
+3006	Owned Swords (
+3007	n4ipA2r4jqJgmG
+3008	R20kMWa25N4l
+3009	zeIJUIxuh5qps
+3010	^(.-)%s*%[
+3011	BossDoor
+3012	RjIE2yVQtR4bE
+3013	ScrollCraftAmount
+3014	XkMwE6fAy3kEy
+3015	GetAttributes
+3016	Islands ESP
+3017	sMIk12Ncp1Ea8k
+3018	C7spZa07KZ91
+3019	LeftLowerLeg
+3020	TantaiGaming
+3021	workspace
+3022	<b><font color='rgb(220,80,255)'>Boss Door</font></b>\n<font color='rgb(220,220,220)'>%d studs</font>
+3023	%-.*
+3024	PvpDisabled
+3025	GunDelay
+3026	Rank
+3027	Go to Race Door
+3028	Left
+3029	2NjNbNbkgyTbT
+3030	UagfnCz1bygfg
+3031	Enable Aimbot 
+3032	Attack
+3033	FSVeXqUYgBeBO
+3034	9snwtxJmPt5Zq
+3035	4AT1RKSGysFhE2
+3036	lC917adNfXordo
+3037	GDIMYzVEQkmIc
+3038	Right Leg
+3039	OrbitSpeed
+3040	already running
+3041	Y7FFAEwO7Hzy2G
+3042	HoldTime_F
+3043	5HO1VeAdegiSEA
+3044	BypassGetQuest
+3045	AutoRecallDoorMobs
+3046	Flower2
+3047	Select Player
+3048	Auto Choose Gear
+3049	Loading...
+3050	WJX9v3YvzunC
+3051	Craft Amount
+3052	<@
+3053	TPDragonWizard
+3054	_ServerInfo
+3055	mnuvuZvPGzwmL
+3056	Please select a fruit first.
+3057	/
+3058	QuestHaze
+3059	Velocity
+3060	_FindPrehistoricIsland
+3061	MeshPart
+3062	X2ut9KrvDBVI
+3063	v76IuDNVLxiU8
+3064	Rejoining current server...
+3065	HalloweenDoor
+3066	Time in Server: 
+3067	P5hV6IHiDr6uJU
+3068	ELRmOEMMY2HYu
+3069	%X
+3070	kub5rHhuIhQZ8r
+3071	Unlocked
+3072	Pumpkin
+3073	AutoFarmLevel
+3074	OFxIliehuGz8
+3075	jUJNYZWQL1z1
+3076	Orbit
+3077	ftwpzEDinY6b
+3078	Tp2DSXavC2JWs
+3079	Join Elite Hunter Server
+3080	Conjured Cocoa
+3081	Cyborg
+3082	Mobs
+3083	Bribe
+3084	cWCG0PsBqmFh
+3085	O3TcV9kQdTLJ
+3086	Materials
+3087	6YBfpHehjgoNMn
+3088	QuantumAttack
+3089	SendWebhookLevelUp
+3090	ESP_RealFruits
+3091	https://raw.githubusercontent.com/flazhy/QuantumOnyx/refs/heads/main/Util/BloxFruitModule/Preload/Weebo.lua
+3092	CircleRadius
+3093	Farm Method
+3094	GuiButton
+3095	SD6eNpKjVxA2Pl
+3096	Wl9Spmq0mUxuM
+3097	Explosion
+3098	vUkQO9bUkhTS
+3099	MKYafnzCn7x7x
+3100	YMWdxgNjEfsv
+3101	crnh5HtVukRBP
+3102	KitsuneMarkActive
+3103	Gold Only
+3104	BodyVelocity
+3105	TextYAlignment
+3106	jvYhR20ppZ0F
+3107	CombatController
+3108	xcYzI5rYjbZc
+3109	ZDYuvcymL3Ea
+3110	All
+3111	JCPXNAnwa3Hg
+3112	ToggleInfiniteZoom
+3113	getInventory
+3114	King's Apprentice
+3115	yTlkapD96Q3Yf
+3116	QRhfKDk5vb2xut
+3117	nrH3KGxfEg3L8e
+3118	GetChildren
+3119	OpenTrinketMergeGUI
+3120	kJFoTXB1Y2Ej
+3121	Reset Character
+3122	Auto Dodge Seabeast
+3123	Image
+3124	TPDragonHunter
+3125	pEW3D0vxkT90
+3126	ManualBoatSpeed
+3127	Ectoplasm
+3128	RemoteFruits
+3129	RYZ2OFQT4m4Y
+3130	Ability
+3131	9709149431
+3132	rip_indra
+3133	x 
+3134	r4tOAjfv5LtnM
+3135	GetCurrentRaidIslandIndex
+3136	L7mr1Z0JNmVhsH
+3137	SelectRaid
+3138	Checkfruit
+3139	\n**Performance:** 
+3140	Sword
+3141	NPCList
+3142	3g1CUIEP77xktv
+3143	SendDataLog
+3144	AutoLawRaid
+3145	HazePosition
+3146	zbiE8o8YZG0fm
+3147	BodyPosition
+3148	Update
+3149	NPCs
+3150	Upgrade
+3151	MotormVpw3B7
+3152	Martial Arts Master
+3153	Ignore Farm Dough King Item
+3154	Auto Awaken
+3155	Torch
+3156	SgiLVBiyNJ8NEo
+3157	G1Ic9SFuyoWTPR
+3158	5U16q2BtEs8H
+3159	BY0JvSu88dKH
+3160	YBQRXgX6q59r
+3161	HoldTime_Z
+3162	AutoClearDebris
+3163	Dragon Wizard
+3164	YE0GIotSFbda
+3165	confirm
+3166	UserInputService
+3167	P9TdB5eQBDug
+3168	open the portal now
+3169	Players Clients
+3170	IuUO2Q8y4CHFxA
+3171	dNsDyv2chJ4X1
+3172	PlayerHunter
+3173	TravelZou
+3174	)
+3175	t0xl7nz3EgPWC
+3176	w15NvByl
+3177	vaKJ8cLi0YOcL
+3178	QSVaEpA9gJG5EA
+3179	Progress
+3180	AccessoryMerge
+3181	xSxc9LU5V51b3M
+3182	_text
+3183	STAT_REFUND
+3184	sqrt
+3185	Owner
+3186	1nd6onWYWuai
+3187	Auto Complete Dungeon
+3188	Quantum Attack
+3189	3dG6XHls1Z3v27
+3190	ay48BYEWZJww
+3191	\n<font color='rgb(255,100,100)'>[%d/%d HP]</font>
+3192	Auto Collect Azure Embers
+3193	Cube.003
+3194	RequestBonusMomentReplication
+3195	CbvAMuWKYKJnu
+3196	Fruit Notification
+3197	PBvq4Lknsjno
+3198	CommE
+3199	Z Hold Time (ms)
+3200	Levels
+3201	BerryBush
+3202	fromRGB
+3203	SubToggles
+3204	Area
+3205	RaceTransformed
+3206	SEpMgOUSn0QG
+3207	Reset Stats
+3208	Cursed Captain
+3209	Sea1/Desert/Prickly Harvest
+3210	drip_mama
+3211	FastAttackDelay
+3212	PirateSloop
+3213	muIsRm7lr7enq
+3214	Select Npc
+3215	RAXsgWQ67V5r
+3216	cSN9WDQsdAO7L
+3217	Pillars
+3218	Sand
+3219	XZr6Zi4OoN1RZ
+3220	Snow Lurker
+3221	TweenService
+3222	l4nr0i1OHCmg
+3223	cos
+3224	RealFruit
+3225	7yVMMapnBsGG
+3226	G4XKsuei60CWk
+3227	frxymH9afXD56
+3228	LocalOverheat
+3229	split
+3230	tkAengyJzCZig
+3231	HalloweenPumpkinsESP
+3232	MVdYBFudljwzT
+3233	sspLO6pIpFpp
+3234	Tweenfruit
+3235	fmHOYcgJjsL2Lt
+3236	AutoQuestBlaze
+3237	ueNK0qcYjvHJ2u
+3238	Ser5QomP0M8i9
+3239	PhaseStart
+3240	IuQmRBLhCHTO
+3241	Piranha
+3242	_ActiveESPs
+3243	PVnFqtU4PUexW
+3244	gTdGwE3NuogY
+3245	Awaken
+3246	Select which chest tiers to collect
+3247	Stop If Items
+3248	True Triple Katana
+3249	UnlockDifficulty
+3250	ru74D1qpqfSP5y
+3251	Chest2
+3252	jqc4ydDVF7nA
+3253	CleanMemory
+3254	bKpJWzZSdsO1
+3255	**Level:** 
+3256	TextStrokeTransparency
+3257	_WorldOrigin
+3258	SendKeyEvent
+3259	C8H284Gyyhxw
+3260	Sea1
+3261	gIf9H5eqtjoLdm
+3262	Enabled
+3263	PhysicalMoveset
+3264	zEV4C0PQep3CJO
+3265	Silver Only
+3266	Zou
+3267	ToggleDamageCounter
+3268	rabbit-quantum
+3269	Demon Fruit
+3270	ChestFilterType
+3271	F
+3272	BuyBlackLeg
+3273	9n0sPh962wgEj
+3274	MjWPV67zEVPO
+3275	Color
+3276	Adornee
+3277	YUsyiEcQz5UyXG
+3278	Halloween
+3279	RKyEZmMoCF5mnq
+3280	StatusServer
+3281	ColorCorrectionEffect
+3282	TaskDone
+3283	xydfghmpEUME
+3284	v7S1DURVPQ3aNU
+3285	BasePart
+3286	3lNJl1WowDb81O
+3287	LightingLayers
+3288	s...
+3289	eAOVeLTqAzGz
+3290	vO2ERWUvRLC4
+3291	BottomHUDList
+3292	8EgSB9DgbFoy
+3293	LOfvQx3aXLe8GH
+3294	Relic1
+3295	rsWHf9NpGjv8Y
+3296	BpmS6mSIEpPjGk
+3297	Nearest (Distance)
+3298	Uses Skull Guitar custom shoot to patch the volcano
+3299	Y8tKrxvJnvIVPh
+3300	jOZ3ESJf7OpK
+3301	BringMonsterRadius
+3302	GzJkBKB8QTxDs
+3303	clock
+3304	Isle Champion
+3305	Cup
+3306	Join Fruit Server
+3307	Craft Volcanic Magnet
+3308	addTextbox
+3309	BuyBoat
+3310	TweenInfo
+3311	core brain
+3312	max
+3313	ChooseTeam
+3314	Auto Complete Raid
+3315	getjob
+3316	Captain Elephant
+3317	TweenOption
+3318	CyborgTrainer
+3319	StudsOffset
+3320	Extra
+3321	Player Profile
+3322	ShootController
+3323	LegendarySwordDealer
+3324	0DUpQdReYFuBF
+3325	AutoKillPlayerinTrial
+3326	dZfAVGSgG0S8h
+3327	JLRIQaVed0Z6
+3328	UseSubclass
+3329	%[(.-)%]
+3330	arlthmetic
+3331	Sunk
+3332	ChestTiers
+3333	8UBRyp7sMipEW
+3334	Raids
+3335	Flame-Flame
+3336	Players ESP
+3337	Ghost
+3338	Elite Hunter
+3339	kittgaming
+3340	DistanceFromCharacter
+3341	jpmIWhBgO6h5
+3342	Dragon Claw
+3343	QxMA1AGSTWB6r1
+3344	xNI7EmZIzOJI
+3345	BoatProtectBV
+3346	2btE3gK9HvYCl
+3347	FHWdAjjTDXz8g
+3348	UJiQwV4Hf1MBba
+3349	Barrier-Barrier
+3350	rGa2OrMPA6EV
+3351	rIeKUV4w2udrr
+3352	Auto Scrap Junk Trinkets
+3353	Open Trinket Scrap / Trash GUI
+3354	UDim
+3355	jUTiAlkWBUZt7
+3356	OobHp7jeVyyG
+3357	Distance
+3358	footer
+3359	DetectPirateRaid
+3360	Nearest
+3361	AccessoryTrasher
+3362	Love
+3363	EndRelic3
+3364	GtaCvLwbufJu2
+3365	BKHfB57GFeXtlo
+3366	Y0XNBEaGCyEx
+3367	raid-quantum
+3368	CamLockConn
+3369	Equip
+3370	Spider
+3371	AutoSail
+3372	Wht4RponoVTI
+3373	quest.*
+3374	Blackscreen
+3375	_StopFlag
+3376	YN8ZhtO1KXVbG
+3377	BeliGained
+3378	AccessoryType
+3379	Ship
+3380	DressrosaQuestProgress
+3381	OWPUBPCPHzAgcJ
+3382	PrehistoricIsland
+3383	WebhookPingId
+3384	Tiki Outpost
+3385	IsOpen
+3386	_RegisterAttack
+3387	G4hayid9LUhsG
+3388	Ice-Ice
+3389	White Cloud Berry
+3390	AbndAw40YrQ9
+3391	%s*%b()
+3392	Molten
+3393	Gravity
+3394	NYW420KfedviC
+3395	math
+3396	Quantum Onyx Script is 100% Free and Keyless
+3397	AddTag
+3398	Living Zombie
+3399	a
+3400	elites
+3401	AutoKenV2
+3402	34Wi6k5qOSqy
+3403	submerged
+3404	EnumItem
+3405	54P00XyFTahBy
+3406	Yi0fxVxu9buV1
+3407	Sword Mastery
+3408	ESP_HalloweenBossesPortal
+3409	rCRHYd0cbIopB
+3410	require
+3411	World & Fruit Events
+3412	UserId
+3413	Submerged
+3414	CyborgTrial
+3415	GetPivot
+3416	6YxrbL2t1Plo
+3417	j5w0YL6fJjtcfs
+3418	xi4wWtFTZvCGX
+3419	Auto Reset Charater if boat destroyed
+3420	CnroPIFv78PMC
+3421	nQBQHBQNAAzli
+3422	Sit
+3423	Redeem all Codes
+3424	H7C6IGTGasBiT
+3425	[Sweet Chalice - Held by 
+3426	^(.-)%-
+3427	accept
+3428	Misc
+3429	nwcQUvGjMdrco
+3430	Accessory
+3431	LastClosestNPC
+3432	Left Leg
+3433	VxqMdaf0sR8UHM
+3434	b
+3435	Gold & Silver
+3436	MinkTrial
+3437	IFCG5ppSnL7asc
+3438	Dark
+3439	Head
+3440	Accessories
+3441	oXFpS3VQatU4pj
+3442	ACMdPr7nvtaO1
+3443	S36ZZOsyBarcT
+3444	getgenv
+3445	Position
+3446	Level 6
+3447	NPCLoaded
+3448	SwordKeys
+3449	AutoDoughKing
+3450	Chest Type
+3451	StartQuest
+3452	OpenTitleNames
+3453	1wEI7fsOlV96U
+3454	XODumYqbMnYV
+3455	Detective
+3456	teleport
+3457	MarineQuest
+3458	SendWebhookRolledFruit
+3459	Normal Only
+3460	V1fGNW96R4ax
+3461	rbxassetid://97335861533611
+3462	RunService
+3463	Config
+3464	vxYPMj4hMBPA1
+3465	D0wcydxURpuYf
+3466	attackmobs
+3467	TeleportService
+3468	GetPlayerList
+3469	CheckMon
+3470	GuiService
+3471	Use Skull Guitar for Volcano
+3472	Dragon (East)-Dragon (East)
+3473	Teleport to Player
+3474	YC40X6ZEkmiRjL
+3475	ShootAmount
+3476	A9bzAUyIDJj9
+3477	CDREIKm6031tNj
+3478	EventDoor
+3479	Npn4EgCURxqy07
+3480	DiamondChest
+3481	Red Cherry Berry
+3482	EnableAimbot
+3483	Auto Cyborg Race
+3484	PlayerESP
+3485	XXCPZ76RHK9v
+3486	Electric Claw
+3487	IsInQuest
+3488	GaCUENN0p4HEXO
+3489	wQ6gUM5Scq8s
+3490	L3UanA58qVYZ
+3491	CheckBerries
+3492	anTMce2cg7XhW5
+3493	%s | %s
+3494	E5DoaQ1urmz7
+3495	Count
+3496	AddPoint
+3497	play
+3498	Venom-Venom
+3499	haKJjJtmTS23nC
+3500	sin
+3501	Props
+3502	Dragon (West)-Dragon (West)
+3503	Control-Control
+3504	BlackbeardReward
+3505	[Used - Dough King Active!]
+3506	huge
+3507	dev/niulai.lua
+3508	NEvTeO592Zshn
+3509	EbS5fUGZrNEkV
+3510	TweenSpeed
+3511	ResetCharHead
+3512	TextLabel
+3513	I don't know anything yet.
+3514	Ship Deckhand
+3515	Reward
+3516	_AutoRaidToggle
+3517	SimulationData
+3518	P
+3519	Repairing
+3520	Draco Trial
+3521	IslandESP
+3522	yFSbvU9wXJ3o1g
+3523	MP7aurR5Yh90X3
+3524	aNIWpe46y16z5
+3525	hook.001
+3526	this will ignore fruit skins
+3527	R3ab3iUjVvhSl
+3528	Esrebp882GmB
+3529	1uJfe1pDnvT4EL
+3530	qCMyPAKwg7vUgT
+3531	syn
+3532	Melee Skills
+3533	TRexSkull
+3534	Scanning for fruit...
+3535	0SYSGy32lYtz
+3536	ZTP39PaucX45W
+3537	Open Awakenings
+3538	GetWeaponName
+3539	DepthOfFieldEffect
+3540	OpenNormalFruitShop
+3541	BerryESP
+3542	Evolved
+3543	Sand-Sand
+3544	T-Rex-T-Rex
+3545	BuyAbility
+3546	DragonstormMode
+3547	leaderstats
+3548	Unknown Island
+3549	x1Dr5oVcOQyo
+3550	lYb71YtpPVWBND
+3551	Ally
+3552	RemoveAnimationFast
+3553	6RopzyeOcX8Oy
+3554	rbxassetid://103232045481498
+3555	Events
+3556	Dragon
+3557	weuY3LKgAPohR
+3558	ILIlbmaHI4kx
+3559	by4bS9JpDP1Z
+3560	pw1bZp3vf3NIp
+3561	PhoeyuDoor
+3562	AFK Farm
+3563	Greybeard
+3564	GameData
+3565	ShipHealthBar
+3566	ErrorMessage
+3567	TeleportBack
+3568	Shield
+3569	Test webhook dispatched!
+3570	Web
+3571	SelectedBait
+3572	LeftUpperArm
+3573	IsDescendantOf
+3574	Auto Activate V3
+3575	5q6lLEqCEVzb
+3576	Enable Send Webhook
+3577	char
+3578	19xV0jCq8dlb9
+3579	Skull Guitar
+3580	_TravelToggle
+3581	https://api.quantumonyx.cc
+3582	iNeznAD9G4Ai
+3583	IsLoaded
+3584	Chest1
+3585	7TFvZ3xNU0X9o
+3586	Kilo Admiral
+3587	Include Farms All Summary
+3588	ILc4fr4EX2RcL0
+3589	Blox Fruit Gacha
+3590	Aimbot
+3591	AutoBoatSail
+3592	d5e7IBQTevHEVS
+3593	Axiore
+3594	play matching
+3595	sn8qC5tkhuc9VM
+3596	Defeat
+3597	AutoWebhook
+3598	Diamond Chest
+3599	Cake Guard
+3600	IslandModel
+3601	JoinTime
+3602	4CdkCNK7O2N5
+3603	Yeti
+3604	HalloweenGacha25
+3605	Level
+3606	RightHand
+3607	BuyCheck
+3608	0L81VW16sAeiuP
+3609	CraftPrehistoricItem
+3610	url
+3611	Init
+3612	H9BTSpDMu0fEz
+3613	l2
+3614	Open Fish Index
+3615	Grand Brigade
+3616	 (
+3617	Loading fruit stock...
+3618	BonusMomentsRemoteFunction
+3619	placeId
+3620	MaxDistance
+3621	Spirit-Spirit
+3622	^%s*(.-)%s*$
+3623	Bra0pxlT0HElMH
+3624	Angles
+3625	MaxHealth
+3626	Credits
+3627	Shadow-Shadow
+3628	gBrobqsFAVpq
+3629	knNQvjsIFdOo
+3630	Ddi8ruxTpjo1Y
+3631	8uXYgCFyNDrK26
+3632	H7j4GHbaRm7K
+3633	XU8u1qW1eNcLV
+3634	firesignal
+3635	No Berries found in server. Hopping in 
+3636	%d+:%d+
+3637	PreSimulation
+3638	GetPlayerTrinketUIDs
+3639	AutoBerrySafe
+3640	d7lIdC22CxM9V
+3641	UWuDUabfBcmz
+3642	Reroll Race
+3643	EasingStyle
+3644	Beli
+3645	QUESTS
+3646	fvmPxhIo70Ls8h
+3647	Bk94xGnUK0XV
+3648	FireFlowers
+3649	gn9R93q0qt8xp
+3650	chN9WGItrcZy
+3651	StopTween
+3652	ForceFPSBoost
+3653	x6HtHlOQTEUJFE
+3654	Sea1/Desert/Rescue Hasan
+3655	YHd3Px7L1oWb
+3656	bJlG3O9kDLvzY
+3657	Lighting
+3658	cka4VP9lgea8
+3659	SendDataLogNow
+3660	IsDisabled
+3661	Complete Saber Quest
+3662	MarineBrigade
+3663	YYI8VQP3rKE7oW
+3664	eIsSynLmIwijXJ
+3665	Bypass Get Quest
+3666	Command
+3667	GetStatsInfo
+3668	concentration
+3669	Network
+3670	geOgDrkI5LSL9
+3671	DCPOWwDrqozc7
+3672	Teleport to World 1
+3673	%1,
+3674	IslandChunks
+3675	]
+3676	Automatically scraps surplus trinkets for simulation data
+3677	c71yMiutqhvy7A
+3678	SeaEventTargets
+3679	 
+3680	ClockTime
+3681	cloneref
+3682	setupvalue
+3683	Auto Select Cards
+3684	AutoTeleportPrehistoric
+3685	SpeedMult
+3686	RaceV4Progress
+3687	iw1FoztC95AOD
+3688	WE2KFg7iSjkk
+3689	zkgwaoovIuwd
+3690	date
+3691	zipline
+3692	!
+3693	fields
+3694	Ij5nZGVei3Zt
+3695	Up2oRnAY6ix0
+3696	AutoRipIndra
+3697	Group
+3698	AutoBuyEnchancementColor
+3699	Awakening
+3700	5eU2rvYXWhz7ET
+3701	VgpQ5CmOmRVG7W
+3702	AutoCleanMemory
+3703	Dark-Dark
+3704	Loops
+3705	Conversation
+3706	CommonScroll
+3707	Advanced Fruit Dealer
+3708	AccessoryNames
+3709	Not enough fragments to buy Microchip
+3710	mroGC1UIT5bVO
+3711	89nFmBcmch83
+3712	Catch
+3713	sort
+3714	QuantumOnyx%-
+3715	 purchase(s) left
+3716	EQ2YOwpDI2hnnV
+3717	BuyNewBoat
+3718	Refresh Boats
+3719	StoreFruit
+3720	AutoAgility
+3721	TextSize
+3722	Sea_1
+3723	4Q69iTVsMSuF
+3724	ActiveFunction
+3725	QuantumPremium
+3726	tVE2oU9ds8z1
+3727	Weapon
+3728	Ripindra
+3729	GunIndices
+3730	AutoTrainGear
+3731	HaN5qozUiODj
+3732	SeaBeasts
+3733	kxxNH01uqWeo3Q
+3734	ChangeQuest
+3735	AutoCollectPumpkin
+3736	rf1bmkdoI5ee5
+3737	IZiqVSbEaYZCSd
+3738	SUBGOD
+3739	oofficialnoobie
+3740	Material
+3741	GunSelect
+3742	KilledBandits
+3743	r9lqAhC7WQ4ktD
+3744	KIMt8BT2ZaQpQB
+3745	Race Rerol
+3746	HauntedQuest2
+3747	AddESP
+3748	mXrNKF3NJ9mo
+3749	PineappleSpawner
+3750	SlapButton
+3751	NCqX1gRpy58fH
+3752	1HsIIydclgLry
+3753	zYQ2LJE5IeHx6g
+3754	VOtRmZw7WyTZY0
+3755	qkbkZnto32fZT
+3756	fhWiHBsijn4u
+3757	Teleporting
+3758	Ef9poTJz9Ap7
+3759	0LTPaRnTRDTy
+3760	XrayVision
+3761	GuideModule
+3762	Venomous
+3763	Util/BloxFruitModule/Preload/Data.lua
+3764	Join Kitsune Island Server
+3765	vSF0ATeRnZAzvG
+3766	Iih5tVhTxpvz1
+3767	Omega
+3768	be8Oae0YkTFHP
+3769	Send Webhook Rolled Fruit
+3770	GhostShip
+3771	isCandyAttribute
+3772	e4PPcAcr9ai3Ci
+3773	t92ODB4J67N1
+3774	8xCcuSc6mfnmy
+3775	hrIZwLFerccFI0
+3776	69lUb8auYUsP3
+3777	Berry
+3778	ClaimCape
+3779	Dragonstorm Mode
+3780	Camera
+3781	 Fruits)
+3782	o0MF4iPyeCNVB9
+3783	GunNames
+3784	Join Legendary Sword Server
+3785	Locations
+3786	Yeti-Yeti
+3787	Auto Farm
+3788	addSection
+3789	addDropdown
+3790	InUse
+3791	EndRelic2
+3792	Crafted 
+3793	Other Farm
+3794	UUZvb9W464wRn3
+3795	waIsyWhdhSC4O
+3796	53sIAnqNZkyTbD
+3797	KitsuneStatuePray
+3798	Auto Buy Trinkets
+3799	Teleport to Lever Pull
+3800	FindFirstChildWhichIsA
+3801	Select Scroll
+3802	Rope%d
+3803	JHRGZ4xJNAQPx
+3804	Spirit
+3805	Instance
+3806	Storage Count
+3807	ZokdX3dsPvHe
+3808	WHqUQCA7IZzNtg
+3809	```\n
+3810	akyuhRuj5F1Zky
+3811	 task.wait(1) getgenv().Team = "%s" loadstring(game:HttpGet("https://raw.githubusercontent.com/flazhy/QuantumOnyx/refs/heads/main/QuantumOnyx.lua"))() 
+3812	ValidTools
+3813	CaptureController
+3814	myvZPkS74K5yh
+3815	Dough
+3816	AutoOpenColorsTask
+3817	wJu9q6pcEQeJGv
+3818	oysZ0qAFGWTG
+3819	DdFDOUlR8i1j5u
+3820	Quantum Kaitun
+3821	Spike-Spike
+3822	ShootGunTyrant
+3823	woUq7syiO5CH5
+3824	Provoke
+3825	Ghoul Race
+3826	GetHeadshotImage
+3827	0gyJ93iUxyFzb
+3828	PlayerAdded
+3829	NzHfXPPoBKlX
+3830	MysticIsland
+3831	Next Secret Boss: 
+3832	AutoYama
+3833	fXGnLmMv7tXgl
+3834	tbS2H4HLpmc5P
+3835	LIsqY6h5obnJ
+3836	AccessoryInteract
+3837	I haven't heard a thing, mate. It's quiet as a ghost ship out there.
+3838	Dough King
+3839	YXfVPeq2OckZ
+3840	BpX85pne5lpc
+3841	lAhE0irKdbPd
+3842	DFakI2FId3Zw
+3843	5NIxNHOtv3DAp
+3844	ROlLOlLylsA6W
+3845	Jdz9YvPUWAhsyR
+3846	tile
+3847	Checking progress...
+3848	4s9LagqVJTVcLP
+3849	GetSeaEventTargets
+3850	queue_on_teleport
+3851	Apple
+3852	Admin detected (
+3853	Haunted
+3854	rhBQqNt8OzCcw
+3855	Ping on Mythical Fruit
+3856	zHfhO233cJif
+3857	QuestType
+3858	BlPshWbPEf9BuM
+3859	BlackScreen
+3860	Swan Pirate
+3861	SZiz7XC3N37Av
+3862	Frags Cap
+3863	LegendaryScroll
+3864	AutoSharkmanKarate
+3865	UnlockNext
+3866	MarineGrandBrigade
+3867	UICorner
+3868	_BerryCFrame
+3869	TyrantEyes
+3870	B1cbB0cm700OKu
+3871	SendWebhookKitsune
+3872	eorSm9O0XVsnTG
+3873	Venomous Assailant
+3874	Human
+3875	Skills Settings
+3876	name
+3877	Error
+3878	pyhIn4TcXPhHam
+3879	gBeP8njmC78A
+3880	Open
+3881	Dapper Jack
+3882	Abilities
+3883	Color3
+3884	CreateDictionary
+3885	QualityLevel
+3886	Pirates
+3887	ESP_Billboard
+3888	ZsnjI7wHKslkt
+3889	Serpent Hunter
+3890	RequestNextRaidHint
+3891	uuBmyne7WSTvTS
+3892	Soul Reaper
+3893	Marines
+3894	AutoUnlockDifficulties
+3895	Rod
+3896	GetLowestFruit
+3897	rqhrcyynHzYS3y
+3898	IsEquipped
+3899	Req
+3900	BuyGodhuman
+3901	Belt Obtainment
+3902	FinishPart
+3903	BuyTrinket
+3904	has been processed
+3905	Fb1PkBWQFKO9R
+3906	Purchased Trinket!
+3907	Ignored
+3908	Bounty/Honor
+3909	**Stored Fruit:** 
+3910	Tiktok Shop
+3911	tVw1rbAQss6K
+3912	ResetCacti
+3913	qQNZwKPhawoqp8
+3914	Chest Hop Target Count
+3915	[Used - rip_indra Active!]
+3916	Chop
+3917	GlobalShadows
+3918	RestockIn
+3919	nYauw0N0z38xG9
+3920	RemoteEvent
+3921	0ZOdCVR0aTaRD9
+3922	xmFeGIpbWiBT
+3923	TouchTransmitter
+3924	Auto Fishing
+3925	aOkBH86S0v8bi
+3926	ss
+3927	HElfwt4MF3ZXXn
+3928	Floor
+3929	zEUHYGC64n9YZV
+3930	\n**Event:** 
+3931	HopDelay
+3932	Auto Draco Race V2 
+3933	UuF7Ns4MDrHyj
+3934	MouseButton1Down
+3935	lookAt
+3936	Jack
+3937	Torque
+3938	WaterWaveSize
+3939	SimulationRadius
+3940	upsUMZtsGbnii
+3941	 ms
+3942	PlayerStatus
+3943	Boat
+3944	)*\n**Fragments:** Frags: 
+3945	bRRp9pYsOBi8Qm
+3946	G1xeULgxlrTkeg
+3947	iDiqYq9yezIiq
+3948	aLXc54IRPc2qA
+3949	UID
+3950	Cancel
+3951	kldvRae82daJL
+3952	rip_indra True Form
+3953	Quantum Joiner
+3954	WebhookPingOnEvents
+3955	40rj0vbWJqTggG
+3956	Defense
+3957	Spawned Unknown Fruit
+3958	FortBuilderReplicatedSpawnPositionsFolder
+3959	)*
+3960	Quake-Quake
+3961	Ryq4ITqd0tMho
+3962	E2w70P8pZcUGK3
+3963	Halloween Event
+3964	n5jdyTvxVcZ4E
+3965	Gun list
+3966	Bones
+3967	SilverChest
+3968	Azarth
+3969	&#39;
+3970	lYjxAD74XQtEl
+3971	Stop
+3972	sNOYRJ4JwwI5
+3973	Trainee
+3974	World Farm
+3975	DialogueController
+3976	Dragon-Dragon
+3977	NFOOOPqWX5Zml
+3978	Love-Love
+3979	Quantum Fully Loaded
+3980	h4r6hNxrUCxtG
+3981	ClearAllChildren
+3982	Sea Event
+3983	GetMomentProgress
+3984	FishingClient
+3985	TweenMGear
+3986	yHJBfNuhDtR5
+3987	Gear2
+3988	Purple
+3989	zuaVOg6LbnXq5G
+3990	**User:** 
+3991	Trail
+3992	ABClKoRNPiWl
+3993	VirtualUser
+3994	AO4oeshTOyhJh
+3995	Auto Sell Fish
+3996	Bring Radius
+3997	Cursed Seed
+3998	Z4bJdsS16Q7fy8
+3999	iQyfdHOnTAh72Y
+4000	YsESbwxqHXns
+4001	JCYihvOYv3Wz
+4002	WIzWa9HqveUQI
+4003	ClipsDescendants
+4004	8iy7DIOgGXeoiY
+4005	xsycwvHnL6R4kr
+4006	Chest
+4007	4nHUX0QI4J2L0I
+4008	Teleport to Dragon Wizard
+4009	HalloweenPumpkin
+4010	ies$
+4011	Waterfall
+4012	gCUfoeUfga4j
+4013	JLLMDOMbao0MIq
+4014	ECBycHlI58sVx
+4015	OpenHakiColors
+4016	pDKciLD7ecDnlX
+4017	AutoSetSpawnPoint
+4018	OkG91qzDKRoYk
+4019	ToggleWhiteScreen
+4020	DeQUuktqbJuPI4
+4021	H7Wuz79btFRTO6
+4022	Marine
+4023	GetExtentsSize
+4024	Url
+4025	RaceList
+4026	MaxSpeed
+4027	ic4Z3asL1A8i
+4028	eRFULarPk4vkga
+4029	Auto Destroy Shrines and Vents
+4030	M4m9zsyluebOX
+4031	BossMap
+4032	Lime green
+4033	nAiI4wr7cDyn
+4034	https://www.roblox.com/headshot-thumbnail/image?userId=%d&width=420&height=420&format=png
+4035	z7pYllg7DQUR
+4036	Tick
+4037	Ghost Ship
+4038	Minigame
+4039	cancel
+4040	fZMJ1SMj6cUk8
+4041	o0p8nS7gv7vJ
+4042	Control
+4043	smgr5wJTBR2i
+4044	Select Skills
+4045	MaxOverheat
+4046	OXFoak6uS8fCp
+4047	N2gxQt1Id9AMb
+4048	Sea1/Fountain/Fountain Pipe Repair
+4049	HalloweenActive
+4050	FillCup
+4051	JXzlQRRYO61QR
+4052	AutoLookMoon
+4053	Auto Activate V4
+4054	Fruit Spawn Status
+4055	Forest Pirate
+4056	None Completed Yet
+4057	ooyvBE59mz1tZ9
+4058	Protect Boat (Float in Combat)
+4059	%d/%d EN
+4060	VisionRadius
+4061	Gear4
+4062	readState
+4063	rTnu0fRyQ9CJ
+4064	nr2M8Rx2rvZww
+4065	KEdNnEzjyovGG
+4066	_RegisterHit
+4067	HumanTrial
+4068	pos
+4069	Falcon
+4070	AutoPurpleBelt
+4071	IslandsList
+4072	TrackedQuestFrame
+4073	Uses Skull Guitar custom shoot to destroy Tyrant vases
+4074	LoadItem
+4075	Sea_3
+4076	Sea1/Pirate Village/Windmill Maintenance
+4077	SelectSwordMastery
+4078	oL0i4j19bQWKHv
+4079	Title
+4080	UPqSHE6zgCnPQc
+4081	BoatPosY
+4082	WebhookPingOnMythical
+4083	1I5LdH9xllN3l6
+4084	BYAKUYAx10
+4085	Buy Legendary Sword
+4086	sGNwLmFipfQo3R
+4087	CheckQuest
+4088	Interval
+4089	RFLbLtelubs1A
+4090	toolInBp
+4091	Select Points
+4092	Start Law Raid Farm
+4093	PumpkinPatch
+4094	FruitESP
+4095	Simulation
+4096	FW1vMBCXQ9aPBb
+4097	AskQuest
+4098	Bomb
+4099	AutoTeleportMirage
+4100	ScriptContext
+4101	C Hold Time (ms)
+4102	Auto (Activate) Race
+4103	Natural Fruit: <b><font color='rgb(50,205,50)'>%s</font></b>\n<font color='rgb(220,220,220)'>%d studs</font>
+4104	AttackManager
+4105	GetValueString
+4106	AutoDeathStep
+4107	Yellow Star Berry
+4108	?
+4109	Sub2Fer999
+4110	9ZxQ4Lu1n85D5U
+4111	DisableNotifications
+4112	FUagp6MRJB9nP
+4113	bpMogsySK0GaS
+4114	Effect
+4115	eHUKDje4PoGj
+4116	dY0GcpcunAxO3
+4117	`\n**Equipped:** 
+4118	Floats your boat high in the air when fighting sea events to prevent damage
+4119	UB1y8oOoUOvE5
+4120	fQjLiKx2LNOL
+4121	FVS5AxbYQz3p
+4122	zero
+4123	Vod8sYj5XYJsj
+4124	StartObsHop
+4125	p8HxgnTXRK3Qo
+4126	/api/logs/
+4127	SwMil5mA6tU5b
+4128	EquipTool
+4129	MyBoatESP
+4130	BuyFishmanKarate
+4131	OnSale
+4132	igtb5sk1KEMnJ8
+4133	MysteriousMan
+4134	SubclassNetwork
+4135	Can Buy Gear With 
+4136	BerryAnchor_
+4137	SkyTrial
+4138	Kpt5eArgiDcbyn
+4139	Pirate Raid
+4140	Training Dummy
+4141	F2SuibfZS1lM
+4142	Cursed Ship
+4143	jYKHYkoEro520l
+4144	Spider-Spider
+4145	ajzMnP3FGPNJ
+4146	Hingoi
+4147	CFbZfRE4vBBDop
+4148	oMonUBptpCH3
+4149	Y
+4150	Remove Fog
+4151	Race V1-V2 Quest
+4152	Vector2
+4153	boss jeremy, not spawned
+4154	PrehistoricIslandParticipant
+4155	Return to Previous Sea
+4156	bj0fQIqn5fK38
+4157	GreenZone
+4158	xB6DsTreXpMcfE
+4159	Fruit: <b><font color='rgb(255,170,0)'>%s</font></b>\n<font color='rgb(220,220,220)'>%d studs away</font>
+4160	%s (%s) [Stirring Soon]
+4161	AutoRaid
+4162	Cam Lock
+4163	ESPIsland
+4164	wZ5HswRmoDHeTz
+4165	i9CjWLYbhSD9
+4166	SUB2OFFICIALNOOBIE
+4167	SUvqJwGKieVeq
+4168	Content
+4169	Key
+4170	RF/DragonHunter
+4171	Auto Second Sea Quest
+4172	Ship 
+4173	2KBwbvPbDR1Vc
+4174	Flower1
+4175	prrRqgIRPkJ8EH
+4176	Superhuman
+4177	CheckQuestStatus
+4178	No Stats
+4179	<b><font color='rgb(%d,%d,%d)'>%s</font></b>%s\n<font color='rgb(220,220,220)'>%d studs</font>
+4180	RF/KitsuneStatuePray
+4181	Backpack
+4182	Bartilo Quest
+4183	%d+
+4184	Death Step
+4185	8YcG3IWoSbPn7
+4186	RaidsNpc
+4187	DemonFruit
+4188	Skypiea
+4189	tuebJEIvjO9n
+4190	GetParsedInventory
+4191	JsEIEfZA746A
+4192	FqhrmstD1WAIC
+4193	Rxg40RbhhYWm
+4194	dXmVziU3P6WO
+4195	Draco Race
+4196	Kitsune-Kitsune
+4197	Team Selection
+4198	Jumping
+4199	CjzHJPQBES5tZr
+4200	Fruits ESP
+4201	yEFdkpPCdW2S
+4202	Boss
+4203	 is currently out of stock!
+4204	74XAWU0Jys4Zl
+4205	ZoneList
+4206	>
+4207	Rolled Spooky Gacha (
+4208	Night Ends in %dm %02ds
+4209	Join Near Full Moon Server
+4210	Head Baker
+4211	CombatUtil
+4212	NpOZeDEoJNhw4A
+4213	Starcode_TantaiGaming
+4214	Open Normal Shop
+4215	HornedQuest
+4216	G6KSVbgWchJyn
+4217	zQ3nPYoi0kheT
+4218	SailTargetBoat
+4219	yc5GuEYJZyGm5E
+4220	twldoYLqBZxAI9
+4221	i3cAdYTVDsPfTe
+4222	HalloweenBossPortal
+4223	PNgZzuET4XFDW
+4224	BQPgB9NlQFIM
+4225	GetAttribute
+4226	IsBoatAlive
+4227	Auto Attack Gun
+4228	Melee
+4229	5Fdp3pZmxPP1hi
+4230	wfFXxAWuTdvC2n
+4231	Value
+4232	ESP Halloween
+4233	IpYDalpPJgaQX8
+4234	Select Cards
+4235	AutoKillAllBosses
+4236	Water Key
+4237	AutoFuseTrinkets
+4238	SMHTo9gBQjzwH4
+4239	HRxwHSWWL9mf
+4240	3qQewSac5flr
+4241	unwrap
+4242	Data Ping
+4243	4ORQAA6JGBe2z
+4244	http
+4245	turn on auto skill or gun shooting for destroying vases
+4246	v.Freemium
+4247	I7bbXoXlL01TiE
+4248	9816oscwhOMC
+4249	\n
+4250	uSSQDVXdWsJx
+4251	LocalPlayer
+4252	G1nA2lTjXzbM
+4253	wTBDRl3EbUSF
+4254	inline
+4255	GetNearestBoatDealerCF
+4256	AutoDungeonShrine
+4257	AutoTyrantOfTheSkies
+4258	YaAGTGisJeOvB
+4259	eD8Kcxxephb24e
+4260	AssemblyAngularVelocity
+4261	YG0nx5F6TDTk5f
+4262	awzaYUuUbWyhAs
+4263	Kitsune Shrine Active
+4264	wZS8GQU2n116T
+4265	Sharkman Teacher
+4266	XfjuAj9ry27N1
+4267	HazeESP
+4268	BossHopNames
+4269	Connect
+4270	kcNMplNG5RScci
+4271	Select Boss
+4272	Ice
+4273	reward
+4274	Burn
+4275	UakFBhZnz7RRb
+4276	R648pYA8mYDUE
+4277	lV4R1TtTFd4q
+4278	Dodges low! (
+4279	Quest Farm
+4280	AutoPray
+4281	MagYrx478jNzw
+4282	rf6fKl0kkapR6
+4283	G72fHaEDOS2ka
+4284	header
+4285	Right Arm
+4286	LastRejoin
+4287	CameraSubject
+4288	Normal Fruit Dealer
+4289	Auto Collect Dragon Eggs
+4290	IgnoreDoughChaliceFarm
+4291	HasQuest
+4292	^.-:%s*
+4293	SwordData
+4294	j85rEbtiuwTI5J
+4295	Method
+4296	AutoFinishTrial
+4297	color
+4298	give me
+4299	attackplayers
+4300	cSAMclJt3A3d
+4301	AutoBone
+4302	D3kbDxU3ljMRYl
+4303	Gt2TlSLcNmx7mw
+4304	0vWkR0SDU6MiiV
+4305	Xn88hyG5LKb2XB
+4306	SandLayer
+4307	44XwFA05urDd7
+4308	Starcode_JCWK
+4309	CakePrinceSpawner
+4310	Observation
+4311	Auto Roll Fruit
+4312	'
+4313	X
+4314	oni
+4315	KOK4Rir9WDs1
+4316	reverse
+4317	KQY4lu1zTW4z96
+4318	Buso
+4319	DinoHood
+4320	k0eSULvseOcc
+4321	SendMouseButtonEvent
+4322	TAP
+4323	Craft
+4324	zQYSXlU0lSjqT
+4325	RealFruitESP
+4326	GetPvPTarget
+4327	layandikit12
+4328	Jeremy
+4329	StatusCode
+4330	ODxDewoJ2KaR
+4331	Points Available: 
+4332	u2NBMFZa6LxzV
+4333	NPCReady
+4334	cqnxW9Sj0WOZYd
+4335	BringBodyPos
+4336	zg5Dvb8D3cHL
+4337	1XPIwJnbxXKS
+4338	BodyParts
+4339	ESP_Pumpkins
+4340	TimeEnds
+4341	MouseButton1Click
+4342	Race Shop
+4343	EnergyText
+4344	string
+4345	TY2QhIMIXONB
+4346	QseVHe18ABHUEC
+4347	TravelToSubmergedIsland
+4348	96Lsm7DKVgji
+4349	Blank Buddy
+4350	Terror Shark
+4351	zuG7wuCFp5mNn
+4352	WQRFluTRnY3Q6
+4353	Trevor
+4354	Auto Race Evolve V2
+4355	Team
+4356	DebugLabel
+4357	Geppo
+4358	Blox Fruit Spawned
+4359	oj7Lrr2flh6J
+4360	swords-quantum
+4361	Blue Moon (Active)
+4362	Head back to the Dojo
+4363	Hopping
+4364	LeverPull
+4365	5QnKNZwEr8DUbr
+4366	Colors
+4367	kZRvdBx1aMqNk
+4368	DevConsoleVisible
+4369	sUaAFPw8cEzWvN
+4370	02L2LA4zwafx
+4371	Fishing_Reeling
+4372	Lava Golem
+4373	Bar
+4374	Teleport to World 3
+4375	abs
+4376	a875pxkg5DxN
+4377	aUWi56rr8iDrt
+4378	Join Castle Raid Server
+4379	HalloweenLocal
+4380	Start Traveling
+4381	CollectionService
+4382	Auto Get Rengoku (Fully)
+4383	Effects
+4384	UnfqnpYIaTZ0o
+4385	ncXtrhF4TXZVO
+4386	Copy Current Job ID
+4387	evTF20lRopZE
+4388	6bDsqoNiEw1nd4
+4389	Need a 1M+ fruit in storage or inventory for Trevor!
+4390	GetHalloweenDoors
+4391	IconContainer
+4392	TBVbgxRtCR5pNj
+4393	4Miqefmg0phLD
+4394	rip_fud
+4395	DoorShut
+4396	Address
+4397	ShootSoulGuitar
+4398	CheckTime
+4399	Auto Trade Azure Ember
+4400	GetPumpkins
+4401	LeMtroAAMUWD
+4402	Awakened Ice Admiral
+4403	Interacted
+4404	YCvdqeFx4mYL7
+4405	Level 5
+4406	Gun Shoot Amount
+4407	FakeVehicleSeat
+4408	HalloweenEventActive
+4409	ESP Bosses in Doors & Door Portal
+4410	AutoFarmPirateRaid
+4411	SEp2HsQIvQV530
+4412	Ship Officer
+4413	VhFFhgAYTCqNgh
+4414	SecretTrackerDropdown
+4415	K7rCwKueoR0i
+4416	DragonRace
+4417	Sea Beast
+4418	Wz4dTv5FjRZel
+4419	V
+4420	Auto Complete Secret Quests
+4421	HealthMob
+4422	Waiting
+4423	Refresh Fruit Stock
+4424	 for $
+4425	cMqzP7jwrBsg
+4426	mUbMl5M0R4I4Kh
+4427	Winners
+4428	MarineSloop
+4429	Auto Turn On Fast Mode
+4430	hOLBdtqNhM8EE
+4431	0MGCxPHPULFOXF
+4432	gsWtzLqKhWPED
+4433	Play
+4434	Teleport to Clock
+4435	Flower
+4436	https://raw.githubusercontent.com/flazhy/QuantumOnyx/main/
+4437	yod88TNd4771Y
+4438	Island
+4439	Could not check fruit stock.
+4440	gravestoneEvent
+4441	InstantKillLateIslands
+4442	ToggleWalkInWater
+4443	JC4LrVx94AAe
+4444	1m5iFTIlr6wGJ8
+4445	DataLogWebhookUrl
+4446	o8YMfsFosD9Y4
+4447	Sea1/Prison/Escape from Alcatraz
+4448	GetPathButton
+4449	Teleport back to Pvp Zone
+4450	ELMZqlEAE0tnuI
+4451	vTj6OQKQiwFGJh
+4452	2jn96R04UjOu
+4453	Megalo Guard
+4454	Secret Quests: %d/%d (%d%%)
+4455	Sea1/Frozen Village/Breaking the Ice
+4456	Teleport to Ancient One
+4457	User
+4458	Unlock
+4459	YOiOEtnZLFvGcp
+4460	Open Title Names
+4461	DRAGONBALL
+4462	RIryl8v472KeAY
+4463	zFKiCkK1YGJ1
+4464	ToIsoDate
+4465	FASbPxrpnkBV
+4466	Ken
+4467	Electro
+4468	ExitTeleporter
+4469	CheckSeaLevel
+4470	qQSWYeUVQM30fp
+4471	Evil Slimes
+4472	QnTmOnyX
+4473	Start Auto Train
+4474	Island Travel
+4475	Target reached. Hopping in 
+4476	Auto Buy Melee
+4477	CGsCzXnCBrVQg
+4478	dimension
+4479	FunctionList
+4480	LUZUciMu9aJpk
+4481	Final
+4482	318vELlQyhaTDI
+4483	7jeB3gZFYvHh
+4484	ConcentrationGame
+4485	lower
+4486	Auto Set Spawn Point
+4487	Items Farm
+4488	Summoner
+4489	Size
+4490	RegisterAttack
+4491	LIW0pg46n0IK7
+4492	KaBiROnLLN1k
+4493	Auto Catch Chest
+4494	Rumble
+4495	FRFZwlu7hkyL2
+4496	PqHOepJhQLa5
+4497	Saishi
+4498	Server Hop
+4499	OnComplete
+4500	HttpGet
+4501	Select Legendary Sword
+4502	VolcanoRocks
+4503	Sea 1 (Old World)
+4504	qpZLgvhCxF0YGb
+4505	Functions
+4506	Mad Scientist
+4507	hBeVLZ1JCIEO5
+4508	Core Brain
+4509	Auto Get TTK (Fully)
+4510	lxhdNWABixFU
+4511	exit
+4512	ToWorldSpace
+4513	Fuse / Merge 3 Trinkets
+4514	Scroll Craft
