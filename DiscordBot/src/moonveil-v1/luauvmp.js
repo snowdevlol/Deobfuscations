@@ -142,6 +142,7 @@ async function runVmp(mode, inputPath, outputPath, options = {}) {
   if (externalOn && primaryTools(env)) {
     advised = await ask();
     if (advised?.candidate) return deliver(advised, outputPath, inputPath, 'primary', external, null);
+    if (external.hasNoExecutableCode(advised)) throw fail('MNV_INPUT_NO_CODE');
   }
 
   // 2. This bot's own reader.
@@ -165,6 +166,10 @@ async function runVmp(mode, inputPath, outputPath, options = {}) {
     if (!externalOn || !ANSWERABLE.has(error?.code)) throw error;
     advised = advised || (await ask());
     if (!advised) throw error;
+    // Nothing executable in the upload: no tool can recover a program from
+    // comments, and the stub a pipeline exports for that input is not the user's
+    // code. Say what it is instead of handing over a file.
+    if (external.hasNoExecutableCode(advised)) throw fail('MNV_INPUT_NO_CODE');
     return deliver(advised, outputPath, inputPath, 'fallback', external, error);
   }
 }

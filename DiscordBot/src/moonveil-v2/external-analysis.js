@@ -334,7 +334,14 @@ async function runAxom(python, inputPath, scratch, timeoutMs, extraEnv = {}) {
   }
   if (!report || typeof report !== 'object') throw fail('EXT_FAILED', 'axom printed no report.');
   const exported = report.deobfuscated_output || {};
-  const produced = ['exported_candidate', 'exported_noop'].includes(String(exported.status));
+  const exportedStatus = String(exported.status || 'not_exported');
+  // `exported_noop` is not a recovery: it is this pipeline saying the input holds
+  // no executable code, and the file it writes in that case is a fixed stub with
+  // its own advert in it. Delivering that as the user's source is how a
+  // deobfuscation ends up "returning" two `print` lines that were never in the
+  // upload. Only a real candidate counts as one.
+  const stubbed = exportedStatus === 'exported_noop';
+  const produced = exportedStatus === 'exported_candidate';
   const text = produced ? readCapped(path.join(output, String(exported.filename || '')), MAX_CANDIDATE_BYTES) : null;
   const status = produced && text ? 'candidate' : (String(report.status) === 'unsupported' ? 'unsupported' : 'analysis');
   // Where the pipeline stopped is the only useful thing it can say when it
@@ -358,8 +365,11 @@ async function runAxom(python, inputPath, scratch, timeoutMs, extraEnv = {}) {
         .map(item => item.replace(/[\u0000-\u001f\u007f]/g, char => `\\${char.charCodeAt(0)}`).slice(0, 120));
     } catch { strings = []; }
   }
+  // Belt and braces: if the fixed stub is ever handed back under another status,
+  // it is still not a candidate.
+  const stubText = text && /brought to you by discord\.gg\/25ms/i.test(text) && /skid vm/i.test(text);
   return {
-    status,
+    status: stubText ? 'analysis' : status,
     detail: status === 'unsupported' ? (report.error || report.limitation || 'axom found no reader for this family').toString().slice(0, 200) : null,
     report: {
       toolVersion: report.tool_version ?? null,
@@ -368,7 +378,8 @@ async function runAxom(python, inputPath, scratch, timeoutMs, extraEnv = {}) {
       recoveryComplete: report.recovery_complete === true,
       originalSourceRecovered: report.original_source_recovered === true,
       vmDevirtualized: report.vm_devirtualized === true,
-      exportedStatus: String(exported.status || 'not_exported'),
+      exportedStatus,
+      noExecutableCode: stubbed,
       equivalenceProven: exported.equivalence_proven === true,
       selectedCandidate: exported.selected_candidate ?? null,
       syntaxValid: exported.syntax_valid ?? null,
@@ -388,7 +399,7 @@ async function runAxom(python, inputPath, scratch, timeoutMs, extraEnv = {}) {
       strings,
     },
     artifacts: Array.isArray(report.artifacts) ? report.artifacts.slice(0, 32) : [],
-    candidate: text ? { text, filename: String(exported.filename || 'axom.deobf.txt'), complete: report.recovery_complete === true } : null,
+    candidate: text && !stubText ? { text, filename: String(exported.filename || 'axom.deobf.txt'), complete: report.recovery_complete === true } : null,
     warnings: [
       'Third-party candidate, exported by axom: not this bot\'s output and not proved equivalent to the upload.',
       ...(Array.isArray(report.warnings) ? report.warnings.slice(0, 4).map(item => String(item).slice(0, 200)) : []),
@@ -481,6 +492,21 @@ async function advise(inputPath, options = {}) {
 const { BANNER: FILE_BANNER } = require('../output-branding');
 
 /**
+ * Whether every tool that ran agrees the upload holds no executable code.
+ *
+ * A comment-only input is not a deobfuscation problem: there is nothing in it to
+ * read, and the only file the pipeline could hand back for it is its own stub.
+ * The caller turns this into a refusal with a reason.
+ */
+function hasNoExecutableCode(advised) {
+  if (!advised || advised.candidate) return false;
+  // One tool saying "this parsed and there is not a single statement in it" is
+  // enough: the others may have failed on the same input for their own reasons,
+  // and none of them found a program either.
+  return (Array.isArray(advised.tools) ? advised.tools : []).some(result => result.report?.noExecutableCode === true);
+}
+
+/**
  * Remove the comment preamble a tool writes above the program.
  *
  * Only the leading run of blank lines and comments is touched: an axom export
@@ -539,6 +565,7 @@ function render(advised) {
         lines.push(`--   VM stage: ${report.stage.status}${report.stage.family ? ` (${report.stage.family})` : ''}`);
         for (const limitation of report.stage.limitations) lines.push(`--     ${limitation}`);
       }
+      if (report.noExecutableCode) lines.push('--   the input contains no executable code (comments or whitespace only)');
       if (report.limitation) lines.push(`--   stopped at: ${report.limitation}`);
       if (report.error) lines.push(`--   error: ${report.error}`);
       if (report.strings && report.strings.length) {
@@ -590,6 +617,7 @@ module.exports = {
   analyse,
   advise,
   render,
+  hasNoExecutableCode,
   stripPreamble,
   deliver,
   claimedVersionOf: claimedVersion,
