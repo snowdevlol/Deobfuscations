@@ -413,3 +413,27 @@ test('2.0.12: the refusal carries the inventory the reply counts', { skip: !hasL
   assert.equal(refused.opcode, 83);
   assert.deepEqual(refused.read, { held: 219, executed: 23, tables: 4, opcodes: 25, unnamed: 25, named: 10 });
 });
+
+// The source artifact, and the one claim it makes.
+//
+// It is reconstructed from the machine's own host calls — the method the 2.0.5
+// sample's source was built with — so what it promises is behavioural: same
+// output, same exit status. The test runs both files and compares, because a
+// sample that stops matching its upload is a lie sitting in the tree.
+test('2.0.12: the committed source runs exactly like the upload', { skip: !hasLuau || !fs.existsSync(build12) }, () => {
+  const sourcePath = path.join(samples, '2.0.12-beta-2b82cbb0937dffba.source.lua');
+  assert.ok(fs.existsSync(sourcePath), 'the source is committed beside the upload');
+  const run = file => spawnSync(LUAU, [file], { encoding: 'utf8', timeout: 60000 });
+  const upload = run(build12);
+  const source = run(sourcePath);
+  assert.equal(source.status, upload.status, 'same exit status');
+  assert.equal(source.stdout, upload.stdout, 'same output');
+  assert.equal(source.stdout.split('\n').filter(Boolean).length, 16);
+
+  // And it is not the machine: no dispatch, no state variable, no interpreter.
+  const text = fs.readFileSync(sourcePath, 'utf8');
+  assert.doesNotMatch(text, /while true do/);
+  assert.doesNotMatch(text, /\bb = 0x/);
+  assert.match(text, /^for i = 1, 10 do$/m);
+  assert.match(text, /^print\("hello world!"\)$/m);
+});

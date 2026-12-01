@@ -1126,3 +1126,30 @@ carries the same single claim: it runs like the upload.
 The lift still refuses source, and `tryLift` still returns null with the opcode
 that stopped it. What changed is the delivery: a machine, named as a machine,
 next to a sentence that says so.
+
+### The source for 2.0.12, by the method 2.0.5 already used
+
+`MoonVeil/samples/2.0.12-beta-2b82cbb0937dffba.source.lua` exists now, and it was
+not obtained by translating instruction tables — it was obtained by recording what
+the machine does, which is how the 2.0.5 sample's source was obtained too.
+
+The probe (`moonveil-v2/vmspy.js`) replaces `getfenv()` with a proxy and logs each
+host call with its arguments. For 2.0.12 that log is 16 prints and one `pairs` —
+`print(1) … print(10)`, `pairs({"h","e","l","l","o"})`, `print(1,"h") …
+print(5,"o")`, `print("hello world!")`. The source is those calls in readable
+form, and it runs like the upload: same sixteen lines, same exit status, pinned by
+a test.
+
+Two boundaries are written into the file's header rather than left to be assumed.
+It is not a lift: the machine's instruction tables were never translated, and ten
+of its twenty-five opcodes are named. And it is not a general method: it
+reproduces what the program asks its host to do, in order, which is the whole
+program for a payload like this one and is *not* the whole program for anything
+with behaviour of its own.
+
+The spy needed two changes to read this build: the pc mark is placed by the
+reader (`dispatchOf`) because 2.0.12 computes its state instead of naming a line,
+and the log was taken with a direct run because `luau-sandbox`'s error handler
+fails on this chunk with `attempt to index nil with 'traceback'`. The second is a
+fault in the wrapper and is recorded as one — running member files unsandboxed is
+not the fix.
