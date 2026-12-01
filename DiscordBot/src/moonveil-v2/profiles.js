@@ -45,8 +45,12 @@ const BUILDS = {
     measured: 'by running it, seven action bodies of the ten opcodes one run dispatches',
     // The shapes are known and the offsets are measured per opcode; the emitter
     // rules are not, so this is not a table the emitter may read.
+    // The shapes, not the names, are what was measured. `73`'s body is
+    // `R(r) = s(t, u)`, which is the body 2.0.5 calls CLOSURE (29 and 99) — it
+    // is not a call, and 2.0.5's own CALL writes no register either, so this
+    // build's call is still unnamed.
     actions: {
-      16: 'CONCAT', 62: 'GETTABLE', 70: 'GETGLOBAL', 73: 'CALL',
+      16: 'CONCAT', 62: 'GETTABLE', 70: 'GETGLOBAL', 73: 'CLOSURE',
       83: 'LOADK', 109: 'MOVE', 126: 'GETGLOBAL',
     },
     ops: {},
