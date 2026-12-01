@@ -7,6 +7,7 @@
 --   * one block per VM state, if/else + return, 2-space indent
 --   * globals restored (I.pcall -> pcall), calls restored (obj:Method(...))
 --   * unused registers dropped from every function's local list
+--   * no __index metatable: the globals cache I is a plain snapshot table
 --
 -- Machine model kept for reference:
 --   H register slots, y() take a slot, X(slot) release a slot, K unpack
@@ -38,11 +39,8 @@ end
 
 local s, g, r, b, n, F, t, w, l, a = stub, stub, stub, stub, stub, stub, stub, stub, stub, stub
 
-local I = setmetatable({}, { __index = function(cache, key)
-  local value = (getfenv and getfenv() or _ENV)[key]
-  cache[key] = value
-  return value
-end })
+local I = {}                                 -- snapshot of the globals (no __index metatable)
+for key, value in pairs(getfenv()) do I[key] = value end
 
 function J(id, args, ctx)
   local f = PROTO[id]
