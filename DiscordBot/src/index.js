@@ -1954,6 +1954,15 @@ async function handleMessage(message) {
     if (toolKey === 'luraph') resultName = safeOutputName(input.name, toolResult.luraphMode !== 'unchanged' || /\.luau$/i.test(input.name) ? '.luau' : '.lua', `.luraph.${toolResult.luraphMode}`);
     if (toolKey === 'xhider') resultName = safeOutputName(input.name,
       ['candidate','embedded_candidate'].includes(toolResult.xhiderMode) ? '.lua' : '.txt', `.xhider.${toolResult.xhiderMode}`);
+    // A vendored tool's file keeps the tool's name in it. A candidate is Lua the
+    // other project wrote; an analysis bundle is comments and travels as text.
+    if ((toolKey === 'mnv' || toolKey === 'mnv2') && toolResult?.externalAnalysis?.delivered) {
+      const ext = toolResult.externalAnalysis;
+      resultPath = ext.delivered.path;
+      resultName = ext.candidate
+        ? safeOutputName(input.name, '.lua', `.${ext.candidate.tool}.candidate`)
+        : safeOutputName(input.name, '.txt', '.external-analysis');
+    }
 
     // Lua goto is not Luau; return it under a Lua extension regardless of
     // the submitted filename.
@@ -2332,9 +2341,8 @@ async function handleMessage(message) {
       // The command is a hint: say which reader actually ran when they differ.
       if (v2.routed) result.note = `${t('note_mnv_routed_v2', lang)} ${result.note}`;
     } else if ((toolKey === 'mnv' || toolKey === 'mnv2') && toolResult?.externalAnalysis) {
-      // Our own reader produced nothing, so two vendored third-party projects
-      // were asked instead. Their answer is labelled as theirs: the reply must
-      // not read as "this bot deobfuscated it".
+      // The vendored third-party projects answered. Their answer is labelled as
+      // theirs: the reply must never read as "this bot read it".
       const ext = toolResult.externalAnalysis;
       result.reviewWarning = true;
       result.engine = ext.tools.length === 1 ? ext.tools[0].label : 'Vendored MoonVeil analyzers';
@@ -2348,7 +2356,7 @@ async function handleMessage(message) {
       const measured = typeof ext.builtin?.reason === 'string' && ext.builtin.reason
         ? ` (${ext.builtin.reason.replace(/[{}]/g, '').slice(0, 80)})`
         : '';
-      result.note = t('note_mnv_external_analysis', lang, {
+      const params = {
         cause: `${cause}${measured}`,
         version: ext.version || 'unbannered',
         tools: ext.tools.map(item => `${item.label} — ${item.report?.status ?? item.status}`).join('; '),
@@ -2359,7 +2367,11 @@ async function handleMessage(message) {
         verdict: ext.candidate && ext.candidate.complete
           ? t('note_mnv_external_complete', lang)
           : t('note_mnv_external_incomplete', lang),
-      });
+      };
+      // Two different situations, two different sentences: the vendored tools
+      // were asked first (the normal path now) or only after our own reader
+      // came back empty.
+      result.note = t(ext.source === 'primary' ? 'note_mnv_external_primary' : 'note_mnv_external_analysis', lang, params);
     } else if ((toolKey === 'mnv' || toolKey === 'mnv2') && toolResult?.runtimeEngine) {
       // The MoonVeil CLI dumps the VM by running the submission under
       // luau. That is a different claim from a static reconstruction, and the

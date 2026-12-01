@@ -56,12 +56,24 @@ test('one adapter reaches the archive, and it loads nothing out of it', () => {
     .filter(file => file.endsWith('.js'))
     .filter(file => /MoonVeil\/external|moonveil-2\.1\.0|axom-moonveil/.test(fs.readFileSync(file, 'utf8')))
     .map(file => path.relative(bot, file).split(path.sep).join('/'));
-  // `i18n.js` names the folder inside a sentence a user reads. That is a
-  // citation, not a path this code opens; the adapter below is the only loader.
-  assert.deepEqual(mentioned, ['i18n.js', 'moonveil-v2/external-analysis.js']);
-  const adapter = fs.readFileSync(path.join(bot, 'moonveil-v2', 'external-analysis.js'), 'utf8');
-  for (const line of adapter.split('\n').filter(item => /require\(/.test(item))) {
-    assert.doesNotMatch(line, /external|moonveil-2\.1\.0|axom-moonveil/, line);
+  // Three files may name the folder, and each one only in words or in a rendered
+  // sentence: `.mnv`'s header comment says where the reader lives, the reply text
+  // says where a delivered file came from, and the adapter resolves the path.
+  // None of them opens a file inside the tree.
+  assert.deepEqual(mentioned, ['i18n.js', 'moonveil-v1/luauvmp.js', 'moonveil-v2/external-analysis.js']);
+
+  // Only the adapter may resolve the directory, and nothing anywhere may require
+  // a file from inside the archive.
+  const resolvers = walk(bot)
+    .filter(file => file.endsWith('.js'))
+    .filter(file => /path\.join\([^)]*'external'/.test(fs.readFileSync(file, 'utf8')))
+    .map(file => path.relative(bot, file).split(path.sep).join('/'));
+  assert.deepEqual(resolvers, ['moonveil-v2/external-analysis.js']);
+  for (const file of walk(bot).filter(item => item.endsWith('.js'))) {
+    for (const line of fs.readFileSync(file, 'utf8').split('\n').filter(item => /require\(/.test(item))) {
+      assert.doesNotMatch(line, /'(?:[^']*\/)?(?:moonveil-2\.1\.0|axom-moonveil)[^']*'/,
+        `${path.basename(file)} must not require the archive: ${line}`);
+    }
   }
 });
 

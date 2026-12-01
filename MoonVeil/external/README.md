@@ -3,18 +3,22 @@
 Two third-party MoonVeil projects, kept **verbatim**. Every file here is
 upstream's, unmodified, and reviewed as such. Since 2026-11-16 one adapter
 (`DiscordBot/src/moonveil-v2/external-analysis.js`) runs the two analyzers as
-separate processes, as a fallback reader — nothing is imported from this tree,
-and no file here is edited.
+separate processes, as the first reader for a MoonVeil upload — nothing is
+imported from this tree, and no file here is edited.
 
 ## How the bot uses them
 
-Our own MoonVeil path needs a `luau` interpreter, and for 1.x a built CLI. When
-that path answers "I cannot read this", `.mnv` / `.mnv2` can instead ask these
-two, which are static and need no Lua VM. Two independent switches:
+`.mnv` and `.mnv2` ask **these two first**. They are static — no Lua VM, nothing
+executed — and axom exports a readable candidate for the `v1.`/`2.` families, so a
+MoonVeil upload is answered with a candidate a person can read instead of our
+register dump. Our own reader (which proves a delivery by running it) is asked
+when these produce no candidate; its result is what carries the behavioural proof.
+Switches:
 
 | switch | meaning |
 | --- | --- |
-| `MOONVEIL_EXTERNAL_ANALYSIS=1` | allows the fallback to run (off by default in a checkout; set in the image) |
+| `MOONVEIL_EXTERNAL_ANALYSIS=1` | allows the vendored tools to run (off by default in a checkout; set in the image) |
+| `MOONVEIL_PRIMARY_TOOLS=0` | puts our own reader first again, with the vendored tools as the fallback |
 | `MOONVEIL_PYTHON` / `MOONVEIL_AXOM_PYTHON` | which interpreter to use |
 | `MOONVEIL_AXOM_PYTHONPATH` | where axom's pinned dependencies live |
 
@@ -38,8 +42,9 @@ Two things the wiring refuses to blur:
   opcode handlers) is delivered as a comments-only file, so what arrives holds no
   Lua at all. Its own report says `universal_decompiler: false`; so does the file.
 
-When the fallback is disabled, has no interpreter, or no tool claims the build,
-the original refusal is what the user sees — never a downgraded silence.
+When the vendored tools are disabled, have no interpreter, or no tool claims the
+build, our own reader answers as it did before; when it too has nothing, its
+original refusal is what the user sees — never a downgraded silence.
 
 | directory | upstream | commit | licence |
 | --- | --- | --- | --- |
