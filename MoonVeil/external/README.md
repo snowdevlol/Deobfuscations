@@ -45,8 +45,8 @@ What a delivered file holds:
 
 Attribution for both projects lives where it is required and where it can be
 checked: their own `LICENSE` files, this README, and the pinned commits. It is not
-stamped into a user's output file. The reply still says which tool answered and
-what it reported, because that is a claim about the file the user is holding.
+stamped into a user's output file, and neither is the reply: it names the MoonVeil
+build that was read and how far the delivered file can be trusted, nothing more.
 
 When the vendored tools are disabled, have no interpreter, or no tool claims the
 build, our own reader answers as it did before; when it too has nothing, its

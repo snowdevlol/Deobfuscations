@@ -290,6 +290,18 @@ test('for a 2.0.12-beta upload the delivered answer is axom, not the machine dum
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('the reply is two lines, and names nobody', () => {
+  const { t } = require('../src/i18n');
+  for (const key of ['note_mnv_external_primary', 'note_mnv_external_analysis']) {
+    const text = t(key, 'en', { version: '2.0.26', what: 'a partial candidate — expect gaps' });
+    assert.ok(text.length <= 200, `${key} stays short (${text.length} chars)`);
+    assert.doesNotMatch(text, /axom|nonition|third-party|vendored|MoonVeil\/external|commit/i, key);
+  }
+  // Both branches of the delivery sentence, too.
+  assert.doesNotMatch(t('note_mnv_external_candidate', 'en'), /axom|tool|banner/i);
+  assert.doesNotMatch(t('note_mnv_external_comments', 'en'), /axom|tool|banner/i);
+});
+
 test('the delivered catalogue is the one that is documented', () => {
   const rows = external.catalogue();
   assert.deepEqual(rows.map(row => row.id), ['moonveil21', 'axom']);
