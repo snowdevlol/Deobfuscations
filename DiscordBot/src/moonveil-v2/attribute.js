@@ -222,6 +222,16 @@ function readBody(body, options = {}) {
       env.set(target, right);
     });
   }
+  // Every register the expression names carries its own offset, reads included:
+  // `R(m.A - 2) = R(m.B - 54)..R(m.C - 57)` is three operands and three offsets.
+  // A slot that arrives without a subtraction is a slot holding a value, not a
+  // register, and is not given an offset it never had.
+  if (expression) {
+    for (const match of expression.matchAll(/m\.([A-Z])(?:\s*-\s*(\d+))?/g)) {
+      const [, letter, offset] = match;
+      if (offset !== undefined) biases.set(letter, Number(offset));
+    }
+  }
   return { expression, jump, reads: [...reads].sort(), biases: Object.fromEntries([...biases].sort()) };
 }
 

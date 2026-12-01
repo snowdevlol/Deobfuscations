@@ -73,7 +73,7 @@ test('an action body is read as the expression it performs', () => {
   // `d[r]` is read with the *old* `r` (Lua reads the whole right-hand side
   // before it writes any target) — otherwise this says R(m.E)[m.E].
   assert.equal(reading.expression, 'R(m.A - 11) = R(m.B - 38)[m.E]');
-  assert.deepEqual(reading.biases, { A: 11 });
+  assert.deepEqual(reading.biases, { A: 11, B: 38 }, 'the read carries its offset too');
   assert.deepEqual(reading.reads, ['m.A', 'm.B', 'm.E']);
 });
 
@@ -109,11 +109,14 @@ test('on 2.0.12 the same reader measures the build\'s per-opcode bias', { skip: 
   assert.match(ops.get(73).meaning, /^R\(r\) = s\(/, 'CALL');
 
   // The bias belongs to the opcode, not to the slot: the same slot A arrives
-  // with a different offset for each opcode, which is why no number is copied.
-  assert.equal(ops.get(16).biases.A, 2);
-  assert.equal(ops.get(62).biases.A, 11);
-  assert.equal(ops.get(70).biases.A, 7);
-  assert.equal(ops.get(109).biases.A, 42);
+  // with a different offset for each opcode, and every operand carries its own.
+  // This is the map an emitter rule for this build has to be written against.
+  assert.deepEqual(ops.get(16).biases, { A: 2, B: 54, C: 57 }, 'CONCAT: three operands, three offsets');
+  assert.deepEqual(ops.get(62).biases, { A: 11, B: 38 }, 'GETTABLE: A and B, and the key comes from a slot');
+  assert.deepEqual(ops.get(70).biases, { A: 7 }, 'GETGLOBAL: A only, the constant is not a register');
+  assert.deepEqual(ops.get(109).biases, { A: 42, B: 25 }, 'MOVE: both operands');
+  // A slot with no subtraction holds a value, and is not given an offset.
+  assert.equal(ops.get(83).biases.E, undefined);
 
   // What is not read is not guessed: an opcode either has one action or none.
   for (const entry of report.opcodes) {
