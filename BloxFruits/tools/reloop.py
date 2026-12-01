@@ -264,95 +264,117 @@ class Emitter:
         return True
 
 
-def expand_paths(graph, entry):
-    """Emit an acyclic graph by walking every path (shared code is duplicated)."""
-    out = []
-    budget = [0]
-
-    def walk(node, indent, depth):
-        if depth > 400:
-            raise Unsupported("depth")
-        if budget[0] > 200000:
-            raise Unsupported("size")
-        block = graph.blocks[node]
-        pad = "  " * indent
-        for stmt in block["stmts"]:
-            out.append(pad + stmt)
-            budget[0] += 1
-        term = block["term"]
-        if term[0] == "ret":
-            if term[1]:
-                out.append(pad + term[1])
-            return
-        if term[0] in ("jump", "goto"):
-            walk(term[1], indent, depth + 1)
-            return
-        cond, a, b = term[1], term[2], term[3]
-        out.append(pad + "if " + cond + " then")
-        walk(a, indent + 1, depth + 1)
-        out.append(pad + "else")
-        walk(b, indent + 1, depth + 1)
-        out.append(pad + "end")
-
-    walk(entry, 0, 0)
-    return out
+def loop_info(graph, entry):
+    """Map loop header -> (body nodes, unique exit target or None)."""
+    dom = dominators(graph, entry)
+    headers = {}
+    for n in graph.blocks:
+        for succ in graph.succ(n):
+            if succ in graph.blocks and succ in dom[n] and succ != n:
+                body = {m for m in graph.blocks if succ in dom[m]}
+                exits = {t for m in body for t in graph.succ(m) if t not in body}
+                if len(exits) > 1:
+                    continue
+                headers[succ] = (body, next(iter(exits)) if exits else None)
+    return dom, headers
 
 
 def structure(graph, entry):
-    dom = dominators(graph, entry)
+    dom, headers = loop_info(graph, entry)
     exits = [n for n, b in graph.blocks.items() if b["term"][0] == "ret"]
     if not exits:
         raise Unsupported("no exit")
     pdom = postdominators(graph, exits)
+    out = []
+    emitted = set()
 
-    back = []
-    for n in graph.blocks:
-        for s in graph.succ(n):
-            if s in graph.blocks and s in dom[n] and s != n:
-                back.append((n, s))
-    if not back and False:
-        return expand_paths(graph, entry)
-    headers = {s for _, s in back}
-    if len(headers) > 1:
-        raise Unsupported("nested loops")
-    if graph.preds(entry):
-        raise Unsupported("entry has predecessors")
+    def back_edge(src, dst):
+        return dst in dom[src] and dst != src
 
-    em = Emitter(graph, dom, pdom)
+    def join_of(node):
+        candidates = pdom[node] - {node}
+        if not candidates:
+            return None
+        return max(candidates, key=lambda c: len(pdom[c]))
 
-    if headers:
-        header = headers.pop()
-        loop_nodes = {n for n in graph.blocks if header in dom[n]}
-        pre = []
-        node = entry
-        while node != header:
-            if node in em.emitted:
-                raise Unsupported("pre loop revisit")
-            em.emitted.add(node)
+    def emit_loop(header, indent):
+        body, after = headers[header]
+        pad = "  " * indent
+        out.append(pad + "while true do")
+        emitted.add(header)
+        emit(header, indent + 1, None, header, body)
+        out.append(pad + "end")
+        return after
+
+    def emit(node, indent, stop, loop_header=None, loop_nodes=None):
+        pad = "  " * indent
+        while node is not None and node != stop:
+            if node in emitted:
+                raise Unsupported("revisit %s" % node)
+            if node in headers and node != loop_header and (loop_nodes is None or node in loop_nodes):
+                emitted.add(node)
+                after = emit_loop(node, indent)
+                if after is None:
+                    raise Unsupported("loop without exit")
+                if after == stop:
+                    return
+                node = after
+                continue
+            emitted.add(node)
             block = graph.blocks[node]
             for stmt in block["stmts"]:
-                em.out.append(stmt)
+                out.append(pad + stmt)
             term = block["term"]
-            if term[0] not in ("jump", "goto"):
-                raise Unsupported("branch before loop")
-            node = term[1]
-        em.out.append("while true do")
-        em.emitted.add(header)
-        em.region(header, 1, None, header, loop_nodes)
-        em.out.append("end")
-        after = [s for n in loop_nodes for s in graph.succ(n) if s not in loop_nodes]
-        after = [a for a in after if a in graph.blocks]
-        if after:
-            target = after[0]
-            if len(set(after)) != 1:
-                raise Unsupported("multiple loop exits")
-            em.region(target, 0, None)
-    else:
-        em.region(entry, 0, None)
 
-    if len(em.emitted) != len(graph.blocks):
+            if term[0] == "ret":
+                if term[1]:
+                    out.append(pad + term[1])
+                return
+
+            if term[0] in ("jump", "goto"):
+                nxt = term[1]
+                if nxt == stop:
+                    return
+                if loop_nodes is not None and nxt not in loop_nodes:
+                    out.append(pad + "break")
+                    return
+                if nxt == loop_header:
+                    out.append(pad + "continue")
+                    return
+                node = nxt
+                continue
+
+            cond, a, b = term[1], term[2], term[3]
+            join = join_of(node)
+            out.append(pad + "if " + cond + " then")
+            for branch, keyword in ((a, "if"), (b, "else")):
+                if keyword == "else":
+                    out.append(pad + "else")
+                if loop_nodes is not None and branch not in loop_nodes:
+                    out.append(pad + "  break")
+                    continue
+                if join is not None and branch == join:
+                    continue
+                emit(branch, indent + 1, join, loop_header, loop_nodes)
+            out.append(pad + "end")
+            if join is None:
+                return
+            if join == stop:
+                return
+            node = join
+        return
+
+    emit(entry, 0, None)
+    reachable, stack = set(), [entry]
+    while stack:
+        cur = stack.pop()
+        if cur in reachable:
+            continue
+        reachable.add(cur)
+        stack.extend(graph.succ(cur))
+    if not reachable <= emitted:
         raise Unsupported("unreached blocks")
-    return em.out
+    return out
 
 
 def structure_proto(decls, states, entry):
@@ -363,7 +385,6 @@ def structure_proto(decls, states, entry):
         start = graph.add([], ("goto", None))
         entries[sid] = start
         state_of[sid] = start
-    # second pass: lower bodies now that every state has a block
     for sid, body in states.items():
         items, _ = parse_items(body, 0, 0)
         first = lower(items, graph, None, state_of)
