@@ -520,6 +520,7 @@ function userError(error, lang) {
     return t('err_mnv_v2_not_lifted', resolvedLang, { version: error?.detail || '2.x', why });
   }
   if (code === 'MNV_RUNTIME_DISABLED') return t('err_mnv_runtime_disabled', resolvedLang);
+  if (code === 'MNV_INPUT_NO_CODE') return t('err_mnv_input_no_code', resolvedLang);
   if (code === 'MNV_V2_NOT_READ') {
     const why = error?.pass
       ? `${error.pass}${error.reason && error.reason !== error.pass ? ` (${error.reason})` : ''}`

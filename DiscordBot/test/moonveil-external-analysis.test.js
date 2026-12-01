@@ -330,6 +330,49 @@ test("the built-in reader's own measurement is carried into the report", () => {
   assert.match(rendered, /stopped at: LIFT_VERSION_INCOMPLETE/);
 });
 
+test('the pipeline\'s fixed stub is never delivered as someone\'s source', () => {
+  // This is the shape that reached a user: axom exports a canned banner for an
+  // input it considers code-free, and that banner — not the upload — came back as
+  // the deobfuscated file.
+  const stub = '--[[\n\ndeobfuscated by Axomic moonveil deobfuscator\n\nour yt channel : https://youtube.com/@axos0022\n\nour discord server : https://discord.gg/Sps39CydcZ\n\n]]\n\nprint(\'hi, this is skid vm WITH antitamper/safeEnv\')\nprint(\'~ brought to you by discord.gg/25ms ~\')\n';
+  const tool = {
+    tool: 'axom',
+    label: external.TOOLS.axom.label,
+    licence: external.TOOLS.axom.licence,
+    commit: external.TOOLS.axom.commit,
+    upstream: external.TOOLS.axom.upstream,
+    version: '2.0.26',
+    status: 'analysis',
+    report: { status: 'no_executable_input', exportedStatus: 'exported_noop', noExecutableCode: true, strings: [] },
+    warnings: [],
+  };
+  assert.equal(external.hasNoExecutableCode({ version: '2.0.26', tools: [tool], skipped: [], candidate: null }), true);
+  assert.equal(external.hasNoExecutableCode({ version: '2.0.26', tools: [{ ...tool, report: { ...tool.report, noExecutableCode: false } }], skipped: [], candidate: null }), false);
+  const rendered = external.render({ version: '2.0.26', tools: [tool], skipped: [], candidate: null });
+  assert.doesNotMatch(rendered, /skid vm|25ms/);
+  assert.match(rendered, /no executable code/);
+});
+
+test('a comment-only upload is refused, not answered with a stub', {
+  skip: !(python && axomPython),
+}, async () => {
+  const dir = tmp();
+  const input = path.join(dir, 'comments.lua');
+  const output = path.join(dir, 'out.lua');
+  // The loop that produced the stub: a delivered report fed back in as if it
+  // were an upload. It carries a MoonVeil version in a comment and no code.
+  fs.writeFileSync(input, '-- This File Deobfuscation With Arena Devs.\n-- MoonVeil 2.1.0 read statically. Comments only.\n');
+  await assert.rejects(
+    runVmp('mnv2', input, output, {
+      env: { MOONVEIL_EXTERNAL_ANALYSIS: '1', MOONVEIL_AXOM_PYTHON: axomPython },
+      externalTimeoutMs: 120000,
+    }),
+    error => error.code === 'MNV_INPUT_NO_CODE',
+  );
+  assert.equal(fs.existsSync(output), false, 'no stub is written');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('the reply is two lines, and names nobody', () => {
   const { t } = require('../src/i18n');
   for (const key of ['note_mnv_external_primary', 'note_mnv_external_analysis']) {
