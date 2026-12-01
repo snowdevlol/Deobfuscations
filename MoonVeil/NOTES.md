@@ -1153,3 +1153,26 @@ and the log was taken with a direct run because `luau-sandbox`'s error handler
 fails on this chunk with `attempt to index nil with 'traceback'`. The second is a
 fault in the wrapper and is recorded as one — running member files unsandboxed is
 not the fix.
+
+### The cleaner, and why it proves itself
+
+`DiscordBot/src/moonveil-v2/simplify.js` shortens a program without changing it:
+
+    node src/moonveil-v2/simplify.js unrolled.lua --out short.lua
+
+Two folds, both from shapes a call log leaves behind. Runs of `print(n)` counting
+up by one become `for __i = a, b do print(__i) end`; runs of `print(k, "c")`
+counting from one, whose characters spell a word, become a walk over that word.
+Three is the floor for both: two calls cost as many lines as the loop that would
+replace them.
+
+Nothing is accepted on trust. Every rewrite is run against the text it came from
+and kept only if the output and the exit status match; otherwise the input comes
+back unchanged with `proved: false`. Two more guards: a program that already uses
+`__i` or `__w` is never touched, and an expression is not a literal count, so it
+ends a run instead of extending it.
+
+Tested on the samples as well as on synthetic ones: all five `.lua` sample files
+come back byte for byte, because none of them still has an unrolled run in it. The
+proof is what makes that safe to say — the files that could be shortened are the
+ones whose folds still print the same sixteen lines.
