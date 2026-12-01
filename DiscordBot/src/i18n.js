@@ -492,6 +492,7 @@ const translations = {
     note_mnv_external_candidate: 'a partial candidate — expect gaps',
     note_mnv_external_candidate_complete: 'a candidate',
     note_mnv_external_comments: 'analysis only — it contains no Lua',
+    note_mnv_external_no_candidate: 'MoonVeil {version} read statically. The attached file is analysis only — comments, no Lua code.',
     status_mnv_v2_source: 'Source recovered. The MoonVeil {version} program was read instruction by instruction and written back out as Lua: the loops, the table literals and the calls are the program\'s own, with no dispatcher, register file or handler states left in it. It was proved by running it: the delivered file prints exactly what the upload printed. {naming}',
     err_input_unreachable: 'The input could not be downloaded: the request never reached the host ({code}). That is a network failure on the way to the file, not a problem with the file itself, and nothing was analysed. Try again in a moment.',
     err_input_empty: 'The host returned an empty body, so there was nothing to analyse. An expiring link is the usual cause; upload the file itself instead.',

@@ -2349,12 +2349,12 @@ async function handleMessage(message) {
       const ext = toolResult.externalAnalysis;
       result.reviewWarning = true;
       result.engine = ext.version && ext.version !== 'unbannered' ? `MoonVeil ${ext.version}` : 'MoonVeil';
-      result.note = t(ext.source === 'primary' ? 'note_mnv_external_primary' : 'note_mnv_external_analysis', lang, {
-        version: ext.version || 'unbannered',
-        what: ext.candidate
-          ? t(ext.candidate.complete ? 'note_mnv_external_candidate_complete' : 'note_mnv_external_candidate', lang)
-          : t('note_mnv_external_comments', lang),
-      });
+      result.note = ext.candidate
+        ? t(ext.source === 'primary' ? 'note_mnv_external_primary' : 'note_mnv_external_analysis', lang, {
+            version: ext.version || 'unbannered',
+            what: t(ext.candidate.complete ? 'note_mnv_external_candidate_complete' : 'note_mnv_external_candidate', lang),
+          })
+        : t('note_mnv_external_no_candidate', lang, { version: ext.version || 'unbannered' });
     } else if ((toolKey === 'mnv' || toolKey === 'mnv2') && toolResult?.runtimeEngine) {
       // The MoonVeil CLI dumps the VM by running the submission under
       // luau. That is a different claim from a static reconstruction, and the
