@@ -68,6 +68,16 @@ function parseCommand(content) {
   // Informational commands: they never download, execute or decode anything.
   if (/^\.ping\s*$/i.test(text)) return { kind: 'ping' };
   if (/^\.status\s*$/i.test(text)) return { kind: 'status' };
+  // `.dev on|off|status` parks the whole bot for everyone but its owner. It is
+  // the one command that must keep working while it is on, so it is parsed like
+  // any other and the handler decides who may use it.
+  const dev = /^\.dev(?:\s+([\s\S]*))?$/i.exec(text);
+  if (dev) {
+    const action = String(dev[1] || '').trim().toLowerCase();
+    if (!action) return { kind: 'dev', action: 'status' };
+    if (!['on', 'off', 'status'].includes(action)) return { kind: 'dev', action, error: true };
+    return { kind: 'dev', action };
+  }
   // `.guard status|reset [@member]` is the administrator's view of the abuse
   // guard: it can lift a permanent block, so it is checked by the handler.
   const guard = /^\.guard(?:\s+([\s\S]*))?$/i.exec(text);

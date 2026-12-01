@@ -13,6 +13,7 @@ const {
 } = require('discord.js');
 const config = require('./config');
 const { HELP, TOOLS, parseCommand, resolveInputChoice } = require('./commands');
+const { createDevMode } = require('./dev-mode');
 const { fetchReplySource } = require('./reply-source');
 const { extractFromHar, listUrls } = require('./har-capture');
 const { downloadFromUrl, fetchRobloxUrl, validateFilename } = require('./download');
@@ -33,6 +34,7 @@ const { syncEmojiMap, watchEmojiChanges } = require('./emoji-autosync');
 const { getUserLanguage, setUserLanguage } = require('./database');
 const { createAccessStore, parseAccessCommand } = require('./access-control');
 const accessStore = createAccessStore();
+const devMode = createDevMode();
 const attachmentMonitor = createDeletedAttachmentMonitor({guildId:config.guildId, userId:config.monitoredUserId,
   isEnabled: () => accessStore.isMonitorEnabled()});
 const { textMessage } = require('./v2');
@@ -1062,6 +1064,18 @@ async function handleObfuscatorSelection(interaction) {
     await interaction.reply(textMessage(t('detect_select_owner', pending.lang), {ephemeral: true}));
     return true;
   }
+  // A button is a command: while the bot is parked, the picker answers with the
+  // same notice a typed command gets instead of starting an engine.
+  try {
+    const paused = devMode.pausedFor(interaction.user?.id, config.ownerId);
+    if (paused) {
+      clearTimeout(pending.timer); pendingSelections.delete(token);
+      await interaction.reply(textMessage(t('maintenance_paused', pending.lang), {ephemeral: true}));
+      return true;
+    }
+  } catch {
+    // An unreadable state file must not take the picker down with it.
+  }
   try {
     if (interaction.user.id !== config.ownerId && accessStore.status(interaction.user.id).bannedUntil) {
       clearTimeout(pending.timer); pendingSelections.delete(token);
@@ -1136,7 +1150,8 @@ async function handleMessage(message) {
   const accessCommand = parseAccessCommand(content);
   const monitorCommand = /^\.(unmonitoring|monitoring)\s*$/i.exec(content);
   // Ignore ordinary chat, but enforce bans for every recognized bot command.
-  if (accessCommand || monitorCommand || LEG_COMMAND.test(content) || parseCommand(content) || /^\.(?:set-up|update|cd)\b/i.test(content)) {
+  const recognized = Boolean(accessCommand || monitorCommand || LEG_COMMAND.test(content) || parseCommand(content) || /^\.(?:set-up|update|cd)\b/i.test(content));
+  if (recognized) {
     try {
       if (message.author.id !== config.ownerId && accessStore.status(message.author.id).bannedUntil) {
         await safeReply(message, textMessage('You are temporarily banned from using this bot.'));
@@ -1158,6 +1173,19 @@ async function handleMessage(message) {
         await safeReply(message, guardBlockedNotice(guardState, message, getUserLanguage(message.author.id)));
         return;
       }
+    }
+    // `.dev on` parks the bot: a recognised command from anyone but the owner is
+    // answered with the notice and stops here, before any download, engine or
+    // queue slot is touched. The owner keeps working, because the same switch is
+    // how the bot is brought back.
+    let paused = null;
+    try { paused = devMode.pausedFor(message.author.id, config.ownerId); }
+    catch { console.warn('Development-mode state could not be read; commands continue until it is restored.'); }
+    if (paused) {
+      await safeReply(message, textMessage(t('maintenance_paused', getUserLanguage(message.author.id), {
+        since: Math.floor(paused.since / 1000),
+      })));
+      return;
     }
   }
   if (monitorCommand) {
@@ -1325,6 +1353,28 @@ async function handleMessage(message) {
 
   if (parsed.kind === 'status') {
     await safeReply(message, cardMessage(buildStatusContainer(buildStatusReport(), lang, t)));
+    return;
+  }
+
+  // ---- .dev on|off|status - the bot-wide pause ----
+  if (parsed.kind === 'dev') {
+    if (message.author.id !== config.ownerId) { await sendError(message, t('dev_owner_only', lang), lang); return; }
+    if (parsed.error) { await sendError(message, t('dev_usage', lang), lang); return; }
+    try {
+      if (parsed.action === 'status') {
+        const state = devMode.status();
+        await safeReply(message, textMessage(state.enabled
+          ? t('dev_status_on', lang, { by: state.by || 'unknown', since: Math.floor(state.since / 1000) })
+          : t('dev_status_off', lang)));
+        return;
+      }
+      const state = devMode.set(parsed.action === 'on', message.author.id);
+      await safeReply(message, textMessage(state.enabled
+        ? t('dev_enabled', lang, { since: Math.floor(state.since / 1000) })
+        : t('dev_disabled', lang)));
+    } catch (error) {
+      await safeReply(message, textMessage(accessFailure(error)));
+    }
     return;
   }
 

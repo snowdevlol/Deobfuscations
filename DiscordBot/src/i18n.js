@@ -324,7 +324,18 @@ const translations = {
     status_snv_decoded: 'The decoder text the sandbox observed is attached separately ({bytes} bytes). It is a prefix of a larger stream, not recovered source, and must not be executed.',
     help_cmd_ping: '`.ping` — Gateway heartbeat, how long this reply took, uptime, and how busy the single worker is. It runs no engine and reads no file.',
     help_cmd_status: '`.status` — Which engines answer, which answer with known gaps, and which are still in development in this deployment. Reads the checkout only; runs no engine.',
+    help_cmd_dev: '`.dev on` / `.dev off` / `.dev status` — Owner only. `on` parks the bot: every command from anyone else is answered with a maintenance notice and no engine runs. `off` serves everyone again. `status` says which way it is and who switched it.',
     help_cmd_guard: '`.guard status [@member]` / `.guard reset @member` — Administrators: see the abuse guard or lift it. Accounts that flood the bot, probe the parser, fetch unsafe addresses or upload hostile code get a 5-minute command block, then 30 minutes, then a permanent one.',
+    // `.dev on|off` — the operator's switch that parks the bot. The notice a
+    // member sees is written in both languages: it is the one message that must
+    // not be a puzzle to whoever sent a command during maintenance.
+    dev_owner_only: 'Only the bot owner can change development mode.',
+    dev_usage: 'Usage: `.dev on` (pause for everyone else), `.dev off` (serve again), `.dev status`.',
+    dev_enabled: 'Development mode is **on**: every command from anyone other than the owner is answered with the maintenance notice. `.dev off` restores service.',
+    dev_disabled: 'Development mode is **off**. Commands are served normally again.',
+    dev_status_on: 'Development mode is **on** — paused since <t:{since}:F>, switched on by `{by}`. `.dev off` restores service.',
+    dev_status_off: 'Development mode is **off**: commands are served normally.',
+    maintenance_paused: 'The bot is paused for maintenance, so this command was not run. Please try again later.\nالبوت متوقف للصيانة مؤقتًا، لذلك لم يُنفَّذ الأمر. جرّبه لاحقًا.',
     guard_admin_only: 'Only the bot owner or server administrators can manage the abuse guard.',
     guard_usage: 'Usage: `.guard status [@member]` or `.guard reset @member`.',
     guard_reason_unknown: 'abusive behaviour',
