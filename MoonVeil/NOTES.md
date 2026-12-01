@@ -975,7 +975,19 @@ measures, and that is `R3 = R1` — the counter grouping would have called op 10
 constant load, whose operand list is a single number and a string.
 
 So the four dispatched opcodes that write no register (48, 73, 96, 216) still
-have no operands read: their bodies are calls, tests and closes, and the slots
-they read are set by leaves that the dispatcher grouping mixes with the rest of
-the program. Reading them needs a per-dispatch boundary this build does not
-print yet — not another grouping of the same lines.
+have no operands read by that grouping — their bodies are calls, tests and
+closes, and the slots they read are set by leaves the dispatcher grouping mixes
+with the rest of the program.
+
+**The boundary that does work is the fetch.** This build advances its pointer
+inside the action (`j = j + s`), so a pointer printed with a state is already the
+next instruction. The fetch is the single state that reads the instruction its
+pointer names (`m = g[j]`), so a marker printed there — `print("B")` at that
+state's body — is a boundary per instruction, and the dispatch line right after
+it names the instruction that starts. Measured on the sample: 23 dispatches
+become 23 paths, one per instruction, instead of one 130-state path per decode.
+
+Both groupings agree on everything that was already known (op 16 CONCAT, 62
+GETTABLE, 70 GETGLOBAL, 83 a constant load, 109 MOVE, 126 GETGLOBAL, 73 CALL),
+which is the check that the boundary is a boundary and not a shift: the same
+seven bodies come out of 130-state paths and out of 35–60 state ones.

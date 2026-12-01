@@ -237,16 +237,23 @@ function readBody(body, options = {}) {
 
 /** Every dispatch, with the states that ran while it was current. */
 function pathsOf(stdout) {
+  // Grouped by the fetch marker when the trace carries one: `B` is printed where
+  // the machine reads the instruction its pointer names, so the states after it
+  // belong to that instruction, and the two extra columns name which one.
   const paths = [];
   let current = null;
+  let boundary = false;
   for (const line of String(stdout).split('\n')) {
     const parts = line.split('\t');
-    // `P` opens one dispatch: index of the instruction, then the opcode. That
-    // print is the boundary that works — see NOTES: the instruction counter is
-    // bumped at the *next* dispatch, so grouping by it shifts every action by
-    // one instruction (measured: op 83 then reads GETTABLE's body, which is 62's).
-    if (parts[0] === 'P') { current = { opcode: Number(parts[3]), index: Number(parts[2]), states: [] }; paths.push(current); continue; }
-    if (parts[0] === 'H' && current) current.states.push({ id: parts[1], number: parts[2] });
+    // `B` closes the instruction that was running; the dispatch line right after
+    // it names the one that takes its place.
+    if (parts[0] === 'B') { current = null; boundary = true; continue; }
+    if (parts[0] === 'P') {
+      if (boundary) { current = { opcode: Number(parts[3]), index: Number(parts[2]), states: [] }; paths.push(current); boundary = false; }
+      continue;
+    }
+    if (parts[0] !== 'H') continue;
+    if (current) current.states.push({ id: parts[1], number: parts[2] });
   }
   return paths;
 }
