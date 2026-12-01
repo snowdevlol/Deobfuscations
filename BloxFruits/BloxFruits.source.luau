@@ -2851,3 +2851,570 @@ _G.QuantumOnyx.openTradeHub = openTradeHub
 _G.QuantumOnyx.tradeHub = tradeHub
 _G.QuantumOnyx.settingsScreen = settingsScreen
 _G.QuantumOnyx.tradeState = TRADE_STATE
+
+local function tweenTo(position, speed)
+	local root = getRoot()
+	if not root or not position then
+		return
+	end
+
+	local distance = (root.Position - position).Magnitude
+	local tween = TweenService:Create(root, TweenInfo.new(distance / (speed or 120), Enum.EasingStyle.Linear), { CFrame = CFrame.new(position) })
+	tween:Play()
+	tween.Completed:Wait()
+end
+
+local function dashTo(position)
+	local root = getRoot()
+	if not root or not position then
+		return
+	end
+
+	local force = Instance.new("BodyVelocity")
+	force.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+	force.Velocity = (position - root.Position).Unit * 180
+	force.Parent = root
+	task.delay(0.25, function()
+		force:Destroy()
+	end)
+end
+
+local function walkTo(position, timeout)
+	local humanoid = getHumanoid()
+	local root = getRoot()
+	if not humanoid or not root or not position then
+		return
+	end
+
+	local start = tick()
+	humanoid:MoveTo(position)
+	while (root.Position - position).Magnitude > 6 do
+		if tick() - start > (timeout or 15) then
+			break
+		end
+		task.wait(0.1)
+	end
+end
+
+local function isNear(position, range)
+	local root = getRoot()
+	return root ~= nil and (root.Position - position).Magnitude <= (range or 10)
+end
+
+local Webhook = {
+	url = "",
+	queue = {},
+	sending = false,
+	rate = 1.5,
+}
+
+function Webhook.set(url)
+	Webhook.url = url or ""
+end
+
+function Webhook.push(title, description, color)
+	if Webhook.url == "" then
+		return
+	end
+	table.insert(Webhook.queue, {
+		embeds = {
+			{
+				title = tostring(title),
+				description = tostring(description),
+				color = color or 3447003,
+				footer = { text = CONFIG.TITLE .. " · " .. LocalPlayer.Name .. " · " .. string.sub(game.JobId, 1, 8) },
+				timestamp = DateTime.now():ToIsoDate(),
+			},
+		},
+	})
+end
+
+local function webhookLoop()
+	while task.wait(Webhook.rate) do
+		if Webhook.sending or #Webhook.queue == 0 or Webhook.url == "" then
+			continue
+		end
+
+		Webhook.sending = true
+		local payload = table.remove(Webhook.queue, 1)
+		pcall(function()
+			request({
+				Url = Webhook.url,
+				Method = "POST",
+				Headers = { ["Content-Type"] = "application/json" },
+				Body = HttpService:JSONEncode(payload),
+			})
+		end)
+		Webhook.sending = false
+	end
+end
+
+local NotificationQueue = {}
+
+local function pushNotification(title, text, duration)
+	table.insert(NotificationQueue, { title = title, text = text, duration = duration or 3 })
+end
+
+local function notificationLoop()
+	while task.wait(0.8) do
+		if #NotificationQueue == 0 then
+			continue
+		end
+		local entry = table.remove(NotificationQueue, 1)
+		notify(entry.title, entry.text, entry.duration)
+	end
+end
+
+local SAVE_SLOTS = { "slot1", "slot2", "slot3" }
+
+local function saveSlot(slot)
+	local name = "QuantumOnyx_" .. tostring(slot) .. ".json"
+	pcall(function()
+		if writefile then
+			writefile(name, HttpService:JSONEncode(Settings))
+			return true
+		end
+	end)
+	return name
+end
+
+local function loadSlot(slot)
+	local name = "QuantumOnyx_" .. tostring(slot) .. ".json"
+	pcall(function()
+		if isfile and isfile(name) and readfile then
+			local data = HttpService:JSONDecode(readfile(name))
+			for key, value in pairs(data) do
+				if Settings[key] ~= nil then
+					Settings[key] = value
+				end
+			end
+		end
+	end)
+	return name
+end
+
+local function deleteSlot(slot)
+	local name = "QuantumOnyx_" .. tostring(slot) .. ".json"
+	pcall(function()
+		if delfile then
+			delfile(name)
+		end
+	end)
+end
+
+local API = {
+	cache = {},
+}
+
+function API.call(endpoint, payload)
+	local body = HttpService:JSONEncode(payload or {})
+	local ok, response = pcall(function()
+		return request({
+			Url = CONFIG.API_URL .. endpoint,
+			Method = "POST",
+			Headers = {
+				["Content-Type"] = "application/json",
+				["X-Api-Key"] = CONFIG.API_KEY,
+				["X-Item-Key"] = CONFIG.ITEM_KEY,
+			},
+			Body = body,
+		})
+	end)
+
+	if not ok or not response then
+		return nil, "request failed"
+	end
+
+	local decodedOk, decoded = pcall(function()
+		return HttpService:JSONDecode(response.Body)
+	end)
+	if not decodedOk then
+		return nil, "bad response"
+	end
+	return decoded, nil
+end
+
+local function keyCheck(key)
+	if not key or key == "" then
+		return false, "no key"
+	end
+
+	if API.cache[key] then
+		return API.cache[key].valid, API.cache[key].reason
+	end
+
+	local data, err = API.call("/v1/license/verify", {
+		key = key,
+		hwid = game:GetService("RbxAnalyticsService"):GetClientId(),
+		place = game.PlaceId,
+	})
+	if not data then
+		return false, err or "no response"
+	end
+
+	API.cache[key] = { valid = data.valid == true, reason = data.reason or "" }
+	return API.cache[key].valid, API.cache[key].reason
+end
+
+local function requireKey()
+	local key = getgenv().QuantumOnyxKey
+	local valid, reason = keyCheck(key)
+	if not valid then
+		warn("[Quantum Onyx] licence: " .. tostring(reason))
+	end
+	return valid
+end
+
+local function masteryLoop()
+	while task.wait(1) do
+		if not Settings.AutoMasterySwords or not isAlive() then
+			continue
+		end
+		local target = nearestEnemy(40)
+		if target then
+			equipBestSword()
+			fastAttack()
+		end
+	end
+end
+
+local function statsLoop()
+	while task.wait(2) do
+		if not Settings.AutoStats then
+			continue
+		end
+		local points = Data:FindFirstChild("Points")
+		if points and points.Value > 0 then
+			setStat(Settings.StatTarget)
+		end
+	end
+end
+
+local function bossFarmLoop()
+	while task.wait(1) do
+		if not (Settings.AutoFarmBoss or Settings.AutoKillAllBosses) or not isAlive() then
+			continue
+		end
+
+		local boss = nil
+		if Settings.AutoKillAllBosses then
+			for _, name in ipairs(BOSSES) do
+				boss = bossByName(name)
+				if boss then
+					break
+				end
+			end
+		else
+			boss = bossByName(Settings.BossList or "")
+		end
+
+		if boss then
+			bossQuest(boss.Name)
+			local bossRoot = boss:FindFirstChild("HumanoidRootPart")
+			local root = getRoot()
+			if bossRoot and root and distance(root, bossRoot) > 15 then
+				root.CFrame = bossRoot.CFrame * CFrame.new(0, 8, 8)
+			else
+				fastAttack()
+				autoAttack()
+				skillCombo()
+			end
+		end
+	end
+end
+
+local function webhookHooks()
+	task.spawn(function()
+		local lastLevel = Level.Value
+		while task.wait(1) do
+			if Level.Value ~= lastLevel then
+				Webhook.push("Level up", string.format("%s -> %s", lastLevel, Level.Value))
+				lastLevel = Level.Value
+			end
+		end
+	end)
+end
+
+task.spawn(webhookLoop)
+task.spawn(notificationLoop)
+task.spawn(masteryLoop)
+task.spawn(statsLoop)
+task.spawn(bossFarmLoop)
+webhookHooks()
+
+_G.QuantumOnyx.Webhook = Webhook
+_G.QuantumOnyx.pushNotification = pushNotification
+_G.QuantumOnyx.saveSlot = saveSlot
+_G.QuantumOnyx.loadSlot = loadSlot
+_G.QuantumOnyx.deleteSlot = deleteSlot
+_G.QuantumOnyx.keyCheck = keyCheck
+_G.QuantumOnyx.requireKey = requireKey
+_G.QuantumOnyx.tweenTo = tweenTo
+_G.QuantumOnyx.dashTo = dashTo
+_G.QuantumOnyx.walkTo = walkTo
+_G.QuantumOnyx.isNear = isNear
+_G.QuantumOnyx.api = API
+
+local SECRET_QUESTS = {
+	{ npc = "TalkTrevor", quest = "TrevorQuest", reward = "Trevor" },
+	{ npc = "RichSon", quest = "RichSonQuest", reward = "RichSon" },
+	{ npc = "EliteHunter", quest = "EliteHunter", reward = "Elite" },
+	{ npc = "CakePrinceSpawner", quest = "CakePrince", reward = "Cake Prince" },
+	{ npc = "gravestoneEvent", quest = "GravestoneEvent", reward = "Gravestone" },
+	{ npc = "CyborgTrainer", quest = "CyborgTrial", reward = "Cyborg" },
+}
+
+local function runSecretQuest(entry)
+	local npc = NPCManager:FindFirstChild(entry.npc)
+	if not npc then
+		return false
+	end
+
+	if npc.PrimaryPart then
+		teleport(npc.PrimaryPart.CFrame + Vector3.new(0, 3, 0))
+		wait(0.5)
+	end
+
+	commF("RequestQuest", entry.npc)
+	wait(1)
+	commF("AcceptQuests", entry.quest)
+	Webhook.push("Secret quest", entry.reward)
+	return true
+end
+
+local function secretQuestLoop()
+	while task.wait(5) do
+		if not Settings.AutoCompleteSecretQuests or not isAlive() then
+			continue
+		end
+		for _, entry in ipairs(SECRET_QUESTS) do
+			if runSecretQuest(entry) then
+				break
+			end
+		end
+	end
+end
+
+local RAID_STAGES = {
+	"Stage 1", "Stage 2", "Stage 3", "Stage 4", "Stage 5",
+}
+
+local RAID_STATE = { stage = 0, active = false }
+
+local function beginRaid()
+	if RAID_STATE.active then
+		return
+	end
+	RAID_STATE.active = true
+	RAID_STATE.stage = 0
+
+	local chip = findToolByName("Microchip")
+	if not chip then
+		commF("Buy", "Microchip")
+		wait(1.5)
+	end
+
+	commF("Raid", "Start")
+	wait(2)
+	Webhook.push("Raid", "started")
+end
+
+local function raidStageStep()
+	if not RAID_STATE.active then
+		return
+	end
+
+	RAID_STATE.stage = RAID_STATE.stage + 1
+	local stage = RAID_STAGES[RAID_STATE.stage]
+	if not stage then
+		RAID_STATE.active = false
+		return
+	end
+
+	for _, enemy in ipairs(getEnemies()) do
+		local humanoid = enemy:FindFirstChildOfClass("Humanoid")
+		local target = enemy:FindFirstChild("HumanoidRootPart")
+		if humanoid and humanoid.Health > 0 and target then
+			local root = getRoot()
+			if root and distance(root, target) > 12 then
+				root.CFrame = target.CFrame * CFrame.new(0, 8, 8)
+			else
+				fastAttack()
+				autoAttack()
+				skillCombo()
+			end
+		end
+	end
+end
+
+local function raidLoop()
+	while task.wait(1) do
+		if not (Settings.AutoFactoryRaid or Settings.RaidAuto) or not isAlive() then
+			continue
+		end
+		if not RAID_STATE.active then
+			beginRaid()
+		else
+			raidStageStep()
+		end
+	end
+end
+
+local EVENTS = {
+	Kitsune = { model = "KitsuneIsland", remote = "KitsuneStart", reward = "Kitsune Fruit" },
+	CastleRaid = { model = "CastleRaid", remote = "CastleRaidStart", reward = "Castle Raid" },
+	Prehistoric = { model = "PrehistoricIsland", remote = "PrehistoricStart", reward = "Prehistoric" },
+	Factory = { model = "FactoryRaid", remote = "FactoryStart", reward = "Factory Raid" },
+	BlueMoon = { model = "BlueMoon", remote = "BlueMoonStart", reward = "Blue Moon" },
+}
+
+local function runEvent(name)
+	local event = EVENTS[name]
+	if not event then
+		return false
+	end
+
+	local model = Workspace:FindFirstChild(event.model) or Map:FindFirstChild(event.model)
+	if not model then
+		return false
+	end
+
+	local target = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart")
+	if target then
+		teleport(target.CFrame + Vector3.new(0, 10, 0))
+		wait(1)
+	end
+
+	commF(event.remote)
+	Webhook.push("Event", event.reward)
+	return true
+end
+
+local function eventLoop()
+	while task.wait(3) do
+		if not isAlive() then
+			continue
+		end
+		if Settings.AutoTeleportKitsune then
+			runEvent("Kitsune")
+		end
+		if Settings.AutoFactoryRaid then
+			runEvent("Factory")
+		end
+		if Settings.AutoPrehistoric then
+			runEvent("Prehistoric")
+		end
+		if Settings.AutoCastleRaid then
+			runEvent("CastleRaid")
+		end
+		if Settings.AutoBlueMoon then
+			runEvent("BlueMoon")
+		end
+	end
+end
+
+local HUMANIZE = {
+	enabled = true,
+	min = 0.02,
+	max = 0.14,
+}
+
+local function humanDelay()
+	if not HUMANIZE.enabled then
+		return
+	end
+	task.wait(HUMANIZE.min + math.random() * (HUMANIZE.max - HUMANIZE.min))
+end
+
+local function humanClick()
+	humanDelay()
+	VirtualUser:CaptureController()
+	VirtualUser:ClickButton1(Vector2.new(0, 0))
+end
+
+local MASTER_GROUPS = {
+	farm = {
+		"AutoFarmLevel", "AutoAttack", "FastAttack", "AutoAttackGun", "AutoSkill",
+		"AutoChest", "AutoFindMirageIsland", "BoatProtect", "AutoBoatSail",
+	},
+	fruit = { "AutoRollFruit", "AutoStoreFruit", "FruitCheck" },
+	boss = { "AutoFarmBoss", "AutoKillAllBosses", "GetBossQuest" },
+	fish = { "AutoFish", "AutoSeaBeast" },
+	visual = { "ESPPlayer", "ChestESP", "FruitESP", "IslandESP" },
+}
+
+local function masterToggle(group, value)
+	local keys = MASTER_GROUPS[group]
+	if not keys then
+		return
+	end
+	for _, key in ipairs(keys) do
+		Settings[key] = value
+	end
+	notify("Auto " .. group, tostring(value), 2)
+end
+
+local function autoEverything()
+	masterToggle("farm", true)
+	masterToggle("fruit", true)
+	masterToggle("boss", true)
+	masterToggle("fish", true)
+	masterToggle("visual", true)
+	Settings.AutoStats = true
+	Settings.AutoBuyChip = true
+	Settings.AutoSetSpawnPoint = true
+	notify("Auto Everything", "all features enabled", 4)
+	Webhook.push("Auto Everything", "enabled")
+end
+
+local function stopEverything()
+	for _, group in pairs(MASTER_GROUPS) do
+		for _, key in ipairs(group) do
+			Settings[key] = false
+		end
+	end
+	Settings.AutoStats = false
+	Settings.AutoBuyChip = false
+	notify("Auto Everything", "all features disabled", 4)
+end
+
+local function cleanupHooks()
+	if _G.QuantumOnyxCleanup then
+		_G.QuantumOnyxCleanup()
+	end
+	_G.QuantumOnyxCleanup = function()
+		clearESPTags()
+		clearHighlight()
+		notify("Quantum Onyx", "cleaned up", 3)
+	end
+end
+
+task.spawn(secretQuestLoop)
+task.spawn(raidLoop)
+task.spawn(eventLoop)
+cleanupHooks()
+
+_G.QuantumOnyx.masterToggle = masterToggle
+_G.QuantumOnyx.autoEverything = autoEverything
+_G.QuantumOnyx.stopEverything = stopEverything
+_G.QuantumOnyx.runEvent = runEvent
+_G.QuantumOnyx.beginRaid = beginRaid
+_G.QuantumOnyx.raidState = RAID_STATE
+_G.QuantumOnyx.humanize = HUMANIZE
+_G.QuantumOnyx.humanClick = humanClick
+_G.QuantumOnyx.secretQuests = SECRET_QUESTS
+_G.QuantumOnyx.events = EVENTS
+
+local started = os.time()
+
+task.spawn(function()
+	while task.wait(60) do
+		local minutes = math.floor((os.time() - started) / 60)
+		hud()
+		if minutes > 0 and minutes % 30 == 0 then
+			Webhook.push("Session", string.format("%d minutes uptime, level %s", minutes, tostring(Level.Value)))
+		end
+	end
+end)
+
+notify("Quantum Onyx", "v" .. CONFIG.VERSION:gsub("[^%d%.]", "") .. " ready", 5)
