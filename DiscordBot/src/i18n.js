@@ -489,6 +489,8 @@ const translations = {
     // parser.
     note_mnv_external_primary: 'MoonVeil {version} read statically. The attached file is {what}. Unverified: do not run it as the original program.',
     note_mnv_external_analysis: 'MoonVeil {version} read statically, after the built-in reader declined. The attached file is {what}.',
+    note_mnv_external_verified: 'MoonVeil {version} read statically. The attached file was run against your upload: it prints exactly the same thing and exits the same way.',
+    note_mnv_external_differs: 'MoonVeil {version} read statically. The attached file is a partial candidate — run against your upload, it does not print the same thing, so treat it as a lead, not as your program.',
     note_mnv_external_candidate: 'a partial candidate — expect gaps',
     note_mnv_external_candidate_complete: 'a candidate',
     note_mnv_external_comments: 'analysis only — it contains no Lua',
