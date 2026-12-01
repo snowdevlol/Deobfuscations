@@ -1018,3 +1018,17 @@ That leaves the table itself. Ten opcodes are measured, fifteen were never
 dispatched by this sample, and the emitter rules for the ten are not written —
 so `.mnv2` still refuses 2.0.12 rather than emitting a program that covers one
 sample and calls itself a lift.
+
+### The artifact that ships for 2.0.12
+
+`MoonVeil/samples/2.0.12-beta-2b82cbb0937dffba.deob.lua` is committed beside
+the upload, and it is the machine — strings folded, boxes collapsed, dispatch
+flattened from a tree into a chain — not source. The one claim it makes is the
+one a test proves: it runs exactly like the upload, same 16 lines, same exit
+status.
+
+It is not the lift, and the reply still refuses the lift. Shipping the machine
+beside the upload is what makes the difference checkable by anyone: the two files
+that a `.lua` delivery is *not* allowed to be confused with are both here, and
+`2.0.5-beta-d08ee75a.source.lua` sits next to them as the thing a real lift looks
+like.

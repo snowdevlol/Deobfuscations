@@ -27,6 +27,7 @@ const engine = require('../src/moonveil-engine');
 
 const samples = path.join(__dirname, '..', '..', 'MoonVeil', 'samples');
 const build12 = path.join(samples, '2.0.12-beta-2b82cbb0937dffba.upload.lua');
+const deob12 = path.join(samples, '2.0.12-beta-2b82cbb0937dffba.deob.lua');
 const build05 = path.join(samples, '2.0.5-beta-d08ee75a.deob.lua');
 const LUAU = process.env.LUAU_BIN || 'luau';
 const hasLuau = !spawnSync(LUAU, ['--version'], { encoding: 'utf8', timeout: 10000 }).error;
@@ -268,4 +269,23 @@ test('2.0.12: op 73 builds a function into the register it names', { skip: !hasL
     // this a closure and not a call.
     assert.match(String(after.get(String(register))), /^function:/, `closure at ${closure.index} writes r${register}`);
   }
+});
+
+// The deobfuscation that is committed for this build, and what it claims.
+//
+// It is the machine with its strings folded, its boxes collapsed and its
+// dispatch flattened — not source. The claim it makes is exactly one: it runs
+// like the upload. That claim is cheap to check and is checked here, because a
+// committed artifact that stops matching its input is worse than no artifact.
+test('2.0.12: the committed deobfuscation runs exactly like the upload', { skip: !hasLuau || !fs.existsSync(build12) || !fs.existsSync(deob12) }, () => {
+  const run = file => spawnSync(LUAU, [file], { encoding: 'utf8', timeout: 60000 });
+  const upload = run(build12);
+  const deob = run(deob12);
+  assert.equal(deob.status, upload.status, 'same exit status');
+  assert.equal(deob.stdout, upload.stdout, 'same output');
+  assert.equal(upload.stdout.split('\n').filter(Boolean).length, 16, 'the 16 lines the program prints');
+  // And it is a machine, not source: the dispatch is still there as a chain.
+  const text = fs.readFileSync(deob12, 'utf8');
+  assert.match(text, /MoonVeil|if b < \d+ then/);
+  assert.ok(!/^for i = 1, 10 do$/m.test(text), 'this is not the lifted program');
 });
