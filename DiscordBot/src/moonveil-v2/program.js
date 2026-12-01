@@ -882,6 +882,7 @@ function dump(file, options = {}) {
 
 /** Everything the probe printed, read back into instructions. */
 function readProbe(stdout, decoder) {
+  const slotKeys = new Set(decoder.slots.map(String));
   const orders = new Map();
   const decoded = new Map();
   const instructions = [];
@@ -902,7 +903,17 @@ function readProbe(stdout, decoder) {
       pending = { opcode: Number(parts[1]), shape: Number(parts[2]), slots: [] };
       continue;
     }
-    if (parts[0] === 'O' && pending) { pending.slots.push(parts[1]); continue; }
+    if (parts[0] === 'O' && pending) {
+      // One store per operand per decode: a decoder that stores a key it has
+      // already stored is re-running a state, and a store of a key that is not
+      // one of this decoder's slots is not an operand at all. Without both
+      // rules a build whose decoders share a floor reports hundreds of operands
+      // for one instruction, and every rule written against that is nonsense.
+      const key = String(parts[1]);
+      if (!slotKeys.has(key) || pending.slots.includes(key)) continue;
+      pending.slots.push(key);
+      continue;
+    }
     if (parts[0] === 'G') {
       const body = parts[1];
       const index = Number(parts[2]);
