@@ -45,18 +45,24 @@ const BUILDS = {
     measured: 'by running it, seven action bodies of the ten opcodes one run dispatches',
     // The shapes are known and the offsets are measured per opcode; the emitter
     // rules are not, so this is not a table the emitter may read.
-    // The shapes, not the names, are what was measured. `73`'s body is
-    // `R(r) = s(t, u)`, which is the body 2.0.5 calls CLOSURE (29 and 99) — it
-    // is not a call, and 2.0.5's own CALL writes no register either, so this
-    // build's call is still unnamed.
+    // The shapes, not the names, are what was measured, and every register an
+    // instruction names is stored as `register + offset`. `unbias` is that
+    // offset per operand position, measured — the closure's A is 59 because the
+    // instruction at index 1 stores its function in r1 from a raw 60, and the
+    // one at index 70 stores it in r5 from a raw 64.
     actions: {
       16: 'CONCAT', 62: 'GETTABLE', 70: 'GETGLOBAL', 73: 'CLOSURE',
-      83: 'LOADK', 109: 'MOVE', 126: 'GETGLOBAL',
+      83: 'LOADK', 109: 'MOVE', 126: 'GETGLOBAL', 216: 'CALL',
     },
+    // No emitter table, and not because the registers are unknown: the call was
+    // found by the register file. Op 216 reads a register that holds a function,
+    // and its raw first operand is 22, 25 and 20 where those registers are 3, 6
+    // and 1 — so A is `raw - 19`; its second operand is 24 or 25 against one and
+    // two arguments, so B is `raw - 22`; its third is 65 with no results, so C is
+    // `raw - 64`. What is missing is the rest of the machine: fifteen opcodes were
+    // never dispatched, so a table written today would cover one program.
     ops: {},
-    // `48, 96, 216` write no register at all; the other fifteen opcodes the
-    // machine holds have not been observed.
-    why: 'fifteen of the opcodes this machine holds were never dispatched by the sample, and four of the ten that were (48, 73, 96, 216) write no register, so their operand offsets are still unmeasured',
+    why: 'fifteen of the opcodes this machine holds were never dispatched by the sample, and the emitter rules for the ten it does dispatch are not written',
   },
 };
 
@@ -124,7 +130,7 @@ function tableFor(version, opcodes = []) {
   if (!profile) {
     throw refusal('LIFT_VERSION_UNMEASURED', `no rule table has been measured for ${key || 'this build'}; the tables of another build cannot be applied to it`, { detail: key || null });
   }
-  if (!profile.complete) {
+  if (!profile.complete && !profile.experimental) {
     const missing = opcodes.find(opcode => !profile.ops[opcode]) ?? null;
     throw refusal('LIFT_VERSION_INCOMPLETE', `${profile.label}: ${profile.measured} — the emitter has a rule for ${Object.keys(profile.ops).length} of the ${opcodes.length} opcodes this program uses, and ${profile.why}`, { detail: profile.label, opcode: missing });
   }

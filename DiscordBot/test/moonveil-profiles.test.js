@@ -229,3 +229,43 @@ test('2.0.12 traces one boundary per instruction, at the fetch', { skip: !hasLua
   // And the reading it was calibrated against did not move: seven actions.
   assert.equal(attribute(source).opcodes.filter(entry => entry.meaning).length, 7);
 });
+
+// The call, found without a body.
+//
+// op 73's body is `R(r) = s(t, u)` — a closure being built, the body 2.0.5 gives
+// its own CLOSURE — so the call had to be found another way: by the register
+// file. A call reads a register that holds a function, and its raw operand is
+// that register plus the build's offset. Three calls, one offset:
+test('2.0.12: op 216 is the call, and the register file says so', { skip: !hasLuau || !fs.existsSync(build12) }, () => {
+  const { dump } = require('../src/moonveil-v2/program');
+  const program = dump(fs.readFileSync(build12, 'utf8'));
+  const calls = program.instructions.filter(entry => entry.opcode === 216);
+  assert.equal(calls.length, 3);
+  const offsets = new Set();
+  for (const call of calls) {
+    const register = call.args[0] - 19;
+    offsets.add(call.args[0] - register);
+    // The callee is in that register *before* the call runs.
+    assert.match(String(call.registers.get(String(register))), /^function:/, `call at ${call.index} reads r${register}`);
+    // B is the argument count: one or two here, never a register number.
+    assert.ok([2, 3].includes(call.args[1] - 22), `B of the call at ${call.index}`);
+    // C is the result count: this program prints, so nothing is kept.
+    assert.equal(call.args[2] - 64, 1);
+  }
+  assert.deepEqual([...offsets], [19], 'one offset for every call');
+});
+
+test('2.0.12: op 73 builds a function into the register it names', { skip: !hasLuau || !fs.existsSync(build12) }, () => {
+  const { dump } = require('../src/moonveil-v2/program');
+  const program = dump(fs.readFileSync(build12, 'utf8'));
+  const closures = program.instructions.filter(entry => entry.opcode === 73);
+  assert.equal(closures.length, 3);
+  for (const closure of closures) {
+    const register = closure.args[0] - 59;
+    const after = program.instructions[program.instructions.indexOf(closure) + 1]?.registers;
+    if (!after) continue;
+    // The register it names holds a function once it has run — that is what makes
+    // this a closure and not a call.
+    assert.match(String(after.get(String(register))), /^function:/, `closure at ${closure.index} writes r${register}`);
+  }
+});

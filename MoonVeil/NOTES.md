@@ -992,3 +992,29 @@ GETTABLE, 70 GETGLOBAL, 83 a constant load, 109 MOVE, 126 GETGLOBAL, 73's
 `R(r) = s(t, u)`),
 which is the check that the boundary is a boundary and not a shift: the same
 seven bodies come out of 130-state paths and out of 35–60 state ones.
+
+### The call, found by the register file
+
+op 73's body is `R(r) = s(t, u)`, and that is the body 2.0.5 gives CLOSURE, not a
+call: 2.0.5's own CALL writes no register at all. So the call in this build had
+to be found without a body, and the register file is enough. A call reads a
+register that holds a function, so its raw operand minus the build's offset has
+to be a register with a function in it:
+
+| call | raw A | register holding the callee | offset |
+| --- | --- | --- | --- |
+| index 3 | 22 | r3 | 19 |
+| index 73 | 25 | r6 | 19 |
+| index 4 | 20 | r1 | 19 |
+
+One offset for all three, and the same check names the rest of the instruction:
+B is `raw - 22` and comes out 2 or 3 against one and two arguments, C is
+`raw - 64` and comes out 1 against a program that prints and keeps nothing. The
+same method settles the closure: op 73's `raw - 59` is a register that holds a
+function *after* it runs (raw 60 → r1, raw 64 → r5), which is what a closure does
+and what a call does not.
+
+That leaves the table itself. Ten opcodes are measured, fifteen were never
+dispatched by this sample, and the emitter rules for the ten are not written —
+so `.mnv2` still refuses 2.0.12 rather than emitting a program that covers one
+sample and calls itself a lift.
