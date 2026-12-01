@@ -47,14 +47,22 @@ test('the vendored MoonVeil deobfuscators are byte for byte what upstream publis
   }
 });
 
-test('neither vendored tree is wired into the bot', () => {
-  // Nothing under DiscordBot/ may name a path inside the archive: it is a
-  // reference to read, not a dependency to load.
+test('one adapter reaches the archive, and it loads nothing out of it', () => {
+  // The archive is a reference, not a dependency. Exactly one module may name a
+  // path into it — the fallback adapter, which runs the tools as processes — and
+  // that module must not `require` anything from inside the tree.
   const bot = path.join(__dirname, '..', 'src');
-  const offenders = walk(bot)
+  const mentioned = walk(bot)
     .filter(file => file.endsWith('.js'))
-    .filter(file => /MoonVeil\/external|moonveil-2\.1\.0|axom-moonveil/.test(fs.readFileSync(file, 'utf8')));
-  assert.deepEqual(offenders, []);
+    .filter(file => /MoonVeil\/external|moonveil-2\.1\.0|axom-moonveil/.test(fs.readFileSync(file, 'utf8')))
+    .map(file => path.relative(bot, file).split(path.sep).join('/'));
+  // `i18n.js` names the folder inside a sentence a user reads. That is a
+  // citation, not a path this code opens; the adapter below is the only loader.
+  assert.deepEqual(mentioned, ['i18n.js', 'moonveil-v2/external-analysis.js']);
+  const adapter = fs.readFileSync(path.join(bot, 'moonveil-v2', 'external-analysis.js'), 'utf8');
+  for (const line of adapter.split('\n').filter(item => /require\(/.test(item))) {
+    assert.doesNotMatch(line, /external|moonveil-2\.1\.0|axom-moonveil/, line);
+  }
 });
 
 test('each vendored tree keeps its own licence', () => {

@@ -1,0 +1,216 @@
+'use strict';
+
+// Two third-party MoonVeil projects are vendored under MoonVeil/external/ and
+// wired in as a fallback reader. These tests pin the two things that make that
+// wiring honest: which builds each tool actually accepts, and that whatever it
+// produces is delivered as theirs — a candidate behind a banner, an analysis as
+// comments with no Lua in it at all.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+
+const external = require('../src/moonveil-v2/external-analysis');
+const { runVmp } = require('../src/moonveil-v1/luauvmp');
+
+const archive = path.join(__dirname, '..', '..', 'MoonVeil', 'external');
+const sample210 = path.join(archive, 'moonveil-2.1.0', 'samples', 'sample_6.obfuscated.lua');
+const sample226 = path.join(archive, 'axom-moonveil-deobfuscator', 'samples', '2.0.26', '1c063e429950c5ff.lua');
+const hasSample = fs.existsSync(sample210) && fs.existsSync(sample226);
+
+// 3.10 is the floor both projects declare; an older interpreter would make the
+// end-to-end test fail for a reason that is not the code's fault.
+const python = (() => {
+  const probe = spawnSync('python3', ['-c', 'import sys;print("%d.%d" % sys.version_info[:2])'], { encoding: 'utf8' });
+  if (probe.status !== 0) return null;
+  const [major, minor] = probe.stdout.trim().split('.').map(Number);
+  return major > 3 || (major === 3 && minor >= 10) ? probe.stdout.trim() : null;
+})();
+
+function tmp() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'mnv-ext-test-'));
+}
+
+test('each tool is offered exactly the builds it was measured on', () => {
+  // Nonition's extractor refuses any head that is not `MoonVeil 2.1.0`; axom
+  // branches on the family, so it takes every v1. and 2. build it has samples
+  // for and nothing else.
+  assert.deepEqual(external.toolsFor('2.1.0'), ['moonveil21', 'axom']);
+  assert.deepEqual(external.toolsFor('2.0.12-beta'), ['axom']);
+  assert.deepEqual(external.toolsFor('2.0.5-beta'), ['axom']);
+  assert.deepEqual(external.toolsFor('2.0.26'), ['axom']);
+  assert.deepEqual(external.toolsFor('v1.0.5'), ['axom']);
+  assert.deepEqual(external.toolsFor('v1.4.5'), ['axom']);
+  // Neither project is a Luraph tool, and neither guesses at a build it cannot
+  // name: an unbannered file reaches no tool at all.
+  assert.deepEqual(external.toolsFor('14.7'), []);
+  assert.deepEqual(external.toolsFor('2.x'), []);
+  assert.deepEqual(external.toolsFor(null), []);
+});
+
+test('the claimed build is read the way the tools read it', () => {
+  assert.equal(external.claimedVersion('--[[ generated using MoonVeil 2.1.0 ]]'), '2.1.0');
+  assert.equal(external.claimedVersion('-- Obfuscated using MoonVeil Obfuscator v1.4.5\nreturn'), 'v1.4.5');
+  assert.equal(external.claimedVersion('-- MoonVeil 2.0.12-beta'), '2.0.12-beta');
+  // Luraph carries its own banner and is not a MoonVeil build.
+  assert.equal(external.claimedVersion('-- Luraph v14.7 protected'), null);
+  assert.equal(external.claimedVersion('return({}):H()'), null);
+});
+
+test('both tools are vendored, and nothing is imported out of the archive', () => {
+  for (const id of external.ORDER) {
+    const tool = external.TOOLS[id];
+    assert.ok(fs.existsSync(tool.dir), `${id} is vendored`);
+    assert.ok(fs.existsSync(tool.licencePath), `${id} keeps its licence`);
+    assert.match(tool.licence, /MIT/);
+    assert.match(tool.commit, /^[0-9a-f]{40}$/);
+  }
+  // The archive is data, not a dependency: no `require` may point into it.
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'moonveil-v2', 'external-analysis.js'), 'utf8');
+  for (const line of source.split('\n').filter(item => /require\(/.test(item))) {
+    assert.doesNotMatch(line, /external|moonveil-2\.1\.0|axom/, line);
+  }
+});
+
+test('the fallback is opt-in, and a disabled fallback says so', async () => {
+  assert.equal(external.enabled({}), false);
+  assert.equal(external.enabled({ MOONVEIL_EXTERNAL_ANALYSIS: '1' }), true);
+  await assert.rejects(
+    external.analyse('moonveil21', hasSample ? sample210 : __filename, { env: {}, version: '2.1.0' }),
+    error => error.code === 'EXT_DISABLED',
+  );
+});
+
+test('a build no tool claims is refused before anything is spawned', async () => {
+  await assert.rejects(
+    external.analyse('moonveil21', hasSample ? sample226 : __filename, {
+      env: { MOONVEIL_EXTERNAL_ANALYSIS: '1' }, version: '2.0.26',
+    }),
+    error => error.code === 'EXT_UNSUPPORTED_VERSION' && error.tool === 'moonveil21',
+  );
+  // And a missing interpreter is named, not guessed at.
+  const state = await external.availability({ MOONVEIL_PYTHON: path.join(os.tmpdir(), 'no-such-python') });
+  for (const id of external.ORDER) assert.equal(state[id].reason, 'no-python', id);
+});
+
+test('an interpreter too old to run either project is refused as too old', async () => {
+  const fake = path.join(tmp(), 'python3');
+  fs.writeFileSync(fake, '#!/bin/sh\necho 3.8\n', { mode: 0o755 });
+  const state = await external.availability({ MOONVEIL_PYTHON: fake });
+  assert.equal(state.moonveil21.reason, 'python-too-old');
+  assert.equal(state.axom.reason, 'python-too-old');
+});
+
+test('the 2.1.0 analyzer is run for real, and delivered as comments only', { skip: !(python && hasSample) }, async () => {
+  const dir = tmp();
+  const output = path.join(dir, 'out.lua');
+  const advised = await external.advise(sample210, {
+    env: { MOONVEIL_EXTERNAL_ANALYSIS: '1' }, tools: ['moonveil21'], timeoutMs: 120000,
+  });
+  assert.equal(advised.version, '2.1.0');
+  assert.equal(advised.tools.length, 1);
+  const [ran] = advised.tools;
+  assert.equal(ran.status, 'analysis');
+  // The numbers are the tool's own report, not a summary this module invented.
+  assert.equal(ran.report.header, 'MoonVeil 2.1.0');
+  assert.equal(ran.report.universalDecompiler, false);
+  assert.ok(ran.report.constantsDecoded > 0);
+  assert.equal(advised.candidate, null, 'an analysis bundle is not a candidate');
+
+  await external.deliver(advised, output, { inputPath: sample210 });
+  const text = fs.readFileSync(output, 'utf8');
+  assert.match(text, /Nonition\/MoonveilDeobfuscator/);
+  assert.match(text, /NOT this bot's own reading/);
+  assert.match(text, /NOT proved to behave like the upload/);
+  // Comments only: a file delivered as analysis must contain no Lua at all.
+  for (const line of text.split('\n').filter(Boolean)) {
+    assert.match(line, /^--/, `analysis output is comment-only: ${line}`);
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a candidate is delivered behind a banner that names its author', () => {
+  const rendered = external.render({
+    version: '2.0.12-beta',
+    tools: [{
+      tool: 'axom',
+      label: external.TOOLS.axom.label,
+      upstream: external.TOOLS.axom.upstream,
+      commit: external.TOOLS.axom.commit,
+      licence: external.TOOLS.axom.licence,
+      version: '2.0.12-beta',
+      status: 'candidate',
+      report: { status: 'partial', detectedVersion: '2.0.12-beta', recoveryComplete: false, equivalenceProven: false, syntaxValid: true },
+      warnings: ['Third-party candidate'],
+    }],
+    skipped: [],
+    candidate: { tool: 'axom', text: 'print("candidate")', filename: 'x.deobf.txt', complete: false },
+  });
+  assert.match(rendered, /axom0022\/moonveil-deobfuscator-byaxom/);
+  assert.match(rendered, /recovery_complete: false/);
+  assert.match(rendered, /equivalence_proven: false/);
+  assert.match(rendered, /NOT proved to behave like the upload/);
+  assert.match(rendered, /Candidate follows/);
+  assert.ok(rendered.trimEnd().endsWith('print("candidate")'), 'the candidate text is kept as the tool wrote it');
+  assert.ok(rendered.startsWith('-- MoonVeil fallback analysis'), 'the banner comes first');
+});
+
+test('the fallback never overwrites the upload', async () => {
+  const advised = { version: '2.1.0', tools: [], skipped: [], candidate: null };
+  await assert.rejects(
+    external.deliver(advised, sample210, { inputPath: sample210 }),
+    error => error.code === 'EXT_OUTPUT_CONFLICT',
+  );
+});
+
+test('.mnv rethrows its own refusal when the fallback is off or has nothing', async () => {
+  const dir = tmp();
+  const output = path.join(dir, 'out.lua');
+  const input = hasSample ? sample210 : path.join(dir, 'missing.lua');
+  // No flag: the runtime's own answer is the answer.
+  await assert.rejects(
+    runVmp('mnv2', input, output, { env: {} }),
+    error => error.code === 'MNV_RUNTIME_DISABLED',
+  );
+  assert.equal(fs.existsSync(output), false, 'a refusal writes nothing');
+  // Flag on, but no interpreter to run anything: still the runtime's answer.
+  await assert.rejects(
+    runVmp('mnv2', input, output, {
+      env: { MOONVEIL_EXTERNAL_ANALYSIS: '1', MOONVEIL_PYTHON: path.join(dir, 'no-python') },
+    }),
+    error => error.code === 'MNV_RUNTIME_DISABLED',
+  );
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('.mnv falls back to the vendored analyzer instead of refusing outright', { skip: !(python && hasSample) }, async () => {
+  const dir = tmp();
+  const output = path.join(dir, 'out.lua');
+  const result = await runVmp('mnv2', sample210, output, {
+    env: { MOONVEIL_EXTERNAL_ANALYSIS: '1', MOONVEIL_PYTHON: 'python3' },
+    externalTools: ['moonveil21'],
+    externalTimeoutMs: 120000,
+  });
+  // Flagged as an inspection, never as a reading of our own.
+  assert.equal(result.inspectionOnly, true);
+  assert.equal(result.externalAnalysis.cause, 'MNV_RUNTIME_DISABLED');
+  assert.equal(result.externalAnalysis.version, '2.1.0');
+  assert.deepEqual(result.externalAnalysis.tools.map(item => item.tool), ['moonveil21']);
+  const text = fs.readFileSync(output, 'utf8');
+  assert.match(text, /comments only/);
+  for (const line of text.split('\n').filter(Boolean)) assert.match(line, /^--/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('the delivered catalogue is the one that is documented', () => {
+  const rows = external.catalogue();
+  assert.deepEqual(rows.map(row => row.id), ['moonveil21', 'axom']);
+  assert.deepEqual(rows.map(row => row.versions), ['2.1.0', 'v1.x, 2.x']);
+  // The archive README is what a reader will check these against.
+  const readme = fs.readFileSync(path.join(archive, 'README.md'), 'utf8');
+  assert.match(readme, /f2fcc68bae5b9cfbab92cd58a722db3eabccdf50/);
+  assert.match(readme, /518e8546d341d26e42e423e8ea4f64a46dc4405a/);
+});

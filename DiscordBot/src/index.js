@@ -2331,6 +2331,35 @@ async function handleMessage(message) {
       result.note = t(note.key, lang, note.params);
       // The command is a hint: say which reader actually ran when they differ.
       if (v2.routed) result.note = `${t('note_mnv_routed_v2', lang)} ${result.note}`;
+    } else if ((toolKey === 'mnv' || toolKey === 'mnv2') && toolResult?.externalAnalysis) {
+      // Our own reader produced nothing, so two vendored third-party projects
+      // were asked instead. Their answer is labelled as theirs: the reply must
+      // not read as "this bot deobfuscated it".
+      const ext = toolResult.externalAnalysis;
+      result.reviewWarning = true;
+      result.engine = ext.tools.length === 1 ? ext.tools[0].label : 'Vendored MoonVeil analyzers';
+      const cause = {
+        MNV_RUNTIME_UNAVAILABLE: 'no `luau` interpreter is installed on this host',
+        MNV_V2_NOT_READ: 'its 2.x reader could not read this build',
+        MNV_V2_NOT_LIFTED: 'its lift did not hold up when it was run',
+      }[ext.cause] || 'the built-in reader was unavailable';
+      // Its own measurement is not thrown away: "opcode 109 has no rule yet" is
+      // a better sentence than "the reader could not read it".
+      const measured = typeof ext.builtin?.reason === 'string' && ext.builtin.reason
+        ? ` (${ext.builtin.reason.replace(/[{}]/g, '').slice(0, 80)})`
+        : '';
+      result.note = t('note_mnv_external_analysis', lang, {
+        cause: `${cause}${measured}`,
+        version: ext.version || 'unbannered',
+        tools: ext.tools.map(item => `${item.label} — ${item.report?.status ?? item.status}`).join('; '),
+        skipped: ext.skipped.length
+          ? ` ${t('note_mnv_external_skipped', lang, { list: ext.skipped.map(item => `${item.tool} (${item.detail})`).join('; ') })}`
+          : '',
+        delivery: ext.candidate ? t('note_mnv_external_candidate', lang) : t('note_mnv_external_comments', lang),
+        verdict: ext.candidate && ext.candidate.complete
+          ? t('note_mnv_external_complete', lang)
+          : t('note_mnv_external_incomplete', lang),
+      });
     } else if ((toolKey === 'mnv' || toolKey === 'mnv2') && toolResult?.runtimeEngine) {
       // The MoonVeil CLI dumps the VM by running the submission under
       // luau. That is a different claim from a static reconstruction, and the

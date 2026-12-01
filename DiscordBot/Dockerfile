@@ -127,6 +127,13 @@ RUN set -eux; \
 FROM python:3.11-slim-bookworm AS goofy-deps
 RUN pip install --no-cache-dir --target /out lupa==2.8 luaparser==4.2.0 antlr4-python3-runtime==4.13.2 multimethod==2.1
 
+# The vendored axom pipeline parses Luau with tree-sitter. Exactly the versions
+# its own requirements.txt pins, in their own directory: the bot reaches them
+# through MOONVEIL_AXOM_PYTHONPATH, so no other Python tool inherits this path.
+FROM python:3.11-slim-bookworm AS moonveil-ext-deps
+RUN pip install --no-cache-dir --target /out \
+    luaparser==4.2.0 tree-sitter==0.27.0 tree-sitter-luau==1.2.0
+
 # Build native npm addons outside the runtime image. The Luau grammar's
 # deprecated transitive Lua package invokes node-gyp and needs a compiler.
 FROM node:22-bookworm-slim AS node-deps
@@ -151,6 +158,8 @@ ENV NODE_ENV=production \
     LUAU_COMPILE_EXECUTABLE=/usr/local/bin/luau-compile \
     MOONVEIL_EXECUTABLE=/app/tools/moonveil/MoonVeil \
     MOONVEIL_CS_ENABLED=1 \
+    MOONVEIL_EXTERNAL_ANALYSIS=1 \
+    MOONVEIL_AXOM_PYTHONPATH=/app/moonveil-ext-deps \
     LUAU_BIN=/usr/local/bin/luau \
     HERCULES_PYTHON=/usr/bin/python3 \
     LUAST_PYTHON=/usr/bin/python3 \
@@ -198,6 +207,11 @@ COPY --chown=node:node IronBrew2/ /app/tools/IronBrew2/
 COPY --chown=node:node GoofyScrator/ /app/tools/GoofyScrator/
 COPY --chown=node:node ExFuscator/ /app/tools/ExFuscator/
 COPY --from=goofy-deps --chown=node:node /out/ /app/goofy-deps/
+COPY --from=moonveil-ext-deps --chown=node:node /out/ /app/moonveil-ext-deps/
+# Two third-party MoonVeil projects, verbatim (MIT, credited in the archive's
+# README). They are the fallback reader: static, no Lua VM, and their results are
+# labelled as theirs wherever they are delivered.
+COPY --chown=node:node MoonVeil/external/ /app/tools/MoonVeil/external/
 COPY --chown=node:node LuauVMP/ /app/tools/LuauVMP/
 COPY --chown=node:node Eatfuscator/ /app/tools/Eatfuscator/
 COPY --chown=node:node Decompliers/ /app/tools/Decompliers/
@@ -258,6 +272,7 @@ RUN set -eu; \
     code=0; mo_out="$("$MOONVEIL_EXECUTABLE" 2>&1)" || code=$?; \
     test "$code" -eq 2; \
     node -e "const a=require('/app/src/moonveil-engine').availability(); if(!a.available) { console.error('MoonVeil unavailable: '+a.reason); process.exit(1); }"; \
+    node -e "require('/app/src/moonveil-v2/external-analysis').availability(process.env).then(s=>{const bad=Object.entries(s).filter(([,v])=>!v.available); if(bad.length){console.error('vendored MoonVeil analysis unavailable: '+JSON.stringify(s)); process.exit(1);}}).catch(e=>{console.error(e);process.exit(1)})"; \
     python3 -B -s -E /app/tools/Eatfuscator/inner_image.py --help >/dev/null; \
     test -s /app/tools/ExFuscator/decompile.py; \
     test -s /app/src/exfuscator-sandbox.py; \

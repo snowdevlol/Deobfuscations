@@ -484,6 +484,13 @@ const translations = {
     status_mnv_v2_source_partial: 'Source recovered from MoonVeil {version} — with one limit stated plainly: {unseen} of the {complete} instructions in this body never ran, so they are not in the delivered file. What it does contain is the program path that did run, written as Lua with no dispatcher or register file, and it was proved by running it: it prints exactly what the upload printed. {naming}',
     note_mnv_routed_v2: 'This is a MoonVeil 2.x file, so it was read by the 2.x reader even though `.mnv` is the 1.4.x command.',
     note_mnv_routed_v1: 'This is a MoonVeil 1.x build, so `.mnv2` dumped it with the 1.4.x engine.',
+    // The fallback reader is not this bot. Everything it says has to carry that.
+    note_mnv_external_analysis: 'This bot\'s own MoonVeil reader came back empty — {cause} — so the two third-party projects vendored unmodified under `MoonVeil/external/` were asked instead, and they do not need a Lua VM to answer. They reported: {tools}.{skipped} The claimed build was MoonVeil {version}. The attached file is {delivery}. That is a second opinion from someone else\'s tool, not this bot\'s reading: {verdict}',
+    note_mnv_external_skipped: 'Not run: {list}.',
+    note_mnv_external_candidate: 'a candidate exported by axom, behind a banner naming it',
+    note_mnv_external_comments: 'comments only, so it contains no Lua code at all',
+    note_mnv_external_complete: 'its own report calls the recovery complete, and even so no one has proved it behaves like the upload — do not run it as if it were the original program.',
+    note_mnv_external_incomplete: 'its own report says the recovery is incomplete and the equivalence unproven, so expect gaps and missing control flow — do not run it as if it were the original program.',
     status_mnv_v2_source: 'Source recovered. The MoonVeil {version} program was read instruction by instruction and written back out as Lua: the loops, the table literals and the calls are the program\'s own, with no dispatcher, register file or handler states left in it. It was proved by running it: the delivered file prints exactly what the upload printed. {naming}',
     err_input_unreachable: 'The input could not be downloaded: the request never reached the host ({code}). That is a network failure on the way to the file, not a problem with the file itself, and nothing was analysed. Try again in a moment.',
     err_input_empty: 'The host returned an empty body, so there was nothing to analyse. An expiring link is the usual cause; upload the file itself instead.',
