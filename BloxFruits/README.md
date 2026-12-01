@@ -20,3 +20,18 @@
 * `BloxFruits.strings.txt` — compared at runtime against the live decoder: **0 differences**.
 * `BloxFruits.destrings.lua` — same execution trace as the original, byte for byte (`md5 e5b79cb235a3cbf677c6cbd00e2a63c6`).
 * `BloxFruits.deobfuscated.lua` — parses, runs, and reproduces the original dispatcher for the first **83** dispatches under a fixed RNG; `math.random` stream (1,219 calls) and slot allocations (272) are identical. Full behavioural equivalence is **not** proven — see `REPORT.md`.
+
+## Readable layer — `source/`
+
+Hand-written from the VM, file by file, each one naming the `PROTO` / `state` it came from:
+
+| File | Contents |
+|---|---|
+| `source/01_services.lua` | every Roblox service the script opens, in original order |
+| `source/02_config.lua` | API `https://api.quantumonyx.cc`, key, CDN, http wrapper, anti-skid guard |
+| `source/03_gamedata.lua` | `Data`/`Remotes`/`Util`/`NPCManager` wiring, exact `WaitForChild` order |
+| `source/04_loader.lua` | boot order: Library → Loops → Functions → CoreSetup → CombatHooks → RuntimeServices |
+| `source/05_ui.lua` | the whole UI tree — 364 buttons/toggles/dropdowns by their real names |
+| `source/MODULES.md` | map of all 650 prototypes (size, literals, inferred role) |
+
+The script is **Quantum Onyx** by `flazhy`.
