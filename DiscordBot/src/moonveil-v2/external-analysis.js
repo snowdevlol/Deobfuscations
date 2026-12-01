@@ -1,0 +1,507 @@
+'use strict';
+// The two MoonVeil projects vendored verbatim under MoonVeil/external/, wired in
+// as a *fallback reader* — not as a second deobfuscator.
+//
+// Why this exists: our own MoonVeil path needs a `luau` interpreter (and, for
+// 1.x, a built CLI). On a host without either, every MoonVeil upload died at
+// "the runtime is unavailable" with nothing attached. Two upstream projects do
+// static work with no Lua VM at all, so they can say something true about a file
+// this bot cannot read:
+//
+//   moonveil21  Nonition/MoonveilDeobfuscator — resolves constants, reads the
+//               loader, extracts prototypes/instructions/opcodes. It says of
+//               itself, in its own report, `universal_decompiler: false`, and
+//               refuses anything whose head is not `MoonVeil 2.1.0`.
+//   axom        axom0022/moonveil-deobfuscator-byaxom — a Python pipeline with
+//               a lifter per family (v1.* and 2.*), which exports a *candidate*
+//               labelled "not equivalence-proven" and reports
+//               `recovery_complete: false` when it is not done.
+//
+// The rules that follow from that:
+//   * Neither result is ever called source. A candidate is delivered behind a
+//     banner that says who wrote it and that it is unproven; a pure analysis is
+//     delivered as comments, so the file holds no Lua that could be run.
+//   * Opt-in, like the runtime engine: without MOONVEIL_EXTERNAL_ANALYSIS=1 the
+//     module refuses before reading the upload (see `enabled`).
+//   * Their words are passed through, their limits are repeated, and a tool that
+//     is missing or the wrong version for the file is named as such instead of
+//     being quietly skipped.
+//   * They run as separate processes with a timeout, an output cap and their own
+//     scratch directory. Nothing is imported from the vendored trees.
+//
+// Supported builds, measured rather than claimed — see `TOOLS[*].versions` and
+// the tables in test/moonveil-external-analysis.test.js. Neither project knows
+// anything about Luraph: a Luraph 14.x file is not a MoonVeil file and both are
+// refused for it.
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { runProcess } = require('../process-runner');
+
+// Same root every other tool module resolves (src/tools.js): the repository in a
+// checkout, `/app/tools` in the image. This file sits one level deeper than
+// `src/moonveil-engine.js`, so its default is three levels up, not two.
+const TOOLS_ROOT = path.resolve(process.env.TOOLS_ROOT || path.join(__dirname, '../../..'));
+const EXTERNAL = path.join(TOOLS_ROOT, 'MoonVeil', 'external');
+
+const fail = (code, message) => Object.assign(new Error(message || code), { code });
+
+// axom's own detector, reused here so the bot and the tool agree on what the
+// file claims: MoonVeil( Obfuscator)? <version>(-beta)? inside the head.
+const CLAIM_RE = /MoonVeil(?:\s+Obfuscator)?\s+(v?\d+(?:\.\d+)+(?:-beta)?)/i;
+
+const DEFAULT_TIMEOUT_MS = 90000;
+const MAX_CANDIDATE_BYTES = 4 * 1024 * 1024;
+const MAX_REPORT_BYTES = 2 * 1024 * 1024;
+const MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
+
+const TOOLS = {
+  moonveil21: {
+    id: 'moonveil21',
+    label: 'MoonVeil 2.1.0 analyzer (Nonition)',
+    upstream: 'Nonition/MoonveilDeobfuscator',
+    commit: 'f2fcc68bae5b9cfbab92cd58a722db3eabccdf50',
+    licence: 'MIT, © 2026 Moonveil Profile Toolkit contributors',
+    kind: 'analysis',
+    // extractor.py refuses any head that is not exactly this one.
+    versions: ['2.1.0'],
+    supports: version => version === '2.1.0',
+    dir: path.join(EXTERNAL, 'moonveil-2.1.0'),
+    licencePath: path.join(EXTERNAL, 'moonveil-2.1.0', 'LICENSE'),
+  },
+  axom: {
+    id: 'axom',
+    label: 'moonveil-deobfuscator-byaxom (axom)',
+    upstream: 'axom0022/moonveil-deobfuscator-byaxom',
+    commit: '518e8546d341d26e42e423e8ea4f64a46dc4405a',
+    licence: 'MIT, © 2026 Axom',
+    kind: 'candidate',
+    // core.py branches on the detected family: `v1.*` runs the v1 lifter, `2.*`
+    // the v2 lifter, anything else gets `unsupported_family`. Its own samples
+    // cover v1.0.5 → 2.0.26.
+    versions: ['v1.x', '2.x'],
+    supports: version => /^v?1\.\d+(?:\.\d+)*(?:-beta)?$/.test(version) || /^2\.\d+(?:\.\d+)*(?:-beta)?$/.test(version),
+    dir: path.join(EXTERNAL, 'axom-moonveil-deobfuscator', 'moonveil-deobfuscator'),
+    // Its licence sits at the root of the upstream repository, one level above
+    // the package directory the CLI is run from.
+    licencePath: path.join(EXTERNAL, 'axom-moonveil-deobfuscator', 'LICENSE'),
+  },
+};
+
+const ORDER = ['moonveil21', 'axom'];
+
+function enabled(env = process.env) {
+  return String(env.MOONVEIL_EXTERNAL_ANALYSIS || '').trim() === '1';
+}
+
+/**
+ * Where axom's pinned dependencies live, when the host keeps them out of the
+ * interpreter's own site-packages (the image does: `MOONVEIL_AXOM_PYTHONPATH`).
+ * Only axom gets it, so no other Python tool in this bot inherits an import path
+ * it did not ask for.
+ */
+function pythonPathFor(tool, env = process.env) {
+  if (tool !== 'axom') return '';
+  return String(env.MOONVEIL_AXOM_PYTHONPATH || '').trim();
+}
+
+function pythonFor(tool, env = process.env) {
+  if (tool === 'axom') return String(env.MOONVEIL_AXOM_PYTHON || env.MOONVEIL_PYTHON || '').trim() || 'python3';
+  return String(env.MOONVEIL_PYTHON || '').trim() || 'python3';
+}
+
+/** The version the upload claims, or null. Only the head is read. */
+function claimedVersion(headText) {
+  const hit = CLAIM_RE.exec(String(headText ?? '').slice(0, 4096));
+  return hit ? hit[1] : null;
+}
+
+function supports(tool, version) {
+  if (!version || !TOOLS[tool]) return false;
+  return TOOLS[tool].supports(String(version));
+}
+
+/** Every tool that claims this build, in the order they are run. */
+function toolsFor(version) {
+  return ORDER.filter(id => supports(id, version));
+}
+
+/** A printable catalogue for status output and documentation. */
+function catalogue() {
+  return ORDER.map(id => ({
+    id,
+    label: TOOLS[id].label,
+    upstream: TOOLS[id].upstream,
+    kind: TOOLS[id].kind,
+    versions: TOOLS[id].versions.join(', '),
+    licence: TOOLS[id].licence,
+  }));
+}
+
+async function head(file, bytes = 4096) {
+  let handle;
+  try {
+    handle = await fs.promises.open(file, 'r');
+    const { size } = await handle.stat();
+    const buffer = Buffer.alloc(Math.min(bytes, size));
+    await handle.read(buffer, 0, buffer.length, 0);
+    return buffer.toString('latin1');
+  } catch {
+    return '';
+  } finally {
+    await handle?.close().catch(() => {});
+  }
+}
+
+// One probe per interpreter path per process: starting Python twice to answer
+// the same question is the kind of cost that shows up as a slow reply.
+const probes = new Map();
+
+function probe(python, args, options = {}) {
+  const key = `${python}\u0000${options.extraEnv ? JSON.stringify(options.extraEnv) : ''}\u0000${args.join('\u0000')}`;
+  if (probes.has(key)) return probes.get(key);
+  const { extraEnv, ...rest } = options;
+  const run = runProcess(python, args, {
+    timeoutMs: 15000, maxOutputBytes: 64 * 1024, ...rest,
+    env: extraEnv ? { ...process.env, ...extraEnv } : process.env,
+  })
+    .then(result => ({ ok: true, ...result }), error => ({ ok: false, error }));
+  probes.set(key, run);
+  return run;
+}
+
+/** The interpreter's major.minor, or null when it cannot even report itself. */
+async function pythonVersion(python, pythonPath = '') {
+  const said = await probe(python, ['-c', 'import sys;print("%d.%d" % sys.version_info[:2])'],
+    pythonPath ? { extraEnv: { PYTHONPATH: pythonPath } } : {});
+  if (!said.ok) return null;
+  const hit = /^(\d+)\.(\d+)$/m.exec(String(said.stdout || '').trim());
+  return hit ? { major: Number(hit[1]), minor: Number(hit[2]), text: `${hit[1]}.${hit[2]}` } : null;
+}
+
+/**
+ * What can run, and what is missing. Reasons are the diagnostic: `no-python`
+ * sends the operator to PATH, `missing-dependencies` to the requirement file of
+ * the upstream project, `not-vendored` to the archive itself.
+ */
+async function availability(env = process.env, options = {}) {
+  const wanted = options.tools || ORDER;
+  const result = {};
+  for (const id of wanted) {
+    const tool = TOOLS[id];
+    if (!tool) {
+      result[id] = { available: false, reason: 'unknown-tool' };
+      continue;
+    }
+    if (!fs.existsSync(tool.dir)) {
+      result[id] = { available: false, reason: 'not-vendored' };
+      continue;
+    }
+    const python = pythonFor(id, env);
+    const pythonPath = pythonPathFor(id, env);
+    const version = await pythonVersion(python, pythonPath);
+    if (!version) {
+      result[id] = { available: false, reason: 'no-python', python };
+      continue;
+    }
+    if (version.major < 3 || (version.major === 3 && version.minor < 10)) {
+      result[id] = { available: false, reason: 'python-too-old', python, version: version.text };
+      continue;
+    }
+    if (id === 'axom') {
+      // Its pipeline imports both at module load; without them every input is a
+      // collection error, which is worth naming rather than echoing.
+      const imported = await probe(python, ['-c', 'import luaparser, tree_sitter, tree_sitter_luau'],
+        pythonPath ? { extraEnv: { PYTHONPATH: pythonPath } } : {});
+      if (!imported.ok) {
+        result[id] = { available: false, reason: 'missing-dependencies', python, version: version.text };
+        continue;
+      }
+    }
+    result[id] = { available: true, reason: null, python, version: version.text };
+  }
+  return result;
+}
+
+/** Whatever was printed that reads like a reason, one bounded line. */
+function say(error) {
+  const text = String(error?.stderr || '').trim() || String(error?.stdout || '').trim();
+  if (!text) return null;
+  const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const named = lines.reverse().find(line => /error|unsupported|not |cannot|expects|refus/i.test(line)) || lines[0];
+  return String(named || '').replace(/[^\x20-\x7e]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) || null;
+}
+
+function readCapped(file, max) {
+  try {
+    const stat = fs.statSync(file);
+    if (!stat.isFile() || !stat.size) return null;
+    if (stat.size > max) return null;
+    const data = fs.readFileSync(file);
+    if (data.includes(0)) return null;
+    return new TextDecoder('utf-8', { fatal: true }).decode(data);
+  } catch {
+    return null;
+  }
+}
+
+async function runMoonveil21(python, inputPath, scratch, timeoutMs, extraEnv = {}) {
+  const output = path.join(scratch, 'analysis');
+  let completed;
+  try {
+    completed = await runProcess(python, ['-m', 'moonveil21', 'analyze', inputPath, '-o', output], {
+      cwd: TOOLS.moonveil21.dir, timeoutMs, maxOutputBytes: MAX_OUTPUT_BYTES,
+      env: { ...process.env, ...extraEnv, PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8' },
+    });
+  } catch (error) {
+    // 2 is its documented "unsupported/failed" exit; anything else is a fault.
+    if (error?.exitCode === 2) return { status: 'unsupported', detail: say(error) || 'the analyzer reported an unsupported layout' };
+    if (error?.code === 'ETIMEDOUT') throw fail('EXT_TIMEOUT', 'The 2.1.0 analyzer did not finish in time.');
+    throw fail('EXT_FAILED', say(error) || 'The 2.1.0 analyzer failed.');
+  }
+  // stdout is a one-line summary; report.json is the record. Both are optional
+  // enough to be reported rather than trusted: no report means no result.
+  let report = null;
+  const raw = readCapped(path.join(output, 'report.json'), MAX_REPORT_BYTES);
+  if (raw) {
+    try { report = JSON.parse(raw); } catch { report = null; }
+  }
+  if (!report) throw fail('EXT_FAILED', 'The 2.1.0 analyzer exited 0 without a readable report.json.');
+  const status = String(report.status || 'unknown');
+  return {
+    status: status === 'unsupported' ? 'unsupported' : 'analysis',
+    detail: status === 'unsupported' ? 'the analyzed head is not a 2.1.0 layout' : null,
+    report: {
+      toolVersion: report.tool_version ?? null,
+      inputBytes: report.input_bytes ?? null,
+      header: report.obfuscator_header ?? null,
+      status,
+      universalDecompiler: report.universal_decompiler ?? null,
+      nativeLuaVmUsed: report.native_lua_vm_used ?? null,
+      programEntryInvoked: report.program_entry_invoked ?? null,
+      constantsDecoded: report.constants_decoded ?? null,
+      vmLoaders: report.vm_loaders ?? null,
+      prototypes: report.prototype_count ?? null,
+      instructionRecords: report.instruction_records ?? null,
+      cleanSourceGenerated: report.clean_source_generated_automatically ?? null,
+      // `decoded.partial.lua` is an intermediate with the VM still in it; its
+      // presence is reported, never delivered as source.
+      partialIsIntermediate: Boolean(report.clean_source_generated_automatically === false),
+    },
+    artifacts: fs.existsSync(output) ? fs.readdirSync(output).slice(0, 32) : [],
+    candidate: null,
+    warnings: [
+      'Analysis bundle only: constants, VM layout, prototypes and opcode handlers.',
+      'It is not decompiled source and its own report says so (universal_decompiler: false).',
+    ],
+    stderr: String(completed?.stderr || '').trim().slice(0, 400) || null,
+  };
+}
+
+async function runAxom(python, inputPath, scratch, timeoutMs, extraEnv = {}) {
+  const output = path.join(scratch, 'axom');
+  fs.mkdirSync(output, { recursive: true });
+  let completed;
+  try {
+    // The worker entry point is the machine-readable one: it prints the report
+    // as its last stdout line and writes the candidate beside it.
+    completed = await runProcess(python, ['-m', 'moonveil', inputPath, '-o', output, '--_worker'], {
+      cwd: TOOLS.axom.dir, timeoutMs, maxOutputBytes: MAX_OUTPUT_BYTES,
+      env: { ...process.env, ...extraEnv, PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8' },
+    });
+  } catch (error) {
+    if (error?.code === 'ETIMEDOUT') throw fail('EXT_TIMEOUT', 'axom did not finish in time.');
+    if (error?.exitCode === 2) return { status: 'unsupported', detail: say(error) || 'axom reported no readable output' };
+    throw fail('EXT_FAILED', say(error) || 'axom failed.');
+  }
+  const lines = String(completed?.stdout || '').trim().split(/\r?\n/).filter(Boolean);
+  let report = null;
+  for (let index = lines.length - 1; index >= 0 && !report; index -= 1) {
+    try { report = JSON.parse(lines[index]); } catch { report = null; }
+  }
+  if (!report || typeof report !== 'object') throw fail('EXT_FAILED', 'axom printed no report.');
+  const exported = report.deobfuscated_output || {};
+  const produced = ['exported_candidate', 'exported_noop'].includes(String(exported.status));
+  const text = produced ? readCapped(path.join(output, String(exported.filename || '')), MAX_CANDIDATE_BYTES) : null;
+  const status = produced && text ? 'candidate' : (String(report.status) === 'unsupported' ? 'unsupported' : 'analysis');
+  return {
+    status,
+    detail: status === 'unsupported' ? (report.error || report.limitation || 'axom found no reader for this family').toString().slice(0, 200) : null,
+    report: {
+      toolVersion: report.tool_version ?? null,
+      detectedVersion: report.detected_version ?? null,
+      status: String(report.status || 'unknown'),
+      recoveryComplete: report.recovery_complete === true,
+      originalSourceRecovered: report.original_source_recovered === true,
+      vmDevirtualized: report.vm_devirtualized === true,
+      exportedStatus: String(exported.status || 'not_exported'),
+      equivalenceProven: exported.equivalence_proven === true,
+      selectedCandidate: exported.selected_candidate ?? null,
+      syntaxValid: exported.syntax_valid ?? null,
+      cleanup: exported.cleanup ? Object.keys(exported.cleanup).length : 0,
+    },
+    artifacts: Array.isArray(report.artifacts) ? report.artifacts.slice(0, 32) : [],
+    candidate: text ? { text, filename: String(exported.filename || 'axom.deobf.txt'), complete: report.recovery_complete === true } : null,
+    warnings: [
+      'Third-party candidate, exported by axom: not this bot\'s output and not proved equivalent to the upload.',
+      ...(Array.isArray(report.warnings) ? report.warnings.slice(0, 4).map(item => String(item).slice(0, 200)) : []),
+    ],
+  };
+}
+
+const RUNNERS = { moonveil21: runMoonveil21, axom: runAxom };
+
+/**
+ * Run one tool over one file. Refusals are errors with a code, because the
+ * caller has to decide whether to keep going with another tool or to hand the
+ * operator a reason.
+ */
+async function analyse(toolId, inputPath, options = {}) {
+  const env = options.env || process.env;
+  const tool = TOOLS[toolId];
+  if (!tool) throw fail('EXT_UNKNOWN_TOOL', `${toolId} is not a vendored tool`);
+  if (options.enabled === false || (options.enabled === undefined && !enabled(env))) {
+    throw fail('EXT_DISABLED', 'External MoonVeil analysis is not enabled on this host.');
+  }
+  const version = options.version ?? claimedVersion(await head(inputPath));
+  if (!supports(toolId, version)) {
+    throw Object.assign(fail('EXT_UNSUPPORTED_VERSION', `${tool.upstream} does not read ${version || 'this file'}`), {
+      tool: toolId, version,
+    });
+  }
+  const state = (await availability(env, { tools: [toolId] }))[toolId];
+  if (!state.available) {
+    throw Object.assign(fail('EXT_UNAVAILABLE', `${tool.upstream} cannot run: ${state.reason}`), {
+      tool: toolId, reason: state.reason,
+    });
+  }
+  // Both tools run with their own directory as the working directory, so a
+  // relative upload path would be resolved against the wrong tree.
+  const source = path.resolve(inputPath);
+  const scratch = await fs.promises.mkdtemp(path.join(options.tmpDir || os.tmpdir(), `moonveil-ext-${toolId}-`));
+  try {
+    const pythonPath = pythonPathFor(toolId, env);
+    const ran = await RUNNERS[toolId](state.python, source, scratch,
+      Math.min(Number(options.timeoutMs) || DEFAULT_TIMEOUT_MS, 600000),
+      pythonPath ? { PYTHONPATH: pythonPath } : {});
+    return { ...ran, tool: toolId, label: tool.label, upstream: tool.upstream, commit: tool.commit, licence: tool.licence, version };
+  } finally {
+    await fs.promises.rm(scratch, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/**
+ * Every tool that claims this build, run in order. A tool that cannot run is
+ * reported with its reason instead of vanishing; when nothing ran at all the
+ * caller gets a refusal rather than an empty success.
+ */
+async function advise(inputPath, options = {}) {
+  const env = options.env || process.env;
+  if (!enabled(env)) throw fail('EXT_DISABLED', 'External MoonVeil analysis is not enabled on this host.');
+  const version = options.version ?? claimedVersion(await head(inputPath));
+  const wanted = options.tools || toolsFor(version);
+  if (!wanted.length) {
+    throw Object.assign(fail('EXT_UNSUPPORTED_VERSION', `Neither vendored tool claims ${version || 'this file'}`), { version });
+  }
+  const results = [];
+  const skipped = [];
+  for (const id of wanted) {
+    try {
+      results.push(await analyse(id, inputPath, { ...options, version, env }));
+    } catch (error) {
+      skipped.push({ tool: id, code: error.code, detail: error.message });
+    }
+  }
+  const ran = results.filter(item => item.status !== 'unsupported');
+  if (!ran.length) {
+    const reasons = skipped.map(item => `${item.tool}: ${item.detail}`).join('; ');
+    throw Object.assign(fail('EXT_NO_RESULT', reasons || 'No vendored tool produced a result'), { version, skipped });
+  }
+  const candidate = results.find(item => item.candidate) || null;
+  return {
+    version,
+    tools: results,
+    skipped,
+    candidate: candidate ? { tool: candidate.tool, ...candidate.candidate } : null,
+    complete: Boolean(candidate && candidate.candidate.complete),
+  };
+}
+
+const BANNER = [
+  '-- MoonVeil fallback analysis, produced by a third-party tool that is vendored',
+  '-- unmodified under MoonVeil/external/. It is NOT this bot\'s own reading, and',
+  '-- it is NOT proved to behave like the upload.',
+];
+
+/**
+ * The bytes to deliver.
+ *
+ * A candidate is third-party text, so it goes behind a banner naming the tool,
+ * its commit and its own status. An analysis-only result is written entirely as
+ * comments: the file then holds no Lua at all, which is the honest shape for
+ * "constants and opcode handlers were extracted, the program was not".
+ */
+function render(advised) {
+  const lines = [...BANNER];
+  for (const result of advised.tools) {
+    lines.push(`-- ${result.label} — ${result.upstream}, ${result.licence}, commit ${String(result.commit).slice(0, 7)}.`);
+    lines.push(`--   claimed build: MoonVeil ${result.version} · reported status: ${result.report?.status ?? result.status}`);
+    if (result.tool === 'moonveil21') {
+      const report = result.report || {};
+      lines.push(`--   header: ${report.header ?? 'not reported'} · constants decoded: ${report.constantsDecoded ?? 'not reported'}`
+        + ` · prototypes: ${report.prototypes ?? 'not reported'} · instruction records: ${report.instructionRecords ?? 'not reported'}`);
+      lines.push('--   It calls itself `universal_decompiler: false`: this is analysis data, not decompiled source.');
+    }
+    if (result.tool === 'axom') {
+      const report = result.report || {};
+      lines.push(`--   detected: ${report.detectedVersion ?? 'not reported'} · recovery_complete: ${report.recoveryComplete === true}`
+        + ` · equivalence_proven: ${report.equivalenceProven === true} · syntax_valid: ${report.syntaxValid ?? 'not reported'}`);
+    }
+    for (const warning of result.warnings || []) lines.push(`--   ${warning}`);
+  }
+  for (const skip of advised.skipped) lines.push(`-- ${skip.tool} did not run: ${skip.detail}`);
+  if (!advised.candidate) {
+    lines.push('--');
+    lines.push('-- This file is comments only: it carries no Lua code and cannot be run.');
+    lines.push('-- The upload itself was not deobfuscated by this pass.');
+    return `${lines.join('\n')}\n`;
+  }
+  const head = advised.candidate.complete ? null : '-- The completing tool reports recovery_complete: false — expect gaps.';
+  return [
+    ...lines,
+    head,
+    '-- Candidate follows. Treat it as a lead, not as the original program.',
+    '',
+    advised.candidate.text.replace(/\s+$/, ''),
+    '',
+  ].filter(line => line !== null).join('\n');
+}
+
+/** Write the rendered bytes, refusing to overwrite the upload. */
+async function deliver(advised, outputPath, options = {}) {
+  if (path.resolve(outputPath) === path.resolve(options.inputPath || '')) {
+    throw fail('EXT_OUTPUT_CONFLICT', 'The output must not be the upload.');
+  }
+  const text = render(advised);
+  await fs.promises.writeFile(outputPath, text, { encoding: 'utf8', mode: 0o600 });
+  return { path: outputPath, bytes: Buffer.byteLength(text), candidate: Boolean(advised.candidate) };
+}
+
+module.exports = {
+  TOOLS,
+  ORDER,
+  EXTERNAL,
+  enabled,
+  pythonFor,
+  claimedVersion,
+  supports,
+  toolsFor,
+  catalogue,
+  availability,
+  analyse,
+  advise,
+  render,
+  deliver,
+  claimedVersionOf: claimedVersion,
+};

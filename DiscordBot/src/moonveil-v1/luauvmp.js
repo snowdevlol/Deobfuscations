@@ -40,6 +40,67 @@ async function familySample(inputPath) {
   }
 }
 
+// The four answers a fallback may speak to: "no interpreter here", "the runtime
+// is switched off", and the two ways the reader itself comes back empty. A
+// malformed input, a size limit or a delivery failure are not among them —
+// another tool cannot turn those into a reading, and answering anyway would hide
+// the real problem.
+//
+// `MNV_RUNTIME_DISABLED` is included on purpose. MOONVEIL_CS_ENABLED decides
+// whether submitted scripts may be *executed*; the fallback executes nothing, it
+// runs two static analyzers, and it has its own flag. Leaving the runtime off is
+// not a reason to withhold a static reading.
+const ANSWERABLE = new Set(['MNV_RUNTIME_UNAVAILABLE', 'MNV_RUNTIME_DISABLED', 'MNV_V2_NOT_READ', 'MNV_V2_NOT_LIFTED']);
+
+/**
+ * Ask the vendored third-party tools when this bot's own reader comes back with
+ * nothing. The result is an inspection, never a deobfuscation: it is flagged so
+ * the reply and the attachment say who produced it, and the original refusal is
+ * kept when the fallback has nothing either — "the runtime is missing" is a
+ * better sentence than "no tool claimed this build".
+ */
+async function fallback(error, inputPath, outputPath, options, env) {
+  if (!ANSWERABLE.has(error?.code)) throw error;
+  const external = require('../moonveil-v2/external-analysis');
+  if (!external.enabled(env)) throw error;
+  let advised;
+  try {
+    // The caller's own budget is the ceiling: a fallback that outlives the
+    // command it was answering for is a hang, not an answer.
+    const budget = Math.min(
+      Number(options.externalTimeoutMs) || 90000,
+      Number(options.timeoutMs) || 90000,
+    );
+    advised = await external.advise(inputPath, {
+      env,
+      tmpDir: options.tmpDir,
+      timeoutMs: budget,
+      tools: options.externalTools,
+    });
+  } catch {
+    throw error;
+  }
+  let delivered;
+  try {
+    delivered = await external.deliver(advised, outputPath, { inputPath });
+  } catch {
+    // A delivery problem is still not a deobfuscation: the original refusal is
+    // the honest answer, not a second failure on top of it.
+    throw error;
+  }
+  return {
+    inspectionOnly: true,
+    externalAnalysis: {
+      ...advised,
+      delivered,
+      cause: error.code,
+      // What our own reader actually said, kept so the reply can repeat it
+      // instead of replacing a precise refusal with a vaguer one.
+      builtin: { code: error.code, reason: error.reason ?? null, detail: error.detail ?? null },
+    },
+  };
+}
+
 async function runVmp(mode, inputPath, outputPath, options = {}) {
   if (mode !== 'mnv' && mode !== 'mnv2') throw fail('VMP_FAILED');
   // Which pieces this run needs is decided by the file, not by the command: a
@@ -47,15 +108,20 @@ async function runVmp(mode, inputPath, outputPath, options = {}) {
   // interpreter and not the 1.x CLI, and a 1.x build sent to `.mnv2` needs the
   // CLI. Asking for the wrong half would send the reader to the wrong fix.
   const v2 = Boolean(versionOf(await familySample(inputPath)));
-  const state = availability(options.env || process.env, { mode: v2 ? 'v2' : 'v1' });
-  if (!state.available) {
-    const error = fail(state.reason === 'disabled' ? 'MNV_RUNTIME_DISABLED' : 'MNV_RUNTIME_UNAVAILABLE');
-    error.detail = state.reason;
-    throw error;
+  const env = options.env || process.env;
+  const state = availability(env, { mode: v2 ? 'v2' : 'v1' });
+  try {
+    if (!state.available) {
+      const error = fail(state.reason === 'disabled' ? 'MNV_RUNTIME_DISABLED' : 'MNV_RUNTIME_UNAVAILABLE');
+      error.detail = state.reason;
+      throw error;
+    }
+    // `.mnv` is the 1.x dumper and `.mnv2` is the 2.x reader: two machines, two
+    // commands. Each one refuses the other's files instead of failing inside it.
+    return await runMoonVeilRuntime(inputPath, outputPath, { ...options, mode: mode === 'mnv2' ? 'v2' : 'v1' });
+  } catch (error) {
+    return fallback(error, inputPath, outputPath, options, env);
   }
-  // `.mnv` is the 1.x dumper and `.mnv2` is the 2.x reader: two machines, two
-  // commands. Each one refuses the other's files instead of failing inside it.
-  return runMoonVeilRuntime(inputPath, outputPath, { ...options, mode: mode === 'mnv2' ? 'v2' : 'v1' });
 }
 
 module.exports = { runVmp };

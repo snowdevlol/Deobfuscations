@@ -73,6 +73,15 @@ function moonveilProbe() {
       'not-built': 'needs a built MoonVeil CLI',
       'no-luau': 'needs the luau interpreter',
     }[state.reason] || `needs ${state.reason}`;
+    // The fallback is a different engine with a different flag; naming it here
+    // is the difference between ".mnv is broken" and ".mnv answers with the
+    // vendored analyzers instead of a reading of its own".
+    try {
+      const external = require('./moonveil-v2/external-analysis');
+      if (external.enabled() && fs.existsSync(external.EXTERNAL)) {
+        return { available: false, note: `${note}; falls back to the vendored analyzers` };
+      }
+    } catch {}
     return { available: false, note };
   } catch {
     return null;
