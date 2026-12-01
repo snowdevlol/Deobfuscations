@@ -776,7 +776,10 @@ function probe(source, options = {}) {
       // The state's own number travels with its name: a range head does not
       // spell one, and the number is what a jump in the machine names.
       const stateVar = body.variable ?? decoder.variable ?? 'b';
-      edits.push({ at: body.bodyStart, text: ` print("H\\t${id}\\t" .. tostring(${stateVar}))\n` });
+      // The instruction the state belongs to travels with the name: this build
+      // advances its pointer *inside* the action (`j = j + s`), so the pointer
+      // read after the fetch is the instruction that is about to run.
+      edits.push({ at: body.bodyStart, text: ` print("H\\t${id}\\t" .. tostring(${stateVar}) .. "\\t" .. tostring(${dispatch.index}) .. "\\t" .. tostring(${dispatch.opcode}))\n` });
     }
   }
 
@@ -787,6 +790,19 @@ function probe(source, options = {}) {
   // place a chunk cannot put anything of its own. It goes in the same edit list
   // as the probes: every offset here is read from the chunk, not from text that
   // already has probes in it.
+  // The fetch is the one state that reads the instruction the pointer names:
+  // `m = g[j]`. A marker there is a boundary per instruction, which is what a
+  // build that advances its pointer inside the action does not otherwise print.
+  if (options.traceStates) {
+    const fetch = new RegExp(`^\\s*${dispatch.descriptor}\\s*=\\s*${dispatch.instructions}\\s*\\[`);
+    for (const body of states.values()) {
+      if (!Array.isArray(body) || typeof body.bodyStart !== 'number') continue;
+      if (!body.some(line => fetch.test(String(line)))) continue;
+      edits.push({ at: body.bodyStart, text: ' print("B")\n' });
+      break;
+    }
+  }
+
   const declaration = cacheDeclarationPoint(source, dispatch.body.bodyStart);
   if (declaration) edits.push(declaration);
   const instrumented = splice(source, edits);

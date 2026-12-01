@@ -200,3 +200,32 @@ test('2.0.12 operands are readable, and their offsets are the action\'s', { skip
     assert.ok(entry.args.length <= 16, `opcode ${opcode} reports ${entry.args.length} operands`);
   }
 });
+
+// The boundary that does work: the fetch.
+//
+// This build advances its instruction pointer inside the action (`j = j + s`),
+// so a pointer printed with a state is already the *next* instruction — that is
+// why grouping by it shifts every action by one. The fetch is the one state that
+// reads the instruction its pointer names (`m = g[j]`), so a marker printed there
+// is a boundary per instruction, and the dispatch line right after it names the
+// instruction that starts.
+test('2.0.12 traces one boundary per instruction, at the fetch', { skip: !hasLuau || !fs.existsSync(build12) }, () => {
+  const { visitedOf } = require('../src/moonveil-v2/actions');
+  const { pathsOf, attribute } = require('../src/moonveil-v2/attribute');
+  const { dump } = require('../src/moonveil-v2/program');
+  const source = fs.readFileSync(build12, 'utf8');
+  const traced = visitedOf(source);
+  assert.match(traced.stdout, /^B$/m, 'the fetch prints its marker');
+  const paths = pathsOf(traced.stdout);
+  const executed = dump(source).instructions;
+  // One path per dispatched instruction, and none of them empty.
+  assert.equal(paths.length, executed.length);
+  assert.ok(paths.every(path => path.states.length > 0));
+  // Every opcode a path names is an opcode this run dispatched, and the two
+  // readings of the same run agree on the set.
+  const fromPaths = new Set(paths.map(path => path.opcode));
+  const fromDump = new Set(executed.map(entry => entry.opcode));
+  assert.deepEqual([...fromPaths].sort((a, b) => a - b), [...fromDump].sort((a, b) => a - b));
+  // And the reading it was calibrated against did not move: seven actions.
+  assert.equal(attribute(source).opcodes.filter(entry => entry.meaning).length, 7);
+});
