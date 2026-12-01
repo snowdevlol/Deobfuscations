@@ -2195,3 +2195,333 @@ _G.QuantumOnyx.clearESPTags = clearESPTags
 _G.QuantumOnyx.updateTags = updateTags
 _G.QuantumOnyx.fps = getFPS
 _G.QuantumOnyx.ping = ping
+
+local QUEST_BOARDS = {
+	Sea1 = {
+		{ npc = "Quest Giver", level = 1, name = "Bandit Quest" },
+		{ npc = "Quest Giver", level = 15, name = "Monkey Quest" },
+		{ npc = "Quest Giver", level = 30, name = "Brutal Quest" },
+		{ npc = "Quest Giver", level = 60, name = "Pirate Quest" },
+		{ npc = "Quest Giver", level = 90, name = "Marine Quest" },
+		{ npc = "Quest Giver", level = 120, name = "Sky Quest" },
+		{ npc = "Quest Giver", level = 150, name = "Prison Quest" },
+		{ npc = "Quest Giver", level = 185, name = "Colosseum Quest" },
+		{ npc = "Quest Giver", level = 225, name = "Magma Quest" },
+		{ npc = "Quest Giver", level = 275, name = "Cursed Ship Quest" },
+		{ npc = "Quest Giver", level = 325, name = "Snow Quest" },
+	},
+	Sea2 = {
+		{ npc = "Quest Giver", level = 375, name = "Kingdom Quest" },
+		{ npc = "Quest Giver", level = 450, name = "Green Zone Quest" },
+		{ npc = "Quest Giver", level = 525, name = "Graveyard Quest" },
+		{ npc = "Quest Giver", level = 625, name = "Snow Mountain Quest" },
+		{ npc = "Quest Giver", level = 700, name = "Hot and Cold Quest" },
+		{ npc = "Quest Giver", level = 800, name = "Cursed Ship Quest 2" },
+		{ npc = "Quest Giver", level = 925, name = "Upper Sky Quest" },
+		{ npc = "Quest Giver", level = 1000, name = "Haunted Castle Quest" },
+		{ npc = "Quest Giver", level = 1100, name = "Hydra Quest" },
+		{ npc = "Quest Giver", level = 1250, name = "Great Tree Quest" },
+	},
+	Sea3 = {
+		{ npc = "Quest Giver", level = 1500, name = "Port Town Quest" },
+		{ npc = "Quest Giver", level = 1625, name = "Hydra Island Quest" },
+		{ npc = "Quest Giver", level = 1725, name = "Great Tree Quest 3" },
+		{ npc = "Quest Giver", level = 1850, name = "Castle on the Sea Quest" },
+		{ npc = "Quest Giver", level = 2000, name = "Kitsune Island Quest" },
+		{ npc = "Quest Giver", level = 2200, name = "Haunted Castle Quest 3" },
+		{ npc = "Quest Giver", level = 2400, name = "Prehistoric Island Quest" },
+	},
+}
+
+local function currentSea()
+	if Sea3.Value then
+		return "Sea3"
+	elseif Sea2.Value then
+		return "Sea2"
+	end
+	return "Sea1"
+end
+
+local function bestQuest()
+	local level = Level.Value
+	local board = QUEST_BOARDS[currentSea()] or {}
+	local best = nil
+	for _, quest in ipairs(board) do
+		if level >= quest.level then
+			best = quest
+		end
+	end
+	return best
+end
+
+local function questLoop()
+	while task.wait(2) do
+		if not Settings.AutoFarmLevel or not isAlive() then
+			continue
+		end
+
+		local quest = bestQuest()
+		if not quest then
+			continue
+		end
+
+		local progress = Data:FindFirstChild("Quests")
+		local done = false
+		if progress then
+			for _, entry in ipairs(progress:GetChildren()) do
+				if entry.Name == quest.name and entry.Value >= 1 then
+					done = true
+				end
+			end
+		end
+
+		if done then
+			claimQuest(quest.npc)
+			notify("Quest", quest.name .. " complete", 3)
+		else
+			requestQuest(quest.npc)
+			wait(1)
+			acceptQuest(quest.name)
+		end
+	end
+end
+
+local SHOP_ITEMS = {
+	{ name = "Microchip", price = 1000 },
+	{ name = "Race Reroll", price = 3000 },
+	{ name = "Stat Refund", price = 2500 },
+	{ name = "Fighting Style Reroll", price = 2200 },
+	{ name = "Trinket", price = 500 },
+	{ name = "Black Chip", price = 1500 },
+	{ name = "Cursed Dual Katana", price = 0 },
+	{ name = "Godhuman", price = 0 },
+}
+
+local function shopItem(name)
+	for _, item in ipairs(SHOP_ITEMS) do
+		if item.name == name then
+			if Beli.Value >= item.price then
+				commF("Buy", item.name)
+				notify("Shop", "Bought " .. item.name, 2)
+			else
+				notify("Shop", "Not enough Beli for " .. item.name, 2)
+			end
+			return true
+		end
+	end
+	return false
+end
+
+local function buyAllShop()
+	for _, item in ipairs(SHOP_ITEMS) do
+		if Beli.Value >= item.price then
+			commF("Buy", item.name)
+			wait(0.5)
+		end
+	end
+end
+
+local function rerollRace()
+	if Beli.Value < 3000 then
+		notify("Race", "Not enough Beli", 2)
+		return
+	end
+	commF("Buy", "Race Reroll")
+end
+
+local function resetStats()
+	commF("ResetStats")
+end
+
+local function subMenu(title, expanded)
+	local gui = LocalPlayer.PlayerGui:FindFirstChild("QuantumOnyx")
+	if not gui then
+		return
+	end
+	local frame = gui:FindFirstChild(CONFIG.TITLE)
+	if not frame then
+		return
+	end
+	local list = frame:FindFirstChildWhichIsA("ScrollingFrame")
+	if not list then
+		return
+	end
+
+	local holder = Instance.new("Frame")
+	holder.Name = title
+	holder.Size = UDim2.new(1, -8, 0, 24)
+	holder.BackgroundColor3 = Color3.fromRGB(36, 36, 44)
+	holder.BorderSizePixel = 0
+	holder.Parent = list
+
+	local header = Instance.new("TextButton")
+	header.Size = UDim2.fromScale(1, 1)
+	header.BackgroundTransparency = 1
+	header.Font = Enum.Font.GothamBold
+	header.TextSize = 13
+	header.TextColor3 = Color3.fromRGB(255, 200, 90)
+	header.TextXAlignment = Enum.TextXAlignment.Left
+	header.Text = (expanded and "  v " or "  > ") .. title
+	header.Parent = holder
+
+	local body = Instance.new("Frame")
+	body.Size = UDim2.new(1, 0, 0, 0)
+	body.Position = UDim2.fromOffset(0, 24)
+	body.BackgroundTransparency = 1
+	body.ClipsDescendants = true
+	body.Visible = expanded or false
+	body.Parent = holder
+	holder.Size = UDim2.new(1, -8, 0, expanded and 24 or 24)
+
+	header.MouseButton1Click:Connect(function()
+		body.Visible = not body.Visible
+		header.Text = (body.Visible and "  v " or "  > ") .. title
+	end)
+
+	return body
+end
+
+local function playerListUI()
+	local gui = LocalPlayer.PlayerGui:FindFirstChild("QuantumOnyx")
+	if not gui then
+		return
+	end
+
+	local holder = gui:FindFirstChild("PlayerList")
+	if not holder then
+		holder = Instance.new("ScrollingFrame")
+		holder.Name = "PlayerList"
+		holder.Size = UDim2.fromOffset(220, 260)
+		holder.Position = UDim2.new(0, 8, 0, 70)
+		holder.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+		holder.BorderSizePixel = 0
+		holder.ScrollBarThickness = 2
+		holder.Parent = gui
+
+		local layout = Instance.new("UIListLayout")
+		layout.Padding = UDim.new(0, 3)
+		layout.Parent = holder
+	end
+
+	for _, child in ipairs(holder:GetChildren()) do
+		if child:IsA("TextButton") then
+			child:Destroy()
+		end
+	end
+
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player ~= LocalPlayer then
+			local row = Instance.new("TextButton")
+			row.Size = UDim2.new(1, -6, 0, 22)
+			row.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+			row.BorderSizePixel = 0
+			row.Font = Enum.Font.Gotham
+			row.TextSize = 12
+			row.TextColor3 = Color3.fromRGB(230, 230, 230)
+			row.Text = "  " .. player.Name
+			row.Parent = holder
+
+			row.MouseButton1Click:Connect(function()
+				local characterLocal = player.Character
+				local target = characterLocal and characterLocal:FindFirstChild("HumanoidRootPart")
+				if target then
+					teleport(target.CFrame + Vector3.new(0, 5, 5))
+					notify("Teleport", player.Name, 2)
+				end
+			end)
+
+			row.MouseButton2Click:Connect(function()
+				tradeRequest(player.Name)
+			end)
+		end
+	end
+end
+
+local function chatCommands()
+	LocalPlayer.Chatted:Connect(function(message)
+		local lower = string.lower(message)
+		if lower == "!tp" then
+			travelTo(Settings.SelectIsland or "Kingdom of Rose")
+		elseif lower == "!hop" then
+			hopServer()
+		elseif lower == "!stop" then
+			Settings.AutoFarmLevel = false
+			Settings.AutoAttack = false
+			Settings.AutoChest = false
+			notify("Commands", "All farming disabled", 3)
+		elseif lower == "!start" then
+			Settings.AutoFarmLevel = true
+			Settings.AutoAttack = true
+			notify("Commands", "Farming enabled", 3)
+		elseif lower == "!save" then
+			saveSettings()
+			notify("Commands", "Settings saved", 2)
+		end
+	end)
+end
+
+local function toolManager()
+	local equipped = nil
+	while task.wait(0.5) do
+		if not Settings.AutoAttack then
+			continue
+		end
+
+		local tool = getTool()
+		if tool and tool ~= equipped and isWeapon(tool) then
+			equipped = tool
+		end
+
+		if equipped and not equipped.Parent then
+			equipped = nil
+			equipBestSword()
+		end
+	end
+end
+
+local function levelWatch()
+	local lastLevel = Level.Value
+	local lastBeli = Beli.Value
+	while task.wait(2) do
+		if Level.Value > lastLevel then
+			notify("Level up", tostring(lastLevel) .. " -> " .. tostring(Level.Value), 3)
+			lastLevel = Level.Value
+		end
+
+		if Beli.Value - lastBeli > 100000 then
+			notify("Beli", "+" .. tostring(Beli.Value - lastBeli), 2)
+			lastBeli = Beli.Value
+		end
+	end
+end
+
+local function chestStats()
+	Settings.ChestsCollected = chestsCollected
+	while task.wait(1) do
+		Settings.ChestsCollected = chestsCollected
+	end
+end
+
+local shopSection = subMenu("Shop", false)
+local questSection = subMenu("Quests", false)
+local playerSection = subMenu("Players", false)
+
+task.spawn(questLoop)
+task.spawn(toolManager)
+task.spawn(levelWatch)
+task.spawn(chestStats)
+task.spawn(function()
+	while task.wait(3) do
+		playerListUI()
+	end
+end)
+chatCommands()
+
+_G.QuantumOnyx.shopItem = shopItem
+_G.QuantumOnyx.buyAllShop = buyAllShop
+_G.QuantumOnyx.rerollRace = rerollRace
+_G.QuantumOnyx.resetStats = resetStats
+_G.QuantumOnyx.bestQuest = bestQuest
+_G.QuantumOnyx.currentSea = currentSea
+_G.QuantumOnyx.playerListUI = playerListUI
+_G.QuantumOnyx.subMenu = subMenu
