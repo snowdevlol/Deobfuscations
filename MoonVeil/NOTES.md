@@ -925,6 +925,29 @@ profile: { version: '2.0.12-beta', label: '2.0.12-beta', complete: false,
                        73: 'CALL', 83: 'LOADK', 109: 'MOVE', 126: 'GETGLOBAL' } }
 ```
 
+### Operands, before rules
+
+A rule needs the operand values, and this build's decoders share a floor: the
+store probe fired for every state on it, so one instruction came back with
+hundreds of "operands" — `args` was a wall of noise, and a rule written against
+it would be a rule written against nothing. A store is now counted once per slot
+per decode, and only for keys that are this decoder's slots.
+
+The operands that came out line up with the offsets measured from the actions,
+which is the check that says both readings are the same reading:
+
+| opcode | raw operands | action offsets | registers |
+| --- | --- | --- | --- |
+| 109 MOVE | `[45, 26]` | 42, 25 | R3 = R1 |
+| 83 load | `[18, …, "…"]` | 17 | R1 = <constant> |
+| 70 GETGLOBAL | `[9, …, "game"]` | 7 | R2 = game |
+| 62 GETTABLE | `[13, 41]` | 11, 38 | R2 = R3[<key>] |
+| 16 CONCAT | `[3, 55, 62]` | 2, 54, 57 | R1 = R1 .. R5 |
+
+Four of the ten dispatched opcodes (48, 73, 96, 216) write no register, so their
+operand offsets are the ones still missing — a loop, a call, a test and a close
+each need their own reading before `.mnv2` can emit them.
+
 `test/moonveil-profiles.test.js` holds the separation: exact lookup, refusal of an
 incomplete build, the 48-is-FORLOOP-there collision refused instead of emitted,
 banner-versus-shape detection, and the engine lifting 2.0.5 while refusing

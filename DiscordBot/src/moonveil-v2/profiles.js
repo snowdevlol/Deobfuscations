@@ -52,7 +52,7 @@ const BUILDS = {
     ops: {},
     // `48, 96, 216` write no register at all; the other fifteen opcodes the
     // machine holds have not been observed.
-    why: 'fifteen of the opcodes this machine holds were never dispatched by the sample, and the offsets are per opcode rather than one constant',
+    why: 'fifteen of the opcodes this machine holds were never dispatched by the sample, and four of the ten that were (48, 73, 96, 216) write no register, so their operand offsets are still unmeasured',
   },
 };
 

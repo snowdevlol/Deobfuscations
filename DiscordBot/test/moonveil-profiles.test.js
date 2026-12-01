@@ -164,3 +164,39 @@ test('2.0.5 still delivers the same nine lines, byte for byte', { skip: !hasLuau
     await fs.promises.rm(dir, { recursive: true, force: true });
   }
 });
+
+// Operands, not just meanings.
+//
+// An emitter rule needs the operand *values*: a register number and the
+// constant it carries. This build's decoders share a floor, so the probe used to
+// report hundreds of stores for one instruction and `args` came back as a long
+// array of noise — a rule written against that would be a rule written against
+// nothing. A store is now counted once per slot per decode, which makes the
+// operands readable, and they line up with the offsets the actions were measured
+// with: op 109's raw operands are [45, 26] and its action subtracts 42 and 25,
+// so the instruction moves R3 into R1.
+test('2.0.12 operands are readable, and their offsets are the action\'s', { skip: !hasLuau || !fs.existsSync(build12) }, () => {
+  const { dump } = require('../src/moonveil-v2/program');
+  const program = dump(fs.readFileSync(build12, 'utf8'));
+  const first = new Map();
+  for (const entry of program.instructions) if (!first.has(entry.opcode)) first.set(entry.opcode, entry);
+
+  const args = opcode => first.get(opcode)?.args ?? [];
+
+  // MOVE: raw [45, 26], offsets 42 and 25 → R3 = R1.
+  assert.deepEqual(args(109).slice(0, 2), [45, 26]);
+  // A constant load: raw A = 18, offset 17 → R1 = <the string in the last slot>.
+  assert.equal(args(83)[0] - 17, 1);
+  assert.match(String(args(83).at(-1)), /[\x00-\x1f]/);
+  // GETGLOBAL: raw A = 9, offset 7 → R2 = game.
+  assert.equal(args(70)[0] - 7, 2);
+  assert.equal(args(70).at(-1), 'game');
+  // CONCAT and GETTABLE carry three and two operands, in the order they are used.
+  assert.equal(args(16).length >= 3, true);
+  assert.deepEqual(args(16).slice(0, 3), [3, 55, 62], 'offsets 2, 54, 57 → R1, R1, R5');
+  assert.deepEqual(args(62).slice(0, 2), [13, 41], 'offsets 11, 38 → R2, R3');
+  // No operand list is the noise the shared floor used to produce.
+  for (const [opcode, entry] of first) {
+    assert.ok(entry.args.length <= 16, `opcode ${opcode} reports ${entry.args.length} operands`);
+  }
+});
