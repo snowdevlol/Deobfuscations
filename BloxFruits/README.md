@@ -35,3 +35,14 @@ Hand-written from the VM, file by file, each one naming the `PROTO` / `state` it
 | `source/MODULES.md` | map of all 650 prototypes (size, literals, inferred role) |
 
 The script is **Quantum Onyx** by `flazhy`.
+
+## Restored source
+
+`BloxFruits.restored.lua` (2.27 MB) — same program as `BloxFruits.deobfuscated.lua`, but readable:
+
+* globals restored: `I.pcall` → `pcall`, `I.game` → `game`
+* calls restored: `F = T.m; F(T, a)` → `T:m(a)`
+* literals restored: `C = "Part"; B[C]` → `B["Part"]`
+* **497 of 650 prototypes named** (from the literals they use): `-- @AutoFindMirageIsland`
+
+Verified: parses as Lua 5.1 and gives the identical harness trace/failure point as the deobfuscated build.
