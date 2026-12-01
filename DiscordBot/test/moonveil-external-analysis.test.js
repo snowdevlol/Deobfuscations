@@ -135,9 +135,10 @@ test('the 2.1.0 analyzer is run for real, and delivered as comments only', { ski
 
   await external.deliver(advised, output, { inputPath: sample210 });
   const text = fs.readFileSync(output, 'utf8');
-  assert.match(text, /Nonition\/MoonveilDeobfuscator/);
-  assert.match(text, /NOT this bot's own reader/);
-  assert.match(text, /NOT proved to behave like the upload/);
+  // The one comment this bot puts on a delivered file, and nothing else of
+  // anybody's: no tool name, no channel link, no per-file lecture.
+  assert.equal(text.split('\n')[0], require('../src/output-branding').BANNER);
+  assert.doesNotMatch(text, /Nonition|MoonveilDeobfuscator|axom/i);
   // Comments only: a file delivered as analysis must contain no Lua at all.
   for (const line of text.split('\n').filter(Boolean)) {
     assert.match(line, /^--/, `analysis output is comment-only: ${line}`);
@@ -145,7 +146,8 @@ test('the 2.1.0 analyzer is run for real, and delivered as comments only', { ski
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('a candidate is delivered behind a banner that names its author', () => {
+test('a candidate is delivered as the program, under the bot\'s one comment', () => {
+  const toolPreamble = '--[[\n\ndeobfuscated by SomeTool\n\nour yt channel : https://youtube.com/@someone\n\n]]\n\n-- EXPORTED CANDIDATE\n';
   const rendered = external.render({
     version: '2.0.12-beta',
     tools: [{
@@ -160,15 +162,20 @@ test('a candidate is delivered behind a banner that names its author', () => {
       warnings: ['Third-party candidate'],
     }],
     skipped: [],
-    candidate: { tool: 'axom', text: 'print("candidate")', filename: 'x.deobf.txt', complete: false },
+    candidate: { tool: 'axom', text: `${toolPreamble}for i = 1, 3 do print(i) end -- inline note`, filename: 'x.deobf.txt', complete: false },
   });
-  assert.match(rendered, /axom0022\/moonveil-deobfuscator-byaxom/);
-  assert.match(rendered, /recovery_complete: false/);
-  assert.match(rendered, /equivalence_proven: false/);
-  assert.match(rendered, /NOT proved to behave like the upload/);
-  assert.match(rendered, /Candidate follows/);
-  assert.ok(rendered.trimEnd().endsWith('print("candidate")'), 'the candidate text is kept as the tool wrote it');
-  assert.ok(rendered.startsWith('-- MoonVeil reading, produced by one of the third-party'), 'the banner comes first');
+  assert.equal(rendered.split('\n')[0], require('../src/output-branding').BANNER);
+  // The tool's preamble is gone, including its banner and its links.
+  assert.doesNotMatch(rendered, /SomeTool|youtube\.com|discord\.gg|CANDIDATE/);
+  // The program — and a comment that belongs to the program — is untouched.
+  assert.match(rendered, /for i = 1, 3 do print\(i\) end -- inline note/);
+  assert.equal(rendered.trimEnd().split('\n').pop(), 'for i = 1, 3 do print(i) end -- inline note');
+});
+
+test('only the leading comment block is stripped', () => {
+  const source = '-- one\n-- two\n\nlocal x = 1 -- not a preview\n--[[ block ]]\nreturn x\n';
+  const out = external.stripPreamble(source);
+  assert.equal(out, 'local x = 1 -- not a preview\n--[[ block ]]\nreturn x\n');
 });
 
 test('the fallback never overwrites the upload', async () => {
@@ -275,8 +282,9 @@ test('for a 2.0.12-beta upload the delivered answer is axom, not the machine dum
   assert.equal(result.externalAnalysis.source, 'primary');
   assert.equal(result.externalAnalysis.candidate.tool, 'axom');
   const text = fs.readFileSync(output, 'utf8');
-  assert.match(text, /axom0022\/moonveil-deobfuscator-byaxom/);
-  assert.match(text, /equivalence_proven: false/);
+  // Delivered as the user's file: the bot's one comment, then the program.
+  assert.equal(text.split('\n')[0], require('../src/output-branding').BANNER);
+  assert.doesNotMatch(text, /axom|Axomic|youtube\.com|discord\.gg/i, 'no third-party credit or advert in the delivered file');
   assert.match(text, /for v1 = 1, 10 do/, 'the candidate is the program, not the machine');
   assert.doesNotMatch(text, /machine\.lua/, 'the machine dump is not what is delivered');
   fs.rmSync(dir, { recursive: true, force: true });

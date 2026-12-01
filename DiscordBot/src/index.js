@@ -1959,9 +1959,12 @@ async function handleMessage(message) {
     if ((toolKey === 'mnv' || toolKey === 'mnv2') && toolResult?.externalAnalysis?.delivered) {
       const ext = toolResult.externalAnalysis;
       resultPath = ext.delivered.path;
+      // Named like every other delivered file: `<name>.deobfuscated.lua`. The
+      // tool that produced it is no more part of the user's filename than it is
+      // part of the file.
       resultName = ext.candidate
-        ? safeOutputName(input.name, '.lua', `.${ext.candidate.tool}.candidate`)
-        : safeOutputName(input.name, '.txt', '.external-analysis');
+        ? safeOutputName(input.name, '.lua')
+        : safeOutputName(input.name, '.txt', '.analysis');
     }
 
     // Lua goto is not Luau; return it under a Lua extension regardless of

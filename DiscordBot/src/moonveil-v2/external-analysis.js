@@ -427,54 +427,66 @@ async function advise(inputPath, options = {}) {
   };
 }
 
-const BANNER = [
-  '-- MoonVeil reading, produced by one of the third-party projects vendored',
-  '-- unmodified under MoonVeil/external/. It is NOT this bot\'s own reader, and',
-  '-- it is NOT proved to behave like the upload.',
-];
+// Every file this bot hands back opens with this one line (src/output-branding.js
+// owns it). A delivered candidate carries it and nothing else: the tool's own
+// preamble — its banner, its channel links, its per-file warnings — is removed,
+// and what is left is the program.
+const { BANNER: FILE_BANNER } = require('../output-branding');
+
+/**
+ * Remove the comment preamble a tool writes above the program.
+ *
+ * Only the leading run of blank lines and comments is touched: an axom export
+ * opens with a `--[[ … ]]` block advertising the tool, then the code. Comments
+ * that appear *inside* the program are the program's own and are left alone.
+ */
+function stripPreamble(text) {
+  let out = String(text ?? '').replace(/^\uFEFF/, '');
+  for (;;) {
+    const before = out;
+    out = out.replace(/^(?:[ \t]*(?:\r\n|\n|\r))+/, '');
+    out = out.replace(/^[ \t]*--\[(=*)\[[\s\S]*?\]\1\][ \t]*(?:\r\n|\n|\r)?/, '');
+    out = out.replace(/^[ \t]*--[^\r\n]*(?:\r\n|\n|\r)?/, '');
+    if (out === before) break;
+  }
+  return out;
+}
 
 /**
  * The bytes to deliver.
  *
- * A candidate is third-party text, so it goes behind a banner naming the tool,
- * its commit and its own status. An analysis-only result is written entirely as
- * comments: the file then holds no Lua at all, which is the honest shape for
- * "constants and opcode handlers were extracted, the program was not".
+ * Two shapes, both opening with the bot's one comment line:
+ *
+ *   * a candidate — the program the tool recovered, without its preamble;
+ *   * an analysis bundle — comments only, because there is no program to hand
+ *     over: the file then holds no Lua at all and cannot be mistaken for one.
+ *
+ * Attribution for the vendored tools lives where it is required and where it can
+ * be checked: their own LICENSE files and the archive README. It is not stamped
+ * into a user's output file.
  */
 function render(advised) {
-  const lines = [...BANNER];
+  if (advised.candidate) {
+    const program = stripPreamble(advised.candidate.text).replace(/\s+$/, '');
+    return `${FILE_BANNER}\n${program}\n`;
+  }
+  const lines = [FILE_BANNER];
   for (const result of advised.tools) {
-    lines.push(`-- ${result.label} — ${result.upstream}, ${result.licence}, commit ${String(result.commit).slice(0, 7)}.`);
-    lines.push(`--   claimed build: MoonVeil ${result.version} · reported status: ${result.report?.status ?? result.status}`);
+    lines.push(`-- MoonVeil ${result.version} · ${result.report?.status ?? result.status}`);
     if (result.tool === 'moonveil21') {
       const report = result.report || {};
       lines.push(`--   header: ${report.header ?? 'not reported'} · constants decoded: ${report.constantsDecoded ?? 'not reported'}`
         + ` · prototypes: ${report.prototypes ?? 'not reported'} · instruction records: ${report.instructionRecords ?? 'not reported'}`);
-      lines.push('--   It calls itself `universal_decompiler: false`: this is analysis data, not decompiled source.');
     }
     if (result.tool === 'axom') {
       const report = result.report || {};
       lines.push(`--   detected: ${report.detectedVersion ?? 'not reported'} · recovery_complete: ${report.recoveryComplete === true}`
-        + ` · equivalence_proven: ${report.equivalenceProven === true} · syntax_valid: ${report.syntaxValid ?? 'not reported'}`);
+        + ` · syntax_valid: ${report.syntaxValid ?? 'not reported'}`);
     }
-    for (const warning of result.warnings || []) lines.push(`--   ${warning}`);
   }
-  for (const skip of advised.skipped) lines.push(`-- ${skip.tool} did not run: ${skip.detail}`);
-  if (!advised.candidate) {
-    lines.push('--');
-    lines.push('-- This file is comments only: it carries no Lua code and cannot be run.');
-    lines.push('-- The upload itself was not deobfuscated by this pass.');
-    return `${lines.join('\n')}\n`;
-  }
-  const head = advised.candidate.complete ? null : '-- The completing tool reports recovery_complete: false — expect gaps.';
-  return [
-    ...lines,
-    head,
-    '-- Candidate follows. Treat it as a lead, not as the original program.',
-    '',
-    advised.candidate.text.replace(/\s+$/, ''),
-    '',
-  ].filter(line => line !== null).join('\n');
+  lines.push('--');
+  lines.push('-- This file is comments only: it carries no Lua code and cannot be run.');
+  return `${lines.join('\n')}\n`;
 }
 
 /** Write the rendered bytes, refusing to overwrite the upload. */
@@ -501,6 +513,7 @@ module.exports = {
   analyse,
   advise,
   render,
+  stripPreamble,
   deliver,
   claimedVersionOf: claimedVersion,
 };
