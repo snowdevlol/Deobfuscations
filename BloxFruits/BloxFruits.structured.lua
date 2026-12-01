@@ -2707,53 +2707,38 @@ PROTO[15945420] = function(G, x, z)
   local V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[15944184] = function()
-    V = H[x[1]]
-    B = "CombatUtils"
-    M = "CombatUtils"
-    J = V.CombatUtils
-    B = H[x[2]]
-    V = "GetWeaponName"
-    V = J.GetWeaponName
-    V = J:GetWeaponName(B)
-    B = V
-    V = H[x[1]]
-    J = V.CombatUtils
-    V = "GetWeaponData"
-    V = J.GetWeaponData
-    V = J:GetWeaponData(B)
-    M = V
-    V = M
-    if M then
-      Y = "WeaponType"
-      C = M.WeaponType
-      V = C
-      return __S[2918640]()
-    else
-      return __S[2918640]()
-    end
+  V = H[x[1]]
+  B = "CombatUtils"
+  M = "CombatUtils"
+  J = V.CombatUtils
+  B = H[x[2]]
+  V = "GetWeaponName"
+  V = J.GetWeaponName
+  V = J:GetWeaponName(B)
+  B = V
+  V = H[x[1]]
+  J = V.CombatUtils
+  V = "GetWeaponData"
+  V = J.GetWeaponData
+  V = J:GetWeaponData(B)
+  M = V
+  V = M
+  if M then
+    Y = "WeaponType"
+    C = M.WeaponType
+    V = C
+  else
   end
-
-  __S[2918640] = function()
-    if V then
-      V = "WeaponType"
-      J = M.WeaponType
-      H[x[3]] = J
-      return __S[10497751]()
-    else
-      return __S[10497751]()
-    end
+  if V then
+    V = "WeaponType"
+    J = M.WeaponType
+    H[x[3]] = J
+  else
   end
-
-  __S[10497751] = function()
-    M = nil
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  return __S[15944184]()
+  M = nil
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[15821939] = function(G, x, z)
   local V, B
@@ -2866,47 +2851,32 @@ PROTO[10220474] = function(G, x, z)
   local V, M, B
   local J
   local __S = {}
-
-  __S[10220283] = function()
+  J = H[x[1]]
+  if J then
     J = H[x[1]]
-    if J then
-      J = H[x[1]]
-      B = false
-      V = H[x[2]]
-      J[V] = false
-      return __S[7282866]()
-    else
-      return __S[7282866]()
-    end
+    B = false
+    V = H[x[2]]
+    J[V] = false
+  else
   end
-
-  __S[7282866] = function()
+  B = H[x[3]]
+  M = "Loops"
+  V = B.Loops
+  B = H[x[2]]
+  J = V[B]
+  if J then
     B = H[x[3]]
     M = "Loops"
     V = B.Loops
     B = H[x[2]]
     J = V[B]
-    if J then
-      B = H[x[3]]
-      M = "Loops"
-      V = B.Loops
-      B = H[x[2]]
-      J = V[B]
-      B = false
-      V = "Running"
-      J.Running = false
-      return __S[212947]()
-    else
-      return __S[212947]()
-    end
+    B = false
+    V = "Running"
+    J.Running = false
+  else
   end
-
-  __S[212947] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[10220283]()
+  V = {}
+  return K(V)
 end
 PROTO[9477486] = function(G, x, z)
   local S, V, R, U, Y, C, M, B
@@ -3099,145 +3069,108 @@ PROTO[9558703] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, C, o, N, h, M, f, B
   local J
   local __S = {}
-
-  __S[9558096] = function()
-    M = H[x[1]]
-    C = "Character"
-    B = M.Character
+  M = H[x[1]]
+  C = "Character"
+  B = M.Character
+  V = B
+  if B then
+  else
+    B = H[x[2]]
     V = B
-    if B then
-      return __S[13748239]()
-    else
-      B = H[x[2]]
-      V = B
-      return __S[13748239]()
-    end
   end
-
-  __S[13748239] = function()
-    B = V
-    V = B
-    if B then
-      M = "FindFirstChildOfClass"
-      M = B.FindFirstChildOfClass
-      C = "Humanoid"
-      M = B:FindFirstChildOfClass("Humanoid")
-      V = M
-      return __S[12606136]()
-    else
-      return __S[12606136]()
-    end
+  B = V
+  V = B
+  if B then
+    M = "FindFirstChildOfClass"
+    M = B.FindFirstChildOfClass
+    C = "Humanoid"
+    M = B:FindFirstChildOfClass("Humanoid")
+    V = M
+  else
   end
-
-  __S[12606136] = function()
-    M = V
-    V = B
-    if B then
-      S = "FindFirstChildOfClass"
-      U = "Tool"
-      S = B.FindFirstChildOfClass
-      Y = J
-      S = B:FindFirstChildOfClass("Tool")
+  M = V
+  V = B
+  if B then
+    S = "FindFirstChildOfClass"
+    U = "Tool"
+    S = B.FindFirstChildOfClass
+    Y = J
+    S = B:FindFirstChildOfClass("Tool")
+    C = S
+    if S then
+    else
+      S = "FindFirstChild"
+      U = "EquippedWeapon"
+      S = B.FindFirstChild
+      S = B:FindFirstChild("EquippedWeapon")
       C = S
-      if S then
-        return __S[12185975]()
-      else
-        S = "FindFirstChild"
-        U = "EquippedWeapon"
-        S = B.FindFirstChild
-        S = B:FindFirstChild("EquippedWeapon")
-        C = S
-        return __S[12185975]()
-      end
-    else
-      return __S[11768176]()
     end
+    J = Y
+    V = C
+  else
   end
-
-  __S[11768176] = function()
-    Y = not M
-    C = V
+  Y = not M
+  C = V
+  V = Y
+  if Y then
+  else
+    Y = not C
     V = Y
-    if Y then
-      return __S[11460080]()
-    else
-      Y = not C
-      V = Y
-      return __S[11460080]()
-    end
   end
-
-  __S[11460080] = function()
-    if V then
-      V = {}
-      return K(V)
+  if V then
+    V = {}
+    return K(V)
+  else
+    Y = "CombatUtils"
+    V = H[x[3]]
+    J = V.CombatUtils
+    V = "GetMovesetAnimCache"
+    S = "CombatUtils"
+    U = "CombatUtils"
+    V = J.GetMovesetAnimCache
+    V = J:GetMovesetAnimCache(M)
+    Y = V
+    V = H[x[3]]
+    J = V.CombatUtils
+    V = "GetWeaponName"
+    V = J.GetWeaponName
+    R = not Y
+    V = J:GetWeaponName(C)
+    S = V
+    V = H[x[3]]
+    J = V.CombatUtils
+    V = "GetWeaponData"
+    V = J.GetWeaponData
+    V = J:GetWeaponData(S)
+    U = V
+    V = R
+    if R then
     else
-      Y = "CombatUtils"
-      V = H[x[3]]
-      J = V.CombatUtils
-      V = "GetMovesetAnimCache"
-      S = "CombatUtils"
-      U = "CombatUtils"
-      V = J.GetMovesetAnimCache
-      V = J:GetMovesetAnimCache(M)
-      Y = V
-      V = H[x[3]]
-      J = V.CombatUtils
-      V = "GetWeaponName"
-      V = J.GetWeaponName
-      R = not Y
-      V = J:GetWeaponName(C)
-      S = V
-      V = H[x[3]]
-      J = V.CombatUtils
-      V = "GetWeaponData"
-      V = J.GetWeaponData
-      V = J:GetWeaponData(S)
-      U = V
-      V = R
-      if R then
-        return __S[6966646]()
+      P = not U
+      R = P
+      h = J
+      if P then
       else
-        P = not U
-        R = P
-        h = J
-        if P then
-          return __S[1834654]()
+        A = J
+        O = "Moveset"
+        m = U.Moveset
+        f = not m
+        P = f
+        if f then
         else
-          A = J
-          O = "Moveset"
-          m = U.Moveset
+          N = "Moveset"
+          O = U.Moveset
+          N = "Basic"
+          m = O.Basic
           f = not m
           P = f
-          if f then
-            return __S[11980194]()
-          else
-            N = "Moveset"
-            O = U.Moveset
-            N = "Basic"
-            m = O.Basic
-            f = not m
-            P = f
-            return __S[11980194]()
-          end
         end
+        R = P
+        J = A
       end
+      V = R
+      J = h
     end
-  end
-
-  __S[11980194] = function()
-    R = P
-    J = A
-    return __S[1834654]()
-  end
-
-  __S[1834654] = function()
-    V = R
-    J = h
-    return __S[6966646]()
-  end
-
-  __S[6966646] = function()
     if V then
       V = {}
       return K(V)
@@ -3283,33 +3216,20 @@ PROTO[9558703] = function(G, x, z)
         V = "TimePosition"
         P = 0.01
         h.TimePosition = 0.01
-        return __S[8150866]()
       else
-        return __S[8150866]()
       end
+      R = nil
+      V = {}
+      M = nil
+      B = nil
+      C = nil
+      U = nil
+      Y = nil
+      h = nil
+      S = nil
+      return K(V)
     end
   end
-
-  __S[8150866] = function()
-    R = nil
-    V = {}
-    M = nil
-    B = nil
-    C = nil
-    U = nil
-    Y = nil
-    h = nil
-    S = nil
-    return K(V)
-  end
-
-  __S[12185975] = function()
-    J = Y
-    V = C
-    return __S[11768176]()
-  end
-
-  return __S[9558096]()
 end
 PROTO[16058111] = function(G, x, z)
   local V
@@ -3330,43 +3250,28 @@ PROTO[12709830] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[12708409] = function()
-    M = H[x[1]]
-    C = "StatusServer"
-    B = M.StatusServer
+  M = H[x[1]]
+  C = "StatusServer"
+  B = M.StatusServer
+  V = B
+  if B then
+    B = H[x[2]]
     V = B
-    if B then
-      B = H[x[2]]
-      V = B
-      return __S[1751891]()
-    else
-      return __S[1751891]()
-    end
+  else
   end
-
-  __S[1751891] = function()
-    if V then
-      J = H[x[2]]
-      C = "StatusServer"
-      M = H[x[1]]
-      V = "RefreshDesc"
-      V = J.RefreshDesc
-      B = M.StatusServer
-      M = { B() }
-      V = J:RefreshDesc(K(M))
-      return __S[5067945]()
-    else
-      return __S[5067945]()
-    end
+  if V then
+    J = H[x[2]]
+    C = "StatusServer"
+    M = H[x[1]]
+    V = "RefreshDesc"
+    V = J.RefreshDesc
+    B = M.StatusServer
+    M = { B() }
+    V = J:RefreshDesc(K(M))
+  else
   end
-
-  __S[5067945] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[12708409]()
+  V = {}
+  return K(V)
 end
 PROTO[11320253] = function(G, x, z)
   local V
@@ -3420,78 +3325,64 @@ PROTO[4577707] = function(G, x, z)
   local P, S, V, R, U, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[4577392] = function()
-    M = "type"
-    B = G[1]
-    V = type
-    M = V(B)
-    V = "string"
-    J = M == "string"
-    if J then
-      V = "%s+"
-      M = ""
-      J = "gsub"
-      J = B.gsub
-      J = B:gsub("%s+", "")
-      M = "\""
-      C = ""
-      V = "gsub"
-      V = J.gsub
-      V = J:gsub("\"", "")
-      J = "gsub"
-      C = ""
-      M = "'"
-      J = V.gsub
-      J = V:gsub("'", "")
-      C = ""
-      M = "&#39;"
-      V = "gsub"
-      V = J.gsub
-      V = J:gsub("&#39;", "")
-      Y = ""
-      M = V
-      C = M ~= ""
-      V = C
-      if C then
-        Y = J
-        R = 3
-        U = #M
-        S = U >= 3
-        C = S
-        if S then
-          P = 40
-          h = #M
-          U = J
-          R = h <= 40
+  M = "type"
+  B = G[1]
+  V = type
+  M = V(B)
+  V = "string"
+  J = M == "string"
+  if J then
+    V = "%s+"
+    M = ""
+    J = "gsub"
+    J = B.gsub
+    J = B:gsub("%s+", "")
+    M = "\""
+    C = ""
+    V = "gsub"
+    V = J.gsub
+    V = J:gsub("\"", "")
+    J = "gsub"
+    C = ""
+    M = "'"
+    J = V.gsub
+    J = V:gsub("'", "")
+    C = ""
+    M = "&#39;"
+    V = "gsub"
+    V = J.gsub
+    V = J:gsub("&#39;", "")
+    Y = ""
+    M = V
+    C = M ~= ""
+    V = C
+    if C then
+      Y = J
+      R = 3
+      U = #M
+      S = U >= 3
+      C = S
+      if S then
+        P = 40
+        h = #M
+        U = J
+        R = h <= 40
+        S = R
+        if R then
+          P = H[x[1]]
+          h = P[M]
+          R = not h
           S = R
-          if R then
-            P = H[x[1]]
-            h = P[M]
-            R = not h
-            S = R
-            return __S[2022869]()
-          else
-            return __S[2022869]()
-          end
         else
-          return __S[11714734]()
         end
+        J = U
+        C = S
       else
-        return __S[21236]()
       end
+      J = Y
+      V = C
     else
-      return __S[6067978]()
     end
-  end
-
-  __S[6067978] = function()
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  __S[21236] = function()
     if V then
       V = true
       C = "table"
@@ -3502,30 +3393,14 @@ PROTO[4577707] = function(G, x, z)
       J = V.insert
       C = H[x[2]]
       V = J(C, M)
-      return __S[10082747]()
     else
-      return __S[10082747]()
     end
-  end
-
-  __S[10082747] = function()
     M = nil
-    return __S[6067978]()
+  else
   end
-
-  __S[11714734] = function()
-    J = Y
-    V = C
-    return __S[21236]()
-  end
-
-  __S[2022869] = function()
-    J = U
-    C = S
-    return __S[11714734]()
-  end
-
-  return __S[4577392]()
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[4737852] = function(G, x, z)
   local V, M, B
@@ -3555,53 +3430,38 @@ PROTO[7572424] = function(G, x, z)
   local V, M, B
   local J
   local __S = {}
-
-  __S[7572199] = function()
+  J = H[x[1]]
+  if J then
     J = H[x[1]]
-    if J then
-      J = H[x[1]]
-      B = false
-      V = H[x[2]]
-      J[V] = false
-      return __S[15304317]()
-    else
-      return __S[15304317]()
-    end
-  end
-
-  __S[15304317] = function()
-    V = H[x[3]]
-    M = "ActiveFunction"
-    B = H[x[2]]
-    J = V[B]
-    V = "Running"
     B = false
-    J.Running = false
-    B = H[x[4]]
-    V = B.ActiveFunction
-    B = H[x[2]]
-    J = V == B
-    if J then
-      B = nil
-      V = "ActiveFunction"
-      J = H[x[4]]
-      J.ActiveFunction = nil
-      return __S[3802585]()
-    else
-      return __S[3802585]()
-    end
+    V = H[x[2]]
+    J[V] = false
+  else
   end
-
-  __S[3802585] = function()
-    J = H[x[5]]
-    V = "StopTween"
-    V = J.StopTween
-    V = J:StopTween()
-    V = {}
-    return K(V)
+  V = H[x[3]]
+  M = "ActiveFunction"
+  B = H[x[2]]
+  J = V[B]
+  V = "Running"
+  B = false
+  J.Running = false
+  B = H[x[4]]
+  V = B.ActiveFunction
+  B = H[x[2]]
+  J = V == B
+  if J then
+    B = nil
+    V = "ActiveFunction"
+    J = H[x[4]]
+    J.ActiveFunction = nil
+  else
   end
-
-  return __S[7572199]()
+  J = H[x[5]]
+  V = "StopTween"
+  V = J.StopTween
+  V = J:StopTween()
+  V = {}
+  return K(V)
 end
 PROTO[11523121] = function(G, x, z)
   local S, V, Y, C, M, B
@@ -3638,40 +3498,30 @@ PROTO[6626597] = function(G, x, z)
   local V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[6626414] = function()
-    J = H[x[1]]
-    B = "GetUnlockables"
-    V = "InvokeServer"
-    V = J.InvokeServer
-    V = J:InvokeServer("GetUnlockables")
-    Y = "typeof"
-    C = typeof
-    B = V
-    Y = C(B)
-    C = "table"
-    M = Y == "table"
+  J = H[x[1]]
+  B = "GetUnlockables"
+  V = "InvokeServer"
+  V = J.InvokeServer
+  V = J:InvokeServer("GetUnlockables")
+  Y = "typeof"
+  C = typeof
+  B = V
+  Y = C(B)
+  C = "table"
+  M = Y == "table"
+  V = M
+  if M then
+    Y = "FlamingoAccess"
+    C = B.FlamingoAccess
+    Y = true
+    M = C == true
     V = M
-    if M then
-      Y = "FlamingoAccess"
-      C = B.FlamingoAccess
-      Y = true
-      M = C == true
-      V = M
-      return __S[15492986]()
-    else
-      return __S[15492986]()
-    end
+  else
   end
-
-  __S[15492986] = function()
-    B = nil
-    H[x[2]] = V
-    V = {}
-    return K(V)
-  end
-
-  return __S[6626414]()
+  B = nil
+  H[x[2]] = V
+  V = {}
+  return K(V)
 end
 PROTO[7760781] = function(G, x, z)
   local V, C, M, B
@@ -3696,101 +3546,71 @@ PROTO[9590069] = function(G, x, z)
   local S, V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[9589768] = function()
-    V = "writefile"
-    B = G[1]
-    J = I.writefile
-    if J then
-      C = "writefile"
-      V = "pcall"
-      J = pcall
-      M = I.writefile
-      C = H[x[1]]
-      S = "tostring"
-      Y = tostring
-      S = { Y(B) }
-      V = J(M, C, K(S))
-      return __S[3872777]()
-    else
-      return __S[3872777]()
-    end
+  V = "writefile"
+  B = G[1]
+  J = I.writefile
+  if J then
+    C = "writefile"
+    V = "pcall"
+    J = pcall
+    M = I.writefile
+    C = H[x[1]]
+    S = "tostring"
+    Y = tostring
+    S = { Y(B) }
+    V = J(M, C, K(S))
+  else
   end
-
-  __S[3872777] = function()
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  return __S[9589768]()
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[3419372] = function(G, x, z)
   local S, V, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[3418770] = function()
-    C = "AutoActiveRacenear"
-    M = H[x[1]]
-    B = M.AutoActiveRacenear
-    V = B
-    if B then
-      U = "tick"
-      S = tick
-      U = S()
-      S = H[x[2]]
-      M = J
-      Y = U - S
-      S = 1
-      C = Y > 1
-      B = C
-      if C then
-        C = H[x[3]]
-        Y = C()
-        B = Y
-        return __S[1367529]()
-      else
-        return __S[1367529]()
-      end
+  C = "AutoActiveRacenear"
+  M = H[x[1]]
+  B = M.AutoActiveRacenear
+  V = B
+  if B then
+    U = "tick"
+    S = tick
+    U = S()
+    S = H[x[2]]
+    M = J
+    Y = U - S
+    S = 1
+    C = Y > 1
+    B = C
+    if C then
+      C = H[x[3]]
+      Y = C()
+      B = Y
     else
-      return __S[9431471]()
     end
-  end
-
-  __S[9431471] = function()
-    if V then
-      V = "tick"
-      J = tick
-      V = J()
-      H[x[2]] = V
-      M = H[x[4]]
-      C = "Remotes"
-      B = M.Remotes
-      M = "CommE"
-      J = B.CommE
-      B = "FireServer"
-      M = "ActivateAbility"
-      B = J.FireServer
-      B = J:FireServer("ActivateAbility")
-      return __S[9915717]()
-    else
-      return __S[9915717]()
-    end
-  end
-
-  __S[9915717] = function()
-    V = {}
-    return K(V)
-  end
-
-  __S[1367529] = function()
     J = M
     V = B
-    return __S[9431471]()
+  else
   end
-
-  return __S[3418770]()
+  if V then
+    V = "tick"
+    J = tick
+    V = J()
+    H[x[2]] = V
+    M = H[x[4]]
+    C = "Remotes"
+    B = M.Remotes
+    M = "CommE"
+    J = B.CommE
+    B = "FireServer"
+    M = "ActivateAbility"
+    B = J.FireServer
+    B = J:FireServer("ActivateAbility")
+  else
+  end
+  V = {}
+  return K(V)
 end
 PROTO[14973918] = function(G, x, z)
   local P, S, V, R, U, Y, C, h, M, B
@@ -4200,175 +4020,120 @@ PROTO[9489307] = function(G, x, z)
   local V, M, B
   local J
   local __S = {}
-
-  __S[9487950] = function()
-    B = G[1]
-    if B then
-      M = "table"
-      V = table
-      M = "clear"
-      J = V.clear
-      V = J(B)
-      V = { B }
-      return K(V)
-    else
-      J = {}
-      V = { J }
-      return K(V)
-    end
+  B = G[1]
+  if B then
+    M = "table"
+    V = table
+    M = "clear"
+    J = V.clear
+    V = J(B)
+    V = { B }
+    return K(V)
+  else
+    J = {}
+    V = { J }
+    return K(V)
   end
-
-  return __S[9487950]()
 end
 PROTO[12394368] = function(G, x, z)
   local S, V, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[12394358] = function()
-    B = y()
-    S = "type"
-    M = G[2]
-    H[B] = G[1]
-    Y = type
-    U = H[B]
-    S = Y(U)
-    Y = "table"
-    C = S == "table"
+  B = y()
+  S = "type"
+  M = G[2]
+  H[B] = G[1]
+  Y = type
+  U = H[B]
+  S = Y(U)
+  Y = "table"
+  C = S == "table"
+  V = C
+  if C then
+    Y = H[B]
+    S = H[x[1]]
+    C = Y == S
     V = C
-    if C then
-      Y = H[B]
-      S = H[x[1]]
-      C = Y == S
-      V = C
-      return __S[4966566]()
-    else
-      return __S[4966566]()
-    end
+  else
   end
-
-  __S[4966566] = function()
-    if V then
-      J = M
-      H[B] = J
-      return __S[14670858]()
-    else
-      return __S[14670858]()
-    end
+  if V then
+    J = M
+    H[B] = J
+  else
   end
-
-  __S[14670858] = function()
-    C = H[B]
-    Y = nil
-    V = C == nil
-    if V then
-      V = true
-      H[B] = true
-      return __S[9109498]()
-    else
-      return __S[9109498]()
-    end
+  C = H[B]
+  Y = nil
+  V = C == nil
+  if V then
+    V = true
+    H[B] = true
+  else
   end
-
-  __S[9109498] = function()
-    C = H[x[1]]
-    Y = "FastMode"
-    S = H[B]
-    C.FastMode = S
-    S = T(8268340, { x[3], B })
-    C = H[x[2]]
-    Y = C(S)
-    S = "FastMode"
-    Y = H[x[1]]
-    C = Y.FastMode
-    V = { C }
-    return K(V)
-  end
-
-  return __S[12394358]()
+  C = H[x[1]]
+  Y = "FastMode"
+  S = H[B]
+  C.FastMode = S
+  S = T(8268340, { x[3], B })
+  C = H[x[2]]
+  Y = C(S)
+  S = "FastMode"
+  Y = H[x[1]]
+  C = Y.FastMode
+  V = { C }
+  return K(V)
 end
 PROTO[13617081] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[13617048] = function()
-    B = H[x[1]]
+  B = H[x[1]]
+  V = B
+  if B then
+    C = "SendNotify"
+    M = H[x[1]]
+    B = M.SendNotify
     V = B
-    if B then
-      C = "SendNotify"
-      M = H[x[1]]
-      B = M.SendNotify
-      V = B
-      return __S[3433246]()
-    else
-      return __S[3433246]()
-    end
+  else
   end
-
-  __S[3433246] = function()
-    if V then
-      C = 3
-      M = "Rejoining current server..."
-      J = H[x[1]]
-      B = "Rejoin"
-      V = "SendNotify"
-      V = J.SendNotify
-      V = J:SendNotify("Rejoin", "Rejoining current server...", 3)
-      return __S[6420847]()
-    else
-      return __S[6420847]()
-    end
+  if V then
+    C = 3
+    M = "Rejoining current server..."
+    J = H[x[1]]
+    B = "Rejoin"
+    V = "SendNotify"
+    V = J.SendNotify
+    V = J:SendNotify("Rejoin", "Rejoining current server...", 3)
+  else
   end
-
-  __S[6420847] = function()
-    V = "pcall"
-    B = s(9266087, { x[2] })
-    J = pcall
-    V = J(B)
-    V = {}
-    return K(V)
-  end
-
-  return __S[13617048]()
+  V = "pcall"
+  B = s(9266087, { x[2] })
+  J = pcall
+  V = J(B)
+  V = {}
+  return K(V)
 end
 PROTO[10779398] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[10779198] = function()
-    B = H[x[1]]
+  B = H[x[1]]
+  V = B
+  if B then
+    C = "StopHop"
+    M = H[x[1]]
+    B = M.StopHop
     V = B
-    if B then
-      C = "StopHop"
-      M = H[x[1]]
-      B = M.StopHop
-      V = B
-      return __S[3014875]()
-    else
-      return __S[3014875]()
-    end
+  else
   end
-
-  __S[3014875] = function()
-    if V then
-      B = "StopHop"
-      V = H[x[1]]
-      J = V.StopHop
-      V = J()
-      return __S[4310299]()
-    else
-      return __S[4310299]()
-    end
+  if V then
+    B = "StopHop"
+    V = H[x[1]]
+    J = V.StopHop
+    V = J()
+  else
   end
-
-  __S[4310299] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[10779198]()
+  V = {}
+  return K(V)
 end
 PROTO[3083723] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, L, C, o, N, h, M, f, B
@@ -4600,43 +4365,35 @@ PROTO[8012116] = function(G, x, z)
   local P, S, V, R, U, A, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[8012023] = function()
-    B = y()
-    M = G[2]
-    H[B] = G[1]
-    V = H[x[1]]
-    C = H[B]
-    J = V[C]
-    if J then
-      V = {}
-      return K(V)
+  B = y()
+  M = G[2]
+  H[B] = G[1]
+  V = H[x[1]]
+  C = H[B]
+  J = V[C]
+  if J then
+    V = {}
+    return K(V)
+  else
+    C = "os"
+    V = os
+    C = "clock"
+    J = V.clock
+    V = J()
+    C = V
+    V = M
+    if M then
+      R = J
+      P = H[x[2]]
+      A = H[B]
+      h = P[A]
+      P = 0
+      U = h or 0
+      S = C - U
+      Y = S < M
+      V = Y
     else
-      C = "os"
-      V = os
-      C = "clock"
-      J = V.clock
-      V = J()
-      C = V
-      V = M
-      if M then
-        R = J
-        P = H[x[2]]
-        A = H[B]
-        h = P[A]
-        P = 0
-        U = h or 0
-        S = C - U
-        Y = S < M
-        V = Y
-        return __S[4210011]()
-      else
-        return __S[4210011]()
-      end
     end
-  end
-
-  __S[4210011] = function()
     if V then
       V = {}
       return K(V)
@@ -4671,990 +4428,968 @@ PROTO[8012116] = function(G, x, z)
       return K(V)
     end
   end
-
-  return __S[8012023]()
 end
 PROTO[10222780] = function(G, x, z)
   local O, P, Q, JD, S, e, m, V, R, u, p, d, i, cD, U, A, E, Y, ID, W, L, q, D, C, o, N, h, Z, xD, M, f, B, KD, GD
   local J
   local __S = {}
-
-  __S[10222695] = function()
-    M = y()
-    B = y()
-    Y = y()
-    L = -116.51
-    O = -1.69
-    J = 0
-    H[B] = 0
-    S = y()
-    J = false
-    m = 1952.83
-    N = -1814.12
-    H[M] = false
-    J = false
-    R = "Inside"
-    A = "Vector3"
-    C = y()
-    H[C] = false
-    J = nil
-    f = -2
-    o = 89.04
-    H[Y] = nil
-    J = nil
-    V = "Sea_1"
-    H[S] = nil
-    P = Vector3
-    A = "new"
-    h = P.new
-    A = 61170.05
-    P = h(61170.05, f, 1952.83)
-    h = "Outside"
-    m = "Vector3"
-    f = Vector3
-    m = "new"
-    D = 439
-    A = f.new
-    m = 4050.31
-    f = A(4050.31, O, N)
-    U = { ["Inside"] = P, ["Outside"] = f }
-    P = "Inside"
-    R = "Sea_2"
-    m = "Vector3"
-    E = 9
-    N = 32838.96
-    f = Vector3
-    O = 154.9
-    m = "new"
-    A = f.new
-    m = 920.48
-    f = A(920.48, 154.9, 32838.96)
-    A = "Outside"
-    N = "Vector3"
-    O = Vector3
-    N = "new"
-    m = O.new
-    N = -6496.9
-    O = m((-6496.9), 89.04, (-116.51))
-    N = "Vector3"
-    h = { ["Inside"] = f, ["Outside"] = O }
-    P = "Sea_3"
-    O = Vector3
-    o = -2155
-    f = "Inside"
-    L = 9732
-    N = "new"
-    m = O.new
-    N = 11426
-    O = m(11426, o, 9732)
-    L = "Vector3"
-    o = Vector3
-    m = "Outside"
-    L = "new"
-    N = o.new
-    L = -16224
-    o = N(L, 9, 439)
-    L = -1926.21
-    A = { ["Inside"] = O, ["Outside"] = o }
-    J = { ["Sea_1"] = U, ["Sea_2"] = h, ["Sea_3"] = A }
-    O = -1.69
-    U = y()
-    m = "Vector3"
-    V = "Sea1"
-    D = -132.8
-    o = 1819.78
-    H[U] = J
-    d = 32852.8
-    f = Vector3
-    m = "new"
-    A = f.new
-    N = -1814.12
-    m = 4050.31
-    GD = -350.4
-    f = A(4050.31, O, N)
-    O = "Vector3"
-    W = 600.9
-    m = Vector3
-    O = "new"
-    A = m.new
-    O = 61163.85
-    N = 11.68
-    m = { A(61163.85, 11.68, 1819.78) }
-    A = "Req"
-    O = "Vector3"
-    Q = -3193.2
-    o = 1952.83
-    P = { f, K(m) }
-    f = "None"
-    N = -2
-    h = { P, ["Req"] = "None" }
-    m = Vector3
-    O = "new"
-    q = 902.5
-    f = m.new
-    O = 61170.05
-    E = 32852.8
-    m = f(61170.05, N, 1952.83)
-    N = "Vector3"
-    O = Vector3
-    N = "new"
-    f = O.new
-    N = 3864.69
-    o = 6.74
-    O = { f(3864.69, 6.74, (-1926.21)) }
-    f = "Req"
-    A = { m, K(O) }
-    m = "None"
-    N = "Vector3"
-    ID = -7566.1
-    P = { A, ["Req"] = "None" }
-    R = { h, P }
-    O = Vector3
-    o = 89
-    h = "Sea2"
-    N = "new"
-    L = -116.5
-    m = O.new
-    N = -6496.9
-    O = m((-6496.9), 89, (-116.5))
-    o = "Vector3"
-    N = Vector3
-    o = "new"
-    L = 127
-    m = N.new
-    o = 923.2
-    N = { m(923.2, 127, 32852.8) }
-    p = 902.5
-    f = { O, K(N) }
-    m = "Req"
-    O = "GhostShip"
-    E = 32838.9
-    A = { f, ["Req"] = "GhostShip" }
-    o = "Vector3"
-    N = Vector3
-    o = "new"
-    O = N.new
-    L = 154.9
-    o = 920.5
-    N = O(920.5, 154.9, 32838.9)
-    L = "Vector3"
-    o = Vector3
-    i = 291.1
-    L = "new"
-    O = o.new
-    L = -6508.6
-    E = 89
-    o = { O(L, 89, D) }
-    E = 306.1
-    m = { N, K(o) }
-    L = "Vector3"
-    D = 592.9
-    N = "None"
-    O = "Req"
-    f = { m, ["Req"] = "None" }
-    o = Vector3
-    L = "new"
-    N = o.new
-    L = -287
-    o = N(L, 306.1, 592.9)
-    E = "Vector3"
-    D = 15.5
-    L = Vector3
-    E = "new"
-    N = L.new
-    E = 2284.9
-    L = { N(2284.9, 15.5, 902.5) }
-    N = "Req"
-    O = { o, K(L) }
-    o = "Flamingo"
-    E = "Vector3"
-    m = { O, ["Req"] = "Flamingo" }
-    L = Vector3
-    E = "new"
-    D = 15.5
-    q = 910.5
-    o = L.new
-    E = 2284.9
-    L = o(2284.9, 15.5, 910.5)
-    D = "Vector3"
-    E = Vector3
-    D = "new"
-    q = 306.1
-    o = E.new
-    u = 600.9
-    D = -287
-    E = { o((-287), 306.1, 600.9) }
-    o = "Req"
-    D = "Vector3"
-    N = { L, K(E) }
-    W = 910.5
-    L = "None"
-    E = Vector3
-    D = "new"
-    O = { N, ["Req"] = "None" }
-    L = E.new
-    D = 2284.9
-    q = 15.5
-    E = L(2284.9, 15.5, 910.5)
-    W = 306.1
-    q = "Vector3"
-    D = Vector3
-    q = "new"
-    L = D.new
-    q = -287
-    D = { L(q, 306.1, 600.9) }
-    q = "Vector3"
-    o = { E, K(D) }
-    u = -116.5
-    D = Vector3
-    W = 89
-    q = "new"
-    E = D.new
-    q = -6496.9
-    e = -350.4
-    D = E(q, 89, u)
-    W = "Vector3"
-    q = Vector3
-    W = "new"
-    E = q.new
-    u = 127
-    W = 923.2
-    q = { E(923.2, 127, 32852.8) }
-    E = "Req"
-    L = { D, K(q) }
-    D = "GhostShip"
-    N = { o, L, ["Req"] = "GhostShip" }
-    q = "Vector3"
-    D = Vector3
-    W = 154.9
-    q = "new"
-    E = D.new
-    q = 920.5
-    u = 32838.9
-    D = E(920.5, 154.9, 32838.9)
-    W = "Vector3"
-    q = Vector3
-    W = "new"
-    E = q.new
-    d = -132.8
-    u = 89
-    W = -6508.6
-    q = { E(W, 89, d) }
-    W = "Vector3"
-    L = { D, K(q) }
-    q = Vector3
-    W = "new"
-    u = 306.1
-    d = 592.9
-    D = q.new
-    W = -287
-    q = D(W, 306.1, 592.9)
-    u = "Vector3"
-    W = Vector3
-    u = "new"
-    D = W.new
-    u = 2284.9
-    d = 15.5
-    W = { D(2284.9, 15.5, 902.5) }
-    D = "Req"
-    E = { q, K(W) }
-    q = "Flamingo"
-    o = { L, E, ["Req"] = "Flamingo" }
-    L = "Vector3"
-    P = { A, f, m, O, N, o }
-    Z = -3178.4
-    A = "Sea3"
-    E = 318.5
-    o = Vector3
-    L = "new"
-    W = -350.4
-    D = -3193.2
-    N = o.new
-    L = -5060.4
-    o = N(L, 318.5, D)
-    E = "Vector3"
-    L = Vector3
-    cD = -7566.1
-    E = "new"
-    N = L.new
-    q = -7566.1
-    E = -12463.6
-    D = 378.3
-    d = -3193.2
-    u = 291.1
-    L = { N((-12463.6), 378.3, q) }
-    E = "Vector3"
-    O = { o, K(L) }
-    m = { O }
-    L = Vector3
-    D = 318.5
-    E = "new"
-    o = L.new
-    E = -5027
-    q = -3206.7
-    L = o((-5027), 318.5, q)
-    D = "Vector3"
-    q = 1017.3
-    E = Vector3
-    D = "new"
-    o = E.new
-    D = 5650.9
-    E = { o(5650.9, 1017.3, (-350.4)) }
-    N = { L, K(E) }
-    O = { N }
-    q = 318.5
-    D = "Vector3"
-    W = -3178.4
-    xD = 291.1
-    E = Vector3
-    D = "new"
-    L = E.new
-    D = -5097.1
-    E = L((-5097.1), 318.5, (-3178.4))
-    W = 84.3
-    q = "Vector3"
-    D = Vector3
-    q = "new"
-    L = D.new
-    q = -16799.1
-    p = -3206.7
-    D = { L(q, 84.3, 291.1) }
-    q = "Vector3"
-    o = { E, K(D) }
-    D = Vector3
-    q = "new"
-    W = 378.3
-    E = D.new
-    N = { o }
-    q = -12463.6
-    u = -7566.1
-    D = E(q, 378.3, u)
-    W = "Vector3"
-    q = Vector3
-    W = "new"
-    E = q.new
-    u = 318.5
-    W = -5060.4
-    q = { E(W, 318.5, d) }
-    d = -350.4
-    L = { D, K(q) }
-    o = { L }
-    u = 1017.3
-    W = "Vector3"
-    q = Vector3
-    W = "new"
-    D = q.new
-    W = 5650.9
-    q = D(5650.9, 1017.3, d)
-    u = "Vector3"
-    d = 318.5
-    W = Vector3
-    u = "new"
-    D = W.new
-    u = -5027
-    W = { D(u, 318.5, p) }
-    E = { q, K(W) }
-    L = { E }
-    p = 291.1
-    u = "Vector3"
-    d = 84.3
-    W = Vector3
-    u = "new"
-    q = W.new
-    u = -16799.1
-    W = q(u, 84.3, 291.1)
-    d = "Vector3"
-    u = Vector3
-    p = 318.5
-    d = "new"
-    q = u.new
-    d = -5097.1
-    u = { q(d, 318.5, Z) }
-    D = { W, K(u) }
-    E = { D }
-    d = "Vector3"
-    u = Vector3
-    d = "new"
-    p = 378.3
-    W = u.new
-    d = -12463.6
-    Z = -7566.1
-    u = W(d, 378.3, Z)
-    p = "Vector3"
-    Z = 318.5
-    d = Vector3
-    p = "new"
-    W = d.new
-    p = -5060.4
-    d = { W(p, 318.5, Q) }
-    p = "Vector3"
-    Q = -3206.7
-    Z = 318.5
-    q = { u, K(d) }
-    d = Vector3
-    p = "new"
-    u = d.new
-    p = -5027
-    d = u(p, 318.5, Q)
-    Z = "Vector3"
-    Q = 1017.3
-    p = Vector3
-    Z = "new"
-    u = p.new
-    Z = 5650.9
-    p = { u(5650.9, 1017.3, e) }
-    W = { d, K(p) }
-    p = "Vector3"
-    d = Vector3
-    D = { q, W }
-    p = "new"
-    Z = 378.3
-    u = d.new
-    e = -3193.2
-    p = -12463.6
-    Q = -7566.1
-    d = u(p, 378.3, Q)
-    Z = "Vector3"
-    Q = 318.5
-    p = Vector3
-    Z = "new"
-    u = p.new
-    Z = -5060.4
-    p = { u(Z, 318.5, e) }
-    e = -3178.4
-    W = { d, K(p) }
-    Z = "Vector3"
-    p = Vector3
-    Q = 318.5
-    Z = "new"
-    d = p.new
-    Z = -5097.1
-    p = d(Z, 318.5, e)
-    Q = "Vector3"
-    Z = Vector3
-    Q = "new"
-    e = 84.3
-    d = Z.new
-    Q = -16799.1
-    Z = { d((-16799.1), 84.3, 291.1) }
-    u = { p, K(Z) }
-    q = { W, u }
-    Q = 1017.3
-    Z = "Vector3"
-    p = Vector3
-    Z = "new"
-    d = p.new
-    Z = 5650.9
-    e = -350.4
-    p = d(5650.9, 1017.3, e)
-    Q = "Vector3"
-    Z = Vector3
-    xD = -3206.7
-    Q = "new"
-    e = 318.5
-    d = Z.new
-    Q = -5027
-    Z = { d((-5027), 318.5, xD) }
-    Q = "Vector3"
-    u = { p, K(Z) }
-    Z = Vector3
-    e = 318.5
-    xD = -3193.2
-    Q = "new"
-    p = Z.new
-    Q = -5060.4
-    Z = p((-5060.4), 318.5, xD)
-    e = "Vector3"
-    Q = Vector3
-    e = "new"
-    p = Q.new
-    e = -12463.6
-    xD = 378.3
-    Q = { p(e, 378.3, (-7566.1)) }
-    d = { Z, K(Q) }
-    xD = -350.4
-    W = { u, d }
-    Q = "Vector3"
-    Z = Vector3
-    Q = "new"
-    p = Z.new
-    e = 1017.3
-    Q = 5650.9
-    Z = p(5650.9, 1017.3, xD)
-    e = "Vector3"
-    ID = -3206.7
-    Q = Vector3
-    xD = 318.5
-    e = "new"
-    p = Q.new
-    e = -5027
-    Q = { p(e, 318.5, (-3206.7)) }
-    e = "Vector3"
-    d = { Z, K(Q) }
-    ID = -3178.4
-    Q = Vector3
-    xD = 318.5
-    e = "new"
-    Z = Q.new
-    e = -5097.1
-    Q = Z(e, 318.5, (-3178.4))
-    xD = "Vector3"
-    e = Vector3
-    xD = "new"
-    Z = e.new
-    ID = 84.3
-    xD = -16799.1
-    e = { Z(xD, 84.3, 291.1) }
-    p = { Q, K(e) }
-    u = { d, p }
-    e = "Vector3"
-    Q = Vector3
-    e = "new"
-    Z = Q.new
-    ID = 291.1
-    xD = 84.3
-    e = -16799.1
-    Q = Z(e, 84.3, 291.1)
-    xD = "Vector3"
-    e = Vector3
-    i = -3178.4
-    ID = 318.5
-    xD = "new"
-    Z = e.new
-    xD = -5097.1
-    e = { Z(xD, 318.5, i) }
-    xD = "Vector3"
-    i = -3193.2
-    p = { Q, K(e) }
-    e = Vector3
-    xD = "new"
-    Q = e.new
-    ID = 318.5
-    xD = -5060.4
-    e = Q(xD, 318.5, i)
-    ID = "Vector3"
-    xD = Vector3
-    ID = "new"
-    i = 378.3
-    Q = xD.new
-    ID = -12463.6
-    xD = { Q(ID, 378.3, cD) }
-    Z = { e, K(xD) }
-    d = { p, Z }
-    xD = "Vector3"
-    e = Vector3
-    cD = -3178.4
-    ID = 84.3
-    i = 291.1
-    xD = "new"
-    Q = e.new
-    xD = -16799.1
-    e = Q(xD, 84.3, 291.1)
-    ID = "Vector3"
-    xD = Vector3
-    ID = "new"
-    Q = xD.new
-    i = 318.5
-    ID = -5097.1
-    xD = { Q(ID, 318.5, cD) }
-    i = 318.5
-    Z = { e, K(xD) }
-    ID = "Vector3"
-    xD = Vector3
-    ID = "new"
-    e = xD.new
-    ID = -5027
-    cD = -3206.7
-    xD = e(ID, 318.5, cD)
-    cD = 1017.3
-    i = "Vector3"
-    ID = Vector3
-    i = "new"
-    e = ID.new
-    i = 5650.9
-    ID = { e(5650.9, 1017.3, (-350.4)) }
-    Q = { xD, K(ID) }
-    p = { Z, Q }
-    f = { m, O, N, o, L, E, D, q, W, u, d, p }
-    J = { ["Sea1"] = R, ["Sea2"] = P, ["Sea3"] = f }
-    R = y()
-    f = y()
-    h = y()
-    H[R] = J
-    m = y()
-    P = y()
-    A = y()
-    o = "CharacterAdded"
-    J = nil
-    H[h] = nil
-    J = nil
-    H[P] = nil
-    J = 0
-    H[A] = 0
-    J = nil
-    H[f] = nil
-    J = 80
-    O = y()
-    H[m] = 80
-    J = 15
-    H[O] = 15
-    J = s(15843020, { x[1], x[2], x[3] })
-    V = H[x[4]]
-    N = J
-    J = V.CharacterAdded
-    V = "Connect"
-    o = "Character"
-    V = J.Connect
-    V = J:Connect(N)
-    V = H[x[4]]
-    J = V.Character
-    if J then
-      o = H[x[4]]
-      L = "Character"
-      V = o.Character
-      J = N(V)
-      return __S[3271087]()
-    else
-      return __S[3271087]()
-    end
+  M = y()
+  B = y()
+  Y = y()
+  L = -116.51
+  O = -1.69
+  J = 0
+  H[B] = 0
+  S = y()
+  J = false
+  m = 1952.83
+  N = -1814.12
+  H[M] = false
+  J = false
+  R = "Inside"
+  A = "Vector3"
+  C = y()
+  H[C] = false
+  J = nil
+  f = -2
+  o = 89.04
+  H[Y] = nil
+  J = nil
+  V = "Sea_1"
+  H[S] = nil
+  P = Vector3
+  A = "new"
+  h = P.new
+  A = 61170.05
+  P = h(61170.05, f, 1952.83)
+  h = "Outside"
+  m = "Vector3"
+  f = Vector3
+  m = "new"
+  D = 439
+  A = f.new
+  m = 4050.31
+  f = A(4050.31, O, N)
+  U = { ["Inside"] = P, ["Outside"] = f }
+  P = "Inside"
+  R = "Sea_2"
+  m = "Vector3"
+  E = 9
+  N = 32838.96
+  f = Vector3
+  O = 154.9
+  m = "new"
+  A = f.new
+  m = 920.48
+  f = A(920.48, 154.9, 32838.96)
+  A = "Outside"
+  N = "Vector3"
+  O = Vector3
+  N = "new"
+  m = O.new
+  N = -6496.9
+  O = m((-6496.9), 89.04, (-116.51))
+  N = "Vector3"
+  h = { ["Inside"] = f, ["Outside"] = O }
+  P = "Sea_3"
+  O = Vector3
+  o = -2155
+  f = "Inside"
+  L = 9732
+  N = "new"
+  m = O.new
+  N = 11426
+  O = m(11426, o, 9732)
+  L = "Vector3"
+  o = Vector3
+  m = "Outside"
+  L = "new"
+  N = o.new
+  L = -16224
+  o = N(L, 9, 439)
+  L = -1926.21
+  A = { ["Inside"] = O, ["Outside"] = o }
+  J = { ["Sea_1"] = U, ["Sea_2"] = h, ["Sea_3"] = A }
+  O = -1.69
+  U = y()
+  m = "Vector3"
+  V = "Sea1"
+  D = -132.8
+  o = 1819.78
+  H[U] = J
+  d = 32852.8
+  f = Vector3
+  m = "new"
+  A = f.new
+  N = -1814.12
+  m = 4050.31
+  GD = -350.4
+  f = A(4050.31, O, N)
+  O = "Vector3"
+  W = 600.9
+  m = Vector3
+  O = "new"
+  A = m.new
+  O = 61163.85
+  N = 11.68
+  m = { A(61163.85, 11.68, 1819.78) }
+  A = "Req"
+  O = "Vector3"
+  Q = -3193.2
+  o = 1952.83
+  P = { f, K(m) }
+  f = "None"
+  N = -2
+  h = { P, ["Req"] = "None" }
+  m = Vector3
+  O = "new"
+  q = 902.5
+  f = m.new
+  O = 61170.05
+  E = 32852.8
+  m = f(61170.05, N, 1952.83)
+  N = "Vector3"
+  O = Vector3
+  N = "new"
+  f = O.new
+  N = 3864.69
+  o = 6.74
+  O = { f(3864.69, 6.74, (-1926.21)) }
+  f = "Req"
+  A = { m, K(O) }
+  m = "None"
+  N = "Vector3"
+  ID = -7566.1
+  P = { A, ["Req"] = "None" }
+  R = { h, P }
+  O = Vector3
+  o = 89
+  h = "Sea2"
+  N = "new"
+  L = -116.5
+  m = O.new
+  N = -6496.9
+  O = m((-6496.9), 89, (-116.5))
+  o = "Vector3"
+  N = Vector3
+  o = "new"
+  L = 127
+  m = N.new
+  o = 923.2
+  N = { m(923.2, 127, 32852.8) }
+  p = 902.5
+  f = { O, K(N) }
+  m = "Req"
+  O = "GhostShip"
+  E = 32838.9
+  A = { f, ["Req"] = "GhostShip" }
+  o = "Vector3"
+  N = Vector3
+  o = "new"
+  O = N.new
+  L = 154.9
+  o = 920.5
+  N = O(920.5, 154.9, 32838.9)
+  L = "Vector3"
+  o = Vector3
+  i = 291.1
+  L = "new"
+  O = o.new
+  L = -6508.6
+  E = 89
+  o = { O(L, 89, D) }
+  E = 306.1
+  m = { N, K(o) }
+  L = "Vector3"
+  D = 592.9
+  N = "None"
+  O = "Req"
+  f = { m, ["Req"] = "None" }
+  o = Vector3
+  L = "new"
+  N = o.new
+  L = -287
+  o = N(L, 306.1, 592.9)
+  E = "Vector3"
+  D = 15.5
+  L = Vector3
+  E = "new"
+  N = L.new
+  E = 2284.9
+  L = { N(2284.9, 15.5, 902.5) }
+  N = "Req"
+  O = { o, K(L) }
+  o = "Flamingo"
+  E = "Vector3"
+  m = { O, ["Req"] = "Flamingo" }
+  L = Vector3
+  E = "new"
+  D = 15.5
+  q = 910.5
+  o = L.new
+  E = 2284.9
+  L = o(2284.9, 15.5, 910.5)
+  D = "Vector3"
+  E = Vector3
+  D = "new"
+  q = 306.1
+  o = E.new
+  u = 600.9
+  D = -287
+  E = { o((-287), 306.1, 600.9) }
+  o = "Req"
+  D = "Vector3"
+  N = { L, K(E) }
+  W = 910.5
+  L = "None"
+  E = Vector3
+  D = "new"
+  O = { N, ["Req"] = "None" }
+  L = E.new
+  D = 2284.9
+  q = 15.5
+  E = L(2284.9, 15.5, 910.5)
+  W = 306.1
+  q = "Vector3"
+  D = Vector3
+  q = "new"
+  L = D.new
+  q = -287
+  D = { L(q, 306.1, 600.9) }
+  q = "Vector3"
+  o = { E, K(D) }
+  u = -116.5
+  D = Vector3
+  W = 89
+  q = "new"
+  E = D.new
+  q = -6496.9
+  e = -350.4
+  D = E(q, 89, u)
+  W = "Vector3"
+  q = Vector3
+  W = "new"
+  E = q.new
+  u = 127
+  W = 923.2
+  q = { E(923.2, 127, 32852.8) }
+  E = "Req"
+  L = { D, K(q) }
+  D = "GhostShip"
+  N = { o, L, ["Req"] = "GhostShip" }
+  q = "Vector3"
+  D = Vector3
+  W = 154.9
+  q = "new"
+  E = D.new
+  q = 920.5
+  u = 32838.9
+  D = E(920.5, 154.9, 32838.9)
+  W = "Vector3"
+  q = Vector3
+  W = "new"
+  E = q.new
+  d = -132.8
+  u = 89
+  W = -6508.6
+  q = { E(W, 89, d) }
+  W = "Vector3"
+  L = { D, K(q) }
+  q = Vector3
+  W = "new"
+  u = 306.1
+  d = 592.9
+  D = q.new
+  W = -287
+  q = D(W, 306.1, 592.9)
+  u = "Vector3"
+  W = Vector3
+  u = "new"
+  D = W.new
+  u = 2284.9
+  d = 15.5
+  W = { D(2284.9, 15.5, 902.5) }
+  D = "Req"
+  E = { q, K(W) }
+  q = "Flamingo"
+  o = { L, E, ["Req"] = "Flamingo" }
+  L = "Vector3"
+  P = { A, f, m, O, N, o }
+  Z = -3178.4
+  A = "Sea3"
+  E = 318.5
+  o = Vector3
+  L = "new"
+  W = -350.4
+  D = -3193.2
+  N = o.new
+  L = -5060.4
+  o = N(L, 318.5, D)
+  E = "Vector3"
+  L = Vector3
+  cD = -7566.1
+  E = "new"
+  N = L.new
+  q = -7566.1
+  E = -12463.6
+  D = 378.3
+  d = -3193.2
+  u = 291.1
+  L = { N((-12463.6), 378.3, q) }
+  E = "Vector3"
+  O = { o, K(L) }
+  m = { O }
+  L = Vector3
+  D = 318.5
+  E = "new"
+  o = L.new
+  E = -5027
+  q = -3206.7
+  L = o((-5027), 318.5, q)
+  D = "Vector3"
+  q = 1017.3
+  E = Vector3
+  D = "new"
+  o = E.new
+  D = 5650.9
+  E = { o(5650.9, 1017.3, (-350.4)) }
+  N = { L, K(E) }
+  O = { N }
+  q = 318.5
+  D = "Vector3"
+  W = -3178.4
+  xD = 291.1
+  E = Vector3
+  D = "new"
+  L = E.new
+  D = -5097.1
+  E = L((-5097.1), 318.5, (-3178.4))
+  W = 84.3
+  q = "Vector3"
+  D = Vector3
+  q = "new"
+  L = D.new
+  q = -16799.1
+  p = -3206.7
+  D = { L(q, 84.3, 291.1) }
+  q = "Vector3"
+  o = { E, K(D) }
+  D = Vector3
+  q = "new"
+  W = 378.3
+  E = D.new
+  N = { o }
+  q = -12463.6
+  u = -7566.1
+  D = E(q, 378.3, u)
+  W = "Vector3"
+  q = Vector3
+  W = "new"
+  E = q.new
+  u = 318.5
+  W = -5060.4
+  q = { E(W, 318.5, d) }
+  d = -350.4
+  L = { D, K(q) }
+  o = { L }
+  u = 1017.3
+  W = "Vector3"
+  q = Vector3
+  W = "new"
+  D = q.new
+  W = 5650.9
+  q = D(5650.9, 1017.3, d)
+  u = "Vector3"
+  d = 318.5
+  W = Vector3
+  u = "new"
+  D = W.new
+  u = -5027
+  W = { D(u, 318.5, p) }
+  E = { q, K(W) }
+  L = { E }
+  p = 291.1
+  u = "Vector3"
+  d = 84.3
+  W = Vector3
+  u = "new"
+  q = W.new
+  u = -16799.1
+  W = q(u, 84.3, 291.1)
+  d = "Vector3"
+  u = Vector3
+  p = 318.5
+  d = "new"
+  q = u.new
+  d = -5097.1
+  u = { q(d, 318.5, Z) }
+  D = { W, K(u) }
+  E = { D }
+  d = "Vector3"
+  u = Vector3
+  d = "new"
+  p = 378.3
+  W = u.new
+  d = -12463.6
+  Z = -7566.1
+  u = W(d, 378.3, Z)
+  p = "Vector3"
+  Z = 318.5
+  d = Vector3
+  p = "new"
+  W = d.new
+  p = -5060.4
+  d = { W(p, 318.5, Q) }
+  p = "Vector3"
+  Q = -3206.7
+  Z = 318.5
+  q = { u, K(d) }
+  d = Vector3
+  p = "new"
+  u = d.new
+  p = -5027
+  d = u(p, 318.5, Q)
+  Z = "Vector3"
+  Q = 1017.3
+  p = Vector3
+  Z = "new"
+  u = p.new
+  Z = 5650.9
+  p = { u(5650.9, 1017.3, e) }
+  W = { d, K(p) }
+  p = "Vector3"
+  d = Vector3
+  D = { q, W }
+  p = "new"
+  Z = 378.3
+  u = d.new
+  e = -3193.2
+  p = -12463.6
+  Q = -7566.1
+  d = u(p, 378.3, Q)
+  Z = "Vector3"
+  Q = 318.5
+  p = Vector3
+  Z = "new"
+  u = p.new
+  Z = -5060.4
+  p = { u(Z, 318.5, e) }
+  e = -3178.4
+  W = { d, K(p) }
+  Z = "Vector3"
+  p = Vector3
+  Q = 318.5
+  Z = "new"
+  d = p.new
+  Z = -5097.1
+  p = d(Z, 318.5, e)
+  Q = "Vector3"
+  Z = Vector3
+  Q = "new"
+  e = 84.3
+  d = Z.new
+  Q = -16799.1
+  Z = { d((-16799.1), 84.3, 291.1) }
+  u = { p, K(Z) }
+  q = { W, u }
+  Q = 1017.3
+  Z = "Vector3"
+  p = Vector3
+  Z = "new"
+  d = p.new
+  Z = 5650.9
+  e = -350.4
+  p = d(5650.9, 1017.3, e)
+  Q = "Vector3"
+  Z = Vector3
+  xD = -3206.7
+  Q = "new"
+  e = 318.5
+  d = Z.new
+  Q = -5027
+  Z = { d((-5027), 318.5, xD) }
+  Q = "Vector3"
+  u = { p, K(Z) }
+  Z = Vector3
+  e = 318.5
+  xD = -3193.2
+  Q = "new"
+  p = Z.new
+  Q = -5060.4
+  Z = p((-5060.4), 318.5, xD)
+  e = "Vector3"
+  Q = Vector3
+  e = "new"
+  p = Q.new
+  e = -12463.6
+  xD = 378.3
+  Q = { p(e, 378.3, (-7566.1)) }
+  d = { Z, K(Q) }
+  xD = -350.4
+  W = { u, d }
+  Q = "Vector3"
+  Z = Vector3
+  Q = "new"
+  p = Z.new
+  e = 1017.3
+  Q = 5650.9
+  Z = p(5650.9, 1017.3, xD)
+  e = "Vector3"
+  ID = -3206.7
+  Q = Vector3
+  xD = 318.5
+  e = "new"
+  p = Q.new
+  e = -5027
+  Q = { p(e, 318.5, (-3206.7)) }
+  e = "Vector3"
+  d = { Z, K(Q) }
+  ID = -3178.4
+  Q = Vector3
+  xD = 318.5
+  e = "new"
+  Z = Q.new
+  e = -5097.1
+  Q = Z(e, 318.5, (-3178.4))
+  xD = "Vector3"
+  e = Vector3
+  xD = "new"
+  Z = e.new
+  ID = 84.3
+  xD = -16799.1
+  e = { Z(xD, 84.3, 291.1) }
+  p = { Q, K(e) }
+  u = { d, p }
+  e = "Vector3"
+  Q = Vector3
+  e = "new"
+  Z = Q.new
+  ID = 291.1
+  xD = 84.3
+  e = -16799.1
+  Q = Z(e, 84.3, 291.1)
+  xD = "Vector3"
+  e = Vector3
+  i = -3178.4
+  ID = 318.5
+  xD = "new"
+  Z = e.new
+  xD = -5097.1
+  e = { Z(xD, 318.5, i) }
+  xD = "Vector3"
+  i = -3193.2
+  p = { Q, K(e) }
+  e = Vector3
+  xD = "new"
+  Q = e.new
+  ID = 318.5
+  xD = -5060.4
+  e = Q(xD, 318.5, i)
+  ID = "Vector3"
+  xD = Vector3
+  ID = "new"
+  i = 378.3
+  Q = xD.new
+  ID = -12463.6
+  xD = { Q(ID, 378.3, cD) }
+  Z = { e, K(xD) }
+  d = { p, Z }
+  xD = "Vector3"
+  e = Vector3
+  cD = -3178.4
+  ID = 84.3
+  i = 291.1
+  xD = "new"
+  Q = e.new
+  xD = -16799.1
+  e = Q(xD, 84.3, 291.1)
+  ID = "Vector3"
+  xD = Vector3
+  ID = "new"
+  Q = xD.new
+  i = 318.5
+  ID = -5097.1
+  xD = { Q(ID, 318.5, cD) }
+  i = 318.5
+  Z = { e, K(xD) }
+  ID = "Vector3"
+  xD = Vector3
+  ID = "new"
+  e = xD.new
+  ID = -5027
+  cD = -3206.7
+  xD = e(ID, 318.5, cD)
+  cD = 1017.3
+  i = "Vector3"
+  ID = Vector3
+  i = "new"
+  e = ID.new
+  i = 5650.9
+  ID = { e(5650.9, 1017.3, (-350.4)) }
+  Q = { xD, K(ID) }
+  p = { Z, Q }
+  f = { m, O, N, o, L, E, D, q, W, u, d, p }
+  J = { ["Sea1"] = R, ["Sea2"] = P, ["Sea3"] = f }
+  R = y()
+  f = y()
+  h = y()
+  H[R] = J
+  m = y()
+  P = y()
+  A = y()
+  o = "CharacterAdded"
+  J = nil
+  H[h] = nil
+  J = nil
+  H[P] = nil
+  J = 0
+  H[A] = 0
+  J = nil
+  H[f] = nil
+  J = 80
+  O = y()
+  H[m] = 80
+  J = 15
+  H[O] = 15
+  J = s(15843020, { x[1], x[2], x[3] })
+  V = H[x[4]]
+  N = J
+  J = V.CharacterAdded
+  V = "Connect"
+  o = "Character"
+  V = J.Connect
+  V = J:Connect(N)
+  V = H[x[4]]
+  J = V.Character
+  if J then
+    o = H[x[4]]
+    L = "Character"
+    V = o.Character
+    J = N(V)
+  else
   end
-
-  __S[3271087] = function()
-    KD = "StopTween"
-    J = t(1052923, { x[3], x[2] })
-    u = y()
-    E = y()
-    L = y()
-    o = y()
-    H[o] = J
-    D = y()
-    e = y()
-    J = b(3386300, { x[4] })
-    H[L] = J
-    q = y()
-    p = y()
-    ID = y()
-    J = b(1151034, { x[3], Y })
-    Z = y()
-    H[E] = J
-    J = t(11541674, { x[5] })
-    GD = y()
-    d = y()
-    H[D] = J
-    W = y()
-    J = t(5368389, { D })
-    H[q] = J
-    xD = y()
-    J = s(9079943, { x[6], U, x[7], x[8], x[4] })
-    H[W] = J
-    J = s(5627447, {})
-    Q = y()
-    H[u] = J
-    J = b(15439436, { x[3], x[9] })
-    H[d] = J
-    J = g(16639976, { x[3], f, A, O })
-    H[p] = J
-    J = g(11407241, { x[3], E, o, M, x[10], x[4], x[2], x[5], S, x[9], x[11], L })
-    H[Z] = J
-    J = T(16417504, { o, x[3], B, C, S, Z })
-    JD = y()
-    H[Q] = J
-    J = v(850421, { x[4], x[10], x[2], x[5], o, x[3] })
-    cD = y()
-    H[e] = J
-    J = k(4659128, { o, x[3], M, Q, e, p, d })
-    H[xD] = J
-    i = y()
-    J = a(4590127, {})
-    H[ID] = J
-    J = t(5601619, { o, x[3], f, m, x[6], x[7], x[8], x[4], D, A, O, Q, M, e, p, d, ID, R, xD, P, x[12], x[13], h, x[5] })
-    H[i] = J
-    J = b(3029819, { o, x[3], W, q, Q })
-    H[cD] = J
-    J = {}
-    H[GD] = J
-    J = nil
-    H[JD] = nil
-    V = H[GD]
-    J = T(14704332, { M, B, C, S, JD, Y, x[3] })
-    V.StopTween = J
-    J = k(14406047, { C, o, x[2], x[5], u, M, i, cD, x[3], x[10], x[4], B, L, x[14], x[15], JD, Z, E })
-    V = H[GD]
-    KD = "topos"
-    V.topos = J
-    V = "GetAllBoats"
-    J = r(3506956, { x[5], x[4] })
-    I.GetAllBoats = J
-    V = "IsBoatAlive"
-    J = T(9176448, {})
-    I.IsBoatAlive = J
-    V = "GetSelectedBoat"
-    KD = "StopBoatTween"
-    J = t(4703742, { x[9], x[4], x[5] })
-    I.GetSelectedBoat = J
-    J = s(6307762, { GD })
-    V = H[GD]
-    V.StopBoatTween = J
-    J = b(12148162, { GD, x[2], x[9], x[14] })
-    V = H[GD]
-    KD = "toposboat"
-    V.toposboat = J
-    J = H[GD]
-    V = { J }
-    return K(V)
-  end
-
-  return __S[10222695]()
+  KD = "StopTween"
+  J = t(1052923, { x[3], x[2] })
+  u = y()
+  E = y()
+  L = y()
+  o = y()
+  H[o] = J
+  D = y()
+  e = y()
+  J = b(3386300, { x[4] })
+  H[L] = J
+  q = y()
+  p = y()
+  ID = y()
+  J = b(1151034, { x[3], Y })
+  Z = y()
+  H[E] = J
+  J = t(11541674, { x[5] })
+  GD = y()
+  d = y()
+  H[D] = J
+  W = y()
+  J = t(5368389, { D })
+  H[q] = J
+  xD = y()
+  J = s(9079943, { x[6], U, x[7], x[8], x[4] })
+  H[W] = J
+  J = s(5627447, {})
+  Q = y()
+  H[u] = J
+  J = b(15439436, { x[3], x[9] })
+  H[d] = J
+  J = g(16639976, { x[3], f, A, O })
+  H[p] = J
+  J = g(11407241, { x[3], E, o, M, x[10], x[4], x[2], x[5], S, x[9], x[11], L })
+  H[Z] = J
+  J = T(16417504, { o, x[3], B, C, S, Z })
+  JD = y()
+  H[Q] = J
+  J = v(850421, { x[4], x[10], x[2], x[5], o, x[3] })
+  cD = y()
+  H[e] = J
+  J = k(4659128, { o, x[3], M, Q, e, p, d })
+  H[xD] = J
+  i = y()
+  J = a(4590127, {})
+  H[ID] = J
+  J = t(5601619, { o, x[3], f, m, x[6], x[7], x[8], x[4], D, A, O, Q, M, e, p, d, ID, R, xD, P, x[12], x[13], h, x[5] })
+  H[i] = J
+  J = b(3029819, { o, x[3], W, q, Q })
+  H[cD] = J
+  J = {}
+  H[GD] = J
+  J = nil
+  H[JD] = nil
+  V = H[GD]
+  J = T(14704332, { M, B, C, S, JD, Y, x[3] })
+  V.StopTween = J
+  J = k(14406047, { C, o, x[2], x[5], u, M, i, cD, x[3], x[10], x[4], B, L, x[14], x[15], JD, Z, E })
+  V = H[GD]
+  KD = "topos"
+  V.topos = J
+  V = "GetAllBoats"
+  J = r(3506956, { x[5], x[4] })
+  I.GetAllBoats = J
+  V = "IsBoatAlive"
+  J = T(9176448, {})
+  I.IsBoatAlive = J
+  V = "GetSelectedBoat"
+  KD = "StopBoatTween"
+  J = t(4703742, { x[9], x[4], x[5] })
+  I.GetSelectedBoat = J
+  J = s(6307762, { GD })
+  V = H[GD]
+  V.StopBoatTween = J
+  J = b(12148162, { GD, x[2], x[9], x[14] })
+  V = H[GD]
+  KD = "toposboat"
+  V.toposboat = J
+  J = H[GD]
+  V = { J }
+  return K(V)
 end
 PROTO[16350865] = function(G, x, z)
   local TD = {}
   local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
   local J
   local __S = {}
-
-  __S[16350690] = function()
-    S = true
-    h = "Blox Fruit"
-    MD = "Modules"
-    C = true
-    jD = "Shooting"
-    A = "LeftUpperArm"
-    U = "Gun"
-    f = "LeftLowerArm"
-    i = "UserId"
-    M = "Melee"
-    V = "ValidTools"
-    rD = "RE/ShootGunEvent"
-    P = true
-    Y = "Sword"
-    zD = "Distance"
-    e = J
-    R = true
-    N = "Hits"
-    o = {}
-    B = { ["Melee"] = true, ["Sword"] = true, ["Gun"] = true, ["Blox Fruit"] = true }
-    e = 4
-    u = nil
-    P = "RightHand"
-    R = "RightUpperArm"
-    M = "BodyParts"
-    U = "Torso"
-    W = "ShootController"
-    Y = "Head"
-    h = "RightLowerArm"
-    JD = "TotalOverheat"
-    Z = "tostring"
-    S = "UpperTorso"
-    m = "LeftHand"
-    q = 0
-    C = { "Head", "UpperTorso", "Torso", "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperArm", "LeftLowerArm", "LeftHand" }
-    h = "GunDebounce"
-    R = 0
-    A = "MaxHits"
-    m = "CurrentTarget"
-    HD = false
-    E = nil
-    O = nil
-    sD = "FindFirstChild"
-    S = 0
-    gD = "RE/RegisterAttack"
-    L = "GunIndices"
-    P = 0
-    yD = "Overheat"
-    f = 12
-    Y = "LastCombo"
-    d = "UserId"
-    D = "LastAttack"
-    p = tostring
-    ID = H[x[1]]
-    U = "ComboTime"
-    xD = ID.UserId
-    ID = 0
-    GD = 0
-    Q = xD or 0
-    Z = p(Q)
-    BD = "Dragonstorm"
-    Q = 2
-    VD = 500
-    p = "sub"
-    cD = "Cooldown"
-    ID = "MaxOverheat"
-    KD = 0
-    p = Z.sub
-    p = p(Z, 2, 4)
-    Z = "OverheatData"
-    e = "Dragonstorm"
-    YD = "Controllers"
-    i = 3
-    xD = { ["MaxOverheat"] = 3, ["Cooldown"] = 0, ["TotalOverheat"] = 0, ["Distance"] = 500, ["Shooting"] = false }
-    Q = { ["Dragonstorm"] = xD }
-    i = 2
-    cD = "Skull Guitar"
-    jD = "Cannon"
-    e = "ShootsPerTarget"
-    JD = "Soul Guitar"
-    KD = "TAP"
-    ID = "Dual Flintlock"
-    HD = "Position"
-    zD = "Bazooka"
-    xD = { ["Dual Flintlock"] = 2 }
-    VD = "Position"
-    GD = "TAP"
-    XD = J
-    ID = "ShootStyles"
-    i = { ["Skull Guitar"] = "TAP", ["Soul Guitar"] = "TAP", ["Bazooka"] = "Position", ["Cannon"] = "Position", ["Dragonstorm"] = "Overheat" }
-    VD = true
-    KD = true
-    cD = "RemoteFruits"
-    zD = "Gas-Gas"
-    JD = "Blade-Blade"
-    jD = "Ice-Ice"
-    GD = { ["Blade-Blade"] = true, ["Gas-Gas"] = true }
-    JD = "NormalFruits"
-    VD = true
-    zD = "Light-Light"
-    HD = true
-    KD = { ["Light-Light"] = true, ["Ice-Ice"] = true }
-    jD = "require"
-    VD = require
-    zD = "CombatUtils"
-    yD = H[x[2]]
-    BD = yD.Modules
-    yD = "CombatUtil"
-    HD = BD.CombatUtil
-    jD = VD(HD)
-    BD = "require"
-    VD = "CombatController"
-    HD = require
-    CD = H[x[2]]
-    MD = CD.Controllers
-    CD = "CombatController"
-    yD = MD.CombatController
-    MD = "WaitForChild"
-    CD = "Validator2"
-    BD = HD(yD)
-    yD = H[x[3]]
-    MD = yD.WaitForChild
-    MD = yD:WaitForChild("Validator2")
-    yD = "RegisterAttack"
-    YD = "WaitForChild"
-    CD = H[x[4]]
-    YD = CD.WaitForChild
-    YD = CD:WaitForChild("RE/RegisterAttack")
-    nD = H[x[4]]
-    HD = "GunValidator"
-    CD = "ShootGun"
-    sD = nD.FindFirstChild
-    sD = sD(nD, "RE/ShootGunEvent")
-    gD = sD
-    if sD then
-      return __S[9682887]()
-    else
-      sD = "require"
-      nD = require
-      TD[1] = "Modules"
-      aD = H[x[2]]
-      bD = aD[TD[1]]
-      aD = "Net"
-      rD = bD.Net
-      sD = nD(rD)
-      nD = "RemoteEvent"
-      rD = "ShootGunEvent"
-      nD = sD.RemoteEvent
-      nD = nD(sD, "ShootGunEvent")
-      gD = nD
-      return __S[9682887]()
-    end
-  end
-
-  __S[9682887] = function()
+  S = true
+  h = "Blox Fruit"
+  MD = "Modules"
+  C = true
+  jD = "Shooting"
+  A = "LeftUpperArm"
+  U = "Gun"
+  f = "LeftLowerArm"
+  i = "UserId"
+  M = "Melee"
+  V = "ValidTools"
+  rD = "RE/ShootGunEvent"
+  P = true
+  Y = "Sword"
+  zD = "Distance"
+  e = J
+  R = true
+  N = "Hits"
+  o = {}
+  B = { ["Melee"] = true, ["Sword"] = true, ["Gun"] = true, ["Blox Fruit"] = true }
+  e = 4
+  u = nil
+  P = "RightHand"
+  R = "RightUpperArm"
+  M = "BodyParts"
+  U = "Torso"
+  W = "ShootController"
+  Y = "Head"
+  h = "RightLowerArm"
+  JD = "TotalOverheat"
+  Z = "tostring"
+  S = "UpperTorso"
+  m = "LeftHand"
+  q = 0
+  C = { "Head", "UpperTorso", "Torso", "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperArm", "LeftLowerArm", "LeftHand" }
+  h = "GunDebounce"
+  R = 0
+  A = "MaxHits"
+  m = "CurrentTarget"
+  HD = false
+  E = nil
+  O = nil
+  sD = "FindFirstChild"
+  S = 0
+  gD = "RE/RegisterAttack"
+  L = "GunIndices"
+  P = 0
+  yD = "Overheat"
+  f = 12
+  Y = "LastCombo"
+  d = "UserId"
+  D = "LastAttack"
+  p = tostring
+  ID = H[x[1]]
+  U = "ComboTime"
+  xD = ID.UserId
+  ID = 0
+  GD = 0
+  Q = xD or 0
+  Z = p(Q)
+  BD = "Dragonstorm"
+  Q = 2
+  VD = 500
+  p = "sub"
+  cD = "Cooldown"
+  ID = "MaxOverheat"
+  KD = 0
+  p = Z.sub
+  p = p(Z, 2, 4)
+  Z = "OverheatData"
+  e = "Dragonstorm"
+  YD = "Controllers"
+  i = 3
+  xD = { ["MaxOverheat"] = 3, ["Cooldown"] = 0, ["TotalOverheat"] = 0, ["Distance"] = 500, ["Shooting"] = false }
+  Q = { ["Dragonstorm"] = xD }
+  i = 2
+  cD = "Skull Guitar"
+  jD = "Cannon"
+  e = "ShootsPerTarget"
+  JD = "Soul Guitar"
+  KD = "TAP"
+  ID = "Dual Flintlock"
+  HD = "Position"
+  zD = "Bazooka"
+  xD = { ["Dual Flintlock"] = 2 }
+  VD = "Position"
+  GD = "TAP"
+  XD = J
+  ID = "ShootStyles"
+  i = { ["Skull Guitar"] = "TAP", ["Soul Guitar"] = "TAP", ["Bazooka"] = "Position", ["Cannon"] = "Position", ["Dragonstorm"] = "Overheat" }
+  VD = true
+  KD = true
+  cD = "RemoteFruits"
+  zD = "Gas-Gas"
+  JD = "Blade-Blade"
+  jD = "Ice-Ice"
+  GD = { ["Blade-Blade"] = true, ["Gas-Gas"] = true }
+  JD = "NormalFruits"
+  VD = true
+  zD = "Light-Light"
+  HD = true
+  KD = { ["Light-Light"] = true, ["Ice-Ice"] = true }
+  jD = "require"
+  VD = require
+  zD = "CombatUtils"
+  yD = H[x[2]]
+  BD = yD.Modules
+  yD = "CombatUtil"
+  HD = BD.CombatUtil
+  jD = VD(HD)
+  BD = "require"
+  VD = "CombatController"
+  HD = require
+  CD = H[x[2]]
+  MD = CD.Controllers
+  CD = "CombatController"
+  yD = MD.CombatController
+  MD = "WaitForChild"
+  CD = "Validator2"
+  BD = HD(yD)
+  yD = H[x[3]]
+  MD = yD.WaitForChild
+  MD = yD:WaitForChild("Validator2")
+  yD = "RegisterAttack"
+  YD = "WaitForChild"
+  CD = H[x[4]]
+  YD = CD.WaitForChild
+  YD = CD:WaitForChild("RE/RegisterAttack")
+  nD = H[x[4]]
+  HD = "GunValidator"
+  CD = "ShootGun"
+  sD = nD.FindFirstChild
+  sD = sD(nD, "RE/ShootGunEvent")
+  gD = sD
+  if sD then
+  else
     sD = "require"
-    J = XD
-    TD[1] = "Modules"
     nD = require
-    XD = "RegisterHit"
+    TD[1] = "Modules"
     aD = H[x[2]]
     bD = aD[TD[1]]
     aD = "Net"
     rD = bD.Net
-    bD = true
     sD = nD(rD)
-    rD = "RegisterHit"
     nD = "RemoteEvent"
+    rD = "ShootGunEvent"
     nD = sD.RemoteEvent
-    nD = nD(sD, "RegisterHit", true)
-    J = { [V] = B, [M] = C, [Y] = S, [U] = R, [h] = P, [A] = f, [m] = O, [N] = o, [L] = E, [D] = q, [W] = u, [d] = p, [Z] = Q, [e] = xD, [ID] = i, [cD] = GD, [JD] = KD, [zD] = jD, [VD] = BD, [HD] = MD, [yD] = YD, [CD] = gD, ["RegisterHit"] = nD }
-    U = "Torso"
-    E = "RightLowerLeg"
-    A = "RightHand"
-    u = "LeftFoot"
-    B = y()
-    O = "LeftHand"
-    N = "Right Arm"
-    M = y()
-    Y = "Head"
-    H[B] = J
-    V = r(7254867, { B })
-    W = "LeftLowerLeg"
-    d = "Right Leg"
-    H[M] = V
-    f = "LeftUpperArm"
-    L = "RightUpperLeg"
-    q = "LeftUpperLeg"
-    h = "RightUpperArm"
-    P = "RightLowerArm"
-    m = "LeftLowerArm"
-    o = "Left Arm"
-    C = y()
-    R = "LowerTorso"
-    D = "RightFoot"
-    V = g(11234907, { x[5], x[1], x[6], B })
-    S = "UpperTorso"
-    p = "Left Leg"
-    H[C] = V
-    V = { "Head", "UpperTorso", "Torso", "LowerTorso", "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperArm", "LeftLowerArm", "LeftHand", "Right Arm", "Left Arm", "RightUpperLeg", "RightLowerLeg", "RightFoot", "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "Right Leg", "Left Leg" }
-    Y = y()
-    H[Y] = V
-    P = y()
-    V = t(14654434, { Y })
-    S = y()
-    U = y()
-    D = "GetHits"
-    H[S] = V
-    h = y()
-    N = "Attack"
-    E = "CustomShoot"
-    R = y()
-    V = g(169472, { x[1], x[6], x[7], B, x[8], S, x[5], x[9], x[10], x[11], x[12] })
-    H[U] = V
-    V = b(9572620, { B, x[1], x[6], x[7], x[5], x[9], x[8], x[11], x[10], x[12], x[13] })
-    H[R] = V
-    V = g(3553766, { x[1], x[6], x[7], B, x[13] })
-    A = y()
-    H[h] = V
-    V = g(16407022, { B, M, x[2] })
-    f = y()
-    H[P] = V
-    W = "AttackManager"
-    V = t(7723630, { x[1], x[6], B, x[7], x[5], R, h, M, P })
-    H[A] = V
-    V = s(12809092, { x[6], x[9], x[8], x[5], x[1], x[10], x[11], x[12], x[13] })
-    H[f] = V
-    V = T(15227734, { x[6], x[9], x[8], P })
-    m = V
-    o = "ShootGun"
-    L = H[A]
-    q = H[U]
-    V = t(5607239, { x[5], B, x[1], x[6], x[8], A, U, f, C, x[7], x[9], x[10], x[11], x[12] })
-    O = V
-    u = H[B]
-    V = { ["Attack"] = O, ["ShootGun"] = L, ["CustomShoot"] = m, ["GetHits"] = q, ["AttackManager"] = u }
-    N = V
-    V = { N }
-    return K(V)
+    nD = nD(sD, "ShootGunEvent")
+    gD = nD
   end
-
-  return __S[16350690]()
+  sD = "require"
+  J = XD
+  TD[1] = "Modules"
+  nD = require
+  XD = "RegisterHit"
+  aD = H[x[2]]
+  bD = aD[TD[1]]
+  aD = "Net"
+  rD = bD.Net
+  bD = true
+  sD = nD(rD)
+  rD = "RegisterHit"
+  nD = "RemoteEvent"
+  nD = sD.RemoteEvent
+  nD = nD(sD, "RegisterHit", true)
+  J = { [V] = B, [M] = C, [Y] = S, [U] = R, [h] = P, [A] = f, [m] = O, [N] = o, [L] = E, [D] = q, [W] = u, [d] = p, [Z] = Q, [e] = xD, [ID] = i, [cD] = GD, [JD] = KD, [zD] = jD, [VD] = BD, [HD] = MD, [yD] = YD, [CD] = gD, ["RegisterHit"] = nD }
+  U = "Torso"
+  E = "RightLowerLeg"
+  A = "RightHand"
+  u = "LeftFoot"
+  B = y()
+  O = "LeftHand"
+  N = "Right Arm"
+  M = y()
+  Y = "Head"
+  H[B] = J
+  V = r(7254867, { B })
+  W = "LeftLowerLeg"
+  d = "Right Leg"
+  H[M] = V
+  f = "LeftUpperArm"
+  L = "RightUpperLeg"
+  q = "LeftUpperLeg"
+  h = "RightUpperArm"
+  P = "RightLowerArm"
+  m = "LeftLowerArm"
+  o = "Left Arm"
+  C = y()
+  R = "LowerTorso"
+  D = "RightFoot"
+  V = g(11234907, { x[5], x[1], x[6], B })
+  S = "UpperTorso"
+  p = "Left Leg"
+  H[C] = V
+  V = { "Head", "UpperTorso", "Torso", "LowerTorso", "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperArm", "LeftLowerArm", "LeftHand", "Right Arm", "Left Arm", "RightUpperLeg", "RightLowerLeg", "RightFoot", "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "Right Leg", "Left Leg" }
+  Y = y()
+  H[Y] = V
+  P = y()
+  V = t(14654434, { Y })
+  S = y()
+  U = y()
+  D = "GetHits"
+  H[S] = V
+  h = y()
+  N = "Attack"
+  E = "CustomShoot"
+  R = y()
+  V = g(169472, { x[1], x[6], x[7], B, x[8], S, x[5], x[9], x[10], x[11], x[12] })
+  H[U] = V
+  V = b(9572620, { B, x[1], x[6], x[7], x[5], x[9], x[8], x[11], x[10], x[12], x[13] })
+  H[R] = V
+  V = g(3553766, { x[1], x[6], x[7], B, x[13] })
+  A = y()
+  H[h] = V
+  V = g(16407022, { B, M, x[2] })
+  f = y()
+  H[P] = V
+  W = "AttackManager"
+  V = t(7723630, { x[1], x[6], B, x[7], x[5], R, h, M, P })
+  H[A] = V
+  V = s(12809092, { x[6], x[9], x[8], x[5], x[1], x[10], x[11], x[12], x[13] })
+  H[f] = V
+  V = T(15227734, { x[6], x[9], x[8], P })
+  m = V
+  o = "ShootGun"
+  L = H[A]
+  q = H[U]
+  V = t(5607239, { x[5], B, x[1], x[6], x[8], A, U, f, C, x[7], x[9], x[10], x[11], x[12] })
+  O = V
+  u = H[B]
+  V = { ["Attack"] = O, ["ShootGun"] = L, ["CustomShoot"] = m, ["GetHits"] = q, ["AttackManager"] = u }
+  N = V
+  V = { N }
+  return K(V)
 end
 PROTO[7467409] = function(G, x, z)
   local TD = {}
@@ -5973,83 +5708,75 @@ PROTO[9996707] = function(G, x, z)
   local P, S, V, R, U, A, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[9996131] = function()
-    B = G[1]
-    J = not B
-    if J then
-      J = ""
-      V = { "" }
-      return K(V)
-    else
-      M = "string"
-      V = string
-      M = "lower"
-      C = "tostring"
-      J = V.lower
-      M = tostring
-      C = { M(B) }
+  B = G[1]
+  J = not B
+  if J then
+    J = ""
+    V = { "" }
+    return K(V)
+  else
+    M = "string"
+    V = string
+    M = "lower"
+    C = "tostring"
+    J = V.lower
+    M = tostring
+    C = { M(B) }
+    A = "string"
+    S = ""
+    V = J(K(C))
+    C = "string"
+    M = V
+    V = string
+    Y = " "
+    C = "gsub"
+    J = V.gsub
+    C = "%-"
+    V = J(M, "%-", " ")
+    Y = "string"
+    R = "y"
+    C = string
+    Y = "gsub"
+    J = C.gsub
+    M = V
+    Y = "^the%s+"
+    C = J(M, "^the%s+", "")
+    M = C
+    S = "string"
+    Y = string
+    S = "gsub"
+    J = Y.gsub
+    S = "men$"
+    U = "man"
+    Y = J(M, "men$", "man")
+    M = Y
+    U = "string"
+    S = string
+    U = "gsub"
+    J = S.gsub
+    U = "ies$"
+    S = J(M, "ies$", "y")
+    M = S
+    P = string
+    A = "sub"
+    h = P.sub
+    A = -1
+    P = h(M, (-1))
+    h = "s"
+    R = P == "s"
+    U = R
+    if R then
       A = "string"
-      S = ""
-      V = J(K(C))
-      C = "string"
-      M = V
-      V = string
-      Y = " "
-      C = "gsub"
-      J = V.gsub
-      C = "%-"
-      V = J(M, "%-", " ")
-      Y = "string"
-      R = "y"
-      C = string
-      Y = "gsub"
-      J = C.gsub
-      M = V
-      Y = "^the%s+"
-      C = J(M, "^the%s+", "")
-      M = C
-      S = "string"
-      Y = string
-      S = "gsub"
-      J = Y.gsub
-      S = "men$"
-      U = "man"
-      Y = J(M, "men$", "man")
-      M = Y
-      U = "string"
-      S = string
-      U = "gsub"
-      J = S.gsub
-      U = "ies$"
-      S = J(M, "ies$", "y")
-      M = S
       P = string
       A = "sub"
       h = P.sub
-      A = -1
-      P = h(M, (-1))
-      h = "s"
-      R = P == "s"
+      A = -2
+      P = h(M, (-2))
+      h = "ss"
+      R = P ~= "ss"
       U = R
-      if R then
-        A = "string"
-        P = string
-        A = "sub"
-        h = P.sub
-        A = -2
-        P = h(M, (-2))
-        h = "ss"
-        R = P ~= "ss"
-        U = R
-        return __S[4037444]()
-      else
-        return __S[4037444]()
-      end
+    else
     end
-  end
-
-  __S[4037444] = function()
     if U then
       R = "string"
       U = string
@@ -6059,13 +5786,8 @@ PROTO[9996707] = function(G, x, z)
       R = 1
       U = J(M, 1, h)
       M = U
-      return __S[2958252]()
     else
-      return __S[2958252]()
     end
-  end
-
-  __S[2958252] = function()
     A = "string"
     P = string
     A = "match"
@@ -6077,86 +5799,71 @@ PROTO[9996707] = function(G, x, z)
     V = { R }
     return K(V)
   end
-
-  return __S[9996131]()
 end
 PROTO[707512] = function(G, x, z)
   local P, S, V, R, d, U, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[707433] = function()
-    B = G[1]
-    M = not B
+  B = G[1]
+  M = not B
+  V = M
+  if M then
+  else
+    C = ""
+    M = B == ""
     V = M
+  end
+  if V then
+    J = nil
+    V = { nil }
+    return K(V)
+  else
+    C = ""
+    M = "string"
+    V = string
+    M = "gsub"
+    J = V.gsub
+    M = "%s*%b()"
+    V = J(B, "%s*%b()", "")
+    M = V
+    C = "string"
+    V = string
+    C = "gsub"
+    S = ""
+    J = V.gsub
+    C = "^.-:%s*"
+    Y = ""
+    V = J(M, "^.-:%s*", "")
+    M = V
+    U = ""
+    Y = "string"
+    C = string
+    Y = "gsub"
+    J = C.gsub
+    Y = "^[Dd]efeat%s*"
+    C = J(M, "^[Dd]efeat%s*", "")
+    M = C
+    S = "string"
+    Y = string
+    S = "gsub"
+    J = Y.gsub
+    S = "^%d+%s*"
+    Y = J(M, "^%d+%s*", "")
+    M = Y
+    U = "string"
+    S = string
+    U = "match"
+    J = S.match
+    U = "^%s*(.-)%s*$"
+    S = J(M, "^%s*(.-)%s*$")
+    M = S
+    U = M
     if M then
-      return __S[6974374]()
+      h = ""
+      R = M ~= ""
+      U = R
     else
-      C = ""
-      M = B == ""
-      V = M
-      return __S[6974374]()
     end
-  end
-
-  __S[6974374] = function()
-    if V then
-      J = nil
-      V = { nil }
-      return K(V)
-    else
-      C = ""
-      M = "string"
-      V = string
-      M = "gsub"
-      J = V.gsub
-      M = "%s*%b()"
-      V = J(B, "%s*%b()", "")
-      M = V
-      C = "string"
-      V = string
-      C = "gsub"
-      S = ""
-      J = V.gsub
-      C = "^.-:%s*"
-      Y = ""
-      V = J(M, "^.-:%s*", "")
-      M = V
-      U = ""
-      Y = "string"
-      C = string
-      Y = "gsub"
-      J = C.gsub
-      Y = "^[Dd]efeat%s*"
-      C = J(M, "^[Dd]efeat%s*", "")
-      M = C
-      S = "string"
-      Y = string
-      S = "gsub"
-      J = Y.gsub
-      S = "^%d+%s*"
-      Y = J(M, "^%d+%s*", "")
-      M = Y
-      U = "string"
-      S = string
-      U = "match"
-      J = S.match
-      U = "^%s*(.-)%s*$"
-      S = J(M, "^%s*(.-)%s*$")
-      M = S
-      U = M
-      if M then
-        h = ""
-        R = M ~= ""
-        U = R
-        return __S[4525746]()
-      else
-        return __S[4525746]()
-      end
-    end
-  end
-
-  __S[4525746] = function()
     if U then
       U = "^%l"
       P = "string"
@@ -6174,8 +5881,6 @@ PROTO[707512] = function(G, x, z)
       return K(V)
     end
   end
-
-  return __S[707433]()
 end
 PROTO[16159236] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, C, N, h, M, f, B
@@ -10530,65 +10235,55 @@ PROTO[235631] = function(G, x, z)
   local P, S, V, R, U, A, Y, C, h, M, f, B
   local J
   local __S = {}
-
-  __S[235625] = function()
-    B = H[x[1]]
-    M = "Character"
-    V = B.Character
-    J = not V
-    if J then
-      J = "None"
-      V = { "None" }
+  B = H[x[1]]
+  M = "Character"
+  V = B.Character
+  J = not V
+  if J then
+    J = "None"
+    V = { "None" }
+    return K(V)
+  else
+    V = H[x[1]]
+    B = "Character"
+    J = V.Character
+    V = "FindFirstChildOfClass"
+    V = J.FindFirstChildOfClass
+    B = "Tool"
+    V = J:FindFirstChildOfClass("Tool")
+    B = V
+    if B then
+      M = "Name"
+      V = B.Name
+      f = "ToolTip"
+      A = B.ToolTip
+      f = ""
+      P = A ~= ""
+      U = J
+      R = P
+      C = " ("
+      h = J
+      if P then
+        A = "ToolTip"
+        P = B.ToolTip
+        R = P
+      else
+      end
+      J = h
+      h = "Weapon"
+      S = R or "Weapon"
+      U = ")"
+      Y = S .. ")"
+      M = C .. Y
+      J = V .. M
+      V = { J }
       return K(V)
     else
-      V = H[x[1]]
-      B = "Character"
-      J = V.Character
-      V = "FindFirstChildOfClass"
-      V = J.FindFirstChildOfClass
-      B = "Tool"
-      V = J:FindFirstChildOfClass("Tool")
-      B = V
-      if B then
-        M = "Name"
-        V = B.Name
-        f = "ToolTip"
-        A = B.ToolTip
-        f = ""
-        P = A ~= ""
-        U = J
-        R = P
-        C = " ("
-        h = J
-        if P then
-          A = "ToolTip"
-          P = B.ToolTip
-          R = P
-          return __S[12480506]()
-        else
-          return __S[12480506]()
-        end
-      else
-        V = "None"
-        V = { "None" }
-        return K(V)
-      end
+      V = "None"
+      V = { "None" }
+      return K(V)
     end
   end
-
-  __S[12480506] = function()
-    J = h
-    h = "Weapon"
-    S = R or "Weapon"
-    U = ")"
-    Y = S .. ")"
-    M = C .. Y
-    J = V .. M
-    V = { J }
-    return K(V)
-  end
-
-  return __S[235625]()
 end
 PROTO[5357471] = function(G, x, z)
   local O, P, Q, S, e, m, V, R, u, p, d, U, A, E, Y, W, L, q, D, C, o, N, h, Z, xD, M, f, B
@@ -11107,132 +10802,102 @@ PROTO[694922] = function(G, x, z)
   local S, V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[694666] = function()
-    B = H[x[1]]
-    M = "CheckMon"
-    C = "Diamond"
-    M = B.CheckMon
-    M = B:CheckMon("Diamond")
-    V = M
-    if M then
-      return __S[130998]()
+  B = H[x[1]]
+  M = "CheckMon"
+  C = "Diamond"
+  M = B.CheckMon
+  M = B:CheckMon("Diamond")
+  V = M
+  if M then
+  else
+    Y = "CheckMon"
+    M = J
+    C = H[x[1]]
+    S = "Orbitus"
+    Y = C.CheckMon
+    Y = C:CheckMon("Orbitus")
+    B = Y
+    if Y then
     else
       Y = "CheckMon"
-      M = J
       C = H[x[1]]
-      S = "Orbitus"
       Y = C.CheckMon
-      Y = C:CheckMon("Orbitus")
+      S = "Jeremy"
+      Y = C:CheckMon("Jeremy")
       B = Y
-      if Y then
-        return __S[335079]()
-      else
-        Y = "CheckMon"
-        C = H[x[1]]
-        Y = C.CheckMon
-        S = "Jeremy"
-        Y = C:CheckMon("Jeremy")
-        B = Y
-        return __S[335079]()
-      end
     end
-  end
-
-  __S[335079] = function()
     J = M
     V = B
-    return __S[130998]()
   end
-
-  __S[130998] = function()
-    V = { V }
-    return K(V)
-  end
-
-  return __S[694666]()
+  V = { V }
+  return K(V)
 end
 PROTO[14106216] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[14105973] = function()
-    M = H[x[1]]
-    B = G[1]
-    C = "Character"
-    V = M.Character
-    M = "FindFirstChild"
-    M = V.FindFirstChild
-    M = V:FindFirstChild(B)
-    J = not M
-    if J then
-      V = "InvokeServer"
-      J = H[x[2]]
-      V = J.InvokeServer
-      M = "LoadItem"
-      V = J:InvokeServer("LoadItem", B)
-      return __S[2223539]()
-    else
-      return __S[2223539]()
-    end
+  M = H[x[1]]
+  B = G[1]
+  C = "Character"
+  V = M.Character
+  M = "FindFirstChild"
+  M = V.FindFirstChild
+  M = V:FindFirstChild(B)
+  J = not M
+  if J then
+    V = "InvokeServer"
+    J = H[x[2]]
+    V = J.InvokeServer
+    M = "LoadItem"
+    V = J:InvokeServer("LoadItem", B)
+  else
   end
-
-  __S[2223539] = function()
-    B = nil
-    V = {}
-    return K(V)
-  end
-
-  return __S[14105973]()
+  B = nil
+  V = {}
+  return K(V)
 end
 PROTO[6807824] = function(G, x, z)
   local S, V, R, d, U, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[6807410] = function()
-    B = G[1]
-    S = "tostring"
-    M = "string"
-    V = string
-    M = "match"
-    J = V.match
-    Y = tostring
-    S = Y(B)
-    Y = "^([^%d]*%d)(%d*)(.-)$"
-    U = { J(S, "^([^%d]*%d)(%d*)(.-)$") }
-    M = U[2]
-    C = U[3]
-    V = U[1]
-    Y = V
-    J = not Y
-    if J then
-      V = "tostring"
-      J = tostring
-      V = { J(B) }
-      V = { K(V) }
-      return K(V)
-    else
-      U = "gsub"
-      h = "%1,"
-      S = "reverse"
-      R = "(%d%d%d)"
-      S = M.reverse
-      S = M:reverse()
-      U = S.gsub
-      U = S:gsub("(%d%d%d)", "%1,")
-      S = "reverse"
-      S = U.reverse
-      S = U:reverse()
-      V = S .. C
-      J = Y .. V
-      V = { J }
-      return K(V)
-    end
+  B = G[1]
+  S = "tostring"
+  M = "string"
+  V = string
+  M = "match"
+  J = V.match
+  Y = tostring
+  S = Y(B)
+  Y = "^([^%d]*%d)(%d*)(.-)$"
+  U = { J(S, "^([^%d]*%d)(%d*)(.-)$") }
+  M = U[2]
+  C = U[3]
+  V = U[1]
+  Y = V
+  J = not Y
+  if J then
+    V = "tostring"
+    J = tostring
+    V = { J(B) }
+    V = { K(V) }
+    return K(V)
+  else
+    U = "gsub"
+    h = "%1,"
+    S = "reverse"
+    R = "(%d%d%d)"
+    S = M.reverse
+    S = M:reverse()
+    U = S.gsub
+    U = S:gsub("(%d%d%d)", "%1,")
+    S = "reverse"
+    S = U.reverse
+    S = U:reverse()
+    V = S .. C
+    J = Y .. V
+    V = { J }
+    return K(V)
   end
-
-  return __S[6807410]()
 end
 PROTO[13517144] = function(G, x, z)
   local O, P, S, m, V, R, U, A, E, Y, L, C, o, N, h, M, f, B
@@ -12000,27 +11665,22 @@ PROTO[11812541] = function(G, x, z)
   local V, M, B
   local J
   local __S = {}
-
-  __S[11812428] = function()
-    B = y()
-    H[B] = G[1]
-    V = H[B]
-    J = not V
-    if J then
-      V = {}
-      return K(V)
-    else
-      M = r(13809506, { B })
-      B = X(B)
-      V = "pcall"
-      J = pcall
-      V = J(M)
-      V = {}
-      return K(V)
-    end
+  B = y()
+  H[B] = G[1]
+  V = H[B]
+  J = not V
+  if J then
+    V = {}
+    return K(V)
+  else
+    M = r(13809506, { B })
+    B = X(B)
+    V = "pcall"
+    J = pcall
+    V = J(M)
+    V = {}
+    return K(V)
   end
-
-  return __S[11812428]()
 end
 PROTO[12925395] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, C, o, N, h, M, f, B
@@ -14284,49 +13944,41 @@ PROTO[12787450] = function(G, x, z)
   local V, M, B
   local J
   local __S = {}
-
-  __S[12786379] = function()
-    M = "ESPHalloween"
-    B = H[x[1]]
-    V = B.ESPHalloween
-    J = not V
+  M = "ESPHalloween"
+  B = H[x[1]]
+  V = B.ESPHalloween
+  J = not V
+  if J then
+    B = "CursedSnowman"
+    V = "ClearESP"
+    J = I.ClearESP
+    V = J("CursedSnowman")
+    B = "HalloweenPumpkin"
+    V = "ClearESP"
+    J = I.ClearESP
+    V = J("HalloweenPumpkin")
+    V = "ClearESP"
+    J = I.ClearESP
+    B = "HalloweenBossPortal"
+    V = J("HalloweenBossPortal")
+    V = {}
+    return K(V)
+  else
+    V = H[x[1]]
+    B = "ESP_CursedSnowman"
+    J = V.ESP_CursedSnowman
     if J then
+      V = "pcall"
+      J = pcall
+      M = "HalloweenCursedSnowmanESP"
+      B = I.HalloweenCursedSnowmanESP
+      V = J(B)
+    else
       B = "CursedSnowman"
       V = "ClearESP"
       J = I.ClearESP
       V = J("CursedSnowman")
-      B = "HalloweenPumpkin"
-      V = "ClearESP"
-      J = I.ClearESP
-      V = J("HalloweenPumpkin")
-      V = "ClearESP"
-      J = I.ClearESP
-      B = "HalloweenBossPortal"
-      V = J("HalloweenBossPortal")
-      V = {}
-      return K(V)
-    else
-      V = H[x[1]]
-      B = "ESP_CursedSnowman"
-      J = V.ESP_CursedSnowman
-      if J then
-        V = "pcall"
-        J = pcall
-        M = "HalloweenCursedSnowmanESP"
-        B = I.HalloweenCursedSnowmanESP
-        V = J(B)
-        return __S[5437468]()
-      else
-        B = "CursedSnowman"
-        V = "ClearESP"
-        J = I.ClearESP
-        V = J("CursedSnowman")
-        return __S[5437468]()
-      end
     end
-  end
-
-  __S[5437468] = function()
     V = H[x[1]]
     B = "ESP_Pumpkins"
     J = V.ESP_Pumpkins
@@ -14336,17 +13988,12 @@ PROTO[12787450] = function(G, x, z)
       J = pcall
       B = I.HalloweenPumpkinsESP
       V = J(B)
-      return __S[7489847]()
     else
       V = "ClearESP"
       J = I.ClearESP
       B = "HalloweenPumpkin"
       V = J("HalloweenPumpkin")
-      return __S[7489847]()
     end
-  end
-
-  __S[7489847] = function()
     V = H[x[1]]
     B = "ESP_HalloweenBossesPortal"
     J = V.ESP_HalloweenBossesPortal
@@ -14356,22 +14003,15 @@ PROTO[12787450] = function(G, x, z)
       J = pcall
       B = I.HalloweenBossPortalESP
       V = J(B)
-      return __S[363246]()
     else
       V = "ClearESP"
       B = "HalloweenBossPortal"
       J = I.ClearESP
       V = J("HalloweenBossPortal")
-      return __S[363246]()
     end
-  end
-
-  __S[363246] = function()
     V = {}
     return K(V)
   end
-
-  return __S[12786379]()
 end
 PROTO[12093616] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, C, N, h, M, f, B
@@ -14823,45 +14463,30 @@ PROTO[1656237] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[1654016] = function()
-    C = "BuyAbility"
-    M = H[x[1]]
-    B = M.BuyAbility
+  C = "BuyAbility"
+  M = H[x[1]]
+  B = M.BuyAbility
+  V = B
+  if B then
+    M = H[x[2]]
+    C = "BuyItem"
+    B = M.BuyItem
     V = B
-    if B then
-      M = H[x[2]]
-      C = "BuyItem"
-      B = M.BuyItem
-      V = B
-      return __S[1981616]()
-    else
-      return __S[1981616]()
-    end
+  else
   end
-
-  __S[1981616] = function()
-    if V then
-      V = H[x[2]]
-      B = "BuyItem"
-      J = V.BuyItem
-      M = H[x[1]]
-      C = "BuyAbility"
-      B = M.BuyAbility
-      M = "Ability"
-      V = J(B, "Ability")
-      return __S[3361462]()
-    else
-      return __S[3361462]()
-    end
+  if V then
+    V = H[x[2]]
+    B = "BuyItem"
+    J = V.BuyItem
+    M = H[x[1]]
+    C = "BuyAbility"
+    B = M.BuyAbility
+    M = "Ability"
+    V = J(B, "Ability")
+  else
   end
-
-  __S[3361462] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[1654016]()
+  V = {}
+  return K(V)
 end
 PROTO[11719364] = function(G, x, z)
   local S, V, U, Y, C, M, B
@@ -14911,29 +14536,19 @@ PROTO[10916415] = function(G, x, z)
   local V, B
   local J
   local __S = {}
-
-  __S[10914415] = function()
+  V = H[x[1]]
+  B = "SetFastMode"
+  J = V.SetFastMode
+  if J then
     V = H[x[1]]
     B = "SetFastMode"
     J = V.SetFastMode
-    if J then
-      V = H[x[1]]
-      B = "SetFastMode"
-      J = V.SetFastMode
-      B = H[x[2]]
-      V = J(B)
-      return __S[16756356]()
-    else
-      return __S[16756356]()
-    end
+    B = H[x[2]]
+    V = J(B)
+  else
   end
-
-  __S[16756356] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[10914415]()
+  V = {}
+  return K(V)
 end
 PROTO[4775763] = function(G, x, z)
   local V, C, M, B
@@ -14953,40 +14568,30 @@ PROTO[7926937] = function(G, x, z)
   local S, V, R, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[7926825] = function()
-    J = H[x[1]]
-    V = J()
-    J = H[x[2]]
-    Y = "ClockTime"
-    B = V
-    C = H[x[3]]
-    M = C.ClockTime
-    S = J
-    V = J(B, M)
-    C = J
-    M = V
-    Y = M
-    if M then
-      R = " | "
-      U = " | " .. M
-      Y = U
-      return __S[2873441]()
-    else
-      return __S[2873441]()
-    end
+  J = H[x[1]]
+  V = J()
+  J = H[x[2]]
+  Y = "ClockTime"
+  B = V
+  C = H[x[3]]
+  M = C.ClockTime
+  S = J
+  V = J(B, M)
+  C = J
+  M = V
+  Y = M
+  if M then
+    R = " | "
+    U = " | " .. M
+    Y = U
+  else
   end
-
-  __S[2873441] = function()
-    J = S
-    S = ""
-    V = Y or ""
-    J = B .. V
-    V = { J }
-    return K(V)
-  end
-
-  return __S[7926825]()
+  J = S
+  S = ""
+  V = Y or ""
+  J = B .. V
+  V = { J }
+  return K(V)
 end
 PROTO[6509674] = function(G, x, z)
   local V, M, B
@@ -15392,125 +14997,85 @@ PROTO[15674354] = function(G, x, z)
   local S, V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[15674179] = function()
-    V = H[x[1]]
-    B = G[1]
-    M = "global"
-    J = V.global
-    if J then
-      J = H[x[2]]
-      V = H[x[3]]
-      M = B
-      J[V] = M
-      return __S[9893810]()
-    else
-      return __S[9893810]()
-    end
-  end
-
-  __S[9893810] = function()
+  V = H[x[1]]
+  B = G[1]
+  M = "global"
+  J = V.global
+  if J then
     J = H[x[2]]
     V = H[x[3]]
     M = B
-    S = "callback"
     J[V] = M
-    M = "type"
-    V = type
-    Y = H[x[1]]
-    C = Y.callback
-    M = V(C)
-    V = "function"
-    J = M == "function"
-    if J then
-      V = H[x[1]]
-      M = "callback"
-      J = V.callback
-      V = J(B)
-      return __S[12075552]()
-    else
-      return __S[12075552]()
-    end
+  else
   end
-
-  __S[12075552] = function()
-    V = {}
-    B = nil
-    return K(V)
+  J = H[x[2]]
+  V = H[x[3]]
+  M = B
+  S = "callback"
+  J[V] = M
+  M = "type"
+  V = type
+  Y = H[x[1]]
+  C = Y.callback
+  M = V(C)
+  V = "function"
+  J = M == "function"
+  if J then
+    V = H[x[1]]
+    M = "callback"
+    J = V.callback
+    V = J(B)
+  else
   end
-
-  return __S[15674179]()
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[1052923] = function(G, x, z)
   local P, S, V, R, U, A, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[1049464] = function()
-    B = H[x[1]]
-    V = B
-    if B then
-      M = J
-      S = "Parent"
-      Y = H[x[1]]
-      C = Y.Parent
-      B = C
-      if C then
-        S = H[x[2]]
-        Y = J
-        C = S
-        if S then
-          P = "Parent"
-          h = H[x[2]]
-          U = J
-          R = h.Parent
+  B = H[x[1]]
+  V = B
+  if B then
+    M = J
+    S = "Parent"
+    Y = H[x[1]]
+    C = Y.Parent
+    B = C
+    if C then
+      S = H[x[2]]
+      Y = J
+      C = S
+      if S then
+        P = "Parent"
+        h = H[x[2]]
+        U = J
+        R = h.Parent
+        S = R
+        if R then
+          P = H[x[2]]
+          A = "Health"
+          h = P.Health
+          P = 0
+          R = h > 0
           S = R
-          if R then
-            P = H[x[2]]
-            A = "Health"
-            h = P.Health
-            P = 0
-            R = h > 0
-            S = R
-            return __S[1989010]()
-          else
-            return __S[1989010]()
-          end
         else
-          return __S[11937789]()
         end
+        J = U
+        C = S
       else
-        return __S[6274312]()
       end
+      J = Y
+      B = C
     else
-      return __S[8212617]()
     end
-  end
-
-  __S[8212617] = function()
-    V = { V }
-    return K(V)
-  end
-
-  __S[6274312] = function()
     J = M
     V = B
-    return __S[8212617]()
+  else
   end
-
-  __S[11937789] = function()
-    J = Y
-    B = C
-    return __S[6274312]()
-  end
-
-  __S[1989010] = function()
-    J = U
-    C = S
-    return __S[11937789]()
-  end
-
-  return __S[1049464]()
+  V = { V }
+  return K(V)
 end
 PROTO[3386300] = function(G, x, z)
   local S, V, R, U, Y, C, h, M, B
@@ -15601,43 +15166,30 @@ PROTO[1151034] = function(G, x, z)
   local P, S, V, R, U, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[1150927] = function()
-    M = H[x[1]]
-    B = not M
-    V = B
-    if B then
-      return __S[4210831]()
-    else
-      M = "FindFirstChild"
-      C = "PartVelocuty"
-      B = H[x[1]]
-      M = B.FindFirstChild
-      M = B:FindFirstChild("PartVelocuty")
-      V = M
-      return __S[4210831]()
-    end
+  M = H[x[1]]
+  B = not M
+  V = B
+  if B then
+  else
+    M = "FindFirstChild"
+    C = "PartVelocuty"
+    B = H[x[1]]
+    M = B.FindFirstChild
+    M = B:FindFirstChild("PartVelocuty")
+    V = M
   end
-
-  __S[4210831] = function()
-    if V then
-      V = {}
-      return K(V)
+  if V then
+    V = {}
+    return K(V)
+  else
+    J = H[x[2]]
+    if J then
+      B = T(3551592, { x[2] })
+      V = "pcall"
+      J = pcall
+      V = J(B)
     else
-      J = H[x[2]]
-      if J then
-        B = T(3551592, { x[2] })
-        V = "pcall"
-        J = pcall
-        V = J(B)
-        return __S[16214174]()
-      else
-        return __S[16214174]()
-      end
     end
-  end
-
-  __S[16214174] = function()
     B = "Instance"
     M = "PartVelocuty"
     h = "math"
@@ -15687,8 +15239,6 @@ PROTO[1151034] = function(G, x, z)
     J.Parent = M
     return K(V)
   end
-
-  return __S[1150927]()
 end
 PROTO[11541674] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, C, o, N, h, M, f, B
@@ -15894,315 +15444,230 @@ PROTO[5368389] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, L, C, o, N, h, Z, M, f, B
   local J
   local __S = {}
-
-  __S[5368200] = function()
-    U = "typeof"
+  U = "typeof"
+  C = J
+  B = G[1]
+  S = typeof
+  U = S(B)
+  S = "Vector3"
+  Y = U == "Vector3"
+  M = Y
+  if Y then
+    M = B
+  else
+  end
+  J = C
+  V = M
+  if M then
+  else
+    M = B
     C = J
-    B = G[1]
-    S = typeof
-    U = S(B)
-    S = "Vector3"
-    Y = U == "Vector3"
-    M = Y
-    if Y then
-      M = B
-      return __S[16774317]()
+    if B then
+      S = "Position"
+      Y = B.Position
+      M = Y
     else
-      return __S[16774317]()
     end
-  end
-
-  __S[16774317] = function()
-    J = C
-    V = M
-    if M then
-      return __S[9740620]()
-    else
-      M = B
-      C = J
-      if B then
-        S = "Position"
-        Y = B.Position
-        M = Y
-        return __S[2777884]()
-      else
-        return __S[2777884]()
-      end
-    end
-  end
-
-  __S[2777884] = function()
     V = M
     J = C
-    return __S[9740620]()
   end
-
-  __S[9740620] = function()
-    M = V
-    J = not M
-    if J then
-      J = false
-      V = { false }
-      return K(V)
-    else
-      V = H[x[1]]
-      C = V(M)
-      V = "Name"
-      J = C.Name
-      S = "under"
-      Y = "find"
-      V = "lower"
-      V = J.lower
-      V = J:lower()
-      C = V
-      Y = C.find
-      Y = C:find("under")
-      V = Y
-      if Y then
-        return __S[4123935]()
-      else
-        R = "submerged"
-        U = "find"
-        S = J
-        U = C.find
-        U = C:find("submerged")
-        Y = U
-        if U then
-          return __S[10021232]()
-        else
-          P = "sealed cavern"
-          R = J
-          h = "find"
-          h = C.find
-          h = h(C, "sealed cavern")
-          U = h
-          if h then
-            return __S[3819899]()
-          else
-            P = J
-            A = "find"
-            f = "dimension"
-            A = C.find
-            A = C:find("dimension")
-            h = A
-            if A then
-              return __S[13481310]()
-            else
-              f = J
-              N = "X"
-              O = M.X
-              N = 50000
-              m = O > 50000
-              A = m
-              if m then
-                return __S[10117070]()
-              else
-                O = J
-                L = "Z"
-                o = M.Z
-                L = 25000
-                N = o > 25000
-                m = N
-                if N then
-                  return __S[11852255]()
-                else
-                  L = "Y"
-                  o = M.Y
-                  L = -500
-                  N = o < -500
-                  m = N
-                  return __S[11852255]()
-                end
-              end
-            end
-          end
-        end
-      end
-    end
-  end
-
-  __S[11852255] = function()
-    A = m
-    J = O
-    return __S[10117070]()
-  end
-
-  __S[10117070] = function()
-    h = A
-    J = f
-    return __S[13481310]()
-  end
-
-  __S[13481310] = function()
-    J = P
-    U = h
-    return __S[3819899]()
-  end
-
-  __S[3819899] = function()
-    Y = U
-    J = R
-    return __S[10021232]()
-  end
-
-  __S[10021232] = function()
+  M = V
+  J = not M
+  if J then
+    J = false
+    V = { false }
+    return K(V)
+  else
+    V = H[x[1]]
+    C = V(M)
+    V = "Name"
+    J = C.Name
+    S = "under"
+    Y = "find"
+    V = "lower"
+    V = J.lower
+    V = J:lower()
+    C = V
+    Y = C.find
+    Y = C:find("under")
     V = Y
-    J = S
-    return __S[4123935]()
-  end
-
-  __S[4123935] = function()
+    if Y then
+    else
+      R = "submerged"
+      U = "find"
+      S = J
+      U = C.find
+      U = C:find("submerged")
+      Y = U
+      if U then
+      else
+        P = "sealed cavern"
+        R = J
+        h = "find"
+        h = C.find
+        h = h(C, "sealed cavern")
+        U = h
+        if h then
+        else
+          P = J
+          A = "find"
+          f = "dimension"
+          A = C.find
+          A = C:find("dimension")
+          h = A
+          if A then
+          else
+            f = J
+            N = "X"
+            O = M.X
+            N = 50000
+            m = O > 50000
+            A = m
+            if m then
+            else
+              O = J
+              L = "Z"
+              o = M.Z
+              L = 25000
+              N = o > 25000
+              m = N
+              if N then
+              else
+                L = "Y"
+                o = M.Y
+                L = -500
+                N = o < -500
+                m = N
+              end
+              A = m
+              J = O
+            end
+            h = A
+            J = f
+          end
+          J = P
+          U = h
+        end
+        Y = U
+        J = R
+      end
+      V = Y
+      J = S
+    end
     V = { V }
     return K(V)
   end
-
-  return __S[5368200]()
 end
 PROTO[9079943] = function(G, x, z)
   local P, S, V, R, U, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[9079867] = function()
-    J = H[x[1]]
+  J = H[x[1]]
+  if J then
+    V = H[x[2]]
+    B = "Sea_1"
+    J = V.Sea_1
+    V = { J }
+    return K(V)
+  else
+    J = H[x[3]]
     if J then
+      B = "Sea_2"
       V = H[x[2]]
-      B = "Sea_1"
-      J = V.Sea_1
+      J = V.Sea_2
       V = { J }
       return K(V)
     else
-      J = H[x[3]]
+      J = H[x[4]]
       if J then
-        B = "Sea_2"
         V = H[x[2]]
-        J = V.Sea_2
+        B = "Sea_3"
+        J = V.Sea_3
         V = { J }
         return K(V)
       else
-        J = H[x[4]]
-        if J then
-          V = H[x[2]]
-          B = "Sea_3"
-          J = V.Sea_3
-          V = { J }
-          return K(V)
-        else
-          S = "Data"
-          Y = "FindFirstChild"
-          C = H[x[5]]
-          Y = C.FindFirstChild
-          M = J
-          Y = C:FindFirstChild("Data")
-          B = Y
-          if Y then
-            Y = J
-            R = "Data"
-            U = H[x[5]]
-            S = U.Data
-            U = "FindFirstChild"
-            U = S.FindFirstChild
-            R = "Level"
-            U = S:FindFirstChild("Level")
-            C = U
-            if U then
-              P = "Data"
-              h = H[x[5]]
-              R = h.Data
-              h = "Level"
-              U = R.Level
-              R = "Value"
-              S = U.Value
-              C = S
-              return __S[9170025]()
-            else
-              return __S[9170025]()
-            end
+        S = "Data"
+        Y = "FindFirstChild"
+        C = H[x[5]]
+        Y = C.FindFirstChild
+        M = J
+        Y = C:FindFirstChild("Data")
+        B = Y
+        if Y then
+          Y = J
+          R = "Data"
+          U = H[x[5]]
+          S = U.Data
+          U = "FindFirstChild"
+          U = S.FindFirstChild
+          R = "Level"
+          U = S:FindFirstChild("Level")
+          C = U
+          if U then
+            P = "Data"
+            h = H[x[5]]
+            R = h.Data
+            h = "Level"
+            U = R.Level
+            R = "Value"
+            S = U.Value
+            C = S
           else
-            return __S[2831403]()
           end
+          J = Y
+          B = C
+        else
         end
+        U = 1500
+        J = M
+        M = 1
+        V = B or 1
+        Y = J
+        B = V
+        M = J
+        S = B >= 1500
+        C = S
+        if S then
+          R = "Sea_3"
+          U = H[x[2]]
+          S = U.Sea_3
+          C = S
+        else
+        end
+        J = Y
+        V = C
+        if C then
+        else
+          U = J
+          Y = J
+          h = 700
+          R = B >= 700
+          S = R
+          if R then
+            h = H[x[2]]
+            P = "Sea_2"
+            R = h.Sea_2
+            S = R
+          else
+          end
+          C = S
+          J = U
+          if S then
+          else
+            R = "Sea_1"
+            U = H[x[2]]
+            S = U.Sea_1
+            C = S
+          end
+          J = Y
+          V = C
+        end
+        J = M
+        V = { V }
+        return K(V)
       end
     end
   end
-
-  __S[2831403] = function()
-    U = 1500
-    J = M
-    M = 1
-    V = B or 1
-    Y = J
-    B = V
-    M = J
-    S = B >= 1500
-    C = S
-    if S then
-      R = "Sea_3"
-      U = H[x[2]]
-      S = U.Sea_3
-      C = S
-      return __S[16574785]()
-    else
-      return __S[16574785]()
-    end
-  end
-
-  __S[16574785] = function()
-    J = Y
-    V = C
-    if C then
-      return __S[11357215]()
-    else
-      U = J
-      Y = J
-      h = 700
-      R = B >= 700
-      S = R
-      if R then
-        h = H[x[2]]
-        P = "Sea_2"
-        R = h.Sea_2
-        S = R
-        return __S[1477549]()
-      else
-        return __S[1477549]()
-      end
-    end
-  end
-
-  __S[1477549] = function()
-    C = S
-    J = U
-    if S then
-      return __S[6859598]()
-    else
-      R = "Sea_1"
-      U = H[x[2]]
-      S = U.Sea_1
-      C = S
-      return __S[6859598]()
-    end
-  end
-
-  __S[6859598] = function()
-    J = Y
-    V = C
-    return __S[11357215]()
-  end
-
-  __S[11357215] = function()
-    J = M
-    V = { V }
-    return K(V)
-  end
-
-  __S[9170025] = function()
-    J = Y
-    B = C
-    return __S[2831403]()
-  end
-
-  return __S[9079867]()
 end
 PROTO[5627447] = function(G, x, z)
   local S, V, U, Y, C, M, B
@@ -16311,32 +15776,24 @@ PROTO[15439436] = function(G, x, z)
   local P, S, V, R, U, A, Y, C, h, Z, M, B
   local J
   local __S = {}
-
-  __S[15437231] = function()
-    V = H[x[1]]
-    J = not V
-    if J then
-      V = {}
-      return K(V)
-    else
-      M = "tonumber"
-      Y = J
-      B = tonumber
-      S = H[x[2]]
+  V = H[x[1]]
+  J = not V
+  if J then
+    V = {}
+    return K(V)
+  else
+    M = "tonumber"
+    Y = J
+    B = tonumber
+    S = H[x[2]]
+    C = S
+    if S then
+      R = "PosY"
+      U = H[x[2]]
+      S = U.PosY
       C = S
-      if S then
-        R = "PosY"
-        U = H[x[2]]
-        S = U.PosY
-        C = S
-        return __S[12153826]()
-      else
-        return __S[12153826]()
-      end
+    else
     end
-  end
-
-  __S[12153826] = function()
     J = Y
     M = B(C)
     B = 0
@@ -16390,67 +15847,50 @@ PROTO[15439436] = function(G, x, z)
       end
     end
   end
-
-  return __S[15437231]()
 end
 PROTO[16639976] = function(G, x, z)
   local S, V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[16639148] = function()
-    B = H[x[1]]
+  B = H[x[1]]
+  V = B
+  if B then
+    C = "Position"
+    M = H[x[1]]
+    B = M.Position
     V = B
-    if B then
-      C = "Position"
-      M = H[x[1]]
-      B = M.Position
-      V = B
-      return __S[998335]()
-    else
-      return __S[998335]()
-    end
+  else
   end
-
-  __S[998335] = function()
-    C = "task"
-    B = "tick"
-    H[x[2]] = V
-    J = tick
-    B = J()
-    H[x[3]] = B
-    M = task
-    C = "delay"
-    Y = b(13552724, { x[2] })
-    J = M.delay
-    C = H[x[4]]
-    M = J(C, Y)
-    C = "task"
-    M = task
-    C = "wait"
-    J = M.wait
-    C = 0.8
-    M = J(0.8)
-    C = H[x[1]]
+  C = "task"
+  B = "tick"
+  H[x[2]] = V
+  J = tick
+  B = J()
+  H[x[3]] = B
+  M = task
+  C = "delay"
+  Y = b(13552724, { x[2] })
+  J = M.delay
+  C = H[x[4]]
+  M = J(C, Y)
+  C = "task"
+  M = task
+  C = "wait"
+  J = M.wait
+  C = 0.8
+  M = J(0.8)
+  C = H[x[1]]
+  M = C
+  if C then
+    Y = H[x[1]]
+    S = "Position"
+    C = Y.Position
     M = C
-    if C then
-      Y = H[x[1]]
-      S = "Position"
-      C = Y.Position
-      M = C
-      return __S[16688969]()
-    else
-      return __S[16688969]()
-    end
+  else
   end
-
-  __S[16688969] = function()
-    H[x[2]] = M
-    V = {}
-    return K(V)
-  end
-
-  return __S[16639148]()
+  H[x[2]] = M
+  V = {}
+  return K(V)
 end
 PROTO[11407241] = function(G, x, z)
   local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, d, i, cD, MD, U, A, E, Y, XD, ID, W, L, q, D, C, o, N, yD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
@@ -19290,58 +18730,40 @@ PROTO[3029819] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, C, h, M, f, B
   local J
   local __S = {}
-
-  __S[3029632] = function()
-    B = G[1]
-    C = H[x[1]]
-    Y = C()
-    M = not Y
+  B = G[1]
+  C = H[x[1]]
+  Y = C()
+  M = not Y
+  V = M
+  if M then
+  else
+    C = H[x[2]]
+    M = not C
     V = M
-    if M then
-      return __S[13731307]()
-    else
-      C = H[x[2]]
-      M = not C
-      V = M
-      return __S[13731307]()
-    end
   end
-
-  __S[13731307] = function()
-    if V then
-      V = {}
-      return K(V)
+  if V then
+    V = {}
+    return K(V)
+  else
+    U = "typeof"
+    S = typeof
+    U = S(B)
+    S = "Vector3"
+    C = J
+    Y = U == "Vector3"
+    M = Y
+    if Y then
+      M = B
     else
-      U = "typeof"
-      S = typeof
-      U = S(B)
-      S = "Vector3"
-      C = J
-      Y = U == "Vector3"
-      M = Y
-      if Y then
-        M = B
-        return __S[6559193]()
-      else
-        return __S[6559193]()
-      end
     end
-  end
-
-  __S[6559193] = function()
     J = C
     V = M
     if M then
-      return __S[13442037]()
     else
       C = "Position"
       M = B.Position
       V = M
-      return __S[13442037]()
     end
-  end
-
-  __S[13442037] = function()
     M = V
     J = H[x[3]]
     V = J()
@@ -19371,102 +18793,80 @@ PROTO[3029819] = function(G, x, z)
           P = "Inside"
           h = C.Inside
           U = h
-          return __S[5920113]()
         else
-          return __S[5920113]()
         end
+        V = U
+        J = R
+        if U then
+        else
+          R = "Outside"
+          U = C.Outside
+          V = U
+        end
+        J = H[x[5]]
+        U = V
+        P = "CFrame"
+        h = CFrame
+        P = "new"
+        R = h.new
+        h = R(U)
+        R = 1
+        V = J(h, 1)
+        R = "task"
+        V = task
+        R = "wait"
+        J = V.wait
+        R = 0.2
+        V = J(0.2)
+        R = H[x[2]]
+        V = R
+        if R then
+          m = "Position"
+          f = H[x[2]]
+          A = f.Position
+          P = A - U
+          A = "Magnitude"
+          h = P.Magnitude
+          P = 50
+          R = h < 50
+          V = R
+        else
+        end
+        if V then
+          J = H[x[2]]
+          f = "Vector3"
+          P = H[x[2]]
+          V = "CFrame"
+          A = "CFrame"
+          h = P.CFrame
+          A = Vector3
+          f = "new"
+          P = A.new
+          m = 10
+          f = 0
+          O = 0
+          A = P(0, 10, 0)
+          R = h + A
+          J.CFrame = R
+        else
+        end
+        Y = nil
+        B = nil
+        R = "task"
+        M = nil
+        S = nil
+        V = task
+        R = "wait"
+        J = V.wait
+        C = nil
+        R = 0.2
+        V = J(0.2)
+        V = {}
+        U = nil
+        return K(V)
       end
     end
   end
-
-  __S[5920113] = function()
-    V = U
-    J = R
-    if U then
-      return __S[2894850]()
-    else
-      R = "Outside"
-      U = C.Outside
-      V = U
-      return __S[2894850]()
-    end
-  end
-
-  __S[2894850] = function()
-    J = H[x[5]]
-    U = V
-    P = "CFrame"
-    h = CFrame
-    P = "new"
-    R = h.new
-    h = R(U)
-    R = 1
-    V = J(h, 1)
-    R = "task"
-    V = task
-    R = "wait"
-    J = V.wait
-    R = 0.2
-    V = J(0.2)
-    R = H[x[2]]
-    V = R
-    if R then
-      m = "Position"
-      f = H[x[2]]
-      A = f.Position
-      P = A - U
-      A = "Magnitude"
-      h = P.Magnitude
-      P = 50
-      R = h < 50
-      V = R
-      return __S[15122303]()
-    else
-      return __S[15122303]()
-    end
-  end
-
-  __S[15122303] = function()
-    if V then
-      J = H[x[2]]
-      f = "Vector3"
-      P = H[x[2]]
-      V = "CFrame"
-      A = "CFrame"
-      h = P.CFrame
-      A = Vector3
-      f = "new"
-      P = A.new
-      m = 10
-      f = 0
-      O = 0
-      A = P(0, 10, 0)
-      R = h + A
-      J.CFrame = R
-      return __S[8781871]()
-    else
-      return __S[8781871]()
-    end
-  end
-
-  __S[8781871] = function()
-    Y = nil
-    B = nil
-    R = "task"
-    M = nil
-    S = nil
-    V = task
-    R = "wait"
-    J = V.wait
-    C = nil
-    R = 0.2
-    V = J(0.2)
-    V = {}
-    U = nil
-    return K(V)
-  end
-
-  return __S[3029632]()
 end
 PROTO[3506956] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, L, C, o, N, h, M, f, B
@@ -19866,36 +19266,28 @@ PROTO[12148162] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, L, C, o, N, h, Z, M, f, B
   local J
   local __S = {}
-
-  __S[12147829] = function()
-    B = G[1]
-    V = H[x[1]]
-    C = "ActiveBoatTween"
-    M = G[2]
-    J = V.ActiveBoatTween
-    if J then
-      V = {}
-      return K(V)
+  B = G[1]
+  V = H[x[1]]
+  C = "ActiveBoatTween"
+  M = G[2]
+  J = V.ActiveBoatTween
+  if J then
+    V = {}
+    return K(V)
+  else
+    V = "GetSelectedBoat"
+    J = I.GetSelectedBoat
+    V = J()
+    C = V
+    V = C
+    if C then
+      Y = "FindFirstChild"
+      S = "VehicleSeat"
+      Y = C.FindFirstChild
+      Y = C:FindFirstChild("VehicleSeat")
+      V = Y
     else
-      V = "GetSelectedBoat"
-      J = I.GetSelectedBoat
-      V = J()
-      C = V
-      V = C
-      if C then
-        Y = "FindFirstChild"
-        S = "VehicleSeat"
-        Y = C.FindFirstChild
-        Y = C:FindFirstChild("VehicleSeat")
-        V = Y
-        return __S[9985157]()
-      else
-        return __S[9985157]()
-      end
     end
-  end
-
-  __S[9985157] = function()
     Y = y()
     U = J
     H[Y] = V
@@ -19912,24 +19304,14 @@ PROTO[12148162] = function(G, x, z)
       R = h.new
       h = R(M)
       S = h
-      return __S[14886882]()
     else
-      return __S[14886882]()
     end
-  end
-
-  __S[14886882] = function()
     V = S
     J = U
     if S then
-      return __S[14314182]()
     else
       V = M
-      return __S[14314182]()
     end
-  end
-
-  __S[14314182] = function()
     S = y()
     H[S] = V
     V = C
@@ -19951,22 +19333,20 @@ PROTO[12148162] = function(G, x, z)
           if O then
             O = H[S]
             f = O
-            return __S[15559267]()
           else
-            return __S[15559267]()
           end
+          P = f
+          J = m
         else
-          return __S[3456816]()
         end
+        R = P
+        J = A
       else
-        return __S[3809146]()
       end
+      V = R
+      J = h
     else
-      return __S[1547505]()
     end
-  end
-
-  __S[1547505] = function()
     J = U
     J = not V
     if J then
@@ -20088,60 +19468,30 @@ PROTO[12148162] = function(G, x, z)
       end
     end
   end
-
-  __S[3809146] = function()
-    V = R
-    J = h
-    return __S[1547505]()
-  end
-
-  __S[3456816] = function()
-    R = P
-    J = A
-    return __S[3809146]()
-  end
-
-  __S[15559267] = function()
-    P = f
-    J = m
-    return __S[3456816]()
-  end
-
-  return __S[12147829]()
 end
 PROTO[9984754] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[9983652] = function()
-    J = H[x[1]]
-    V = "FindFirstChild"
-    B = "RF/ClaimBerry"
-    V = J.FindFirstChild
-    V = J:FindFirstChild("RF/ClaimBerry")
-    B = V
-    if B then
-      M = H[x[2]]
-      C = "Name"
-      V = M.Name
-      J = "InvokeServer"
-      J = B.InvokeServer
-      M = H[x[3]]
-      J = B:InvokeServer(V, M)
-      return __S[12742721]()
-    else
-      return __S[12742721]()
-    end
+  J = H[x[1]]
+  V = "FindFirstChild"
+  B = "RF/ClaimBerry"
+  V = J.FindFirstChild
+  V = J:FindFirstChild("RF/ClaimBerry")
+  B = V
+  if B then
+    M = H[x[2]]
+    C = "Name"
+    V = M.Name
+    J = "InvokeServer"
+    J = B.InvokeServer
+    M = H[x[3]]
+    J = B:InvokeServer(V, M)
+  else
   end
-
-  __S[12742721] = function()
-    B = nil
-    V = {}
-    return K(V)
-  end
-
-  return __S[9983652]()
+  B = nil
+  V = {}
+  return K(V)
 end
 PROTO[4674882] = function(G, x, z)
   local O, P, S, m, V, R, u, d, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
@@ -20759,52 +20109,37 @@ PROTO[10499249] = function(G, x, z)
   local V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[10499179] = function()
-    B = "Controllers"
-    V = "FindFirstChild"
-    J = H[x[1]]
-    V = J.FindFirstChild
-    V = J:FindFirstChild("Controllers")
-    B = V
-    V = B
-    if B then
-      M = "FindFirstChild"
-      M = B.FindFirstChild
-      C = "UI"
-      M = B:FindFirstChild("UI")
-      V = M
-      return __S[8763704]()
-    else
-      return __S[8763704]()
-    end
-  end
-
-  __S[8763704] = function()
-    M = V
+  B = "Controllers"
+  V = "FindFirstChild"
+  J = H[x[1]]
+  V = J.FindFirstChild
+  V = J:FindFirstChild("Controllers")
+  B = V
+  V = B
+  if B then
+    M = "FindFirstChild"
+    M = B.FindFirstChild
+    C = "UI"
+    M = B:FindFirstChild("UI")
     V = M
-    if M then
-      C = "FindFirstChild"
-      C = M.FindFirstChild
-      Y = "ConcentrationGame"
-      C = M:FindFirstChild("ConcentrationGame")
-      V = C
-      return __S[12907430]()
-    else
-      return __S[12907430]()
-    end
+  else
   end
-
-  __S[12907430] = function()
-    C = V
-    V = "require"
-    J = require
-    V = { J(C) }
-    V = { K(V) }
-    return K(V)
+  M = V
+  V = M
+  if M then
+    C = "FindFirstChild"
+    C = M.FindFirstChild
+    Y = "ConcentrationGame"
+    C = M:FindFirstChild("ConcentrationGame")
+    V = C
+  else
   end
-
-  return __S[10499179]()
+  C = V
+  V = "require"
+  J = require
+  V = { J(C) }
+  V = { K(V) }
+  return K(V)
 end
 PROTO[5065083] = function(G, x, z)
   local V
@@ -20850,72 +20185,50 @@ PROTO[1966982] = function(G, x, z)
   local V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[1966637] = function()
-    C = { j(3, K(G)) }
-    B = G[1]
-    V = 0.1
-    J = B > 0.1
-    M = G[2]
-    if J then
-      J = H[x[1]]
-      Y = 0
-      V = { J(0, M, K(C)) }
-      V = { K(V) }
-      return K(V)
-    else
-      J = H[x[1]]
-      V = { J(B, M, K(C)) }
-      V = { K(V) }
-      return K(V)
-    end
+  C = { j(3, K(G)) }
+  B = G[1]
+  V = 0.1
+  J = B > 0.1
+  M = G[2]
+  if J then
+    J = H[x[1]]
+    Y = 0
+    V = { J(0, M, K(C)) }
+    V = { K(V) }
+    return K(V)
+  else
+    J = H[x[1]]
+    V = { J(B, M, K(C)) }
+    V = { K(V) }
+    return K(V)
   end
-
-  return __S[1966637]()
 end
 PROTO[10976296] = function(G, x, z)
   local P, S, V, R, U, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[10975069] = function()
-    M = G[2]
-    B = G[1]
-    C = { j(3, K(G)) }
-    V = "Prickly Harvest"
-    J = B == "Prickly Harvest"
-    if J then
-      J = { K(C) }
-      U = "UpdateProgress"
-      Y = J
-      S = M == "UpdateProgress"
+  M = G[2]
+  B = G[1]
+  C = { j(3, K(G)) }
+  V = "Prickly Harvest"
+  J = B == "Prickly Harvest"
+  if J then
+    J = { K(C) }
+    U = "UpdateProgress"
+    Y = J
+    S = M == "UpdateProgress"
+    V = S
+    if S then
+      P = 1
+      R = "typeof"
+      U = typeof
+      h = Y[1]
+      R = U(h)
+      U = "number"
+      S = R == "number"
       V = S
-      if S then
-        P = 1
-        R = "typeof"
-        U = typeof
-        h = Y[1]
-        R = U(h)
-        U = "number"
-        S = R == "number"
-        V = S
-        return __S[7816459]()
-      else
-        return __S[7816459]()
-      end
     else
-      return __S[4349079]()
     end
-  end
-
-  __S[4349079] = function()
-    B = nil
-    M = nil
-    V = {}
-    return K(V)
-  end
-
-  __S[7816459] = function()
     if V then
       R = 1
       S = "math"
@@ -20926,7 +20239,6 @@ PROTO[10976296] = function(G, x, z)
       U = Y[1]
       V = J(S, U)
       H[x[1]] = V
-      return __S[10301656]()
     else
       S = "CactusHarvested"
       J = M == "CactusHarvested"
@@ -20941,27 +20253,23 @@ PROTO[10976296] = function(G, x, z)
         R = h + 1
         S = J(10, R)
         H[x[1]] = S
-        return __S[10301656]()
       else
         U = "ResetCacti"
         J = M == "ResetCacti"
         if J then
           J = 0
           H[x[1]] = 0
-          return __S[10301656]()
         else
-          return __S[10301656]()
         end
       end
     end
-  end
-
-  __S[10301656] = function()
     Y = nil
-    return __S[4349079]()
+  else
   end
-
-  return __S[10975069]()
+  B = nil
+  M = nil
+  V = {}
+  return K(V)
 end
 PROTO[5518112] = function(G, x, z)
   local P, S, m, V, R, U, A, Y, C, h, M, f, B
@@ -21229,170 +20537,121 @@ PROTO[5622316] = function(G, x, z)
   local S, V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[5619809] = function()
-    B = "AutoLoadScriptonLoad"
-    V = H[x[1]]
-    J = V.AutoLoadScriptonLoad
-    if J then
-      M = H[x[1]]
-      C = "TeamSelectLoad"
-      B = M.TeamSelectLoad
-      M = "Pirates"
-      V = B or "Pirates"
-      B = V
-      C = "string"
-      M = string
-      C = "format"
-      V = M.format
-      C = " task.wait(1) getgenv().Team = \"%s\" loadstring(game:HttpGet(\"https://raw.githubusercontent.com/flazhy/QuantumOnyx/refs/heads/main/QuantumOnyx.lua\"))() "
-      M = V(" task.wait(1) getgenv().Team = \"%s\" loadstring(game:HttpGet(\"https://raw.githubusercontent.com/flazhy/QuantumOnyx/refs/heads/main/QuantumOnyx.lua\"))() ", B)
-      C = y()
-      Y = r(4115767, { C })
-      H[C] = M
-      M = "pcall"
+  B = "AutoLoadScriptonLoad"
+  V = H[x[1]]
+  J = V.AutoLoadScriptonLoad
+  if J then
+    M = H[x[1]]
+    C = "TeamSelectLoad"
+    B = M.TeamSelectLoad
+    M = "Pirates"
+    V = B or "Pirates"
+    B = V
+    C = "string"
+    M = string
+    C = "format"
+    V = M.format
+    C = " task.wait(1) getgenv().Team = \"%s\" loadstring(game:HttpGet(\"https://raw.githubusercontent.com/flazhy/QuantumOnyx/refs/heads/main/QuantumOnyx.lua\"))() "
+    M = V(" task.wait(1) getgenv().Team = \"%s\" loadstring(game:HttpGet(\"https://raw.githubusercontent.com/flazhy/QuantumOnyx/refs/heads/main/QuantumOnyx.lua\"))() ", B)
+    C = y()
+    Y = r(4115767, { C })
+    H[C] = M
+    M = "pcall"
+    V = pcall
+    M = V(Y)
+    V = not M
+    if V then
+      Y = "pcall"
       V = pcall
-      M = V(Y)
-      V = not M
-      if V then
-        Y = "pcall"
-        V = pcall
-        S = s(7174277, { C })
-        Y = V(S)
-        return __S[2052789]()
-      else
-        return __S[2052789]()
-      end
+      S = s(7174277, { C })
+      Y = V(S)
     else
-      return __S[9190843]()
     end
-  end
-
-  __S[9190843] = function()
-    V = {}
-    return K(V)
-  end
-
-  __S[2052789] = function()
     M = nil
     B = nil
     C = X(C)
-    return __S[9190843]()
+  else
   end
-
-  return __S[5619809]()
+  V = {}
+  return K(V)
 end
 PROTO[6202498] = function(G, x, z)
   local V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[6201955] = function()
-    J = H[x[1]]
-    B = G[1]
-    V = "ESP_Pumpkins"
-    M = B
-    J.ESP_Pumpkins = M
-    J = not B
+  J = H[x[1]]
+  B = G[1]
+  V = "ESP_Pumpkins"
+  M = B
+  J.ESP_Pumpkins = M
+  J = not B
+  if J then
+    V = "ClearESP"
+    J = I.ClearESP
     if J then
       V = "ClearESP"
       J = I.ClearESP
-      if J then
-        V = "ClearESP"
-        J = I.ClearESP
-        M = "HalloweenPumpkin"
-        V = J("HalloweenPumpkin")
-        return __S[12659360]()
-      else
-        return __S[12659360]()
-      end
+      M = "HalloweenPumpkin"
+      V = J("HalloweenPumpkin")
     else
-      Y = "ESPHalloween"
-      C = H[x[1]]
-      M = C.ESPHalloween
-      V = M
-      if M then
-        C = "HalloweenPumpkinsESP"
-        M = I.HalloweenPumpkinsESP
-        V = M
-        return __S[5959676]()
-      else
-        return __S[5959676]()
-      end
     end
-  end
-
-  __S[5959676] = function()
+  else
+    Y = "ESPHalloween"
+    C = H[x[1]]
+    M = C.ESPHalloween
+    V = M
+    if M then
+      C = "HalloweenPumpkinsESP"
+      M = I.HalloweenPumpkinsESP
+      V = M
+    else
+    end
     if V then
       V = "HalloweenPumpkinsESP"
       J = I.HalloweenPumpkinsESP
       V = J()
-      return __S[8253316]()
     else
-      return __S[8253316]()
     end
   end
-
-  __S[8253316] = function()
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  __S[12659360] = function()
-    return __S[8253316]()
-  end
-
-  return __S[6201955]()
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[7060439] = function(G, x, z)
   local P, S, m, V, R, U, A, Y, C, h, M, f, B
   local J
   local __S = {}
-
-  __S[7058816] = function()
-    V = H[x[1]]
-    J = not V
-    if J then
-      J = "None | 0"
-      V = { "None | 0" }
-      return K(V)
+  V = H[x[1]]
+  J = not V
+  if J then
+    J = "None | 0"
+    V = { "None | 0" }
+    return K(V)
+  else
+    V = "pcall"
+    J = 0
+    B = 0
+    C = r(3825639, { x[2] })
+    J = pcall
+    Y = { J(C) }
+    M = Y[2]
+    V = Y[1]
+    C = V
+    V = C
+    if C then
+      S = "tonumber"
+      Y = tonumber
+      S = Y(M)
+      V = S
     else
-      V = "pcall"
-      J = 0
-      B = 0
-      C = r(3825639, { x[2] })
-      J = pcall
-      Y = { J(C) }
-      M = Y[2]
-      V = Y[1]
-      C = V
-      V = C
-      if C then
-        S = "tonumber"
-        Y = tonumber
-        S = Y(M)
-        V = S
-        return __S[5365822]()
-      else
-        return __S[5365822]()
-      end
     end
-  end
-
-  __S[5365822] = function()
     if V then
       V = "tonumber"
       J = tonumber
       V = J(M)
       B = V
-      return __S[13193726]()
     else
-      return __S[13193726]()
     end
-  end
-
-  __S[13193726] = function()
     R = "Checkelites"
     U = H[x[3]]
     S = U.Checkelites
@@ -21403,13 +20662,8 @@ PROTO[7060439] = function(G, x, z)
       U = S.Checkelites
       U = S:Checkelites()
       Y = U
-      return __S[6477184]()
     else
-      return __S[6477184]()
     end
-  end
-
-  __S[6477184] = function()
     U = "string"
     S = string
     U = "format"
@@ -21423,13 +20677,8 @@ PROTO[7060439] = function(G, x, z)
       f = tostring
       m = f(Y)
       P = m
-      return __S[8448514]()
     else
-      return __S[8448514]()
     end
-  end
-
-  __S[8448514] = function()
     J = A
     A = "None"
     R = P or "None"
@@ -21440,8 +20689,6 @@ PROTO[7060439] = function(G, x, z)
     V = { K(S) }
     return K(V)
   end
-
-  return __S[7058816]()
 end
 PROTO[7515715] = function(G, x, z)
   local V, M, B
@@ -21475,231 +20722,155 @@ PROTO[3291802] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[3291607] = function()
-    V = "Water"
-    J = H[x[1]]
-    B = G[1]
-    M = B
-    J.Water = M
-    if B then
-      J = H[x[2]]
-      if J then
-        M = "task"
-        V = task
-        M = "cancel"
-        J = V.cancel
-        M = H[x[2]]
-        V = J(M)
-        J = nil
-        H[x[2]] = nil
-        return __S[14033671]()
-      else
-        return __S[14033671]()
-      end
+  V = "Water"
+  J = H[x[1]]
+  B = G[1]
+  M = B
+  J.Water = M
+  if B then
+    J = H[x[2]]
+    if J then
+      M = "task"
+      V = task
+      M = "cancel"
+      J = V.cancel
+      M = H[x[2]]
+      V = J(M)
+      J = nil
+      H[x[2]] = nil
     else
-      return __S[10483830]()
     end
-  end
-
-  __S[10483830] = function()
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  __S[14033671] = function()
     C = t(158725, { x[4], x[1] })
     V = H[x[3]]
     M = V(C)
     H[x[2]] = M
-    return __S[10483830]()
+  else
   end
-
-  return __S[3291607]()
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[3239795] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[3239723] = function()
-    V = "HopWhenAdmin"
-    J = H[x[1]]
-    B = G[1]
-    M = B
-    J.HopWhenAdmin = M
-    if B then
-      J = H[x[2]]
-      if J then
-        M = "task"
-        V = task
-        M = "cancel"
-        J = V.cancel
-        M = H[x[2]]
-        V = J(M)
-        J = nil
-        H[x[2]] = nil
-        return __S[3898381]()
-      else
-        return __S[3898381]()
-      end
+  V = "HopWhenAdmin"
+  J = H[x[1]]
+  B = G[1]
+  M = B
+  J.HopWhenAdmin = M
+  if B then
+    J = H[x[2]]
+    if J then
+      M = "task"
+      V = task
+      M = "cancel"
+      J = V.cancel
+      M = H[x[2]]
+      V = J(M)
+      J = nil
+      H[x[2]] = nil
     else
-      return __S[5668979]()
     end
-  end
-
-  __S[5668979] = function()
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  __S[3898381] = function()
     V = H[x[3]]
     C = g(5518112, { x[1], x[4], x[5], x[6], x[7] })
     M = V(C)
     H[x[2]] = M
-    return __S[5668979]()
+  else
   end
-
-  return __S[3239723]()
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[13869725] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[13868979] = function()
-    B = G[1]
-    J = H[x[1]]
-    V = "AntiAFK"
-    M = B
-    J.AntiAFK = M
-    if B then
-      J = H[x[2]]
-      if J then
-        M = "task"
-        V = task
-        M = "cancel"
-        J = V.cancel
-        M = H[x[2]]
-        V = J(M)
-        J = nil
-        H[x[2]] = nil
-        return __S[16626177]()
-      else
-        return __S[16626177]()
-      end
+  B = G[1]
+  J = H[x[1]]
+  V = "AntiAFK"
+  M = B
+  J.AntiAFK = M
+  if B then
+    J = H[x[2]]
+    if J then
+      M = "task"
+      V = task
+      M = "cancel"
+      J = V.cancel
+      M = H[x[2]]
+      V = J(M)
+      J = nil
+      H[x[2]] = nil
     else
-      return __S[2689568]()
     end
-  end
-
-  __S[2689568] = function()
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  __S[16626177] = function()
     V = H[x[3]]
     C = b(7253138, { x[1], x[4] })
     M = V(C)
     H[x[2]] = M
-    return __S[2689568]()
+  else
   end
-
-  return __S[13868979]()
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[3645465] = function(G, x, z)
   local V
   local J
   local __S = {}
-
-  __S[3643191] = function()
+  V = "RemoveEffects"
+  J = I.RemoveEffects
+  if J then
     V = "RemoveEffects"
     J = I.RemoveEffects
-    if J then
-      V = "RemoveEffects"
-      J = I.RemoveEffects
-      V = J()
-      J = V()
-      return __S[8247502]()
-    else
-      return __S[8247502]()
-    end
+    V = J()
+    J = V()
+  else
   end
-
-  __S[8247502] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[3643191]()
+  V = {}
+  return K(V)
 end
 PROTO[6882967] = function(G, x, z)
   local V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[6882701] = function()
-    V = "ESP_CursedSnowman"
-    J = H[x[1]]
-    B = G[1]
-    M = B
-    J.ESP_CursedSnowman = M
-    J = not B
+  V = "ESP_CursedSnowman"
+  J = H[x[1]]
+  B = G[1]
+  M = B
+  J.ESP_CursedSnowman = M
+  J = not B
+  if J then
+    V = "ClearESP"
+    J = I.ClearESP
     if J then
       V = "ClearESP"
       J = I.ClearESP
-      if J then
-        V = "ClearESP"
-        J = I.ClearESP
-        M = "CursedSnowman"
-        V = J("CursedSnowman")
-        return __S[8175803]()
-      else
-        return __S[8175803]()
-      end
+      M = "CursedSnowman"
+      V = J("CursedSnowman")
     else
-      Y = "ESPHalloween"
-      C = H[x[1]]
-      M = C.ESPHalloween
-      V = M
-      if M then
-        C = "HalloweenCursedSnowmanESP"
-        M = I.HalloweenCursedSnowmanESP
-        V = M
-        return __S[15239491]()
-      else
-        return __S[15239491]()
-      end
     end
-  end
-
-  __S[15239491] = function()
+  else
+    Y = "ESPHalloween"
+    C = H[x[1]]
+    M = C.ESPHalloween
+    V = M
+    if M then
+      C = "HalloweenCursedSnowmanESP"
+      M = I.HalloweenCursedSnowmanESP
+      V = M
+    else
+    end
     if V then
       V = "HalloweenCursedSnowmanESP"
       J = I.HalloweenCursedSnowmanESP
       V = J()
-      return __S[9429194]()
     else
-      return __S[9429194]()
     end
   end
-
-  __S[9429194] = function()
-    B = nil
-    V = {}
-    return K(V)
-  end
-
-  __S[8175803] = function()
-    return __S[9429194]()
-  end
-
-  return __S[6882701]()
+  B = nil
+  V = {}
+  return K(V)
 end
 PROTO[3908521] = function(G, x, z)
   local V, M, B
@@ -21718,48 +20889,31 @@ PROTO[11608357] = function(G, x, z)
   local P, S, V, R, U, A, Y, C, h, M, f, B
   local J
   local __S = {}
-
-  __S[11607983] = function()
-    J = H[x[1]]
-    if J then
-      V = "pcall"
-      M = t(10485851, { x[2] })
-      J = pcall
-      C = { J(M) }
-      B = C[2]
-      V = C[1]
-      M = V
-      C = not M
-      V = C
-      if C then
-        return __S[16732536]()
-      else
-        Y = J
-        S = not B
-        C = S
-        if S then
-          return __S[10253881]()
-        else
-          U = -1
-          S = B == -1
-          C = S
-          return __S[10253881]()
-        end
-      end
-    else
-      V = "Not Sea 3"
-      V = { "Not Sea 3" }
-      return K(V)
-    end
-  end
-
-  __S[10253881] = function()
+  J = H[x[1]]
+  if J then
+    V = "pcall"
+    M = t(10485851, { x[2] })
+    J = pcall
+    C = { J(M) }
+    B = C[2]
+    V = C[1]
+    M = V
+    C = not M
     V = C
-    J = Y
-    return __S[16732536]()
-  end
-
-  __S[16732536] = function()
+    if C then
+    else
+      Y = J
+      S = not B
+      C = S
+      if S then
+      else
+        U = -1
+        S = B == -1
+        C = S
+      end
+      V = C
+      J = Y
+    end
     if V then
       J = "I don't know anything yet."
       V = { "I don't know anything yet." }
@@ -21783,9 +20937,11 @@ PROTO[11608357] = function(G, x, z)
       V = { V }
       return K(V)
     end
+  else
+    V = "Not Sea 3"
+    V = { "Not Sea 3" }
+    return K(V)
   end
-
-  return __S[11607983]()
 end
 PROTO[16431999] = function(G, x, z)
   local P, S, m, V, R, U, A, Y, C, h, M, f, B
@@ -21893,38 +21049,28 @@ PROTO[1589760] = function(G, x, z)
   local S, V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[1589338] = function()
+  M = "NormalizeBoatName"
+  B = I.NormalizeBoatName
+  V = B
+  if B then
     M = "NormalizeBoatName"
+    S = "BoatSelected"
     B = I.NormalizeBoatName
-    V = B
-    if B then
-      M = "NormalizeBoatName"
-      S = "BoatSelected"
-      B = I.NormalizeBoatName
-      Y = H[x[1]]
-      C = Y.BoatSelected
-      M = B(C)
-      V = M
-      return __S[9951079]()
-    else
-      return __S[9951079]()
-    end
+    Y = H[x[1]]
+    C = Y.BoatSelected
+    M = B(C)
+    V = M
+  else
   end
-
-  __S[9951079] = function()
-    M = "BuyBoat"
-    J = H[x[2]]
-    B = V
-    V = "InvokeServer"
-    V = J.InvokeServer
-    V = J:InvokeServer("BuyBoat", B)
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  return __S[1589338]()
+  M = "BuyBoat"
+  J = H[x[2]]
+  B = V
+  V = "InvokeServer"
+  V = J.InvokeServer
+  V = J:InvokeServer("BuyBoat", B)
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[13690194] = function(G, x, z)
   local V, B
@@ -21941,342 +21087,257 @@ PROTO[658330] = function(G, x, z)
   local O, P, S, m, V, R, u, d, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
   local J
   local __S = {}
-
-  __S[656102] = function()
-    J = H[x[1]]
-    V = "InvokeServer"
-    B = "KenTalk"
-    M = "Status"
+  J = H[x[1]]
+  V = "InvokeServer"
+  B = "KenTalk"
+  M = "Status"
+  S = J
+  V = J.InvokeServer
+  V = J:InvokeServer("KenTalk", "Status")
+  C = "tonumber"
+  M = tonumber
+  B = V
+  Y = B
+  if B then
+    h = "string"
+    P = "tostring"
+    R = string
+    h = "match"
+    U = R.match
+    h = tostring
+    P = h(B)
+    h = "%d+"
+    R = U(P, "%d+")
+    Y = R
+  else
+  end
+  J = S
+  C = M(Y)
+  V = C
+  if C then
+  else
+    C = J
+    h = "VisionRadius"
+    U = H[x[2]]
+    R = "FindFirstChild"
     S = J
-    V = J.InvokeServer
-    V = J:InvokeServer("KenTalk", "Status")
-    C = "tonumber"
-    M = tonumber
-    B = V
-    Y = B
-    if B then
-      h = "string"
-      P = "tostring"
-      R = string
-      h = "match"
-      U = R.match
-      h = tostring
-      P = h(B)
-      h = "%d+"
-      R = U(P, "%d+")
-      Y = R
-      return __S[15034617]()
+    R = U.FindFirstChild
+    R = U:FindFirstChild("VisionRadius")
+    Y = R
+    if R then
+      h = H[x[2]]
+      P = "VisionRadius"
+      R = h.VisionRadius
+      h = "Value"
+      U = R.Value
+      Y = U
     else
-      return __S[15034617]()
     end
-  end
-
-  __S[15034617] = function()
-    J = S
-    C = M(Y)
-    V = C
-    if C then
-      return __S[9845699]()
-    else
-      C = J
-      h = "VisionRadius"
-      U = H[x[2]]
-      R = "FindFirstChild"
-      S = J
-      R = U.FindFirstChild
-      R = U:FindFirstChild("VisionRadius")
-      Y = R
-      if R then
-        h = H[x[2]]
-        P = "VisionRadius"
-        R = h.VisionRadius
-        h = "Value"
-        U = R.Value
-        Y = U
-        return __S[11909756]()
-      else
-        return __S[11909756]()
-      end
-    end
-  end
-
-  __S[11909756] = function()
     J = S
     S = 0
     M = Y or 0
     V = M
-    return __S[9845699]()
   end
-
-  __S[9845699] = function()
-    M = V
-    S = "KenMaxDodges"
-    R = "KenDodgesLeft"
-    C = H[x[2]]
-    Y = "GetAttribute"
-    Y = C.GetAttribute
-    Y = C:GetAttribute("KenMaxDodges")
-    C = 0
-    V = Y or 0
-    C = V
-    P = 5000
-    U = "GetAttribute"
-    Y = J
-    S = H[x[2]]
-    U = S.GetAttribute
-    U = S:GetAttribute("KenDodgesLeft")
-    S = 0
-    V = U or 0
-    S = J
-    Y = V
-    h = M >= 5000
-    P = "Max"
+  M = V
+  S = "KenMaxDodges"
+  R = "KenDodgesLeft"
+  C = H[x[2]]
+  Y = "GetAttribute"
+  Y = C.GetAttribute
+  Y = C:GetAttribute("KenMaxDodges")
+  C = 0
+  V = Y or 0
+  C = V
+  P = 5000
+  U = "GetAttribute"
+  Y = J
+  S = H[x[2]]
+  U = S.GetAttribute
+  U = S:GetAttribute("KenDodgesLeft")
+  S = 0
+  V = U or 0
+  S = J
+  Y = V
+  h = M >= 5000
+  P = "Max"
+  R = J
+  U = h and "Max"
+  V = U
+  if U then
+  else
+    P = J
+    f = 4500
     R = J
-    U = h and "Max"
-    V = U
-    if U then
-      return __S[8061955]()
+    A = M >= 4500
+    f = "7"
+    h = A and "7"
+    U = h
+    if h then
     else
+      f = J
+      O = 3000
+      m = M >= 3000
       P = J
-      f = 4500
-      R = J
-      A = M >= 4500
-      f = "7"
-      h = A and "7"
-      U = h
-      if h then
-        return __S[10623837]()
+      O = "6"
+      A = m and "6"
+      h = A
+      if A then
       else
         f = J
-        O = 3000
-        m = M >= 3000
-        P = J
-        O = "6"
-        A = m and "6"
-        h = A
-        if A then
-          return __S[14831822]()
+        O = J
+        o = 1800
+        N = M >= 1800
+        o = "5"
+        m = N and "5"
+        A = m
+        if m then
         else
-          f = J
+          E = 900
+          L = M >= 900
+          E = "4"
+          o = J
           O = J
-          o = 1800
-          N = M >= 1800
-          o = "5"
-          m = N and "5"
-          A = m
-          if m then
-            return __S[14014051]()
+          N = L and "4"
+          m = N
+          if N then
           else
-            E = 900
-            L = M >= 900
-            E = "4"
+            E = J
             o = J
-            O = J
-            N = L and "4"
-            m = N
-            if N then
-              return __S[13154750]()
+            q = 300
+            D = M >= 300
+            q = "3"
+            L = D and "3"
+            N = L
+            if L then
             else
               E = J
-              o = J
-              q = 300
-              D = M >= 300
-              q = "3"
-              L = D and "3"
+              u = 50
+              W = M >= 50
+              q = J
+              u = "2"
+              D = W and "2"
+              q = "1"
+              L = D or "1"
               N = L
-              if L then
-                return __S[10435066]()
-              else
-                E = J
-                u = 50
-                W = M >= 50
-                q = J
-                u = "2"
-                D = W and "2"
-                q = "1"
-                L = D or "1"
-                N = L
-                return __S[10435066]()
-              end
             end
+            m = N
+            J = o
           end
+          J = O
+          A = m
         end
+        J = f
+        h = A
       end
+      J = P
+      U = h
     end
-  end
-
-  __S[10435066] = function()
-    m = N
-    J = o
-    return __S[13154750]()
-  end
-
-  __S[13154750] = function()
-    J = O
-    A = m
-    return __S[14014051]()
-  end
-
-  __S[14014051] = function()
-    J = f
-    h = A
-    return __S[14831822]()
-  end
-
-  __S[14831822] = function()
-    J = P
-    U = h
-    return __S[10623837]()
-  end
-
-  __S[10623837] = function()
     V = U
     J = R
-    return __S[8061955]()
   end
-
-  __S[8061955] = function()
-    J = S
-    S = V
-    U = J
+  J = S
+  S = V
+  U = J
+  h = J
+  A = 0
+  P = C > 0
+  R = P
+  if P then
+    R = C
+  else
+  end
+  V = R
+  J = h
+  if R then
+  else
+    A = J
+    m = 4500
     h = J
-    A = 0
-    P = C > 0
+    f = M >= 4500
+    m = 8
+    P = f and 8
     R = P
     if P then
-      R = C
-      return __S[4371137]()
-    else
-      return __S[4371137]()
-    end
-  end
-
-  __S[4371137] = function()
-    V = R
-    J = h
-    if R then
-      return __S[7103728]()
     else
       A = J
-      m = 4500
-      h = J
-      f = M >= 4500
-      m = 8
-      P = f and 8
-      R = P
-      if P then
-        return __S[1650496]()
+      N = 3000
+      O = M >= 3000
+      N = 7
+      f = O and 7
+      m = J
+      P = f
+      if f then
       else
-        A = J
-        N = 3000
-        O = M >= 3000
-        N = 7
-        f = O and 7
+        L = 1800
+        N = J
+        o = M >= 1800
         m = J
-        P = f
-        if f then
-          return __S[15909830]()
+        L = 6
+        O = o and 6
+        f = O
+        if O then
         else
-          L = 1800
           N = J
-          o = M >= 1800
-          m = J
-          L = 6
-          O = o and 6
-          f = O
-          if O then
-            return __S[3684206]()
+          L = J
+          D = 900
+          E = M >= 900
+          D = 5
+          o = E and 5
+          O = o
+          if o then
           else
-            N = J
+            W = 300
             L = J
-            D = 900
-            E = M >= 900
-            D = 5
-            o = E and 5
-            O = o
-            if o then
-              return __S[13253433]()
+            q = M >= 300
+            D = J
+            W = 4
+            E = q and 4
+            o = E
+            if E then
             else
-              W = 300
-              L = J
-              q = M >= 300
               D = J
-              W = 4
-              E = q and 4
+              d = 50
+              u = M >= 50
+              d = 3
+              W = J
+              W = 2
+              q = u and 3
+              E = q or 2
               o = E
-              if E then
-                return __S[1877811]()
-              else
-                D = J
-                d = 50
-                u = M >= 50
-                d = 3
-                W = J
-                W = 2
-                q = u and 3
-                E = q or 2
-                o = E
-                return __S[1877811]()
-              end
             end
+            O = o
+            J = L
           end
+          f = O
+          J = N
         end
+        J = m
+        P = f
       end
+      R = P
+      J = A
     end
-  end
-
-  __S[1877811] = function()
-    O = o
-    J = L
-    return __S[13253433]()
-  end
-
-  __S[13253433] = function()
-    f = O
-    J = N
-    return __S[3684206]()
-  end
-
-  __S[3684206] = function()
-    J = m
-    P = f
-    return __S[15909830]()
-  end
-
-  __S[15909830] = function()
-    R = P
-    J = A
-    return __S[1650496]()
-  end
-
-  __S[1650496] = function()
     V = R
     J = h
-    return __S[7103728]()
   end
-
-  __S[7103728] = function()
-    J = U
-    h = "string"
-    R = string
-    h = "format"
-    U = V
-    f = "math"
-    V = R.format
-    h = "%d/5000 (Lvl %s \226\128\162 %d/%d Dodges)"
-    A = math
-    f = "floor"
-    P = A.floor
-    A = P(M)
-    f = "tostring"
-    P = tostring
-    f = P(S)
-    R = { V("%d/5000 (Lvl %s \226\128\162 %d/%d Dodges)", A, f, Y, U) }
-    V = { K(R) }
-    return K(V)
-  end
-
-  return __S[656102]()
+  J = U
+  h = "string"
+  R = string
+  h = "format"
+  U = V
+  f = "math"
+  V = R.format
+  h = "%d/5000 (Lvl %s \226\128\162 %d/%d Dodges)"
+  A = math
+  f = "floor"
+  P = A.floor
+  A = P(M)
+  f = "tostring"
+  P = tostring
+  f = P(S)
+  R = { V("%d/5000 (Lvl %s \226\128\162 %d/%d Dodges)", A, f, Y, U) }
+  V = { K(R) }
+  return K(V)
 end
 PROTO[9462255] = function(G, x, z)
   local O, P, Q, S, e, m, V, R, u, p, d, U, A, E, Y, W, L, q, D, C, o, N, h, Z, M, f, B
@@ -22476,181 +21537,151 @@ PROTO[9131328] = function(G, x, z)
   local O, P, Q, S, e, m, V, R, u, p, d, U, A, E, Y, W, L, q, D, C, o, N, h, Z, M, f, B
   local J
   local __S = {}
-
-  __S[9128807] = function()
+  Y = "Character"
+  C = H[x[1]]
+  M = C.Character
+  B = not M
+  V = B
+  if B then
+  else
     Y = "Character"
     C = H[x[1]]
     M = C.Character
-    B = not M
+    Y = "RaceTransformed"
+    C = "FindFirstChild"
+    C = M.FindFirstChild
+    C = M:FindFirstChild("RaceTransformed")
+    B = not C
     V = B
-    if B then
-      return __S[15978990]()
-    else
-      Y = "Character"
-      C = H[x[1]]
-      M = C.Character
-      Y = "RaceTransformed"
-      C = "FindFirstChild"
-      C = M.FindFirstChild
-      C = M:FindFirstChild("RaceTransformed")
-      B = not C
-      V = B
-      return __S[15978990]()
-    end
   end
-
-  __S[15978990] = function()
-    if V then
-      J = "Not Ready"
-      V = { "Not Ready" }
+  if V then
+    J = "Not Ready"
+    V = { "Not Ready" }
+    return K(V)
+  else
+    V = "pcall"
+    J = pcall
+    Y = g(7760781, { x[2] })
+    S = { J(Y) }
+    C = S[4]
+    B = S[2]
+    M = S[3]
+    V = S[1]
+    Y = V
+    J = not Y
+    if J then
+      J = "Unknown"
+      V = { "Unknown" }
       return K(V)
     else
-      V = "pcall"
-      J = pcall
-      Y = g(7760781, { x[2] })
-      S = { J(Y) }
-      C = S[4]
-      B = S[2]
-      M = S[3]
-      V = S[1]
-      Y = V
-      J = not Y
-      if J then
-        J = "Unknown"
-        V = { "Unknown" }
-        return K(V)
-      else
-        S = "Ready For Trial"
-        N = "?"
-        R = "Need More Training"
-        m = C or "?"
-        p = J
-        O = "Unknown"
-        U = 1
-        V = 0
-        N = "Can Buy Gear With "
-        h = 2
-        W = "Unknown"
-        E = "Unknown"
-        D = "?"
-        O = " Fragments"
-        W = 2
-        f = m .. " Fragments"
-        m = 4
-        A = "Can Buy Gear With "
-        L = C or "?"
-        p = " Fragments"
-        P = "Can Buy Gear With " .. f
-        E = " Fragments"
-        u = 2
-        Q = "Unknown"
-        A = 3
-        q = M or 2
-        Z = "?"
-        f = "Need More Training"
-        o = L .. " Fragments"
-        O = "Can Buy Gear With " .. o
-        o = "Race Complete"
-        N = 5
-        D = q - 2
-        d = C or "?"
-        e = 10
-        L = 6
-        q = "/3 Upgrades Done"
-        Z = M or 10
-        E = D .. "/3 Upgrades Done"
-        W = "Can Buy Gear With "
-        D = 7
-        u = d .. " Fragments"
-        p = 10
-        q = "Can Buy Gear With " .. u
-        W = 8
-        d = 10 - Z
-        p = " Training Sessions Left"
-        u = d .. " Training Sessions Left"
-        J = { [0] = "Ready For Trial", [1] = "Need More Training", [2] = P, [3] = "Need More Training", [4] = O, [5] = "Race Complete", [6] = E, [7] = q, [8] = u }
-        S = J
-        R = S[B]
-        U = J
-        h = "Unknown"
-        V = R or "Unknown"
-        V = { V }
-        return K(V)
-      end
+      S = "Ready For Trial"
+      N = "?"
+      R = "Need More Training"
+      m = C or "?"
+      p = J
+      O = "Unknown"
+      U = 1
+      V = 0
+      N = "Can Buy Gear With "
+      h = 2
+      W = "Unknown"
+      E = "Unknown"
+      D = "?"
+      O = " Fragments"
+      W = 2
+      f = m .. " Fragments"
+      m = 4
+      A = "Can Buy Gear With "
+      L = C or "?"
+      p = " Fragments"
+      P = "Can Buy Gear With " .. f
+      E = " Fragments"
+      u = 2
+      Q = "Unknown"
+      A = 3
+      q = M or 2
+      Z = "?"
+      f = "Need More Training"
+      o = L .. " Fragments"
+      O = "Can Buy Gear With " .. o
+      o = "Race Complete"
+      N = 5
+      D = q - 2
+      d = C or "?"
+      e = 10
+      L = 6
+      q = "/3 Upgrades Done"
+      Z = M or 10
+      E = D .. "/3 Upgrades Done"
+      W = "Can Buy Gear With "
+      D = 7
+      u = d .. " Fragments"
+      p = 10
+      q = "Can Buy Gear With " .. u
+      W = 8
+      d = 10 - Z
+      p = " Training Sessions Left"
+      u = d .. " Training Sessions Left"
+      J = { [0] = "Ready For Trial", [1] = "Need More Training", [2] = P, [3] = "Need More Training", [4] = O, [5] = "Race Complete", [6] = E, [7] = q, [8] = u }
+      S = J
+      R = S[B]
+      U = J
+      h = "Unknown"
+      V = R or "Unknown"
+      V = { V }
+      return K(V)
     end
   end
-
-  return __S[9128807]()
 end
 PROTO[7280692] = function(G, x, z)
   local V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[7280146] = function()
-    V = "pcall"
-    J = pcall
-    M = g(13532921, { x[1] })
-    C = { J(M) }
-    Y = J
-    B = C[2]
-    V = C[1]
-    M = V
-    C = M
-    if M then
-      C = B
-      return __S[9884313]()
-    else
-      return __S[9884313]()
-    end
+  V = "pcall"
+  J = pcall
+  M = g(13532921, { x[1] })
+  C = { J(M) }
+  Y = J
+  B = C[2]
+  V = C[1]
+  M = V
+  C = M
+  if M then
+    C = B
+  else
   end
-
-  __S[9884313] = function()
-    J = Y
-    Y = "Unknown"
-    V = C or "Unknown"
-    V = { V }
-    return K(V)
-  end
-
-  return __S[7280146]()
+  J = Y
+  Y = "Unknown"
+  V = C or "Unknown"
+  V = { V }
+  return K(V)
 end
 PROTO[13733521] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[13733482] = function()
-    B = y()
-    J = T(3139780, { x[1], x[2], x[3] })
-    H[B] = J
-    J = H[x[4]]
-    if J then
-      M = "task"
-      V = task
-      M = "cancel"
-      J = V.cancel
-      M = H[x[4]]
-      V = J(M)
-      J = nil
-      H[x[4]] = nil
-      return __S[10261949]()
-    else
-      return __S[10261949]()
-    end
+  B = y()
+  J = T(3139780, { x[1], x[2], x[3] })
+  H[B] = J
+  J = H[x[4]]
+  if J then
+    M = "task"
+    V = task
+    M = "cancel"
+    J = V.cancel
+    M = H[x[4]]
+    V = J(M)
+    J = nil
+    H[x[4]] = nil
+  else
   end
-
-  __S[10261949] = function()
-    V = H[x[5]]
-    C = s(997187, { x[2], B })
-    M = V(C)
-    H[x[4]] = M
-    B = X(B)
-    V = {}
-    return K(V)
-  end
-
-  return __S[13733482]()
+  V = H[x[5]]
+  C = s(997187, { x[2], B })
+  M = V(C)
+  H[x[4]] = M
+  B = X(B)
+  V = {}
+  return K(V)
 end
 PROTO[15630316] = function(G, x, z)
   local P, S, V, R, U, A, Y, C, h, M, B
@@ -22723,50 +21754,35 @@ PROTO[13362461] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[13361904] = function()
-    B = G[1]
-    V = "CamLock"
-    M = B
-    J = H[x[1]]
-    J.CamLock = M
+  B = G[1]
+  V = "CamLock"
+  M = B
+  J = H[x[1]]
+  J.CamLock = M
+  J = H[x[2]]
+  if J then
     J = H[x[2]]
-    if J then
-      J = H[x[2]]
-      V = "Disconnect"
-      V = J.Disconnect
-      V = J:Disconnect()
-      J = nil
-      H[x[2]] = nil
-      return __S[1463117]()
-    else
-      return __S[1463117]()
-    end
+    V = "Disconnect"
+    V = J.Disconnect
+    V = J:Disconnect()
+    J = nil
+    H[x[2]] = nil
+  else
   end
-
-  __S[1463117] = function()
-    if B then
-      C = "RenderStepped"
-      M = H[x[3]]
-      V = M.RenderStepped
-      M = "Connect"
-      C = t(6419756, { x[1], x[2], x[4], x[5], x[6] })
-      M = V.Connect
-      M = V:Connect(C)
-      H[x[2]] = M
-      return __S[4151266]()
-    else
-      return __S[4151266]()
-    end
+  if B then
+    C = "RenderStepped"
+    M = H[x[3]]
+    V = M.RenderStepped
+    M = "Connect"
+    C = t(6419756, { x[1], x[2], x[4], x[5], x[6] })
+    M = V.Connect
+    M = V:Connect(C)
+    H[x[2]] = M
+  else
   end
-
-  __S[4151266] = function()
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  return __S[13361904]()
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[15422364] = function(G, x, z)
   local V, B
@@ -22783,320 +21799,242 @@ PROTO[9787027] = function(G, x, z)
   local V, M, B
   local J
   local __S = {}
-
-  __S[9786978] = function()
-    M = "SpectatePlayer"
-    B = H[x[1]]
-    V = B.SpectatePlayer
-    J = not V
-    if J then
-      J = H[x[2]]
-      V = J()
-      V = {}
-      return K(V)
-    else
-      V = "pcall"
-      J = pcall
-      B = s(7926030, { x[1], x[3], x[4], x[5], x[6] })
-      V = J(B)
-      V = {}
-      return K(V)
-    end
+  M = "SpectatePlayer"
+  B = H[x[1]]
+  V = B.SpectatePlayer
+  J = not V
+  if J then
+    J = H[x[2]]
+    V = J()
+    V = {}
+    return K(V)
+  else
+    V = "pcall"
+    J = pcall
+    B = s(7926030, { x[1], x[3], x[4], x[5], x[6] })
+    V = J(B)
+    V = {}
+    return K(V)
   end
-
-  return __S[9786978]()
 end
 PROTO[15470426] = function(G, x, z)
   local V, M, B
   local J
   local __S = {}
-
-  __S[15470238] = function()
-    B = G[1]
-    V = "SpectatePlayer"
-    M = B
-    J = H[x[1]]
-    J.SpectatePlayer = M
-    J = not B
-    if J then
-      J = H[x[2]]
-      V = J()
-      return __S[9833252]()
-    else
-      J = H[x[3]]
-      V = J()
-      return __S[9833252]()
-    end
+  B = G[1]
+  V = "SpectatePlayer"
+  M = B
+  J = H[x[1]]
+  J.SpectatePlayer = M
+  J = not B
+  if J then
+    J = H[x[2]]
+    V = J()
+  else
+    J = H[x[3]]
+    V = J()
   end
-
-  __S[9833252] = function()
-    B = nil
-    V = {}
-    return K(V)
-  end
-
-  return __S[15470238]()
+  B = nil
+  V = {}
+  return K(V)
 end
 PROTO[11094676] = function(G, x, z)
   local P, S, V, R, d, U, A, Y, C, h, M, f, B
   local J
   local __S = {}
-
-  __S[11093133] = function()
-    V = "pcall"
-    J = pcall
-    M = g(272566, { x[1] })
-    C = { J(M) }
-    B = C[2]
-    V = C[1]
-    Y = J
-    M = V
-    C = M
-    if M then
-      P = "type"
-      U = J
-      h = type
-      P = h(B)
-      h = "string"
-      R = P == "string"
-      S = R
-      if R then
-        f = "string"
-        h = "tonumber"
-        R = tonumber
-        A = string
-        f = "match"
-        P = A.match
-        f = "%d+"
-        A = { P(B, "%d+") }
-        h = R(K(A))
-        S = h
-        return __S[14795320]()
-      else
-        return __S[14795320]()
-      end
+  V = "pcall"
+  J = pcall
+  M = g(272566, { x[1] })
+  C = { J(M) }
+  B = C[2]
+  V = C[1]
+  Y = J
+  M = V
+  C = M
+  if M then
+    P = "type"
+    U = J
+    h = type
+    P = h(B)
+    h = "string"
+    R = P == "string"
+    S = R
+    if R then
+      f = "string"
+      h = "tonumber"
+      R = tonumber
+      A = string
+      f = "match"
+      P = A.match
+      f = "%d+"
+      A = { P(B, "%d+") }
+      h = R(K(A))
+      S = h
     else
-      return __S[6308306]()
     end
-  end
-
-  __S[6308306] = function()
-    J = Y
-    Y = nil
-    V = C or nil
-    C = V
-    if C then
-      V = { C }
-      return K(V)
-    else
-      V = H[x[2]]
-      S = "Cake Prince"
-      Y = "CheckMon"
-      Y = V.CheckMon
-      Y = V:CheckMon("Cake Prince")
-      if Y then
-        V = "Cake Prince"
-        V = { "Cake Prince" }
-        return K(V)
-      else
-        S = "Dough King"
-        Y = "CheckMon"
-        V = H[x[2]]
-        Y = V.CheckMon
-        Y = V:CheckMon("Dough King")
-        if Y then
-          V = "Dough King"
-          V = { "Dough King" }
-          return K(V)
-        else
-          V = "None"
-          V = { "None" }
-          return K(V)
-        end
-      end
-    end
-  end
-
-  __S[14795320] = function()
     J = U
     C = S
-    return __S[6308306]()
+  else
   end
-
-  return __S[11093133]()
+  J = Y
+  Y = nil
+  V = C or nil
+  C = V
+  if C then
+    V = { C }
+    return K(V)
+  else
+    V = H[x[2]]
+    S = "Cake Prince"
+    Y = "CheckMon"
+    Y = V.CheckMon
+    Y = V:CheckMon("Cake Prince")
+    if Y then
+      V = "Cake Prince"
+      V = { "Cake Prince" }
+      return K(V)
+    else
+      S = "Dough King"
+      Y = "CheckMon"
+      V = H[x[2]]
+      Y = V.CheckMon
+      Y = V:CheckMon("Dough King")
+      if Y then
+        V = "Dough King"
+        V = { "Dough King" }
+        return K(V)
+      else
+        V = "None"
+        V = { "None" }
+        return K(V)
+      end
+    end
+  end
 end
 PROTO[5930108] = function(G, x, z)
   local V, M, B
   local J
   local __S = {}
-
-  __S[5929027] = function()
-    V = "TeleporttoPlayer"
-    J = H[x[1]]
-    B = G[1]
-    M = B
-    J.TeleporttoPlayer = M
-    J = not B
-    if J then
-      J = H[x[2]]
-      V = "StopTween"
-      V = J.StopTween
-      V = J:StopTween()
-      return __S[663462]()
-    else
-      return __S[663462]()
-    end
+  V = "TeleporttoPlayer"
+  J = H[x[1]]
+  B = G[1]
+  M = B
+  J.TeleporttoPlayer = M
+  J = not B
+  if J then
+    J = H[x[2]]
+    V = "StopTween"
+    V = J.StopTween
+    V = J:StopTween()
+  else
   end
-
-  __S[663462] = function()
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  return __S[5929027]()
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[14890095] = function(G, x, z)
   local V, B
   local J
   local __S = {}
-
-  __S[14889277] = function()
-    J = H[x[1]]
-    if J then
-      B = g(12184948, { x[2] })
-      V = "pcall"
-      J = pcall
-      V = J(B)
-      return __S[8452686]()
-    else
-      return __S[8452686]()
-    end
+  J = H[x[1]]
+  if J then
+    B = g(12184948, { x[2] })
+    V = "pcall"
+    J = pcall
+    V = J(B)
+  else
   end
-
-  __S[8452686] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[14889277]()
+  V = {}
+  return K(V)
 end
 PROTO[4072729] = function(G, x, z)
   local S, V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[4072714] = function()
-    C = "FantasySky"
-    B = H[x[1]]
+  C = "FantasySky"
+  B = H[x[1]]
+  M = "FindFirstChild"
+  M = B.FindFirstChild
+  M = B:FindFirstChild("FantasySky")
+  V = M
+  if M then
+  else
+    C = "Sky"
     M = "FindFirstChild"
+    B = H[x[1]]
     M = B.FindFirstChild
-    M = B:FindFirstChild("FantasySky")
+    M = B:FindFirstChild("Sky")
     V = M
-    if M then
-      return __S[3296499]()
-    else
-      C = "Sky"
-      M = "FindFirstChild"
-      B = H[x[1]]
-      M = B.FindFirstChild
-      M = B:FindFirstChild("Sky")
-      V = M
-      return __S[3296499]()
-    end
   end
-
-  __S[3296499] = function()
-    C = J
-    B = V
-    M = B
-    if B then
-      S = "MoonTextureId"
-      Y = B.MoonTextureId
-      M = Y
-      return __S[16004582]()
-    else
-      return __S[16004582]()
-    end
+  C = J
+  B = V
+  M = B
+  if B then
+    S = "MoonTextureId"
+    Y = B.MoonTextureId
+    M = Y
+  else
   end
-
-  __S[16004582] = function()
-    J = C
-    C = ""
-    V = M or ""
-    V = { V }
-    return K(V)
-  end
-
-  return __S[4072714]()
+  J = C
+  C = ""
+  V = M or ""
+  V = { V }
+  return K(V)
 end
 PROTO[2973486] = function(G, x, z)
   local S, V, R, d, U, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[2970377] = function()
-    V = "GetAttribute"
-    J = H[x[1]]
-    V = J.GetAttribute
-    B = "MoonPhase"
-    V = J:GetAttribute("MoonPhase")
-    B = V
-    V = "tostring"
-    J = tostring
-    M = H[x[2]]
-    C = { M() }
-    V = J(K(C))
-    M = V
-    V = H[x[1]]
-    C = "ClockTime"
-    S = 18
-    J = V.ClockTime
-    C = J
-    Y = C >= 18
+  V = "GetAttribute"
+  J = H[x[1]]
+  V = J.GetAttribute
+  B = "MoonPhase"
+  V = J:GetAttribute("MoonPhase")
+  B = V
+  V = "tostring"
+  J = tostring
+  M = H[x[2]]
+  C = { M() }
+  V = J(K(C))
+  M = V
+  V = H[x[1]]
+  C = "ClockTime"
+  S = 18
+  J = V.ClockTime
+  C = J
+  Y = C >= 18
+  V = Y
+  if Y then
+  else
+    S = 5.5
+    Y = C <= 5.5
     V = Y
-    if Y then
-      return __S[9282991]()
-    else
-      S = 5.5
-      Y = C <= 5.5
-      V = Y
-      return __S[9282991]()
-    end
   end
-
-  __S[9282991] = function()
-    Y = V
-    U = "IsBlueMoon"
-    V = H[x[1]]
-    S = "GetAttribute"
-    S = V.GetAttribute
-    S = V:GetAttribute("IsBlueMoon")
-    V = true
-    J = S == true
-    S = J
-    if S then
-      J = "Blue Moon Active"
-      V = { "Blue Moon Active" }
-      return K(V)
+  Y = V
+  U = "IsBlueMoon"
+  V = H[x[1]]
+  S = "GetAttribute"
+  S = V.GetAttribute
+  S = V:GetAttribute("IsBlueMoon")
+  V = true
+  J = S == true
+  S = J
+  if S then
+    J = "Blue Moon Active"
+    V = { "Blue Moon Active" }
+    return K(V)
+  else
+    R = 5
+    U = B == 5
+    V = U
+    if U then
     else
-      R = 5
-      U = B == 5
+      R = "9709149431"
+      U = "find"
+      U = M.find
+      U = M:find("9709149431")
       V = U
-      if U then
-        return __S[15932413]()
-      else
-        R = "9709149431"
-        U = "find"
-        U = M.find
-        U = M:find("9709149431")
-        V = U
-        return __S[15932413]()
-      end
     end
-  end
-
-  __S[15932413] = function()
     if V then
       R = J
       h = "Full Moon (Active)"
@@ -23135,142 +22073,132 @@ PROTO[2973486] = function(G, x, z)
       end
     end
   end
-
-  return __S[2970377]()
 end
 PROTO[2437094] = function(G, x, z)
   local P, S, V, R, U, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[2436320] = function()
-    B = G[1]
-    C = 3600
-    M = "math"
-    V = math
-    M = "floor"
-    J = V.floor
-    M = B / 3600
-    V = J(M)
-    C = "math"
-    M = V
-    V = math
-    C = "floor"
-    S = 3600
-    J = V.floor
-    Y = B % 3600
-    S = 60
-    C = Y / 60
-    V = J(C)
-    h = 0
-    S = 60
-    C = V
-    Y = "math"
-    V = math
-    Y = "floor"
-    J = V.floor
-    Y = B % 60
-    V = J(Y)
-    Y = V
-    U = J
-    R = M > 0
-    S = R
-    if R then
-      P = "string"
-      h = string
-      P = "format"
-      R = h.format
-      P = "%dh %02dm %02ds"
-      h = R("%dh %02dm %02ds", M, C, Y)
-      S = h
-      return __S[10982995]()
-    else
-      return __S[10982995]()
-    end
+  B = G[1]
+  C = 3600
+  M = "math"
+  V = math
+  M = "floor"
+  J = V.floor
+  M = B / 3600
+  V = J(M)
+  C = "math"
+  M = V
+  V = math
+  C = "floor"
+  S = 3600
+  J = V.floor
+  Y = B % 3600
+  S = 60
+  C = Y / 60
+  V = J(C)
+  h = 0
+  S = 60
+  C = V
+  Y = "math"
+  V = math
+  Y = "floor"
+  J = V.floor
+  Y = B % 60
+  V = J(Y)
+  Y = V
+  U = J
+  R = M > 0
+  S = R
+  if R then
+    P = "string"
+    h = string
+    P = "format"
+    R = h.format
+    P = "%dh %02dm %02ds"
+    h = R("%dh %02dm %02ds", M, C, Y)
+    S = h
+  else
   end
-
-  __S[10982995] = function()
-    V = S
-    J = U
-    if S then
-      return __S[2482104]()
-    else
-      R = "string"
-      U = string
-      R = "format"
-      S = U.format
-      R = "%dm %02ds"
-      U = S("%dm %02ds", C, Y)
-      V = U
-      return __S[2482104]()
-    end
+  V = S
+  J = U
+  if S then
+  else
+    R = "string"
+    U = string
+    R = "format"
+    S = U.format
+    R = "%dm %02ds"
+    U = S("%dm %02ds", C, Y)
+    V = U
   end
-
-  __S[2482104] = function()
-    V = { V }
-    return K(V)
-  end
-
-  return __S[2436320]()
+  V = { V }
+  return K(V)
 end
 PROTO[2003331] = function(G, x, z)
   local O, P, S, m, V, R, U, A, E, Y, L, D, C, o, N, h, M, f, B
   local J
   local __S = {}
-
-  __S[2002216] = function()
-    V = H[x[1]]
-    J = not V
+  V = H[x[1]]
+  J = not V
+  if J then
+    J = "None"
+    V = { "None" }
+    return K(V)
+  else
+    M = "tick"
+    B = tick
+    M = B()
+    B = H[x[2]]
+    V = M - B
+    B = 3
+    J = V >= 3
     if J then
-      J = "None"
-      V = { "None" }
-      return K(V)
-    else
-      M = "tick"
-      B = tick
-      M = B()
-      B = H[x[2]]
-      V = M - B
-      B = 3
-      J = V >= 3
-      if J then
-        V = "tick"
-        C = b(127955, { x[3] })
-        J = tick
-        B = "pcall"
-        V = J()
-        H[x[2]] = V
-        J = pcall
-        Y = { J(C) }
-        B = Y[1]
-        M = Y[2]
-        C = B
-        if B then
-          h = "type"
-          R = type
-          h = R(M)
-          R = "table"
-          U = h == "table"
+      V = "tick"
+      C = b(127955, { x[3] })
+      J = tick
+      B = "pcall"
+      V = J()
+      H[x[2]] = V
+      J = pcall
+      Y = { J(C) }
+      B = Y[1]
+      M = Y[2]
+      C = B
+      if B then
+        h = "type"
+        R = type
+        h = R(M)
+        R = "table"
+        U = h == "table"
+        Y = U
+        S = J
+        if U then
+          R = "Boss"
+          U = M.Boss
           Y = U
-          S = J
-          if U then
-            R = "Boss"
-            U = M.Boss
-            Y = U
-            return __S[6967267]()
-          else
-            return __S[6967267]()
-          end
         else
-          return __S[229178]()
         end
+        J = S
+        C = Y
       else
-        return __S[7388255]()
       end
+      if C then
+        Y = "_fetchTick"
+        U = "tick"
+        J = M
+        H[x[4]] = J
+        C = H[x[4]]
+        S = tick
+        U = S()
+        C._fetchTick = U
+      else
+        C = nil
+        H[x[4]] = nil
+      end
+      M = nil
+      B = nil
+    else
     end
-  end
-
-  __S[7388255] = function()
     M = H[x[4]]
     B = not M
     if B then
@@ -23298,199 +22226,157 @@ PROTO[2003331] = function(G, x, z)
       R = Y == "Armed"
       S = R
       if R then
-        return __S[4215014]()
       else
         h = "Triggered"
         R = Y == "Triggered"
         S = R
-        return __S[4215014]()
       end
-    end
-  end
-
-  __S[4215014] = function()
-    J = U
-    if S then
-      R = "string"
-      P = "tostring"
-      U = string
-      R = "format"
-      A = "tostring"
-      S = U.format
-      R = "[Spawned] %s (%s)"
-      h = tostring
-      P = h(B)
-      h = tostring
-      A = { h(M) }
-      U = { S("[Spawned] %s (%s)", P, K(A)) }
-      V = { K(U) }
-      return K(V)
-    else
-      U = "Arming"
-      S = Y == "Arming"
+      J = U
       if S then
-        P = "tostring"
         R = "string"
+        P = "tostring"
         U = string
         R = "format"
-        S = U.format
-        h = tostring
         A = "tostring"
+        S = U.format
+        R = "[Spawned] %s (%s)"
+        h = tostring
         P = h(B)
         h = tostring
-        R = "[Arming] %s (%s)"
         A = { h(M) }
-        U = { S("[Arming] %s (%s)", P, K(A)) }
+        U = { S("[Spawned] %s (%s)", P, K(A)) }
         V = { K(U) }
         return K(V)
       else
-        U = "Deferred"
-        S = Y == "Deferred"
+        U = "Arming"
+        S = Y == "Arming"
         if S then
           P = "tostring"
-          A = "tostring"
           R = "string"
           U = string
           R = "format"
           S = U.format
-          R = "[Deferred] %s (%s)"
           h = tostring
+          A = "tostring"
           P = h(B)
           h = tostring
+          R = "[Arming] %s (%s)"
           A = { h(M) }
-          U = { S("[Deferred] %s (%s)", P, K(A)) }
+          U = { S("[Arming] %s (%s)", P, K(A)) }
           V = { K(U) }
           return K(V)
         else
-          h = J
-          U = J
-          A = H[x[4]]
-          f = "_fetchTick"
-          P = A._fetchTick
-          R = P
-          if P then
-            f = "tick"
-            A = tick
-            f = A()
-            O = "_fetchTick"
-            m = H[x[4]]
-            A = m._fetchTick
-            P = f - A
-            R = P
-            return __S[11084640]()
+          U = "Deferred"
+          S = Y == "Deferred"
+          if S then
+            P = "tostring"
+            A = "tostring"
+            R = "string"
+            U = string
+            R = "format"
+            S = U.format
+            R = "[Deferred] %s (%s)"
+            h = tostring
+            P = h(B)
+            h = tostring
+            A = { h(M) }
+            U = { S("[Deferred] %s (%s)", P, K(A)) }
+            V = { K(U) }
+            return K(V)
           else
-            return __S[11084640]()
+            h = J
+            U = J
+            A = H[x[4]]
+            f = "_fetchTick"
+            P = A._fetchTick
+            R = P
+            if P then
+              f = "tick"
+              A = tick
+              f = A()
+              O = "_fetchTick"
+              m = H[x[4]]
+              A = m._fetchTick
+              P = f - A
+              R = P
+            else
+            end
+            J = h
+            h = 0
+            S = R or 0
+            f = "math"
+            D = "Seconds"
+            h = "math"
+            O = J
+            R = math
+            h = "max"
+            U = R.max
+            h = 0
+            A = math
+            f = "floor"
+            o = "tonumber"
+            P = A.floor
+            N = tonumber
+            E = H[x[4]]
+            L = E.Seconds
+            o = N(L)
+            N = 0
+            m = o or 0
+            f = m - S
+            A = { P(f) }
+            R = U(0, K(A))
+            h = 0
+            U = R > 0
+            if U then
+              P = "math"
+              A = 60
+              O = "tostring"
+              h = math
+              f = 60
+              P = "floor"
+              U = h.floor
+              P = R / 60
+              A = "math"
+              h = U(P)
+              P = math
+              A = "floor"
+              U = P.floor
+              A = R % 60
+              P = U(A)
+              f = "string"
+              A = string
+              f = "format"
+              U = A.format
+              N = "tostring"
+              m = tostring
+              O = m(B)
+              f = "%s (%s) in %dm %02ds"
+              m = tostring
+              N = m(M)
+              A = { U("%s (%s) in %dm %02ds", O, N, h, P) }
+              V = { K(A) }
+              return K(V)
+            else
+              m = "tostring"
+              f = "tostring"
+              P = "string"
+              h = string
+              P = "format"
+              U = h.format
+              P = "%s (%s) [Stirring Soon]"
+              A = tostring
+              f = A(B)
+              A = tostring
+              m = { A(M) }
+              h = { U("%s (%s) [Stirring Soon]", f, K(m)) }
+              V = { K(h) }
+              return K(V)
+            end
           end
         end
       end
     end
   end
-
-  __S[11084640] = function()
-    J = h
-    h = 0
-    S = R or 0
-    f = "math"
-    D = "Seconds"
-    h = "math"
-    O = J
-    R = math
-    h = "max"
-    U = R.max
-    h = 0
-    A = math
-    f = "floor"
-    o = "tonumber"
-    P = A.floor
-    N = tonumber
-    E = H[x[4]]
-    L = E.Seconds
-    o = N(L)
-    N = 0
-    m = o or 0
-    f = m - S
-    A = { P(f) }
-    R = U(0, K(A))
-    h = 0
-    U = R > 0
-    if U then
-      P = "math"
-      A = 60
-      O = "tostring"
-      h = math
-      f = 60
-      P = "floor"
-      U = h.floor
-      P = R / 60
-      A = "math"
-      h = U(P)
-      P = math
-      A = "floor"
-      U = P.floor
-      A = R % 60
-      P = U(A)
-      f = "string"
-      A = string
-      f = "format"
-      U = A.format
-      N = "tostring"
-      m = tostring
-      O = m(B)
-      f = "%s (%s) in %dm %02ds"
-      m = tostring
-      N = m(M)
-      A = { U("%s (%s) in %dm %02ds", O, N, h, P) }
-      V = { K(A) }
-      return K(V)
-    else
-      m = "tostring"
-      f = "tostring"
-      P = "string"
-      h = string
-      P = "format"
-      U = h.format
-      P = "%s (%s) [Stirring Soon]"
-      A = tostring
-      f = A(B)
-      A = tostring
-      m = { A(M) }
-      h = { U("%s (%s) [Stirring Soon]", f, K(m)) }
-      V = { K(h) }
-      return K(V)
-    end
-  end
-
-  __S[229178] = function()
-    if C then
-      Y = "_fetchTick"
-      U = "tick"
-      J = M
-      H[x[4]] = J
-      C = H[x[4]]
-      S = tick
-      U = S()
-      C._fetchTick = U
-      return __S[12188142]()
-    else
-      C = nil
-      H[x[4]] = nil
-      return __S[12188142]()
-    end
-  end
-
-  __S[12188142] = function()
-    M = nil
-    B = nil
-    return __S[7388255]()
-  end
-
-  __S[6967267] = function()
-    J = S
-    C = Y
-    return __S[229178]()
-  end
-
-  return __S[2002216]()
 end
 PROTO[3814993] = function(G, x, z)
   local V, B
@@ -24011,398 +22897,332 @@ PROTO[11987395] = function(G, x, z)
   local S, V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[11987145] = function()
-    J = H[x[1]]
-    V = J()
-    B = V
-    if B then
-      J = H[x[2]]
-      S = "os"
-      Y = os
-      S = "time"
-      C = Y.time
-      Y = C()
-      M = Y - B
-      V = { J(M) }
-      V = { K(V) }
-      return K(V)
-    else
-      J = "Unknown"
-      V = { "Unknown" }
-      return K(V)
-    end
+  J = H[x[1]]
+  V = J()
+  B = V
+  if B then
+    J = H[x[2]]
+    S = "os"
+    Y = os
+    S = "time"
+    C = Y.time
+    Y = C()
+    M = Y - B
+    V = { J(M) }
+    V = { K(V) }
+    return K(V)
+  else
+    J = "Unknown"
+    V = { "Unknown" }
+    return K(V)
   end
-
-  return __S[11987145]()
 end
 PROTO[11655889] = function(G, x, z)
   local S, V, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[11655367] = function()
-    J = s(7486414, {})
-    B = J
+  J = s(7486414, {})
+  B = J
+  C = "table"
+  Y = "Server Uptime: "
+  V = table
+  J = {}
+  M = J
+  C = "insert"
+  J = V.insert
+  U = H[x[1]]
+  S = B(U)
+  U = g(11907105, { x[2] })
+  C = "Server Uptime: " .. S
+  V = J(M, C)
+  C = "table"
+  V = table
+  Y = "Time in Server: "
+  C = "insert"
+  J = V.insert
+  S = B(U)
+  C = "Time in Server: " .. S
+  V = J(M, C)
+  U = b(12603192, { x[3] })
+  Y = "Next Fruit Spawn: "
+  C = "table"
+  V = table
+  C = "insert"
+  J = V.insert
+  S = B(U)
+  C = "Next Fruit Spawn: " .. S
+  V = J(M, C)
+  J = H[x[4]]
+  if J then
     C = "table"
-    Y = "Server Uptime: "
     V = table
-    J = {}
-    M = J
     C = "insert"
     J = V.insert
-    U = H[x[1]]
+    U = H[x[5]]
+    Y = "God's Chalice: "
     S = B(U)
-    U = g(11907105, { x[2] })
-    C = "Server Uptime: " .. S
+    C = "God's Chalice: " .. S
     V = J(M, C)
-    C = "table"
-    V = table
-    Y = "Time in Server: "
-    C = "insert"
-    J = V.insert
-    S = B(U)
-    C = "Time in Server: " .. S
-    V = J(M, C)
-    U = b(12603192, { x[3] })
-    Y = "Next Fruit Spawn: "
-    C = "table"
-    V = table
-    C = "insert"
-    J = V.insert
-    S = B(U)
-    C = "Next Fruit Spawn: " .. S
-    V = J(M, C)
-    J = H[x[4]]
+  else
+    J = H[x[6]]
     if J then
       C = "table"
       V = table
+      Y = "Fist of Darkness: "
       C = "insert"
       J = V.insert
       U = H[x[5]]
-      Y = "God's Chalice: "
       S = B(U)
-      C = "God's Chalice: " .. S
+      C = "Fist of Darkness: " .. S
       V = J(M, C)
-      return __S[16728108]()
     else
-      J = H[x[6]]
-      if J then
-        C = "table"
-        V = table
-        Y = "Fist of Darkness: "
-        C = "insert"
-        J = V.insert
-        U = H[x[5]]
-        S = B(U)
-        C = "Fist of Darkness: " .. S
-        V = J(M, C)
-        return __S[16728108]()
-      else
-        return __S[16728108]()
-      end
     end
   end
-
-  __S[16728108] = function()
-    J = H[x[4]]
-    if J then
-      C = "table"
-      Y = "Elite Hunter: "
-      V = table
-      C = "insert"
-      J = V.insert
-      U = H[x[7]]
-      S = B(U)
-      C = "Elite Hunter: " .. S
-      V = J(M, C)
-      return __S[8076245]()
-    else
-      return __S[8076245]()
-    end
+  J = H[x[4]]
+  if J then
+    C = "table"
+    Y = "Elite Hunter: "
+    V = table
+    C = "insert"
+    J = V.insert
+    U = H[x[7]]
+    S = B(U)
+    C = "Elite Hunter: " .. S
+    V = J(M, C)
+  else
   end
-
-  __S[8076245] = function()
-    J = H[x[8]]
-    if J then
-      Y = "Next Secret Boss: "
-      C = "table"
-      V = table
-      C = "insert"
-      J = V.insert
-      U = H[x[9]]
-      S = B(U)
-      C = "Next Secret Boss: " .. S
-      V = J(M, C)
-      return __S[3205549]()
-    else
-      return __S[3205549]()
-    end
+  J = H[x[8]]
+  if J then
+    Y = "Next Secret Boss: "
+    C = "table"
+    V = table
+    C = "insert"
+    J = V.insert
+    U = H[x[9]]
+    S = B(U)
+    C = "Next Secret Boss: " .. S
+    V = J(M, C)
+  else
   end
-
-  __S[3205549] = function()
-    U = t(7926937, { x[10], x[11], x[12] })
-    C = "table"
-    V = table
-    Y = "Moon: "
-    C = "insert"
-    J = V.insert
-    S = B(U)
-    C = "Moon: " .. S
-    V = J(M, C)
-    C = "table"
-    V = table
-    Y = "Sword: "
-    C = "insert"
-    J = V.insert
-    U = H[x[13]]
-    S = B(U)
-    C = "Sword: " .. S
-    V = J(M, C)
-    Y = "Cake Stats: "
-    C = "table"
-    V = table
-    U = s(6509674, { x[14] })
-    C = "insert"
-    J = V.insert
-    S = B(U)
-    C = "Cake Stats: " .. S
-    V = J(M, C)
-    C = "table"
-    V = table
-    C = "insert"
-    Y = "Ancient One: "
-    J = V.insert
-    U = H[x[15]]
-    S = B(U)
-    C = "Ancient One: " .. S
-    V = J(M, C)
-    C = "table"
-    Y = "Ancient One Draco: "
-    V = table
-    C = "insert"
-    J = V.insert
-    U = s(11398348, { x[16] })
-    S = B(U)
-    C = "Ancient One Draco: " .. S
-    Y = "Bribe: "
-    V = J(M, C)
-    C = "table"
-    V = table
-    C = "insert"
-    J = V.insert
-    U = H[x[17]]
-    S = B(U)
-    C = "Bribe: " .. S
-    V = J(M, C)
-    C = "table"
-    V = table
-    Y = "Mirage: "
-    C = "insert"
-    J = V.insert
-    U = H[x[18]]
-    S = B(U)
-    C = "Mirage: " .. S
-    V = J(M, C)
-    C = "table"
-    Y = "Kitsune: "
-    V = table
-    C = "insert"
-    J = V.insert
-    U = H[x[19]]
-    S = B(U)
-    C = "Kitsune: " .. S
-    V = J(M, C)
-    C = "table"
-    V = table
-    C = "insert"
-    J = V.insert
-    Y = "Frozen Dimension: "
-    U = H[x[20]]
-    S = B(U)
-    C = "Frozen Dimension: " .. S
-    V = J(M, C)
-    C = "table"
-    V = table
-    Y = "Prehistoric: "
-    C = "insert"
-    J = V.insert
-    U = H[x[21]]
-    S = B(U)
-    C = "Prehistoric: " .. S
-    V = J(M, C)
-    C = "table"
-    V = table
-    C = "concat"
-    J = V.concat
-    C = "\n"
-    V = { J(M, "\n") }
-    V = { K(V) }
-    return K(V)
-  end
-
-  return __S[11655367]()
+  U = t(7926937, { x[10], x[11], x[12] })
+  C = "table"
+  V = table
+  Y = "Moon: "
+  C = "insert"
+  J = V.insert
+  S = B(U)
+  C = "Moon: " .. S
+  V = J(M, C)
+  C = "table"
+  V = table
+  Y = "Sword: "
+  C = "insert"
+  J = V.insert
+  U = H[x[13]]
+  S = B(U)
+  C = "Sword: " .. S
+  V = J(M, C)
+  Y = "Cake Stats: "
+  C = "table"
+  V = table
+  U = s(6509674, { x[14] })
+  C = "insert"
+  J = V.insert
+  S = B(U)
+  C = "Cake Stats: " .. S
+  V = J(M, C)
+  C = "table"
+  V = table
+  C = "insert"
+  Y = "Ancient One: "
+  J = V.insert
+  U = H[x[15]]
+  S = B(U)
+  C = "Ancient One: " .. S
+  V = J(M, C)
+  C = "table"
+  Y = "Ancient One Draco: "
+  V = table
+  C = "insert"
+  J = V.insert
+  U = s(11398348, { x[16] })
+  S = B(U)
+  C = "Ancient One Draco: " .. S
+  Y = "Bribe: "
+  V = J(M, C)
+  C = "table"
+  V = table
+  C = "insert"
+  J = V.insert
+  U = H[x[17]]
+  S = B(U)
+  C = "Bribe: " .. S
+  V = J(M, C)
+  C = "table"
+  V = table
+  Y = "Mirage: "
+  C = "insert"
+  J = V.insert
+  U = H[x[18]]
+  S = B(U)
+  C = "Mirage: " .. S
+  V = J(M, C)
+  C = "table"
+  Y = "Kitsune: "
+  V = table
+  C = "insert"
+  J = V.insert
+  U = H[x[19]]
+  S = B(U)
+  C = "Kitsune: " .. S
+  V = J(M, C)
+  C = "table"
+  V = table
+  C = "insert"
+  J = V.insert
+  Y = "Frozen Dimension: "
+  U = H[x[20]]
+  S = B(U)
+  C = "Frozen Dimension: " .. S
+  V = J(M, C)
+  C = "table"
+  V = table
+  Y = "Prehistoric: "
+  C = "insert"
+  J = V.insert
+  U = H[x[21]]
+  S = B(U)
+  C = "Prehistoric: " .. S
+  V = J(M, C)
+  C = "table"
+  V = table
+  C = "concat"
+  J = V.concat
+  C = "\n"
+  V = { J(M, "\n") }
+  V = { K(V) }
+  return K(V)
 end
 PROTO[14303746] = function(G, x, z)
   local O, P, S, m, V, R, U, A, E, Y, L, D, C, o, N, h, M, f, B
   local J
   local __S = {}
-
-  __S[14303695] = function()
-    U = r(9498576, { x[1] })
-    V = "pcall"
-    J = pcall
-    R = { J(U) }
-    C = R[4]
-    Y = R[5]
-    M = R[3]
-    S = R[6]
-    B = R[2]
-    V = R[1]
-    U = V
-    V = nil
-    J = nil
-    h = nil
-    R = nil
-    if U then
-      P = "type"
-      V = type
-      P = V(B)
-      V = "table"
-      J = P == "table"
-      if J then
-        V = "tonumber"
-        J = tonumber
-        A = J
-        m = 3
-        f = B[3]
-        P = f
-        if f then
-          return __S[1930003]()
-        else
-          m = J
-          N = "PurchasesLeft"
-          O = B.PurchasesLeft
-          f = O
-          if O then
-            return __S[3805801]()
-          else
-            N = "left"
-            O = B.left
-            f = O
-            return __S[3805801]()
-          end
-        end
+  U = r(9498576, { x[1] })
+  V = "pcall"
+  J = pcall
+  R = { J(U) }
+  C = R[4]
+  Y = R[5]
+  M = R[3]
+  S = R[6]
+  B = R[2]
+  V = R[1]
+  U = V
+  V = nil
+  J = nil
+  h = nil
+  R = nil
+  if U then
+    P = "type"
+    V = type
+    P = V(B)
+    V = "table"
+    J = P == "table"
+    if J then
+      V = "tonumber"
+      J = tonumber
+      A = J
+      m = 3
+      f = B[3]
+      P = f
+      if f then
       else
-        A = "tonumber"
-        J = tonumber
-        A = J(C)
-        R = A
-        f = "tonumber"
-        J = tonumber
-        f = J(Y)
-        h = f
-        return __S[1316170]()
+        m = J
+        N = "PurchasesLeft"
+        O = B.PurchasesLeft
+        f = O
+        if O then
+        else
+          N = "left"
+          O = B.left
+          f = O
+        end
+        P = f
+        J = m
       end
+      J = A
+      V = J(P)
+      O = 4
+      P = "tonumber"
+      J = tonumber
+      f = J
+      m = B[4]
+      R = V
+      A = m
+      if m then
+      else
+        o = "WaitMinutes"
+        N = B.WaitMinutes
+        m = N
+        O = J
+        if N then
+        else
+          o = "wait"
+          N = B.wait
+          m = N
+        end
+        J = O
+        A = m
+      end
+      J = f
+      P = J(A)
+      h = P
     else
-      return __S[1621807]()
+      A = "tonumber"
+      J = tonumber
+      A = J(C)
+      R = A
+      f = "tonumber"
+      J = tonumber
+      f = J(Y)
+      h = f
     end
+  else
   end
-
-  __S[1621807] = function()
-    O = not U
+  O = not U
+  m = O
+  if O then
+  else
+    O = not R
     m = O
-    if O then
-      return __S[4158115]()
-    else
-      O = not R
-      m = O
-      return __S[4158115]()
-    end
   end
-
-  __S[4158115] = function()
-    if m then
-      J = "Error"
-      V = { "Error" }
+  if m then
+    J = "Error"
+    V = { "Error" }
+    return K(V)
+  else
+    m = 0
+    J = R <= 0
+    if J then
+      o = "tostring"
+      N = tostring
+      E = J
+      D = "?"
+      L = h or "?"
+      m = "No purchases left \226\128\148 wait "
+      o = N(L)
+      N = " min"
+      O = o .. " min"
+      J = "No purchases left \226\128\148 wait " .. O
+      V = { J }
       return K(V)
     else
-      m = 0
-      J = R <= 0
-      if J then
-        o = "tostring"
-        N = tostring
-        E = J
-        D = "?"
-        L = h or "?"
-        m = "No purchases left \226\128\148 wait "
-        o = N(L)
-        N = " min"
-        O = o .. " min"
-        J = "No purchases left \226\128\148 wait " .. O
-        V = { J }
-        return K(V)
-      else
-        O = " purchase(s) left"
-        m = R .. " purchase(s) left"
-        V = { m }
-        return K(V)
-      end
+      O = " purchase(s) left"
+      m = R .. " purchase(s) left"
+      V = { m }
+      return K(V)
     end
   end
-
-  __S[1316170] = function()
-    return __S[1621807]()
-  end
-
-  __S[3805801] = function()
-    P = f
-    J = m
-    return __S[1930003]()
-  end
-
-  __S[1930003] = function()
-    J = A
-    V = J(P)
-    O = 4
-    P = "tonumber"
-    J = tonumber
-    f = J
-    m = B[4]
-    R = V
-    A = m
-    if m then
-      return __S[527187]()
-    else
-      o = "WaitMinutes"
-      N = B.WaitMinutes
-      m = N
-      O = J
-      if N then
-        return __S[7523803]()
-      else
-        o = "wait"
-        N = B.wait
-        m = N
-        return __S[7523803]()
-      end
-    end
-  end
-
-  __S[7523803] = function()
-    J = O
-    A = m
-    return __S[527187]()
-  end
-
-  __S[527187] = function()
-    J = f
-    P = J(A)
-    h = P
-    return __S[1316170]()
-  end
-
-  return __S[14303695]()
 end
 PROTO[7989927] = function(G, x, z)
   local O, P, S, m, V, R, d, U, A, E, Y, L, C, o, N, h, M, f, B
@@ -24941,95 +23761,69 @@ PROTO[8575784] = function(G, x, z)
   local V, M, B
   local J
   local __S = {}
-
-  __S[8574497] = function()
-    J = H[x[1]]
-    B = G[1]
-    M = B
-    V = "AutoUpgradeDragonTalon"
-    J.AutoUpgradeDragonTalon = M
-    J = not B
-    if J then
-      J = H[x[2]]
-      M = "StopTween"
-      M = J.StopTween
-      V = { M(J) }
-      V = { K(V) }
-      return K(V)
-    else
-      J = H[x[3]]
-      M = r(7863037, { x[1], x[2], x[4], x[5] })
-      V = J(M)
-      V = {}
-      B = nil
-      return K(V)
-    end
+  J = H[x[1]]
+  B = G[1]
+  M = B
+  V = "AutoUpgradeDragonTalon"
+  J.AutoUpgradeDragonTalon = M
+  J = not B
+  if J then
+    J = H[x[2]]
+    M = "StopTween"
+    M = J.StopTween
+    V = { M(J) }
+    V = { K(V) }
+    return K(V)
+  else
+    J = H[x[3]]
+    M = r(7863037, { x[1], x[2], x[4], x[5] })
+    V = J(M)
+    V = {}
+    B = nil
+    return K(V)
   end
-
-  return __S[8574497]()
 end
 PROTO[3356112] = function(G, x, z)
   local V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[3355828] = function()
-    V = "ESP_HalloweenBossesPortal"
-    B = G[1]
-    M = B
-    J = H[x[1]]
-    J.ESP_HalloweenBossesPortal = M
-    J = not B
+  V = "ESP_HalloweenBossesPortal"
+  B = G[1]
+  M = B
+  J = H[x[1]]
+  J.ESP_HalloweenBossesPortal = M
+  J = not B
+  if J then
+    V = "ClearESP"
+    J = I.ClearESP
     if J then
       V = "ClearESP"
+      M = "HalloweenBossPortal"
       J = I.ClearESP
-      if J then
-        V = "ClearESP"
-        M = "HalloweenBossPortal"
-        J = I.ClearESP
-        V = J("HalloweenBossPortal")
-        return __S[4037630]()
-      else
-        return __S[4037630]()
-      end
+      V = J("HalloweenBossPortal")
     else
-      Y = "ESPHalloween"
-      C = H[x[1]]
-      M = C.ESPHalloween
-      V = M
-      if M then
-        C = "HalloweenBossPortalESP"
-        M = I.HalloweenBossPortalESP
-        V = M
-        return __S[9668482]()
-      else
-        return __S[9668482]()
-      end
     end
-  end
-
-  __S[9668482] = function()
+  else
+    Y = "ESPHalloween"
+    C = H[x[1]]
+    M = C.ESPHalloween
+    V = M
+    if M then
+      C = "HalloweenBossPortalESP"
+      M = I.HalloweenBossPortalESP
+      V = M
+    else
+    end
     if V then
       V = "HalloweenBossPortalESP"
       J = I.HalloweenBossPortalESP
       V = J()
-      return __S[2086933]()
     else
-      return __S[2086933]()
     end
   end
-
-  __S[2086933] = function()
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  __S[4037630] = function()
-    return __S[2086933]()
-  end
-
-  return __S[3355828]()
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[9141986] = function(G, x, z)
   local V, Y, C, M, B
@@ -25632,63 +24426,53 @@ PROTO[16551873] = function(G, x, z)
   local P, S, V, R, U, A, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[16550252] = function()
-    J = H[x[1]]
-    V = J()
-    B = y()
-    H[B] = V
-    M = H[B]
-    V = #M
-    M = 3
-    J = V >= 3
-    if J then
-      M = t(14628995, { x[2], B })
-      V = "pcall"
-      h = "Fused 3 Trinkets successfully!"
-      J = pcall
-      V = J(M)
-      C = "Trinkets"
-      M = V
-      J = H[x[3]]
-      U = M and "Fused 3 Trinkets successfully!"
-      R = J
-      R = "Failed to fuse trinkets."
-      M = nil
-      Y = U or "Failed to fuse trinkets."
-      S = J
-      V = "SendNotify"
-      S = 4
-      V = J.SendNotify
-      V = J:SendNotify("Trinkets", Y, 4)
-      return __S[10125740]()
-    else
-      C = "Trinkets"
-      h = "tostring"
-      S = "Need at least 3 trinkets (Found: "
-      V = H[x[3]]
-      R = tostring
-      A = H[B]
-      P = #A
-      h = R(P)
-      M = "SendNotify"
-      R = ")"
-      U = h .. ")"
-      Y = "Need at least 3 trinkets (Found: " .. U
-      M = V.SendNotify
-      S = 4
-      M = V:SendNotify("Trinkets", Y, 4)
-      return __S[10125740]()
-    end
+  J = H[x[1]]
+  V = J()
+  B = y()
+  H[B] = V
+  M = H[B]
+  V = #M
+  M = 3
+  J = V >= 3
+  if J then
+    M = t(14628995, { x[2], B })
+    V = "pcall"
+    h = "Fused 3 Trinkets successfully!"
+    J = pcall
+    V = J(M)
+    C = "Trinkets"
+    M = V
+    J = H[x[3]]
+    U = M and "Fused 3 Trinkets successfully!"
+    R = J
+    R = "Failed to fuse trinkets."
+    M = nil
+    Y = U or "Failed to fuse trinkets."
+    S = J
+    V = "SendNotify"
+    S = 4
+    V = J.SendNotify
+    V = J:SendNotify("Trinkets", Y, 4)
+  else
+    C = "Trinkets"
+    h = "tostring"
+    S = "Need at least 3 trinkets (Found: "
+    V = H[x[3]]
+    R = tostring
+    A = H[B]
+    P = #A
+    h = R(P)
+    M = "SendNotify"
+    R = ")"
+    U = h .. ")"
+    Y = "Need at least 3 trinkets (Found: " .. U
+    M = V.SendNotify
+    S = 4
+    M = V:SendNotify("Trinkets", Y, 4)
   end
-
-  __S[10125740] = function()
-    V = {}
-    B = X(B)
-    return K(V)
-  end
-
-  return __S[16550252]()
+  V = {}
+  B = X(B)
+  return K(V)
 end
 PROTO[13288885] = function(G, x, z)
   local V, B
@@ -25738,143 +24522,98 @@ PROTO[2177152] = function(G, x, z)
   local S, V, R, U, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[2176803] = function()
-    B = H[x[1]]
-    V = B
-    if B then
-      Y = H[x[1]]
-      S = "Race"
-      C = Y.Race
+  B = H[x[1]]
+  V = B
+  if B then
+    Y = H[x[1]]
+    S = "Race"
+    C = Y.Race
+    B = C
+    M = J
+    if C then
+      Y = H[x[2]]
+      R = H[x[1]]
+      h = "Race"
+      U = R.Race
+      R = "Value"
+      S = U.Value
+      C = Y[S]
       B = C
-      M = J
-      if C then
-        Y = H[x[2]]
-        R = H[x[1]]
-        h = "Race"
-        U = R.Race
-        R = "Value"
-        S = U.Value
-        C = Y[S]
-        B = C
-        return __S[6611083]()
-      else
-        return __S[6611083]()
-      end
     else
-      return __S[14585844]()
     end
-  end
-
-  __S[14585844] = function()
-    if V then
-      J = H[x[3]]
-      V = "topos"
-      M = H[x[2]]
-      V = J.topos
-      U = "Race"
-      S = H[x[1]]
-      Y = S.Race
-      S = "Value"
-      C = Y.Value
-      B = M[C]
-      V = J:topos(B)
-      return __S[7768055]()
-    else
-      return __S[7768055]()
-    end
-  end
-
-  __S[7768055] = function()
-    V = {}
-    return K(V)
-  end
-
-  __S[6611083] = function()
     V = B
     J = M
-    return __S[14585844]()
+  else
   end
-
-  return __S[2176803]()
+  if V then
+    J = H[x[3]]
+    V = "topos"
+    M = H[x[2]]
+    V = J.topos
+    U = "Race"
+    S = H[x[1]]
+    Y = S.Race
+    S = "Value"
+    C = Y.Value
+    B = M[C]
+    V = J:topos(B)
+  else
+  end
+  V = {}
+  return K(V)
 end
 PROTO[14403539] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[14403215] = function()
-    M = H[x[1]]
+  M = H[x[1]]
+  C = "Character"
+  B = M.Character
+  V = B
+  if B then
     C = "Character"
+    M = H[x[1]]
     B = M.Character
-    V = B
-    if B then
-      C = "Character"
-      M = H[x[1]]
-      B = M.Character
-      M = "FindFirstChild"
-      M = B.FindFirstChild
-      C = "Head"
-      M = B:FindFirstChild("Head")
-      V = M
-      return __S[14331934]()
-    else
-      return __S[14331934]()
-    end
+    M = "FindFirstChild"
+    M = B.FindFirstChild
+    C = "Head"
+    M = B:FindFirstChild("Head")
+    V = M
+  else
   end
-
-  __S[14331934] = function()
-    if V then
-      B = H[x[1]]
-      M = "Character"
-      V = B.Character
-      B = "Head"
-      J = V.Head
-      V = "Destroy"
-      V = J.Destroy
-      V = J:Destroy()
-      return __S[13072421]()
-    else
-      return __S[13072421]()
-    end
+  if V then
+    B = H[x[1]]
+    M = "Character"
+    V = B.Character
+    B = "Head"
+    J = V.Head
+    V = "Destroy"
+    V = J.Destroy
+    V = J:Destroy()
+  else
   end
-
-  __S[13072421] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[14403215]()
+  V = {}
+  return K(V)
 end
 PROTO[1664806] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[1663977] = function()
-    B = G[1]
-    V = H[x[1]]
-    J = V[B]
-    if J then
-      J = H[x[2]]
-      C = H[x[1]]
-      V = "topos"
-      M = C[B]
-      V = J.topos
-      V = J:topos(M)
-      return __S[10158282]()
-    else
-      return __S[10158282]()
-    end
+  B = G[1]
+  V = H[x[1]]
+  J = V[B]
+  if J then
+    J = H[x[2]]
+    C = H[x[1]]
+    V = "topos"
+    M = C[B]
+    V = J.topos
+    V = J:topos(M)
+  else
   end
-
-  __S[10158282] = function()
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  return __S[1663977]()
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[14146866] = function(G, x, z)
   local V, C, M, B
@@ -25915,58 +24654,48 @@ PROTO[3252601] = function(G, x, z)
   local V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[3252184] = function()
-    M = "`"
-    V = "tostring"
-    J = tostring
-    B = G[1]
-    C = ""
-    V = J(B)
-    J = "gsub"
-    J = V.gsub
-    J = V:gsub("`", "")
-    C = ""
-    V = "gsub"
-    M = "lua"
-    V = J.gsub
-    V = J:gsub("lua", "")
-    M = "QuantumOnyx%-"
-    J = "gsub"
-    C = ""
-    J = V.gsub
-    J = V:gsub("QuantumOnyx%-", "")
-    V = "gsub"
-    V = J.gsub
-    M = "%s+"
-    C = ""
-    V = J:gsub("%s+", "")
+  M = "`"
+  V = "tostring"
+  J = tostring
+  B = G[1]
+  C = ""
+  V = J(B)
+  J = "gsub"
+  J = V.gsub
+  J = V:gsub("`", "")
+  C = ""
+  V = "gsub"
+  M = "lua"
+  V = J.gsub
+  V = J:gsub("lua", "")
+  M = "QuantumOnyx%-"
+  J = "gsub"
+  C = ""
+  J = V.gsub
+  J = V:gsub("QuantumOnyx%-", "")
+  V = "gsub"
+  V = J.gsub
+  M = "%s+"
+  C = ""
+  V = J:gsub("%s+", "")
+  J = H[x[1]]
+  B = V
+  if J then
     J = H[x[1]]
-    B = V
-    if J then
-      J = H[x[1]]
-      M = J(B)
-      B = M
-      return __S[10398133]()
-    else
-      return __S[10398133]()
-    end
+    M = J(B)
+    B = M
+  else
   end
-
-  __S[10398133] = function()
-    C = H[x[2]]
-    Y = "__ServerBrowser"
-    J = C.__ServerBrowser
-    Y = "teleport"
-    V = {}
-    C = "InvokeServer"
-    C = J.InvokeServer
-    C = J:InvokeServer("teleport", B)
-    B = nil
-    return K(V)
-  end
-
-  return __S[3252184]()
+  C = H[x[2]]
+  Y = "__ServerBrowser"
+  J = C.__ServerBrowser
+  Y = "teleport"
+  V = {}
+  C = "InvokeServer"
+  C = J.InvokeServer
+  C = J:InvokeServer("teleport", B)
+  B = nil
+  return K(V)
 end
 PROTO[7272547] = function(G, x, z)
   local S, V, Y, C, M, B
@@ -25993,171 +24722,119 @@ PROTO[15107522] = function(G, x, z)
   local S, V, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[15107298] = function()
-    V = H[x[1]]
-    B = "SelectBosstoHop"
-    J = V.SelectBosstoHop
-    B = J
-    Y = "type"
-    C = type
-    Y = C(B)
-    C = "number"
-    M = Y == "number"
-    V = M
-    if M then
-      return __S[10906312]()
+  V = H[x[1]]
+  B = "SelectBosstoHop"
+  J = V.SelectBosstoHop
+  B = J
+  Y = "type"
+  C = type
+  Y = C(B)
+  C = "number"
+  M = Y == "number"
+  V = M
+  if M then
+  else
+    C = J
+    Y = not B
+    M = Y
+    if Y then
     else
-      C = J
-      Y = not B
+      S = ""
+      Y = B == ""
       M = Y
-      if Y then
-        return __S[988022]()
-      else
-        S = ""
-        Y = B == ""
-        M = Y
-        return __S[988022]()
-      end
     end
-  end
-
-  __S[988022] = function()
     V = M
     J = C
-    return __S[10906312]()
   end
-
-  __S[10906312] = function()
-    if V then
-      C = H[x[2]]
-      M = C[B]
+  if V then
+    C = H[x[2]]
+    M = C[B]
+    V = M
+    if M then
+    else
+      S = H[x[2]]
+      U = 1
+      C = J
+      Y = S[1]
+      S = "rip_indra True Form"
+      M = Y or "rip_indra True Form"
       V = M
-      if M then
-        return __S[6867564]()
-      else
-        S = H[x[2]]
-        U = 1
-        C = J
-        Y = S[1]
-        S = "rip_indra True Form"
-        M = Y or "rip_indra True Form"
-        V = M
-        return __S[6867564]()
-      end
-    else
-      return __S[2719109]()
     end
-  end
-
-  __S[2719109] = function()
-    Y = H[x[3]]
-    C = Y[B]
-    M = C
-    if C then
-      return __S[11940331]()
-    else
-      S = "Ripindra"
-      C = B or "Ripindra"
-      Y = J
-      M = C
-      return __S[11940331]()
-    end
-  end
-
-  __S[11940331] = function()
-    J = H[x[4]]
-    if J then
-      J = H[x[4]]
-      S = "tostring"
-      Y = tostring
-      S = { Y(M) }
-      C = J(K(S))
-      return __S[3654604]()
-    else
-      return __S[3654604]()
-    end
-  end
-
-  __S[3654604] = function()
-    M = nil
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  __S[6867564] = function()
     B = V
-    return __S[2719109]()
+  else
   end
-
-  return __S[15107298]()
+  Y = H[x[3]]
+  C = Y[B]
+  M = C
+  if C then
+  else
+    S = "Ripindra"
+    C = B or "Ripindra"
+    Y = J
+    M = C
+  end
+  J = H[x[4]]
+  if J then
+    J = H[x[4]]
+    S = "tostring"
+    Y = tostring
+    S = { Y(M) }
+    C = J(K(S))
+  else
+  end
+  M = nil
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[16700342] = function(G, x, z)
   local P, S, V, R, U, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[16697675] = function()
-    M = G[2]
-    B = G[1]
-    C = H[x[1]]
-    V = C
-    if C then
-      Y = J
-      U = H[x[1]]
-      S = U[M]
+  M = G[2]
+  B = G[1]
+  C = H[x[1]]
+  V = C
+  if C then
+    Y = J
+    U = H[x[1]]
+    S = U[M]
+    C = S
+    if S then
+      R = H[x[1]]
+      U = R[M]
+      S = U[B]
       C = S
-      if S then
-        R = H[x[1]]
-        U = R[M]
-        S = U[B]
-        C = S
-        return __S[8787137]()
-      else
-        return __S[8787137]()
-      end
     else
-      return __S[3901351]()
     end
+    J = Y
+    V = C
+  else
   end
-
-  __S[3901351] = function()
-    C = V
-    J = not C
-    if J then
-      V = {}
-      return K(V)
-    else
-      S = "Frags"
-      Y = M == "Frags"
-      V = Y
-      if Y then
-        return __S[8668237]()
-      else
-        S = J
-        R = "Ability"
-        U = M == "Ability"
-        Y = U
-        if U then
-          return __S[15910268]()
-        else
-          R = "Accessory"
-          U = M == "Accessory"
-          Y = U
-          return __S[15910268]()
-        end
-      end
-    end
-  end
-
-  __S[15910268] = function()
+  C = V
+  J = not C
+  if J then
+    V = {}
+    return K(V)
+  else
+    S = "Frags"
+    Y = M == "Frags"
     V = Y
-    J = S
-    return __S[8668237]()
-  end
-
-  __S[8668237] = function()
+    if Y then
+    else
+      S = J
+      R = "Ability"
+      U = M == "Ability"
+      Y = U
+      if U then
+      else
+        R = "Accessory"
+        U = M == "Accessory"
+        Y = U
+      end
+      V = Y
+      J = S
+    end
     if V then
       V = "InvokeServer"
       J = H[x[2]]
@@ -26166,7 +24843,6 @@ PROTO[16700342] = function(G, x, z)
       S = { Y(C) }
       V = J.InvokeServer
       V = J:InvokeServer(K(S))
-      return __S[10344863]()
     else
       V = "Sword"
       J = M == "Sword"
@@ -26185,10 +24861,14 @@ PROTO[16700342] = function(G, x, z)
         U = h
         if h then
           U = C
-          return __S[11377059]()
         else
-          return __S[11377059]()
         end
+        J = R
+        R = "BuyItem"
+        Y = U or "BuyItem"
+        V = "InvokeServer"
+        V = J.InvokeServer
+        V = J:InvokeServer(Y, C)
       else
         Y = "Gun"
         V = M == "Gun"
@@ -26221,7 +24901,6 @@ PROTO[16700342] = function(G, x, z)
             Y = "InvokeServer"
             Y = V.InvokeServer
             Y = V:InvokeServer(S, U, "2")
-            return __S[11973940]()
           else
             V = H[x[2]]
             U = "unpack"
@@ -26230,44 +24909,17 @@ PROTO[16700342] = function(G, x, z)
             Y = V.InvokeServer
             U = { S(C) }
             Y = V:InvokeServer(K(U))
-            return __S[11973940]()
           end
         else
-          return __S[10344863]()
         end
       end
     end
-  end
-
-  __S[10344863] = function()
     V = {}
     M = nil
     C = nil
     B = nil
     return K(V)
   end
-
-  __S[11973940] = function()
-    return __S[10344863]()
-  end
-
-  __S[11377059] = function()
-    J = R
-    R = "BuyItem"
-    Y = U or "BuyItem"
-    V = "InvokeServer"
-    V = J.InvokeServer
-    V = J:InvokeServer(Y, C)
-    return __S[10344863]()
-  end
-
-  __S[8787137] = function()
-    J = Y
-    V = C
-    return __S[3901351]()
-  end
-
-  return __S[16697675]()
 end
 PROTO[11242915] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, L, C, o, N, h, M, f, B
@@ -26476,77 +25128,67 @@ PROTO[9391990] = function(G, x, z)
   local O, P, S, m, V, R, U, A, E, Y, L, D, C, o, N, h, M, f, B
   local J
   local __S = {}
-
-  __S[9391890] = function()
-    h = "ScrollCraftAmount"
-    C = "SelectScrollType"
-    M = H[x[1]]
-    B = M.SelectScrollType
-    M = "Common Scroll"
-    V = B or "Common Scroll"
-    M = J
-    M = y()
-    B = V
-    Y = H[x[2]]
-    C = Y[B]
-    A = J
-    S = "tonumber"
-    Y = "CommonScroll"
-    V = C or "CommonScroll"
-    C = J
-    H[M] = V
-    Y = tonumber
-    R = H[x[1]]
-    U = R.ScrollCraftAmount
-    C = y()
-    S = Y(U)
-    U = "Scroll Craft"
-    Y = 1
-    V = S or 1
-    Y = "pcall"
-    S = s(11768101, { x[3], M, C })
-    H[C] = V
-    V = pcall
-    Y = V(S)
-    V = H[x[4]]
-    h = J
-    P = Y
-    if Y then
-      m = "Crafted "
-      o = "tostring"
-      D = "!"
-      N = tostring
-      L = H[C]
-      o = N(L)
-      E = B .. "!"
-      L = "x "
-      N = "x " .. E
-      O = o .. N
-      f = "Crafted " .. O
-      P = f
-      return __S[10501377]()
-    else
-      return __S[10501377]()
-    end
+  h = "ScrollCraftAmount"
+  C = "SelectScrollType"
+  M = H[x[1]]
+  B = M.SelectScrollType
+  M = "Common Scroll"
+  V = B or "Common Scroll"
+  M = J
+  M = y()
+  B = V
+  Y = H[x[2]]
+  C = Y[B]
+  A = J
+  S = "tonumber"
+  Y = "CommonScroll"
+  V = C or "CommonScroll"
+  C = J
+  H[M] = V
+  Y = tonumber
+  R = H[x[1]]
+  U = R.ScrollCraftAmount
+  C = y()
+  S = Y(U)
+  U = "Scroll Craft"
+  Y = 1
+  V = S or 1
+  Y = "pcall"
+  S = s(11768101, { x[3], M, C })
+  H[C] = V
+  V = pcall
+  Y = V(S)
+  V = H[x[4]]
+  h = J
+  P = Y
+  if Y then
+    m = "Crafted "
+    o = "tostring"
+    D = "!"
+    N = tostring
+    L = H[C]
+    o = N(L)
+    E = B .. "!"
+    L = "x "
+    N = "x " .. E
+    O = o .. N
+    f = "Crafted " .. O
+    P = f
+  else
   end
-
-  __S[10501377] = function()
-    S = "SendNotify"
-    J = A
-    C = X(C)
-    h = 5
-    Y = nil
-    S = V.SendNotify
-    A = "Failed to craft scroll (check materials)"
-    R = P or "Failed to craft scroll (check materials)"
-    M = X(M)
-    S = V:SendNotify(U, R, 5)
-    B = nil
-    V = {}
-    return K(V)
-  end
-
-  return __S[9391890]()
+  S = "SendNotify"
+  J = A
+  C = X(C)
+  h = 5
+  Y = nil
+  S = V.SendNotify
+  A = "Failed to craft scroll (check materials)"
+  R = P or "Failed to craft scroll (check materials)"
+  M = X(M)
+  S = V:SendNotify(U, R, 5)
+  B = nil
+  V = {}
+  return K(V)
 end
 PROTO[10924525] = function(G, x, z)
   local V, B
@@ -26574,156 +25216,116 @@ PROTO[16046317] = function(G, x, z)
   local S, V, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[16045465] = function()
-    Y = "WalkSpeed"
-    V = "WalkSpeed"
-    B = G[1]
-    M = B
-    J = H[x[1]]
-    J.WalkSpeed = M
-    C = H[x[1]]
-    M = C.WalkSpeed
-    V = M
-    if M then
-      C = J
+  Y = "WalkSpeed"
+  V = "WalkSpeed"
+  B = G[1]
+  M = B
+  J = H[x[1]]
+  J.WalkSpeed = M
+  C = H[x[1]]
+  M = C.WalkSpeed
+  V = M
+  if M then
+    C = J
+    S = H[x[2]]
+    U = "Character"
+    Y = S.Character
+    M = Y
+    if Y then
       S = H[x[2]]
       U = "Character"
       Y = S.Character
-      M = Y
-      if Y then
-        S = H[x[2]]
-        U = "Character"
-        Y = S.Character
-        S = "FindFirstChild"
-        S = Y.FindFirstChild
-        U = "Humanoid"
-        S = Y:FindFirstChild("Humanoid")
-        M = S
-        return __S[8584348]()
-      else
-        return __S[8584348]()
-      end
+      S = "FindFirstChild"
+      S = Y.FindFirstChild
+      U = "Humanoid"
+      S = Y:FindFirstChild("Humanoid")
+      M = S
     else
-      return __S[1708313]()
     end
-  end
-
-  __S[1708313] = function()
-    if V then
-      M = H[x[2]]
-      C = "Character"
-      V = M.Character
-      M = "Humanoid"
-      C = "Character"
-      J = V.Humanoid
-      V = "GetPropertyChangedSignal"
-      V = J.GetPropertyChangedSignal
-      M = "WalkSpeed"
-      V = J:GetPropertyChangedSignal("WalkSpeed")
-      J = "Connect"
-      M = s(2963119, { x[2], x[1] })
-      J = V.Connect
-      J = V:Connect(M)
-      Y = "WalkSpeed"
-      M = H[x[2]]
-      V = M.Character
-      M = "Humanoid"
-      J = V.Humanoid
-      V = "WalkSpeed"
-      C = H[x[1]]
-      M = C.WalkSpeed
-      J.WalkSpeed = M
-      return __S[5174592]()
-    else
-      return __S[5174592]()
-    end
-  end
-
-  __S[5174592] = function()
-    B = nil
-    V = {}
-    return K(V)
-  end
-
-  __S[8584348] = function()
     J = C
     V = M
-    return __S[1708313]()
+  else
   end
-
-  return __S[16045465]()
+  if V then
+    M = H[x[2]]
+    C = "Character"
+    V = M.Character
+    M = "Humanoid"
+    C = "Character"
+    J = V.Humanoid
+    V = "GetPropertyChangedSignal"
+    V = J.GetPropertyChangedSignal
+    M = "WalkSpeed"
+    V = J:GetPropertyChangedSignal("WalkSpeed")
+    J = "Connect"
+    M = s(2963119, { x[2], x[1] })
+    J = V.Connect
+    J = V:Connect(M)
+    Y = "WalkSpeed"
+    M = H[x[2]]
+    V = M.Character
+    M = "Humanoid"
+    J = V.Humanoid
+    V = "WalkSpeed"
+    C = H[x[1]]
+    M = C.WalkSpeed
+    J.WalkSpeed = M
+  else
+  end
+  B = nil
+  V = {}
+  return K(V)
 end
 PROTO[8103618] = function(G, x, z)
   local S, V, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[8102745] = function()
-    B = G[1]
-    M = B
-    J = H[x[1]]
-    V = "JumpPower"
-    J.JumpPower = M
-    C = H[x[1]]
-    Y = "JumpPower"
-    M = C.JumpPower
-    V = M
-    if M then
-      U = "Character"
+  B = G[1]
+  M = B
+  J = H[x[1]]
+  V = "JumpPower"
+  J.JumpPower = M
+  C = H[x[1]]
+  Y = "JumpPower"
+  M = C.JumpPower
+  V = M
+  if M then
+    U = "Character"
+    S = H[x[2]]
+    C = J
+    Y = S.Character
+    M = Y
+    if Y then
       S = H[x[2]]
-      C = J
+      U = "Character"
       Y = S.Character
-      M = Y
-      if Y then
-        S = H[x[2]]
-        U = "Character"
-        Y = S.Character
-        U = "Humanoid"
-        S = "FindFirstChild"
-        S = Y.FindFirstChild
-        S = Y:FindFirstChild("Humanoid")
-        M = S
-        return __S[6354232]()
-      else
-        return __S[6354232]()
-      end
+      U = "Humanoid"
+      S = "FindFirstChild"
+      S = Y.FindFirstChild
+      S = Y:FindFirstChild("Humanoid")
+      M = S
     else
-      return __S[5037380]()
     end
-  end
-
-  __S[5037380] = function()
-    if V then
-      C = "Character"
-      M = H[x[2]]
-      V = M.Character
-      M = "Humanoid"
-      J = V.Humanoid
-      Y = "JumpPower"
-      V = "JumpPower"
-      C = H[x[1]]
-      M = C.JumpPower
-      J.JumpPower = M
-      return __S[6404831]()
-    else
-      return __S[6404831]()
-    end
-  end
-
-  __S[6404831] = function()
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  __S[6354232] = function()
     J = C
     V = M
-    return __S[5037380]()
+  else
   end
-
-  return __S[8102745]()
+  if V then
+    C = "Character"
+    M = H[x[2]]
+    V = M.Character
+    M = "Humanoid"
+    J = V.Humanoid
+    Y = "JumpPower"
+    V = "JumpPower"
+    C = H[x[1]]
+    M = C.JumpPower
+    J.JumpPower = M
+  else
+  end
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[1148516] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, C, h, M, f, B
@@ -26851,47 +25453,32 @@ PROTO[987911] = function(G, x, z)
   local S, V, R, U, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[987902] = function()
-    J = H[x[1]]
-    S = J
-    V = "CameraMaxZoomDistance"
-    B = G[1]
-    C = J
-    Y = B
-    if B then
-      h = "math"
-      R = math
-      h = "huge"
-      U = R.huge
-      Y = U
-      return __S[4092512]()
-    else
-      return __S[4092512]()
-    end
+  J = H[x[1]]
+  S = J
+  V = "CameraMaxZoomDistance"
+  B = G[1]
+  C = J
+  Y = B
+  if B then
+    h = "math"
+    R = math
+    h = "huge"
+    U = R.huge
+    Y = U
+  else
   end
-
-  __S[4092512] = function()
+  M = Y
+  J = S
+  if Y then
+  else
+    Y = H[x[2]]
     M = Y
-    J = S
-    if Y then
-      return __S[12491024]()
-    else
-      Y = H[x[2]]
-      M = Y
-      return __S[12491024]()
-    end
   end
-
-  __S[12491024] = function()
-    J = C
-    B = nil
-    J[V] = M
-    V = {}
-    return K(V)
-  end
-
-  return __S[987902]()
+  J = C
+  B = nil
+  J[V] = M
+  V = {}
+  return K(V)
 end
 PROTO[12316640] = function(G, x, z)
   local V, M, B
@@ -27455,35 +26042,25 @@ PROTO[13007977] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[13007310] = function()
+  B = "CleanMemory"
+  V = H[x[1]]
+  J = V.CleanMemory
+  if J then
     B = "CleanMemory"
     V = H[x[1]]
     J = V.CleanMemory
-    if J then
-      B = "CleanMemory"
-      V = H[x[1]]
-      J = V.CleanMemory
-      V = J()
-      return __S[8213797]()
-    else
-      return __S[8213797]()
-    end
+    V = J()
+  else
   end
-
-  __S[8213797] = function()
-    B = "Memory Cleaner"
-    J = H[x[2]]
-    V = "SendNotify"
-    V = J.SendNotify
-    C = 4
-    M = "Garbage collection completed & memory trimmed!"
-    V = J:SendNotify("Memory Cleaner", "Garbage collection completed & memory trimmed!", 4)
-    V = {}
-    return K(V)
-  end
-
-  return __S[13007310]()
+  B = "Memory Cleaner"
+  J = H[x[2]]
+  V = "SendNotify"
+  V = J.SendNotify
+  C = 4
+  M = "Garbage collection completed & memory trimmed!"
+  V = J:SendNotify("Memory Cleaner", "Garbage collection completed & memory trimmed!", 4)
+  V = {}
+  return K(V)
 end
 PROTO[3102433] = function(G, x, z)
   local V, M, B
@@ -27502,56 +26079,29 @@ PROTO[15640023] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, C, o, N, h, M, f, B
   local J
   local __S = {}
-
-  __S[15639283] = function()
-    C = "Webhook"
-    M = H[x[1]]
-    B = M.Webhook
+  C = "Webhook"
+  M = H[x[1]]
+  B = M.Webhook
+  V = B
+  if B then
+    C = H[x[1]]
+    Y = "Webhook"
+    M = C.Webhook
+    C = ""
+    B = M ~= ""
+    V = B
+  else
+  end
+  if V then
+    M = "PostWebhook"
+    B = I.PostWebhook
     V = B
     if B then
-      C = H[x[1]]
-      Y = "Webhook"
-      M = C.Webhook
-      C = ""
-      B = M ~= ""
+      M = "WeeboLogs"
+      B = I.WeeboLogs
       V = B
-      return __S[8445014]()
     else
-      return __S[8445014]()
     end
-  end
-
-  __S[8445014] = function()
-    if V then
-      M = "PostWebhook"
-      B = I.PostWebhook
-      V = B
-      if B then
-        M = "WeeboLogs"
-        B = I.WeeboLogs
-        V = B
-        return __S[10448801]()
-      else
-        return __S[10448801]()
-      end
-    else
-      M = "Please enter a valid Webhook URL first."
-      J = H[x[3]]
-      V = "SendNotify"
-      V = J.SendNotify
-      C = 4
-      B = "Webhook"
-      V = J:SendNotify("Webhook", "Please enter a valid Webhook URL first.", 4)
-      return __S[3414056]()
-    end
-  end
-
-  __S[3414056] = function()
-    V = {}
-    return K(V)
-  end
-
-  __S[10448801] = function()
     if V then
       V = "PostWebhook"
       C = "Webhook"
@@ -27574,13 +26124,8 @@ PROTO[15640023] = function(G, x, z)
       S = { ["Extra"] = "**Status:** Webhook connection is active & working properly!", ["Field2"] = P }
       C = { M("Test Notification", S) }
       V = J(B, K(C))
-      return __S[13922771]()
     else
-      return __S[13922771]()
     end
-  end
-
-  __S[13922771] = function()
     M = "Test webhook dispatched!"
     C = 4
     J = H[x[3]]
@@ -27588,98 +26133,85 @@ PROTO[15640023] = function(G, x, z)
     V = "SendNotify"
     V = J.SendNotify
     V = J:SendNotify("Webhook", "Test webhook dispatched!", 4)
-    return __S[3414056]()
+  else
+    M = "Please enter a valid Webhook URL first."
+    J = H[x[3]]
+    V = "SendNotify"
+    V = J.SendNotify
+    C = 4
+    B = "Webhook"
+    V = J:SendNotify("Webhook", "Please enter a valid Webhook URL first.", 4)
   end
-
-  return __S[15639283]()
+  V = {}
+  return K(V)
 end
 PROTO[10616339] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[10615425] = function()
-    V = H[x[1]]
-    B = "SendDataLog"
-    J = V.SendDataLog
-    if J then
-      B = "Quantum Onyx - Manual Data Log Request"
-      J = H[x[1]]
-      V = "SendDataLog"
-      M = "Triggered manually via UI button."
-      V = J.SendDataLog
-      V = J:SendDataLog("Quantum Onyx - Manual Data Log Request", "Triggered manually via UI button.")
-      return __S[9719074]()
-    else
-      return __S[9719074]()
-    end
+  V = H[x[1]]
+  B = "SendDataLog"
+  J = V.SendDataLog
+  if J then
+    B = "Quantum Onyx - Manual Data Log Request"
+    J = H[x[1]]
+    V = "SendDataLog"
+    M = "Triggered manually via UI button."
+    V = J.SendDataLog
+    V = J:SendDataLog("Quantum Onyx - Manual Data Log Request", "Triggered manually via UI button.")
+  else
   end
-
-  __S[9719074] = function()
-    V = "SendNotify"
-    M = "Data Log webhook sent successfully!"
-    C = 5
-    B = "Data Log"
-    J = H[x[2]]
-    V = J.SendNotify
-    V = J:SendNotify("Data Log", "Data Log webhook sent successfully!", 5)
-    V = {}
-    return K(V)
-  end
-
-  return __S[10615425]()
+  V = "SendNotify"
+  M = "Data Log webhook sent successfully!"
+  C = 5
+  B = "Data Log"
+  J = H[x[2]]
+  V = J.SendNotify
+  V = J:SendNotify("Data Log", "Data Log webhook sent successfully!", 5)
+  V = {}
+  return K(V)
 end
 PROTO[6483571] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[6482002] = function()
-    B = G[1]
-    J = H[x[1]]
-    V = "ESPHalloween"
-    M = B
-    J.ESPHalloween = M
-    J = not B
+  B = G[1]
+  J = H[x[1]]
+  V = "ESPHalloween"
+  M = B
+  J.ESPHalloween = M
+  J = not B
+  if J then
+    V = "ClearESP"
+    J = I.ClearESP
     if J then
+      M = "CursedSnowman"
       V = "ClearESP"
       J = I.ClearESP
-      if J then
-        M = "CursedSnowman"
-        V = "ClearESP"
-        J = I.ClearESP
-        V = J("CursedSnowman")
-        M = "HalloweenPumpkin"
-        V = "ClearESP"
-        J = I.ClearESP
-        V = J("HalloweenPumpkin")
-        M = "HalloweenBossPortal"
-        V = "ClearESP"
-        J = I.ClearESP
-        V = J("HalloweenBossPortal")
-        return __S[6520985]()
-      else
-        return __S[6520985]()
-      end
+      V = J("CursedSnowman")
+      M = "HalloweenPumpkin"
+      V = "ClearESP"
+      J = I.ClearESP
+      V = J("HalloweenPumpkin")
+      M = "HalloweenBossPortal"
+      V = "ClearESP"
+      J = I.ClearESP
+      V = J("HalloweenBossPortal")
     else
-      M = H[x[1]]
-      C = "ESP_CursedSnowman"
-      V = M.ESP_CursedSnowman
-      M = nil
-      J = V == nil
-      if J then
-        J = H[x[1]]
-        M = true
-        V = "ESP_CursedSnowman"
-        J.ESP_CursedSnowman = true
-        return __S[9498193]()
-      else
-        return __S[9498193]()
-      end
     end
-  end
-
-  __S[9498193] = function()
+  else
+    M = H[x[1]]
+    C = "ESP_CursedSnowman"
+    V = M.ESP_CursedSnowman
+    M = nil
+    J = V == nil
+    if J then
+      J = H[x[1]]
+      M = true
+      V = "ESP_CursedSnowman"
+      J.ESP_CursedSnowman = true
+    else
+    end
     M = H[x[1]]
     C = "ESP_Pumpkins"
     V = M.ESP_Pumpkins
@@ -27690,13 +26222,8 @@ PROTO[6483571] = function(G, x, z)
       J = H[x[1]]
       V = "ESP_Pumpkins"
       J.ESP_Pumpkins = true
-      return __S[13697688]()
     else
-      return __S[13697688]()
     end
-  end
-
-  __S[13697688] = function()
     M = H[x[1]]
     C = "ESP_HalloweenBossesPortal"
     V = M.ESP_HalloweenBossesPortal
@@ -27707,78 +26234,43 @@ PROTO[6483571] = function(G, x, z)
       V = "ESP_HalloweenBossesPortal"
       J = H[x[1]]
       J.ESP_HalloweenBossesPortal = true
-      return __S[2908242]()
     else
-      return __S[2908242]()
     end
-  end
-
-  __S[2908242] = function()
     V = "HalloweenESP"
     J = I.HalloweenESP
     if J then
       V = "HalloweenESP"
       J = I.HalloweenESP
       V = J()
-      return __S[9289115]()
     else
-      return __S[9289115]()
     end
   end
-
-  __S[9289115] = function()
-    return __S[1190417]()
-  end
-
-  __S[1190417] = function()
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  __S[6520985] = function()
-    return __S[1190417]()
-  end
-
-  return __S[6482002]()
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[10427877] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[10427569] = function()
-    B = H[x[1]]
+  B = H[x[1]]
+  V = B
+  if B then
+    C = "UpdateSecretTracker"
+    M = H[x[1]]
+    B = M.UpdateSecretTracker
     V = B
-    if B then
-      C = "UpdateSecretTracker"
-      M = H[x[1]]
-      B = M.UpdateSecretTracker
-      V = B
-      return __S[14464524]()
-    else
-      return __S[14464524]()
-    end
+  else
   end
-
-  __S[14464524] = function()
-    if V then
-      V = H[x[1]]
-      B = "UpdateSecretTracker"
-      J = V.UpdateSecretTracker
-      V = J()
-      return __S[1615497]()
-    else
-      return __S[1615497]()
-    end
+  if V then
+    V = H[x[1]]
+    B = "UpdateSecretTracker"
+    J = V.UpdateSecretTracker
+    V = J()
+  else
   end
-
-  __S[1615497] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[10427569]()
+  V = {}
+  return K(V)
 end
 PROTO[1925376] = function(G, x, z)
   local V
@@ -28238,265 +26730,205 @@ PROTO[14071786] = function(G, x, z)
   local O, P, S, m, V, R, d, U, A, E, Y, L, D, C, o, N, h, M, f, B
   local J
   local __S = {}
-
-  __S[14071585] = function()
-    M = "Character"
-    J = nil
-    V = H[x[1]]
-    B = nil
-    J = V.Character
-    M = J
-    V = M
-    if M then
-      S = "FindFirstChild"
-      U = "HumanoidRootPart"
-      S = M.FindFirstChild
-      Y = J
-      S = M:FindFirstChild("HumanoidRootPart")
-      C = S
-      if S then
-        return __S[5974378]()
+  M = "Character"
+  J = nil
+  V = H[x[1]]
+  B = nil
+  J = V.Character
+  M = J
+  V = M
+  if M then
+    S = "FindFirstChild"
+    U = "HumanoidRootPart"
+    S = M.FindFirstChild
+    Y = J
+    S = M:FindFirstChild("HumanoidRootPart")
+    C = S
+    if S then
+    else
+      h = "Head"
+      U = J
+      R = "FindFirstChild"
+      R = M.FindFirstChild
+      R = M:FindFirstChild("Head")
+      S = R
+      if R then
       else
-        h = "Head"
-        U = J
-        R = "FindFirstChild"
-        R = M.FindFirstChild
-        R = M:FindFirstChild("Head")
+        h = "PrimaryPart"
+        R = M.PrimaryPart
         S = R
-        if R then
-          return __S[4567152]()
-        else
-          h = "PrimaryPart"
-          R = M.PrimaryPart
-          S = R
-          return __S[4567152]()
-        end
       end
-    else
-      return __S[8023819]()
+      C = S
+      J = U
     end
-  end
-
-  __S[8023819] = function()
-    C = V
     V = C
-    if C then
-      S = "Position"
-      Y = C.Position
-      V = Y
-      return __S[16368513]()
-    else
-      return __S[16368513]()
-    end
+    J = Y
+  else
   end
-
-  __S[16368513] = function()
-    U = J
-    B = V
-    S = B
-    if B then
-      h = J
-      f = "Parent"
-      A = H[x[2]]
-      P = A.Parent
-      R = P
-      if P then
-        f = "math"
-        o = "Position"
-        A = math
-        f = "floor"
-        P = A.floor
-        N = H[x[2]]
-        O = N.Position
-        m = B - O
-        O = "Magnitude"
-        f = m.Magnitude
-        A = P(f)
-        R = A
-        return __S[14817243]()
-      else
-        return __S[14817243]()
-      end
-    else
-      return __S[9457740]()
-    end
+  C = V
+  V = C
+  if C then
+    S = "Position"
+    Y = C.Position
+    V = Y
+  else
   end
-
-  __S[9457740] = function()
-    J = U
-    f = H[x[3]]
-    P = f
+  U = J
+  B = V
+  S = B
+  if B then
     h = J
-    U = 0
-    A = J
-    Y = S or 0
-    U = J
-    if f then
-      O = H[x[3]]
-      N = "Health"
-      m = O.Health
-      O = 0
-      f = m > 0
-      P = f
-      return __S[4791261]()
-    else
-      return __S[4791261]()
-    end
-  end
-
-  __S[4791261] = function()
-    J = A
+    f = "Parent"
+    A = H[x[2]]
+    P = A.Parent
     R = P
     if P then
       f = "math"
+      o = "Position"
       A = math
       f = "floor"
       P = A.floor
-      O = "Health"
-      m = H[x[3]]
-      f = m.Health
+      N = H[x[2]]
+      O = N.Position
+      m = B - O
+      O = "Magnitude"
+      f = m.Magnitude
       A = P(f)
       R = A
-      return __S[10004540]()
     else
-      return __S[10004540]()
     end
-  end
-
-  __S[10004540] = function()
-    J = h
-    m = H[x[3]]
-    f = J
-    h = 0
-    S = R or 0
-    R = J
-    P = J
-    A = m
-    if m then
-      N = H[x[3]]
-      o = "MaxHealth"
-      O = N.MaxHealth
-      N = 0
-      m = O > 0
-      A = m
-      return __S[1410357]()
-    else
-      return __S[1410357]()
-    end
-  end
-
-  __S[1410357] = function()
-    J = f
-    h = A
-    if A then
-      m = "math"
-      f = math
-      N = "math"
-      m = "max"
-      A = f.max
-      L = "MaxHealth"
-      O = math
-      N = "floor"
-      m = O.floor
-      o = H[x[3]]
-      N = o.MaxHealth
-      O = m(N)
-      m = 1
-      f = A(O, 1)
-      h = f
-      return __S[7166296]()
-    else
-      return __S[7166296]()
-    end
-  end
-
-  __S[7166296] = function()
-    J = P
-    m = 0
-    P = 1
-    U = h or 1
-    h = J
-    f = S > 0
-    A = J
-    P = f
-    if f then
-      O = "string"
-      m = string
-      O = "format"
-      f = m.format
-      O = "\n<font color='rgb(255,80,80)'>[%d/%d HP]</font>"
-      m = f("\n<font color='rgb(255,80,80)'>[%d/%d HP]</font>", S, U)
-      P = m
-      return __S[7848575]()
-    else
-      return __S[7848575]()
-    end
-  end
-
-  __S[7848575] = function()
-    J = A
-    A = ""
-    L = "R"
-    R = P or ""
-    A = "string"
-    P = string
-    A = "format"
-    O = "math"
-    h = P.format
-    m = math
-    O = "floor"
-    A = "<b><font color='rgb(%d,%d,%d)'>[Boss] %s</font></b>%s\n<font color='rgb(220,220,220)'>%d studs</font>"
-    f = m.floor
-    o = H[x[4]]
-    N = o.R
-    o = 255
-    E = "G"
-    O = N * 255
-    N = "math"
-    m = f(O)
-    O = math
-    N = "floor"
-    f = O.floor
-    D = "B"
-    L = H[x[4]]
-    o = L.G
-    L = 255
-    N = o * 255
-    o = "math"
-    O = f(N)
-    N = math
-    o = "floor"
-    f = N.floor
-    E = H[x[4]]
-    L = E.B
-    E = 255
-    o = L * 255
-    N = f(o)
-    f = H[x[5]]
-    P = { h("<b><font color='rgb(%d,%d,%d)'>[Boss] %s</font></b>%s\n<font color='rgb(220,220,220)'>%d studs</font>", m, O, N, f, R, Y) }
-    V = { K(P) }
-    return K(V)
-  end
-
-  __S[14817243] = function()
     J = h
     S = R
-    return __S[9457740]()
+  else
   end
-
-  __S[4567152] = function()
-    C = S
-    J = U
-    return __S[5974378]()
+  J = U
+  f = H[x[3]]
+  P = f
+  h = J
+  U = 0
+  A = J
+  Y = S or 0
+  U = J
+  if f then
+    O = H[x[3]]
+    N = "Health"
+    m = O.Health
+    O = 0
+    f = m > 0
+    P = f
+  else
   end
-
-  __S[5974378] = function()
-    V = C
-    J = Y
-    return __S[8023819]()
+  J = A
+  R = P
+  if P then
+    f = "math"
+    A = math
+    f = "floor"
+    P = A.floor
+    O = "Health"
+    m = H[x[3]]
+    f = m.Health
+    A = P(f)
+    R = A
+  else
   end
-
-  return __S[14071585]()
+  J = h
+  m = H[x[3]]
+  f = J
+  h = 0
+  S = R or 0
+  R = J
+  P = J
+  A = m
+  if m then
+    N = H[x[3]]
+    o = "MaxHealth"
+    O = N.MaxHealth
+    N = 0
+    m = O > 0
+    A = m
+  else
+  end
+  J = f
+  h = A
+  if A then
+    m = "math"
+    f = math
+    N = "math"
+    m = "max"
+    A = f.max
+    L = "MaxHealth"
+    O = math
+    N = "floor"
+    m = O.floor
+    o = H[x[3]]
+    N = o.MaxHealth
+    O = m(N)
+    m = 1
+    f = A(O, 1)
+    h = f
+  else
+  end
+  J = P
+  m = 0
+  P = 1
+  U = h or 1
+  h = J
+  f = S > 0
+  A = J
+  P = f
+  if f then
+    O = "string"
+    m = string
+    O = "format"
+    f = m.format
+    O = "\n<font color='rgb(255,80,80)'>[%d/%d HP]</font>"
+    m = f("\n<font color='rgb(255,80,80)'>[%d/%d HP]</font>", S, U)
+    P = m
+  else
+  end
+  J = A
+  A = ""
+  L = "R"
+  R = P or ""
+  A = "string"
+  P = string
+  A = "format"
+  O = "math"
+  h = P.format
+  m = math
+  O = "floor"
+  A = "<b><font color='rgb(%d,%d,%d)'>[Boss] %s</font></b>%s\n<font color='rgb(220,220,220)'>%d studs</font>"
+  f = m.floor
+  o = H[x[4]]
+  N = o.R
+  o = 255
+  E = "G"
+  O = N * 255
+  N = "math"
+  m = f(O)
+  O = math
+  N = "floor"
+  f = O.floor
+  D = "B"
+  L = H[x[4]]
+  o = L.G
+  L = 255
+  N = o * 255
+  o = "math"
+  O = f(N)
+  N = math
+  o = "floor"
+  f = N.floor
+  E = H[x[4]]
+  L = E.B
+  E = 255
+  o = L * 255
+  N = f(o)
+  f = H[x[5]]
+  P = { h("<b><font color='rgb(%d,%d,%d)'>[Boss] %s</font></b>%s\n<font color='rgb(220,220,220)'>%d studs</font>", m, O, N, f, R, Y) }
+  V = { K(P) }
+  return K(V)
 end
 PROTO[15076130] = function(G, x, z)
   local V
@@ -28781,108 +27213,73 @@ PROTO[15266091] = function(G, x, z)
   local P, S, m, V, R, U, A, Y, C, h, M, f, B
   local J
   local __S = {}
-
-  __S[15264163] = function()
-    B = G[1]
-    V = B
-    if B then
-      S = "Winners"
-      Y = B.Winners
-      C = J
+  B = G[1]
+  V = B
+  if B then
+    S = "Winners"
+    Y = B.Winners
+    C = J
+    M = Y
+    if Y then
+      U = "Winners"
+      S = B.Winners
+      U = 1
+      Y = S[1]
       M = Y
-      if Y then
-        U = "Winners"
-        S = B.Winners
-        U = 1
-        Y = S[1]
-        M = Y
-        return __S[9837628]()
-      else
-        return __S[9837628]()
-      end
     else
-      return __S[9558816]()
     end
-  end
-
-  __S[9558816] = function()
-    if V then
-      M = "SendWebhookRolledFruit"
-      V = H[x[1]]
-      J = V.SendWebhookRolledFruit
-      if J then
-        M = "Winners"
-        V = B.Winners
-        M = 1
-        S = "ItemType"
-        J = V[1]
-        M = J
-        Y = M.ItemType
-        S = "Fruit"
-        C = Y == "Fruit"
-        V = C
-        if C then
-          Y = "DisplayName"
-          C = M.DisplayName
-          V = C
-          return __S[12730387]()
-        else
-          return __S[12730387]()
-        end
-      else
-        return __S[10047093]()
-      end
-    else
-      return __S[11837968]()
-    end
-  end
-
-  __S[11837968] = function()
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  __S[10047093] = function()
-    return __S[11837968]()
-  end
-
-  __S[12730387] = function()
-    if V then
-      A = "**Fruit:** "
-      V = "PostWebhook"
-      U = "Rolled Fruit"
-      m = "DisplayName"
-      S = "Webhook"
-      h = "Extra"
-      J = I.PostWebhook
-      Y = H[x[1]]
-      C = Y.Webhook
-      S = "WeeboLogs"
-      Y = I.WeeboLogs
-      f = M.DisplayName
-      P = "**Fruit:** " .. f
-      R = { ["Extra"] = P }
-      S = { Y("Rolled Fruit", R) }
-      V = J(C, K(S))
-      return __S[8388516]()
-    else
-      return __S[8388516]()
-    end
-  end
-
-  __S[8388516] = function()
-    M = nil
-    return __S[10047093]()
-  end
-
-  __S[9837628] = function()
     J = C
     V = M
-    return __S[9558816]()
+  else
   end
-
-  return __S[15264163]()
+  if V then
+    M = "SendWebhookRolledFruit"
+    V = H[x[1]]
+    J = V.SendWebhookRolledFruit
+    if J then
+      M = "Winners"
+      V = B.Winners
+      M = 1
+      S = "ItemType"
+      J = V[1]
+      M = J
+      Y = M.ItemType
+      S = "Fruit"
+      C = Y == "Fruit"
+      V = C
+      if C then
+        Y = "DisplayName"
+        C = M.DisplayName
+        V = C
+      else
+      end
+      if V then
+        A = "**Fruit:** "
+        V = "PostWebhook"
+        U = "Rolled Fruit"
+        m = "DisplayName"
+        S = "Webhook"
+        h = "Extra"
+        J = I.PostWebhook
+        Y = H[x[1]]
+        C = Y.Webhook
+        S = "WeeboLogs"
+        Y = I.WeeboLogs
+        f = M.DisplayName
+        P = "**Fruit:** " .. f
+        R = { ["Extra"] = P }
+        S = { Y("Rolled Fruit", R) }
+        V = J(C, K(S))
+      else
+      end
+      M = nil
+    else
+    end
+  else
+  end
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[5871207] = function(G, x, z)
   local TD = {}
@@ -35199,780 +33596,715 @@ PROTO[1839109] = function(G, x, z)
   local O, P, Q, JD, S, e, m, V, R, zD, u, p, d, i, cD, U, A, E, Y, ID, W, L, q, D, C, o, N, h, Z, xD, M, f, B, KD, GD
   local J
   local __S = {}
-
-  __S[1838806] = function()
-    S = "Functions"
-    J = H[x[1]]
-    Y = H[x[1]]
-    V = "Functions"
-    C = Y.Functions
+  S = "Functions"
+  J = H[x[1]]
+  Y = H[x[1]]
+  V = "Functions"
+  C = Y.Functions
+  B = C
+  M = J
+  if C then
+  else
+    C = {}
     B = C
-    M = J
-    if C then
-      return __S[7826749]()
-    else
-      C = {}
-      B = C
-      return __S[7826749]()
-    end
   end
-
-  __S[7826749] = function()
-    J = M
-    J[V] = B
-    S = "FunctionList"
-    V = "FunctionList"
-    J = H[x[1]]
-    Y = H[x[1]]
-    C = Y.FunctionList
-    M = J
+  J = M
+  J[V] = B
+  S = "FunctionList"
+  V = "FunctionList"
+  J = H[x[1]]
+  Y = H[x[1]]
+  C = Y.FunctionList
+  M = J
+  B = C
+  if C then
+  else
+    C = {}
     B = C
-    if C then
-      return __S[13073938]()
-    else
-      C = {}
-      B = C
-      return __S[13073938]()
-    end
   end
-
-  __S[13073938] = function()
-    J = M
-    GD = "Sea1/Fountain/Fountain Pipe Repair"
-    J[V] = B
-    J = H[x[1]]
-    S = "ActiveFunction"
-    R = "AutoSoulReaper"
-    V = "ActiveFunction"
-    Q = "Sea1/Frozen Village/Breaking the Ice"
-    m = "AutoBerrySafe"
-    M = J
-    Y = H[x[1]]
-    h = "AutoTaskEliteHunter"
-    C = Y.ActiveFunction
-    Y = nil
-    B = C or nil
-    C = "FunctionList"
-    f = "Tweenfruit"
-    A = "AutoCollectPumpkin"
-    J.ActiveFunction = B
-    M = "Functions"
-    B = H[x[1]]
-    V = B.Functions
-    B = y()
-    H[B] = V
-    M = H[x[1]]
-    V = M.FunctionList
-    ID = "Sea1/Prison/Don Megalo"
-    o = "pcall"
-    M = y()
-    H[M] = V
-    C = y()
-    JD = "Sea1/Colosseum/King's Apprentice"
-    V = 0.25
-    U = "AutoFarmPirateRaid"
-    H[C] = 0.25
-    V = {}
-    Y = y()
-    S = "AutoFactoryRaid"
-    P = "AutoTrickOrTreat"
-    H[Y] = V
-    V = { "AutoFactoryRaid", "AutoFarmPirateRaid", "AutoSoulReaper", "AutoTaskEliteHunter", "AutoTrickOrTreat", "AutoCollectPumpkin", "Tweenfruit", "AutoBerrySafe" }
-    cD = "Sea1/Underwater City/Fishman Karate"
-    S = y()
-    R = "IsMultiFunction"
-    H[S] = V
-    A = r(14979919, { x[4], x[8], x[5], x[9] })
-    U = H[x[1]]
-    V = T(2586887, { S })
-    U.IsMultiFunction = V
-    V = nil
-    R = y()
-    N = 643.832
-    U = y()
-    H[U] = nil
-    V = g(8500148, { x[2], x[3], x[4], U, x[1], x[5], x[6] })
-    H[R] = V
-    V = g(14884381, { Y, B, x[2], x[1], x[7], M, C, R })
-    P = "AutoTaskEliteHunter"
-    q = "Windmill Maintenance"
-    h = V
-    f = H[x[3]]
-    V = h("AutoTaskEliteHunter", A, f)
-    A = s(11584574, { x[2], x[5], x[1], x[9] })
-    P = "AutoFarmBones"
-    f = H[x[3]]
-    V = h("AutoFarmBones", A, f)
-    A = T(9152774, { x[2], x[5], x[10], x[9] })
-    e = "Sea1/Magma Village/Evil Slimes"
-    f = true
-    P = "AutoFarmBoss"
-    V = h("AutoFarmBoss", A, true)
-    P = "AutoKillAllBosses"
-    A = s(7714100, { x[3], x[11], x[6], x[12], x[10], x[5], x[1], x[2], x[13], x[8], x[9] })
-    f = true
-    V = h("AutoKillAllBosses", A, true)
-    f = true
-    d = "Sea1/Desert/Archaeologist's Tablet"
-    P = "TeleportToIsland"
-    A = g(10374546, { x[1], x[2], x[14], x[7] })
-    V = h("TeleportToIsland", A, true)
-    P = "TPtoNPC"
-    xD = "Sea1/Jungle/Zipline Repair"
-    A = r(5440885, { x[2], x[7] })
-    f = true
-    V = h("TPtoNPC", A, true)
-    P = "TeleporttoPlayer"
-    A = s(4635399, { x[2], x[4], x[15], x[13], x[7] })
-    f = true
-    V = h("TeleporttoPlayer", A, true)
-    A = g(5041680, { x[5], x[4], x[2], x[3], x[13], x[7], x[16], x[9] })
-    f = true
-    P = "AutoFarm"
-    V = h("AutoFarm", A, true)
-    A = y()
-    P = y()
-    f = "AutoFarmPrince"
-    V = 0
-    i = "Sea1/Prison/Escape from Alcatraz"
-    m = s(5595564, { x[2], x[5], x[13], x[7], x[9], P, x[8], A, x[1] })
-    Z = "Sea1/Desert/Prickly Harvest"
-    H[P] = 0
-    V = ""
-    H[A] = ""
-    O = H[x[3]]
-    V = h("AutoFarmPrince", m, O)
-    f = "AutoTeleportMirage"
-    O = H[x[3]]
-    m = b(5769373, { x[2], x[17], x[7] })
-    V = h("AutoTeleportMirage", m, O)
-    f = "AutoTeleportPrehistoric"
-    O = H[x[3]]
-    m = b(13464004, { x[2], x[17], x[7] })
-    V = h("AutoTeleportPrehistoric", m, O)
-    m = b(2146491, { x[2], x[17], x[7] })
-    f = "AutoTeleportKitsune"
-    O = H[x[3]]
-    V = h("AutoTeleportKitsune", m, O)
-    f = "AutoDoughKing"
-    O = H[x[3]]
-    m = r(15799834, { x[5], x[13], x[7], x[9], x[2], x[8], x[4], B, P, A, x[1] })
-    V = h("AutoDoughKing", m, O)
-    f = "AutoTyrantOfTheSkies"
-    O = H[x[3]]
-    m = g(639548, { x[5], x[1], x[9], x[4], x[7] })
-    V = h("AutoTyrantOfTheSkies", m, O)
-    O = true
-    m = t(16404786, { x[2], x[12], x[18], x[6], x[3], x[5], x[9] })
-    f = "AutoMaterial"
-    V = h("AutoMaterial", m, true)
-    O = H[x[12]]
-    m = r(10634388, { x[12], x[10], x[8], x[19], x[5], x[13], x[7], x[9] })
-    f = "AutoSecondSea"
-    D = "Name"
-    V = h("AutoSecondSea", m, O)
-    m = "CFrame"
-    f = CFrame
-    m = "new"
-    V = f.new
-    m = -339.798
-    O = 331.861
-    f = V(m, 331.861, 643.832)
-    m = y()
-    H[m] = f
-    f = "AutoThirdSea"
-    O = t(16736691, { x[10], x[8], x[5], x[1], x[13], x[17], m, x[7], x[9] })
-    N = H[x[6]]
-    V = h("AutoThirdSea", O, N)
-    N = H[x[3]]
-    f = "AutoTushita"
-    O = s(16527511, { x[5], x[8], x[9], x[7], x[4], B })
-    V = h("AutoTushita", O, N)
-    O = s(1269901, { x[5], x[8], x[4], x[9], x[20], x[19], x[13], x[7] })
-    N = H[x[3]]
-    f = "AutoYama"
-    V = h("AutoYama", O, N)
-    N = H[x[6]]
-    f = "AutoRengoku"
-    O = t(705998, { x[5], x[9], x[13], x[7] })
-    V = h("AutoRengoku", O, N)
-    V = 0
-    W = "Address"
-    f = y()
-    p = "Sea1/Desert/Rescue Hasan"
-    u = "Sea1/Pirate Village/Windmill Maintenance"
-    H[f] = 0
-    O = y()
-    V = nil
-    N = y()
-    H[O] = nil
-    V = 0
-    L = r(2693946, { x[21], N })
-    H[N] = 0
-    V = pcall
-    o = V(L)
-    V = s(6002743, { x[13], x[5], x[21] })
-    L = y()
-    o = y()
-    E = { ["Name"] = "Windmill Maintenance", ["Address"] = "Sea1/Pirate Village/Windmill Maintenance" }
-    H[o] = V
-    V = T(5649873, { O, f, x[21], x[1] })
-    W = "Archaeologist's Tablet"
-    u = "Address"
-    q = "Name"
-    D = { ["Name"] = "Archaeologist's Tablet", ["Address"] = "Sea1/Desert/Archaeologist's Tablet" }
-    d = "Address"
-    H[L] = V
-    u = "Rescue Hasan"
-    W = "Name"
-    q = { ["Name"] = "Rescue Hasan", ["Address"] = "Sea1/Desert/Rescue Hasan" }
-    d = "Prickly Harvest"
-    p = "Address"
-    u = "Name"
-    W = { ["Name"] = "Prickly Harvest", ["Address"] = "Sea1/Desert/Prickly Harvest" }
-    Z = "Address"
-    d = "Name"
-    p = "Breaking the Ice"
-    u = { ["Name"] = "Breaking the Ice", ["Address"] = "Sea1/Frozen Village/Breaking the Ice" }
-    Z = "Evil Slimes"
-    Q = "Address"
-    p = "Name"
-    d = { ["Name"] = "Evil Slimes", ["Address"] = "Sea1/Magma Village/Evil Slimes" }
-    Q = "Zipline Repair"
-    Z = "Name"
-    e = "Address"
-    p = { ["Name"] = "Zipline Repair", ["Address"] = "Sea1/Jungle/Zipline Repair" }
-    Q = "Name"
-    e = "Don Megalo"
-    xD = "Address"
-    Z = { ["Name"] = "Don Megalo", ["Address"] = "Sea1/Prison/Don Megalo" }
-    ID = "Address"
-    xD = "Escape from Alcatraz"
-    e = "Name"
-    Q = { ["Name"] = "Escape from Alcatraz", ["Address"] = "Sea1/Prison/Escape from Alcatraz" }
-    ID = "Fishman Karate"
-    i = "Address"
-    xD = "Name"
-    e = { ["Name"] = "Fishman Karate", ["Address"] = "Sea1/Underwater City/Fishman Karate" }
-    ID = "Name"
-    i = "Fountain Pipe Repair"
-    cD = "Address"
-    xD = { ["Name"] = "Fountain Pipe Repair", ["Address"] = "Sea1/Fountain/Fountain Pipe Repair" }
-    cD = "King's Apprentice"
-    GD = "Address"
-    i = "Name"
-    ID = { ["Name"] = "King's Apprentice", ["Address"] = "Sea1/Colosseum/King's Apprentice" }
-    V = { E, D, q, W, u, d, p, Z, Q, e, xD, ID }
-    E = y()
-    H[E] = V
-    V = t(9913278, { L, E, x[1] })
-    q = "UpdateSecretTracker"
-    D = V
-    V = H[x[1]]
-    W = D
-    V.UpdateSecretTracker = W
-    d = true
-    V = H[x[22]]
-    W = s(7686163, { x[1] })
-    q = V(W)
-    q = "AutoCompleteSecretQuests"
-    u = H[x[12]]
-    W = s(12701935, { x[12], L, x[13], x[21], x[17], x[5], x[7], o, x[9], N, x[23], x[1] })
-    V = h("AutoCompleteSecretQuests", W, u)
-    u = H[x[12]]
-    q = "AutoUnlockSaber"
-    W = g(16685585, { x[24], x[17], x[7], x[8], x[5], x[13], x[9] })
-    V = h("AutoUnlockSaber", W, u)
-    q = "AutoBartiloQuest"
-    W = r(12623309, { x[10], x[8], x[13], x[5], x[9], x[7], x[1], x[19], x[4] })
-    u = H[x[6]]
-    V = h("AutoBartiloQuest", W, u)
-    V = 0
-    q = y()
-    H[q] = 0
-    u = g(913043, { x[4], x[2], q, x[1], x[5], x[13], x[7] })
-    W = "AutoChest"
-    V = h("AutoChest", u, true)
-    d = H[x[6]]
-    u = b(4440102, { x[5], x[9] })
-    p = J
-    W = "AutoFactoryRaid"
-    V = h("AutoFactoryRaid", u, d)
-    W = "AutoFarmPirateRaid"
-    d = H[x[3]]
-    u = g(11534303, { x[17], x[9] })
-    V = h("AutoFarmPirateRaid", u, d)
-    u = b(6346490, { x[5], x[9], x[7] })
-    W = "AutoSoulReaper"
-    d = H[x[3]]
-    V = h("AutoSoulReaper", u, d)
-    d = H[x[12]]
-    W = "AutoGreybeard"
-    u = T(9859848, { x[5], x[9] })
-    V = h("AutoGreybeard", u, d)
-    u = r(3501323, { x[5], x[9], x[7] })
-    W = "AutoDarkbeard"
-    d = H[x[6]]
-    V = h("AutoDarkbeard", u, d)
-    d = H[x[6]]
-    u = t(1335478, { x[5], x[9] })
-    W = "AutoCursedCaptain"
-    V = h("AutoCursedCaptain", u, d)
-    d = H[x[3]]
-    u = s(14674356, { x[5], x[9], x[7] })
-    W = "AutoRipIndra"
-    V = h("AutoRipIndra", u, d)
-    u = T(1101477, { x[23], x[13], x[25], x[12], x[5], x[6], x[3], x[7], x[2], x[21], x[1] })
-    d = true
-    W = "AutoFarmObservation"
-    V = h("AutoFarmObservation", u, true)
-    d = H[x[3]]
-    W = "DummyTraining"
-    u = T(12952325, { x[13], x[8], x[5], x[9] })
-    V = h("DummyTraining", u, d)
-    W = "AutoStartRaceV2"
-    u = g(11998821, { x[24], x[8], x[13], x[7], x[5], x[17], x[9], x[1] })
-    d = H[x[6]]
-    V = h("AutoStartRaceV2", u, d)
-    u = T(15355581, { x[24], x[8], x[13], x[7], B, x[5], x[9], x[1], x[15], x[17], x[26], x[27], x[2] })
-    d = H[x[6]]
-    W = "AutoStartRaceV3"
-    V = h("AutoStartRaceV3", u, d)
-    W = "AutoRaidFull"
-    Z = H[x[6]]
-    u = t(15526066, { x[2], x[28], x[1], x[13], x[17], x[4], x[29], x[9], x[7], x[5], x[6], x[30], x[19], x[3], x[8] })
+  J = M
+  GD = "Sea1/Fountain/Fountain Pipe Repair"
+  J[V] = B
+  J = H[x[1]]
+  S = "ActiveFunction"
+  R = "AutoSoulReaper"
+  V = "ActiveFunction"
+  Q = "Sea1/Frozen Village/Breaking the Ice"
+  m = "AutoBerrySafe"
+  M = J
+  Y = H[x[1]]
+  h = "AutoTaskEliteHunter"
+  C = Y.ActiveFunction
+  Y = nil
+  B = C or nil
+  C = "FunctionList"
+  f = "Tweenfruit"
+  A = "AutoCollectPumpkin"
+  J.ActiveFunction = B
+  M = "Functions"
+  B = H[x[1]]
+  V = B.Functions
+  B = y()
+  H[B] = V
+  M = H[x[1]]
+  V = M.FunctionList
+  ID = "Sea1/Prison/Don Megalo"
+  o = "pcall"
+  M = y()
+  H[M] = V
+  C = y()
+  JD = "Sea1/Colosseum/King's Apprentice"
+  V = 0.25
+  U = "AutoFarmPirateRaid"
+  H[C] = 0.25
+  V = {}
+  Y = y()
+  S = "AutoFactoryRaid"
+  P = "AutoTrickOrTreat"
+  H[Y] = V
+  V = { "AutoFactoryRaid", "AutoFarmPirateRaid", "AutoSoulReaper", "AutoTaskEliteHunter", "AutoTrickOrTreat", "AutoCollectPumpkin", "Tweenfruit", "AutoBerrySafe" }
+  cD = "Sea1/Underwater City/Fishman Karate"
+  S = y()
+  R = "IsMultiFunction"
+  H[S] = V
+  A = r(14979919, { x[4], x[8], x[5], x[9] })
+  U = H[x[1]]
+  V = T(2586887, { S })
+  U.IsMultiFunction = V
+  V = nil
+  R = y()
+  N = 643.832
+  U = y()
+  H[U] = nil
+  V = g(8500148, { x[2], x[3], x[4], U, x[1], x[5], x[6] })
+  H[R] = V
+  V = g(14884381, { Y, B, x[2], x[1], x[7], M, C, R })
+  P = "AutoTaskEliteHunter"
+  q = "Windmill Maintenance"
+  h = V
+  f = H[x[3]]
+  V = h("AutoTaskEliteHunter", A, f)
+  A = s(11584574, { x[2], x[5], x[1], x[9] })
+  P = "AutoFarmBones"
+  f = H[x[3]]
+  V = h("AutoFarmBones", A, f)
+  A = T(9152774, { x[2], x[5], x[10], x[9] })
+  e = "Sea1/Magma Village/Evil Slimes"
+  f = true
+  P = "AutoFarmBoss"
+  V = h("AutoFarmBoss", A, true)
+  P = "AutoKillAllBosses"
+  A = s(7714100, { x[3], x[11], x[6], x[12], x[10], x[5], x[1], x[2], x[13], x[8], x[9] })
+  f = true
+  V = h("AutoKillAllBosses", A, true)
+  f = true
+  d = "Sea1/Desert/Archaeologist's Tablet"
+  P = "TeleportToIsland"
+  A = g(10374546, { x[1], x[2], x[14], x[7] })
+  V = h("TeleportToIsland", A, true)
+  P = "TPtoNPC"
+  xD = "Sea1/Jungle/Zipline Repair"
+  A = r(5440885, { x[2], x[7] })
+  f = true
+  V = h("TPtoNPC", A, true)
+  P = "TeleporttoPlayer"
+  A = s(4635399, { x[2], x[4], x[15], x[13], x[7] })
+  f = true
+  V = h("TeleporttoPlayer", A, true)
+  A = g(5041680, { x[5], x[4], x[2], x[3], x[13], x[7], x[16], x[9] })
+  f = true
+  P = "AutoFarm"
+  V = h("AutoFarm", A, true)
+  A = y()
+  P = y()
+  f = "AutoFarmPrince"
+  V = 0
+  i = "Sea1/Prison/Escape from Alcatraz"
+  m = s(5595564, { x[2], x[5], x[13], x[7], x[9], P, x[8], A, x[1] })
+  Z = "Sea1/Desert/Prickly Harvest"
+  H[P] = 0
+  V = ""
+  H[A] = ""
+  O = H[x[3]]
+  V = h("AutoFarmPrince", m, O)
+  f = "AutoTeleportMirage"
+  O = H[x[3]]
+  m = b(5769373, { x[2], x[17], x[7] })
+  V = h("AutoTeleportMirage", m, O)
+  f = "AutoTeleportPrehistoric"
+  O = H[x[3]]
+  m = b(13464004, { x[2], x[17], x[7] })
+  V = h("AutoTeleportPrehistoric", m, O)
+  m = b(2146491, { x[2], x[17], x[7] })
+  f = "AutoTeleportKitsune"
+  O = H[x[3]]
+  V = h("AutoTeleportKitsune", m, O)
+  f = "AutoDoughKing"
+  O = H[x[3]]
+  m = r(15799834, { x[5], x[13], x[7], x[9], x[2], x[8], x[4], B, P, A, x[1] })
+  V = h("AutoDoughKing", m, O)
+  f = "AutoTyrantOfTheSkies"
+  O = H[x[3]]
+  m = g(639548, { x[5], x[1], x[9], x[4], x[7] })
+  V = h("AutoTyrantOfTheSkies", m, O)
+  O = true
+  m = t(16404786, { x[2], x[12], x[18], x[6], x[3], x[5], x[9] })
+  f = "AutoMaterial"
+  V = h("AutoMaterial", m, true)
+  O = H[x[12]]
+  m = r(10634388, { x[12], x[10], x[8], x[19], x[5], x[13], x[7], x[9] })
+  f = "AutoSecondSea"
+  D = "Name"
+  V = h("AutoSecondSea", m, O)
+  m = "CFrame"
+  f = CFrame
+  m = "new"
+  V = f.new
+  m = -339.798
+  O = 331.861
+  f = V(m, 331.861, 643.832)
+  m = y()
+  H[m] = f
+  f = "AutoThirdSea"
+  O = t(16736691, { x[10], x[8], x[5], x[1], x[13], x[17], m, x[7], x[9] })
+  N = H[x[6]]
+  V = h("AutoThirdSea", O, N)
+  N = H[x[3]]
+  f = "AutoTushita"
+  O = s(16527511, { x[5], x[8], x[9], x[7], x[4], B })
+  V = h("AutoTushita", O, N)
+  O = s(1269901, { x[5], x[8], x[4], x[9], x[20], x[19], x[13], x[7] })
+  N = H[x[3]]
+  f = "AutoYama"
+  V = h("AutoYama", O, N)
+  N = H[x[6]]
+  f = "AutoRengoku"
+  O = t(705998, { x[5], x[9], x[13], x[7] })
+  V = h("AutoRengoku", O, N)
+  V = 0
+  W = "Address"
+  f = y()
+  p = "Sea1/Desert/Rescue Hasan"
+  u = "Sea1/Pirate Village/Windmill Maintenance"
+  H[f] = 0
+  O = y()
+  V = nil
+  N = y()
+  H[O] = nil
+  V = 0
+  L = r(2693946, { x[21], N })
+  H[N] = 0
+  V = pcall
+  o = V(L)
+  V = s(6002743, { x[13], x[5], x[21] })
+  L = y()
+  o = y()
+  E = { ["Name"] = "Windmill Maintenance", ["Address"] = "Sea1/Pirate Village/Windmill Maintenance" }
+  H[o] = V
+  V = T(5649873, { O, f, x[21], x[1] })
+  W = "Archaeologist's Tablet"
+  u = "Address"
+  q = "Name"
+  D = { ["Name"] = "Archaeologist's Tablet", ["Address"] = "Sea1/Desert/Archaeologist's Tablet" }
+  d = "Address"
+  H[L] = V
+  u = "Rescue Hasan"
+  W = "Name"
+  q = { ["Name"] = "Rescue Hasan", ["Address"] = "Sea1/Desert/Rescue Hasan" }
+  d = "Prickly Harvest"
+  p = "Address"
+  u = "Name"
+  W = { ["Name"] = "Prickly Harvest", ["Address"] = "Sea1/Desert/Prickly Harvest" }
+  Z = "Address"
+  d = "Name"
+  p = "Breaking the Ice"
+  u = { ["Name"] = "Breaking the Ice", ["Address"] = "Sea1/Frozen Village/Breaking the Ice" }
+  Z = "Evil Slimes"
+  Q = "Address"
+  p = "Name"
+  d = { ["Name"] = "Evil Slimes", ["Address"] = "Sea1/Magma Village/Evil Slimes" }
+  Q = "Zipline Repair"
+  Z = "Name"
+  e = "Address"
+  p = { ["Name"] = "Zipline Repair", ["Address"] = "Sea1/Jungle/Zipline Repair" }
+  Q = "Name"
+  e = "Don Megalo"
+  xD = "Address"
+  Z = { ["Name"] = "Don Megalo", ["Address"] = "Sea1/Prison/Don Megalo" }
+  ID = "Address"
+  xD = "Escape from Alcatraz"
+  e = "Name"
+  Q = { ["Name"] = "Escape from Alcatraz", ["Address"] = "Sea1/Prison/Escape from Alcatraz" }
+  ID = "Fishman Karate"
+  i = "Address"
+  xD = "Name"
+  e = { ["Name"] = "Fishman Karate", ["Address"] = "Sea1/Underwater City/Fishman Karate" }
+  ID = "Name"
+  i = "Fountain Pipe Repair"
+  cD = "Address"
+  xD = { ["Name"] = "Fountain Pipe Repair", ["Address"] = "Sea1/Fountain/Fountain Pipe Repair" }
+  cD = "King's Apprentice"
+  GD = "Address"
+  i = "Name"
+  ID = { ["Name"] = "King's Apprentice", ["Address"] = "Sea1/Colosseum/King's Apprentice" }
+  V = { E, D, q, W, u, d, p, Z, Q, e, xD, ID }
+  E = y()
+  H[E] = V
+  V = t(9913278, { L, E, x[1] })
+  q = "UpdateSecretTracker"
+  D = V
+  V = H[x[1]]
+  W = D
+  V.UpdateSecretTracker = W
+  d = true
+  V = H[x[22]]
+  W = s(7686163, { x[1] })
+  q = V(W)
+  q = "AutoCompleteSecretQuests"
+  u = H[x[12]]
+  W = s(12701935, { x[12], L, x[13], x[21], x[17], x[5], x[7], o, x[9], N, x[23], x[1] })
+  V = h("AutoCompleteSecretQuests", W, u)
+  u = H[x[12]]
+  q = "AutoUnlockSaber"
+  W = g(16685585, { x[24], x[17], x[7], x[8], x[5], x[13], x[9] })
+  V = h("AutoUnlockSaber", W, u)
+  q = "AutoBartiloQuest"
+  W = r(12623309, { x[10], x[8], x[13], x[5], x[9], x[7], x[1], x[19], x[4] })
+  u = H[x[6]]
+  V = h("AutoBartiloQuest", W, u)
+  V = 0
+  q = y()
+  H[q] = 0
+  u = g(913043, { x[4], x[2], q, x[1], x[5], x[13], x[7] })
+  W = "AutoChest"
+  V = h("AutoChest", u, true)
+  d = H[x[6]]
+  u = b(4440102, { x[5], x[9] })
+  p = J
+  W = "AutoFactoryRaid"
+  V = h("AutoFactoryRaid", u, d)
+  W = "AutoFarmPirateRaid"
+  d = H[x[3]]
+  u = g(11534303, { x[17], x[9] })
+  V = h("AutoFarmPirateRaid", u, d)
+  u = b(6346490, { x[5], x[9], x[7] })
+  W = "AutoSoulReaper"
+  d = H[x[3]]
+  V = h("AutoSoulReaper", u, d)
+  d = H[x[12]]
+  W = "AutoGreybeard"
+  u = T(9859848, { x[5], x[9] })
+  V = h("AutoGreybeard", u, d)
+  u = r(3501323, { x[5], x[9], x[7] })
+  W = "AutoDarkbeard"
+  d = H[x[6]]
+  V = h("AutoDarkbeard", u, d)
+  d = H[x[6]]
+  u = t(1335478, { x[5], x[9] })
+  W = "AutoCursedCaptain"
+  V = h("AutoCursedCaptain", u, d)
+  d = H[x[3]]
+  u = s(14674356, { x[5], x[9], x[7] })
+  W = "AutoRipIndra"
+  V = h("AutoRipIndra", u, d)
+  u = T(1101477, { x[23], x[13], x[25], x[12], x[5], x[6], x[3], x[7], x[2], x[21], x[1] })
+  d = true
+  W = "AutoFarmObservation"
+  V = h("AutoFarmObservation", u, true)
+  d = H[x[3]]
+  W = "DummyTraining"
+  u = T(12952325, { x[13], x[8], x[5], x[9] })
+  V = h("DummyTraining", u, d)
+  W = "AutoStartRaceV2"
+  u = g(11998821, { x[24], x[8], x[13], x[7], x[5], x[17], x[9], x[1] })
+  d = H[x[6]]
+  V = h("AutoStartRaceV2", u, d)
+  u = T(15355581, { x[24], x[8], x[13], x[7], B, x[5], x[9], x[1], x[15], x[17], x[26], x[27], x[2] })
+  d = H[x[6]]
+  W = "AutoStartRaceV3"
+  V = h("AutoStartRaceV3", u, d)
+  W = "AutoRaidFull"
+  Z = H[x[6]]
+  u = t(15526066, { x[2], x[28], x[1], x[13], x[17], x[4], x[29], x[9], x[7], x[5], x[6], x[30], x[19], x[3], x[8] })
+  d = Z
+  if Z then
+  else
+    Z = H[x[3]]
     d = Z
-    if Z then
-      return __S[12651826]()
-    else
-      Z = H[x[3]]
-      d = Z
-      return __S[12651826]()
-    end
   end
-
-  __S[12651826] = function()
-    J = p
-    V = h(W, u, d)
-    u = "AutoDungeonFull"
-    Z = true
-    W = y()
-    V = 0
-    p = true
-    H[W] = 0
-    d = T(2876977, { x[19], x[30], x[17], x[2], W, x[4], x[13], x[7], x[27], x[5], x[9] })
-    V = h("AutoDungeonFull", d, true)
-    u = "AutoUnlockDifficulties"
-    p = true
-    d = g(11164172, { x[19], x[16] })
-    V = h("AutoUnlockDifficulties", d, true, true)
-    p = true
-    d = g(7589181, { x[21] })
-    u = "AutoBuyTrinkets"
-    Z = true
-    V = h("AutoBuyTrinkets", d, true, true)
-    u = "AutoFuseTrinkets"
-    p = true
-    Z = true
-    d = T(15367655, { x[31], x[21] })
-    V = h("AutoFuseTrinkets", d, true, true)
-    GD = -2881
-    d = r(10699857, { x[31], x[21] })
-    Z = true
-    u = "AutoRefineTrinkets"
-    KD = -2582
-    p = true
-    V = h("AutoRefineTrinkets", d, true, true)
-    u = "AutoScrapTrinkets"
-    Z = true
-    p = true
-    d = g(16679975, { x[21] })
-    V = h("AutoScrapTrinkets", d, true, true)
-    d = T(8799438, { x[13], x[21], x[2], x[4], x[7] })
-    p = H[x[3]]
-    u = "AutoOpenColorsTask"
-    cD = 16
-    V = h("AutoOpenColorsTask", d, p)
-    u = "AutoVolcanicEvent"
-    d = r(10150638, { x[19], x[13], x[7], x[5], x[9], x[2], x[8], x[32], x[27] })
-    p = H[x[3]]
-    V = h("AutoVolcanicEvent", d, p)
-    p = H[x[3]]
-    u = "AutoWhiteBelt"
-    d = g(12085807, { x[13], x[16], x[7], x[5], x[9] })
-    V = h("AutoWhiteBelt", d, p)
-    u = "AutoPurpleBelt"
-    d = r(5561287, { x[13], x[16], x[7], B })
-    p = H[x[3]]
-    V = h("AutoPurpleBelt", d, p)
-    p = H[x[3]]
-    u = "AutoCollectBones"
-    d = s(3967776, { x[13], x[17], x[7] })
-    V = h("AutoCollectBones", d, p)
-    d = T(14044648, { x[19], x[7] })
-    p = H[x[3]]
-    u = "AutoCollectEgg"
-    V = h("AutoCollectEgg", d, p)
-    u = y()
-    e = true
-    V = 1
-    p = y()
-    Z = b(16767839, { x[17], x[7], x[4], x[5], x[9], p, u, x[13], x[2], x[8], x[32], x[27] })
-    H[u] = 1
-    d = "tick"
-    V = tick
-    d = V()
-    H[p] = d
-    d = "AutoQuestBlaze"
-    Q = H[x[3]]
-    V = h("AutoQuestBlaze", Z, Q)
-    Q = H[x[3]]
-    Z = g(3958780, { x[17], x[13], x[7], x[5], x[9] })
-    d = "AutoCollectFireFlowers"
-    V = h("AutoCollectFireFlowers", Z, Q)
-    d = "AutoTrainGear"
-    Q = H[x[3]]
-    Z = t(8376222, { x[13], x[24], x[8], x[2], x[5], x[1], x[9] })
-    V = h("AutoTrainGear", Z, Q)
-    Q = H[x[3]]
-    d = "TweenMGear"
-    Z = t(12878935, { x[19], x[7] })
-    V = h("TweenMGear", Z, Q)
-    Q = H[x[6]]
-    d = "AutoGetGhoulRace"
-    Z = b(7309535, { x[13], x[5], x[9], x[8], x[7], x[20] })
-    V = h("AutoGetGhoulRace", Z, Q)
-    Q = H[x[6]]
-    Z = t(3534134, { x[24], x[8], x[19], x[28], x[1], x[13], x[5], x[7], x[30], B, x[9] })
-    d = "AutoGetCyborgRace"
-    zD = 5301
-    V = h("AutoGetCyborgRace", Z, Q)
-    Q = H[x[6]]
-    Z = g(3007165, { x[5], x[9], x[7], x[8], x[30], x[19], x[1] })
-    d = "AutoLawRaid"
-    V = h("AutoLawRaid", Z, Q)
-    Z = s(1857283, { x[33], x[2], x[12], x[6], x[3], x[13], x[7], x[8] })
-    d = "AutoBuyMelee"
-    Q = true
-    V = h("AutoBuyMelee", Z, true)
-    Q = true
-    d = "Auto_Fishing"
-    Z = T(2006172, { x[2], x[5], x[16], x[8], x[31], x[34], x[13], x[14], x[35], x[21], x[17], x[36] })
-    V = h("Auto_Fishing", Z, true)
-    d = y()
-    V = 0
-    Z = "AutoSlap"
-    i = "CFrame"
-    Q = t(414269, { x[13], d })
-    H[d] = 0
-    V = h("AutoSlap", Q, true)
-    xD = true
-    e = true
-    Q = s(14070971, { x[31], x[34], x[37], x[5], x[2], x[8] })
-    Z = "AutoMasterySwords"
-    V = h("AutoMasterySwords", Q, true, true)
-    ID = CFrame
-    V = 0
-    i = "new"
-    Z = 0
-    V = 1
-    Q = 1
-    V = 0
-    xD = ID.new
-    i = -4602
-    e = 0
-    ID = xD(i, 16, (-2881))
-    GD = 16
-    JD = -2250
-    cD = "CFrame"
-    i = CFrame
-    cD = "new"
-    xD = i.new
-    cD = -6126
-    i = xD(cD, 16, JD)
-    GD = "CFrame"
-    cD = CFrame
-    GD = "new"
-    JD = 7
-    xD = cD.new
-    GD = 3911
-    cD = xD(3911, 7, KD)
-    JD = "CFrame"
-    GD = CFrame
-    JD = "new"
-    KD = 11
-    xD = GD.new
-    JD = -426
-    GD = { xD((-426), 11, 5301) }
-    V = { ID, i, cD, K(GD) }
-    ID = "GetRainbowHaki"
-    i = s(5986828, { x[5], x[9], x[13], x[8], x[7] })
-    cD = H[x[3]]
-    xD = V
-    V = h("GetRainbowHaki", i, cD)
-    i = t(15330251, { x[8], x[7], x[5], x[9], x[13] })
-    cD = H[x[3]]
-    ID = "CompleteCitizenQuest"
-    V = h("CompleteCitizenQuest", i, cD)
-    ID = "AutoKenV2"
-    i = g(13937160, { x[8], B, x[5], x[17], x[7] })
-    cD = H[x[3]]
-    V = h("AutoKenV2", i, cD)
-    i = b(5086734, { x[5], x[2], B, x[9], x[17], x[7], x[8] })
-    ID = "AutoDeathStep"
-    cD = H[x[6]]
-    GD = true
-    V = h("AutoDeathStep", i, cD)
-    cD = H[x[6]]
-    ID = "AutoSharkmanKarate"
-    i = T(8451233, { x[5], x[2], B, x[9], x[8], x[7] })
-    V = h("AutoSharkmanKarate", i, cD)
-    cD = H[x[3]]
-    ID = "AutoElectricClaw"
-    i = r(5051418, { x[5], x[2], B, x[9], x[8], x[7] })
-    V = h("AutoElectricClaw", i, cD)
-    ID = "AutoDragonTalon"
-    cD = H[x[3]]
-    i = s(10946449, { x[5], x[2], B, x[9], x[8] })
-    V = h("AutoDragonTalon", i, cD)
-    cD = true
-    i = s(7549136, { x[17], x[30], x[7], x[2], x[5] })
-    ID = "Tweenfruit"
-    V = h("Tweenfruit", i, true)
-    i = "AutoBerrySafe"
-    JD = J
-    ID = y()
-    cD = t(6780819, { x[23], x[17], x[30], ID, x[7], x[22], x[16], x[2], x[1], x[5] })
-    V = nil
-    H[ID] = nil
-    V = h("AutoBerrySafe", cD, true)
-    cD = t(10574112, { x[13], x[38], x[7], x[4], x[2], x[39], x[1], x[40], x[41], x[42], x[5], x[43], x[44], x[27], x[9], x[45] })
-    i = "AutoSail"
-    KD = H[x[6]]
+  J = p
+  V = h(W, u, d)
+  u = "AutoDungeonFull"
+  Z = true
+  W = y()
+  V = 0
+  p = true
+  H[W] = 0
+  d = T(2876977, { x[19], x[30], x[17], x[2], W, x[4], x[13], x[7], x[27], x[5], x[9] })
+  V = h("AutoDungeonFull", d, true)
+  u = "AutoUnlockDifficulties"
+  p = true
+  d = g(11164172, { x[19], x[16] })
+  V = h("AutoUnlockDifficulties", d, true, true)
+  p = true
+  d = g(7589181, { x[21] })
+  u = "AutoBuyTrinkets"
+  Z = true
+  V = h("AutoBuyTrinkets", d, true, true)
+  u = "AutoFuseTrinkets"
+  p = true
+  Z = true
+  d = T(15367655, { x[31], x[21] })
+  V = h("AutoFuseTrinkets", d, true, true)
+  GD = -2881
+  d = r(10699857, { x[31], x[21] })
+  Z = true
+  u = "AutoRefineTrinkets"
+  KD = -2582
+  p = true
+  V = h("AutoRefineTrinkets", d, true, true)
+  u = "AutoScrapTrinkets"
+  Z = true
+  p = true
+  d = g(16679975, { x[21] })
+  V = h("AutoScrapTrinkets", d, true, true)
+  d = T(8799438, { x[13], x[21], x[2], x[4], x[7] })
+  p = H[x[3]]
+  u = "AutoOpenColorsTask"
+  cD = 16
+  V = h("AutoOpenColorsTask", d, p)
+  u = "AutoVolcanicEvent"
+  d = r(10150638, { x[19], x[13], x[7], x[5], x[9], x[2], x[8], x[32], x[27] })
+  p = H[x[3]]
+  V = h("AutoVolcanicEvent", d, p)
+  p = H[x[3]]
+  u = "AutoWhiteBelt"
+  d = g(12085807, { x[13], x[16], x[7], x[5], x[9] })
+  V = h("AutoWhiteBelt", d, p)
+  u = "AutoPurpleBelt"
+  d = r(5561287, { x[13], x[16], x[7], B })
+  p = H[x[3]]
+  V = h("AutoPurpleBelt", d, p)
+  p = H[x[3]]
+  u = "AutoCollectBones"
+  d = s(3967776, { x[13], x[17], x[7] })
+  V = h("AutoCollectBones", d, p)
+  d = T(14044648, { x[19], x[7] })
+  p = H[x[3]]
+  u = "AutoCollectEgg"
+  V = h("AutoCollectEgg", d, p)
+  u = y()
+  e = true
+  V = 1
+  p = y()
+  Z = b(16767839, { x[17], x[7], x[4], x[5], x[9], p, u, x[13], x[2], x[8], x[32], x[27] })
+  H[u] = 1
+  d = "tick"
+  V = tick
+  d = V()
+  H[p] = d
+  d = "AutoQuestBlaze"
+  Q = H[x[3]]
+  V = h("AutoQuestBlaze", Z, Q)
+  Q = H[x[3]]
+  Z = g(3958780, { x[17], x[13], x[7], x[5], x[9] })
+  d = "AutoCollectFireFlowers"
+  V = h("AutoCollectFireFlowers", Z, Q)
+  d = "AutoTrainGear"
+  Q = H[x[3]]
+  Z = t(8376222, { x[13], x[24], x[8], x[2], x[5], x[1], x[9] })
+  V = h("AutoTrainGear", Z, Q)
+  Q = H[x[3]]
+  d = "TweenMGear"
+  Z = t(12878935, { x[19], x[7] })
+  V = h("TweenMGear", Z, Q)
+  Q = H[x[6]]
+  d = "AutoGetGhoulRace"
+  Z = b(7309535, { x[13], x[5], x[9], x[8], x[7], x[20] })
+  V = h("AutoGetGhoulRace", Z, Q)
+  Q = H[x[6]]
+  Z = t(3534134, { x[24], x[8], x[19], x[28], x[1], x[13], x[5], x[7], x[30], B, x[9] })
+  d = "AutoGetCyborgRace"
+  zD = 5301
+  V = h("AutoGetCyborgRace", Z, Q)
+  Q = H[x[6]]
+  Z = g(3007165, { x[5], x[9], x[7], x[8], x[30], x[19], x[1] })
+  d = "AutoLawRaid"
+  V = h("AutoLawRaid", Z, Q)
+  Z = s(1857283, { x[33], x[2], x[12], x[6], x[3], x[13], x[7], x[8] })
+  d = "AutoBuyMelee"
+  Q = true
+  V = h("AutoBuyMelee", Z, true)
+  Q = true
+  d = "Auto_Fishing"
+  Z = T(2006172, { x[2], x[5], x[16], x[8], x[31], x[34], x[13], x[14], x[35], x[21], x[17], x[36] })
+  V = h("Auto_Fishing", Z, true)
+  d = y()
+  V = 0
+  Z = "AutoSlap"
+  i = "CFrame"
+  Q = t(414269, { x[13], d })
+  H[d] = 0
+  V = h("AutoSlap", Q, true)
+  xD = true
+  e = true
+  Q = s(14070971, { x[31], x[34], x[37], x[5], x[2], x[8] })
+  Z = "AutoMasterySwords"
+  V = h("AutoMasterySwords", Q, true, true)
+  ID = CFrame
+  V = 0
+  i = "new"
+  Z = 0
+  V = 1
+  Q = 1
+  V = 0
+  xD = ID.new
+  i = -4602
+  e = 0
+  ID = xD(i, 16, (-2881))
+  GD = 16
+  JD = -2250
+  cD = "CFrame"
+  i = CFrame
+  cD = "new"
+  xD = i.new
+  cD = -6126
+  i = xD(cD, 16, JD)
+  GD = "CFrame"
+  cD = CFrame
+  GD = "new"
+  JD = 7
+  xD = cD.new
+  GD = 3911
+  cD = xD(3911, 7, KD)
+  JD = "CFrame"
+  GD = CFrame
+  JD = "new"
+  KD = 11
+  xD = GD.new
+  JD = -426
+  GD = { xD((-426), 11, 5301) }
+  V = { ID, i, cD, K(GD) }
+  ID = "GetRainbowHaki"
+  i = s(5986828, { x[5], x[9], x[13], x[8], x[7] })
+  cD = H[x[3]]
+  xD = V
+  V = h("GetRainbowHaki", i, cD)
+  i = t(15330251, { x[8], x[7], x[5], x[9], x[13] })
+  cD = H[x[3]]
+  ID = "CompleteCitizenQuest"
+  V = h("CompleteCitizenQuest", i, cD)
+  ID = "AutoKenV2"
+  i = g(13937160, { x[8], B, x[5], x[17], x[7] })
+  cD = H[x[3]]
+  V = h("AutoKenV2", i, cD)
+  i = b(5086734, { x[5], x[2], B, x[9], x[17], x[7], x[8] })
+  ID = "AutoDeathStep"
+  cD = H[x[6]]
+  GD = true
+  V = h("AutoDeathStep", i, cD)
+  cD = H[x[6]]
+  ID = "AutoSharkmanKarate"
+  i = T(8451233, { x[5], x[2], B, x[9], x[8], x[7] })
+  V = h("AutoSharkmanKarate", i, cD)
+  cD = H[x[3]]
+  ID = "AutoElectricClaw"
+  i = r(5051418, { x[5], x[2], B, x[9], x[8], x[7] })
+  V = h("AutoElectricClaw", i, cD)
+  ID = "AutoDragonTalon"
+  cD = H[x[3]]
+  i = s(10946449, { x[5], x[2], B, x[9], x[8] })
+  V = h("AutoDragonTalon", i, cD)
+  cD = true
+  i = s(7549136, { x[17], x[30], x[7], x[2], x[5] })
+  ID = "Tweenfruit"
+  V = h("Tweenfruit", i, true)
+  i = "AutoBerrySafe"
+  JD = J
+  ID = y()
+  cD = t(6780819, { x[23], x[17], x[30], ID, x[7], x[22], x[16], x[2], x[1], x[5] })
+  V = nil
+  H[ID] = nil
+  V = h("AutoBerrySafe", cD, true)
+  cD = t(10574112, { x[13], x[38], x[7], x[4], x[2], x[39], x[1], x[40], x[41], x[42], x[5], x[43], x[44], x[27], x[9], x[45] })
+  i = "AutoSail"
+  KD = H[x[6]]
+  GD = KD
+  if KD then
+  else
+    KD = H[x[3]]
     GD = KD
-    if KD then
-      return __S[7087272]()
-    else
-      KD = H[x[3]]
-      GD = KD
-      return __S[7087272]()
-    end
   end
-
-  __S[7087272] = function()
-    V = h(i, cD, GD)
-    J = JD
-    i = "AutoFindMirageIsland"
-    Z = nil
-    GD = H[x[3]]
-    cD = s(10037267, { x[19], x[38], x[7], x[9] })
-    V = h("AutoFindMirageIsland", cD, GD)
-    W = X(W)
-    E = X(E)
-    i = "AutoFindKitsuneIsland"
-    GD = H[x[3]]
-    cD = T(9193640, { x[19], x[38], x[7], x[42], x[9] })
-    V = h("AutoFindKitsuneIsland", cD, GD)
-    q = X(q)
-    cD = t(1272137, { x[19], x[38], x[7], x[42], x[1], x[9] })
-    GD = H[x[3]]
-    xD = nil
-    i = "AutoFindPrehistoricIsland"
-    R = X(R)
-    V = h("AutoFindPrehistoricIsland", cD, GD)
-    C = X(C)
-    GD = H[x[3]]
-    Y = X(Y)
-    cD = s(1587103, { x[17], x[7] })
-    U = X(U)
-    ID = X(ID)
-    i = "CollectAzure"
-    V = h("CollectAzure", cD, GD)
-    p = X(p)
-    cD = b(11137275, { x[2], x[24], x[46], x[13], x[19], x[7], x[40], x[9], x[38], x[17], x[5], x[4], x[27] })
-    GD = H[x[3]]
-    P = X(P)
-    i = "AutoFinishTrial"
-    V = h("AutoFinishTrial", cD, GD)
-    GD = H[x[3]]
-    cD = r(1929934, { x[13], x[7], x[5] })
-    i = "AutoKillPlayerinTrial"
-    V = h("AutoKillPlayerinTrial", cD, GD)
-    M = X(M)
-    i = "AutoChooseGear"
-    u = X(u)
-    GD = H[x[3]]
-    cD = g(16768054, { x[8] })
-    V = h("AutoChooseGear", cD, GD)
-    cD = b(3522741, { x[9] })
-    O = X(O)
-    GD = true
-    i = "AutoRepairBoat"
-    V = h("AutoRepairBoat", cD, true)
-    GD = H[x[3]]
-    S = X(S)
-    Q = nil
-    o = X(o)
-    e = nil
-    N = X(N)
-    cD = b(195871, { x[19], x[30], x[1], x[7] })
-    i = "AutoTrialDracoTP"
-    V = h("AutoTrialDracoTP", cD, GD)
-    cD = t(5149274, { x[47], x[5], x[13], x[8], x[9], x[20] })
-    GD = H[x[6]]
-    i = "AutoTTK"
-    V = h("AutoTTK", cD, GD)
-    cD = T(7602203, { x[13], x[5], x[9], x[1], x[2], x[7] })
-    GD = true
-    i = "AutoCollectPumpkin"
-    V = h("AutoCollectPumpkin", cD, true)
-    cD = b(11258658, { x[1], x[7], x[25], x[21], x[13], x[5], x[9], x[48], x[8], x[2] })
-    i = "AutoTrickOrTreat"
-    L = X(L)
-    GD = true
-    B = X(B)
-    V = h("AutoTrickOrTreat", cD, true)
-    A = X(A)
-    d = X(d)
-    h = nil
-    V = {}
-    m = X(m)
-    f = X(f)
-    D = nil
-    return K(V)
-  end
-
-  return __S[1838806]()
+  V = h(i, cD, GD)
+  J = JD
+  i = "AutoFindMirageIsland"
+  Z = nil
+  GD = H[x[3]]
+  cD = s(10037267, { x[19], x[38], x[7], x[9] })
+  V = h("AutoFindMirageIsland", cD, GD)
+  W = X(W)
+  E = X(E)
+  i = "AutoFindKitsuneIsland"
+  GD = H[x[3]]
+  cD = T(9193640, { x[19], x[38], x[7], x[42], x[9] })
+  V = h("AutoFindKitsuneIsland", cD, GD)
+  q = X(q)
+  cD = t(1272137, { x[19], x[38], x[7], x[42], x[1], x[9] })
+  GD = H[x[3]]
+  xD = nil
+  i = "AutoFindPrehistoricIsland"
+  R = X(R)
+  V = h("AutoFindPrehistoricIsland", cD, GD)
+  C = X(C)
+  GD = H[x[3]]
+  Y = X(Y)
+  cD = s(1587103, { x[17], x[7] })
+  U = X(U)
+  ID = X(ID)
+  i = "CollectAzure"
+  V = h("CollectAzure", cD, GD)
+  p = X(p)
+  cD = b(11137275, { x[2], x[24], x[46], x[13], x[19], x[7], x[40], x[9], x[38], x[17], x[5], x[4], x[27] })
+  GD = H[x[3]]
+  P = X(P)
+  i = "AutoFinishTrial"
+  V = h("AutoFinishTrial", cD, GD)
+  GD = H[x[3]]
+  cD = r(1929934, { x[13], x[7], x[5] })
+  i = "AutoKillPlayerinTrial"
+  V = h("AutoKillPlayerinTrial", cD, GD)
+  M = X(M)
+  i = "AutoChooseGear"
+  u = X(u)
+  GD = H[x[3]]
+  cD = g(16768054, { x[8] })
+  V = h("AutoChooseGear", cD, GD)
+  cD = b(3522741, { x[9] })
+  O = X(O)
+  GD = true
+  i = "AutoRepairBoat"
+  V = h("AutoRepairBoat", cD, true)
+  GD = H[x[3]]
+  S = X(S)
+  Q = nil
+  o = X(o)
+  e = nil
+  N = X(N)
+  cD = b(195871, { x[19], x[30], x[1], x[7] })
+  i = "AutoTrialDracoTP"
+  V = h("AutoTrialDracoTP", cD, GD)
+  cD = t(5149274, { x[47], x[5], x[13], x[8], x[9], x[20] })
+  GD = H[x[6]]
+  i = "AutoTTK"
+  V = h("AutoTTK", cD, GD)
+  cD = T(7602203, { x[13], x[5], x[9], x[1], x[2], x[7] })
+  GD = true
+  i = "AutoCollectPumpkin"
+  V = h("AutoCollectPumpkin", cD, true)
+  cD = b(11258658, { x[1], x[7], x[25], x[21], x[13], x[5], x[9], x[48], x[8], x[2] })
+  i = "AutoTrickOrTreat"
+  L = X(L)
+  GD = true
+  B = X(B)
+  V = h("AutoTrickOrTreat", cD, true)
+  A = X(A)
+  d = X(d)
+  h = nil
+  V = {}
+  m = X(m)
+  f = X(f)
+  D = nil
+  return K(V)
 end
 PROTO[297450] = function(G, x, z)
   local V, B
   local J
   local __S = {}
-
-  __S[296128] = function()
-    V = "SetupData"
-    B = G[1]
+  V = "SetupData"
+  B = G[1]
+  J = B.SetupData
+  if J then
+    J = "SetupData"
     J = B.SetupData
-    if J then
-      J = "SetupData"
-      J = B.SetupData
-      J = B:SetupData()
-      return __S[15017718]()
-    else
-      return __S[15017718]()
-    end
+    J = B:SetupData()
+  else
   end
-
-  __S[15017718] = function()
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  return __S[296128]()
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[891364] = function(G, x, z)
   local V, B
   local J
   local __S = {}
-
-  __S[891332] = function()
-    B = G[1]
-    V = "LoadFunctions"
+  B = G[1]
+  V = "LoadFunctions"
+  J = B.LoadFunctions
+  if J then
+    J = "LoadFunctions"
     J = B.LoadFunctions
-    if J then
-      J = "LoadFunctions"
-      J = B.LoadFunctions
-      J = B:LoadFunctions()
-      return __S[10477344]()
-    else
-      return __S[10477344]()
-    end
+    J = B:LoadFunctions()
+  else
   end
-
-  __S[10477344] = function()
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  return __S[891332]()
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[4896052] = function(G, x, z)
   local V, B
   local J
   local __S = {}
-
-  __S[4895075] = function()
-    B = G[1]
-    V = "LoadLoops"
+  B = G[1]
+  V = "LoadLoops"
+  J = B.LoadLoops
+  if J then
+    J = "LoadLoops"
     J = B.LoadLoops
-    if J then
-      J = "LoadLoops"
-      J = B.LoadLoops
-      J = B:LoadLoops()
-      return __S[4961019]()
-    else
-      return __S[4961019]()
-    end
+    J = B:LoadLoops()
+  else
   end
-
-  __S[4961019] = function()
-    B = nil
-    V = {}
-    return K(V)
-  end
-
-  return __S[4895075]()
+  B = nil
+  V = {}
+  return K(V)
 end
 PROTO[10914328] = function(G, x, z)
   local S, V, R, U, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[10914209] = function()
-    V = "tick"
-    J = tick
-    V = J()
-    B = G[1]
-    C = V
-    M = { j(2, K(G)) }
+  V = "tick"
+  J = tick
+  V = J()
+  B = G[1]
+  C = V
+  M = { j(2, K(G)) }
+  V = H[x[1]]
+  J = V[B]
+  Y = J
+  if Y then
     V = H[x[1]]
-    J = V[B]
-    Y = J
-    if Y then
-      V = H[x[1]]
-      J = Y(V, K(M))
-      return __S[6475801]()
-    else
-      return __S[6475801]()
-    end
+    J = Y(V, K(M))
+  else
   end
-
-  __S[6475801] = function()
-    S = "tick"
-    V = tick
-    S = V()
-    V = "print"
-    J = S - C
-    S = J
-    Y = nil
-    J = print
-    h = "string"
-    R = string
-    C = nil
-    h = "format"
-    U = R.format
-    h = "[Quantum Onyx] %s initialized in %.4fs"
-    R = { U("[Quantum Onyx] %s initialized in %.4fs", B, S) }
-    B = nil
-    V = J(K(R))
-    V = {}
-    S = nil
-    return K(V)
-  end
-
-  return __S[10914209]()
+  S = "tick"
+  V = tick
+  S = V()
+  V = "print"
+  J = S - C
+  S = J
+  Y = nil
+  J = print
+  h = "string"
+  R = string
+  C = nil
+  h = "format"
+  U = R.format
+  h = "[Quantum Onyx] %s initialized in %.4fs"
+  R = { U("[Quantum Onyx] %s initialized in %.4fs", B, S) }
+  B = nil
+  V = J(K(R))
+  V = {}
+  S = nil
+  return K(V)
 end
 PROTO[12476090] = function(G, x, z)
   local V, C, M, B
@@ -36059,60 +34391,44 @@ PROTO[2456083] = function(G, x, z)
   local P, S, V, R, U, A, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[2455652] = function()
-    B = H[x[1]]
-    M = "PlayerGui"
-    V = B.PlayerGui
-    B = "Main"
-    J = V.Main
-    V = "FindFirstChild"
+  B = H[x[1]]
+  M = "PlayerGui"
+  V = B.PlayerGui
+  B = "Main"
+  J = V.Main
+  V = "FindFirstChild"
+  B = "Blackscreen"
+  V = J.FindFirstChild
+  V = J:FindFirstChild("Blackscreen")
+  if V then
+    M = H[x[1]]
+    C = "PlayerGui"
+    B = M.PlayerGui
+    M = "Main"
+    V = B.Main
     B = "Blackscreen"
-    V = J.FindFirstChild
-    V = J:FindFirstChild("Blackscreen")
-    if V then
-      M = H[x[1]]
-      C = "PlayerGui"
-      B = M.PlayerGui
-      M = "Main"
-      V = B.Main
-      B = "Blackscreen"
-      J = V.Blackscreen
-      Y = J
-      M = J
-      S = H[x[2]]
-      V = "Size"
-      C = S
-      if S then
-        R = "UDim2"
-        U = UDim2
-        R = "new"
-        P = 1000
-        h = 0
-        A = 1000
-        S = U.new
-        R = 1000
-        U = S(1000, 0, 1000, 1000)
-        C = U
-        return __S[9706095]()
-      else
-        return __S[9706095]()
-      end
+    J = V.Blackscreen
+    Y = J
+    M = J
+    S = H[x[2]]
+    V = "Size"
+    C = S
+    if S then
+      R = "UDim2"
+      U = UDim2
+      R = "new"
+      P = 1000
+      h = 0
+      A = 1000
+      S = U.new
+      R = 1000
+      U = S(1000, 0, 1000, 1000)
+      C = U
     else
-      return __S[6382617]()
     end
-  end
-
-  __S[6382617] = function()
-    V = {}
-    return K(V)
-  end
-
-  __S[9706095] = function()
     J = Y
     B = C
     if C then
-      return __S[9717109]()
     else
       R = 1000
       U = 0
@@ -36124,17 +34440,13 @@ PROTO[2456083] = function(G, x, z)
       h = 1000
       Y = C(1, 0, 1000, 1000)
       B = Y
-      return __S[9717109]()
     end
-  end
-
-  __S[9717109] = function()
     J = M
     J[V] = B
-    return __S[6382617]()
+  else
   end
-
-  return __S[2455652]()
+  V = {}
+  return K(V)
 end
 PROTO[8595048] = function(G, x, z)
   local V
@@ -36882,35 +35194,30 @@ PROTO[14023956] = function(G, x, z)
   local V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[14023385] = function()
-    B = G[1]
-    J = not B
-    if J then
-      V = {}
-      return K(V)
-    else
-      J = B
-      V = "WaitForChild"
-      M = "Humanoid"
-      V = B.WaitForChild
-      C = 10
-      H[x[1]] = J
-      V = B:WaitForChild("Humanoid", 10)
-      Y = 10
-      C = "HumanoidRootPart"
-      H[x[2]] = V
-      V = {}
-      M = "WaitForChild"
-      M = B.WaitForChild
-      M = B:WaitForChild("HumanoidRootPart", 10)
-      H[x[3]] = M
-      B = nil
-      return K(V)
-    end
+  B = G[1]
+  J = not B
+  if J then
+    V = {}
+    return K(V)
+  else
+    J = B
+    V = "WaitForChild"
+    M = "Humanoid"
+    V = B.WaitForChild
+    C = 10
+    H[x[1]] = J
+    V = B:WaitForChild("Humanoid", 10)
+    Y = 10
+    C = "HumanoidRootPart"
+    H[x[2]] = V
+    V = {}
+    M = "WaitForChild"
+    M = B.WaitForChild
+    M = B:WaitForChild("HumanoidRootPart", 10)
+    H[x[3]] = M
+    B = nil
+    return K(V)
   end
-
-  return __S[14023385]()
 end
 PROTO[16380434] = function(G, x, z)
   local S, V, R, U, Y, C, M, B
@@ -37491,238 +35798,178 @@ PROTO[1038748] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, C, o, N, h, M, f, B
   local J
   local __S = {}
-
-  __S[1038336] = function()
-    R = y()
-    C = G[3]
-    M = G[2]
-    Y = y()
-    B = G[1]
-    U = G[6]
-    H[Y] = G[4]
-    H[R] = G[7]
-    S = G[5]
-    P = H[R]
+  R = y()
+  C = G[3]
+  M = G[2]
+  Y = y()
+  B = G[1]
+  U = G[6]
+  H[Y] = G[4]
+  H[R] = G[7]
+  S = G[5]
+  P = H[R]
+  V = P
+  h = G[8]
+  if P then
+  else
+    P = {}
     V = P
-    h = G[8]
-    if P then
-      return __S[7815636]()
-    else
-      P = {}
-      V = P
-      return __S[7815636]()
-    end
   end
-
-  __S[7815636] = function()
-    A = "global"
-    H[R] = V
-    P = H[R]
-    J = P.global
-    if J then
-      J = H[x[1]]
-      A = S
-      P = H[Y]
-      J[P] = A
-      return __S[1935626]()
-    else
-      return __S[1935626]()
-    end
+  A = "global"
+  H[R] = V
+  P = H[R]
+  J = P.global
+  if J then
+    J = H[x[1]]
+    A = S
+    P = H[Y]
+    J[P] = A
+  else
   end
-
-  __S[1935626] = function()
-    o = "save"
-    N = H[R]
-    f = J
-    O = N.save
-    N = false
-    m = O ~= false
+  o = "save"
+  N = H[R]
+  f = J
+  O = N.save
+  N = false
+  m = O ~= false
+  A = m
+  if m then
+    m = H[Y]
     A = m
-    if m then
-      m = H[Y]
-      A = m
-      return __S[15736996]()
-    else
-      return __S[15736996]()
-    end
+  else
   end
-
-  __S[15736996] = function()
-    J = f
-    f = nil
-    O = H[R]
-    P = A or nil
-    f = s(10001766, { R, x[1], Y })
-    N = "locked"
-    m = O.locked
-    O = "addDropdown"
-    O = M.addDropdown
-    A = { O(M, C, S, U, f, m, h, P) }
-    V = { K(A) }
-    return K(V)
-  end
-
-  return __S[1038336]()
+  J = f
+  f = nil
+  O = H[R]
+  P = A or nil
+  f = s(10001766, { R, x[1], Y })
+  N = "locked"
+  m = O.locked
+  O = "addDropdown"
+  O = M.addDropdown
+  A = { O(M, C, S, U, f, m, h, P) }
+  V = { K(A) }
+  return K(V)
 end
 PROTO[9696108] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, C, o, N, h, M, f, B
   local J
   local __S = {}
-
-  __S[9696054] = function()
-    S = G[5]
-    C = G[3]
-    B = G[1]
-    M = G[2]
-    U = G[6]
-    h = y()
-    Y = y()
-    R = G[7]
-    H[Y] = G[4]
-    H[h] = G[8]
-    P = H[h]
+  S = G[5]
+  C = G[3]
+  B = G[1]
+  M = G[2]
+  U = G[6]
+  h = y()
+  Y = y()
+  R = G[7]
+  H[Y] = G[4]
+  H[h] = G[8]
+  P = H[h]
+  V = P
+  if P then
+  else
+    P = {}
     V = P
-    if P then
-      return __S[15709106]()
-    else
-      P = {}
-      V = P
-      return __S[15709106]()
-    end
   end
-
-  __S[15709106] = function()
-    H[h] = V
-    P = H[h]
-    A = "global"
-    J = P.global
-    if J then
-      J = H[x[1]]
-      A = R
-      P = H[Y]
-      J[P] = A
-      return __S[1630399]()
-    else
-      return __S[1630399]()
-    end
+  H[h] = V
+  P = H[h]
+  A = "global"
+  J = P.global
+  if J then
+    J = H[x[1]]
+    A = R
+    P = H[Y]
+    J[P] = A
+  else
   end
-
-  __S[1630399] = function()
-    o = "save"
-    N = H[h]
-    f = J
-    O = N.save
-    N = false
-    m = O ~= false
+  o = "save"
+  N = H[h]
+  f = J
+  O = N.save
+  N = false
+  m = O ~= false
+  A = m
+  if m then
+    m = H[Y]
     A = m
-    if m then
-      m = H[Y]
-      A = m
-      return __S[3255136]()
-    else
-      return __S[3255136]()
-    end
+  else
   end
-
-  __S[3255136] = function()
-    N = "locked"
-    J = f
-    o = "step"
-    f = nil
-    P = A or nil
-    O = H[h]
-    m = O.locked
-    f = b(15674354, { h, x[1], Y })
-    N = H[h]
-    O = N.step
-    N = "addSlider"
-    N = M.addSlider
-    A = { N(M, C, S, U, R, f, m, O, P) }
-    V = { K(A) }
-    return K(V)
-  end
-
-  return __S[9696054]()
+  N = "locked"
+  J = f
+  o = "step"
+  f = nil
+  P = A or nil
+  O = H[h]
+  m = O.locked
+  f = b(15674354, { h, x[1], Y })
+  N = H[h]
+  O = N.step
+  N = "addSlider"
+  N = M.addSlider
+  A = { N(M, C, S, U, R, f, m, O, P) }
+  V = { K(A) }
+  return K(V)
 end
 PROTO[7700856] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, C, h, M, f, B
   local J
   local __S = {}
-
-  __S[7700719] = function()
-    Y = y()
-    M = G[2]
-    S = y()
-    H[Y] = G[4]
-    H[S] = G[5]
-    U = H[S]
-    C = G[3]
+  Y = y()
+  M = G[2]
+  S = y()
+  H[Y] = G[4]
+  H[S] = G[5]
+  U = H[S]
+  C = G[3]
+  V = U
+  B = G[1]
+  if U then
+  else
+    U = {}
     V = U
-    B = G[1]
-    if U then
-      return __S[1567551]()
-    else
-      U = {}
-      V = U
-      return __S[1567551]()
-    end
   end
-
-  __S[1567551] = function()
-    H[S] = V
-    U = H[S]
-    R = "global"
-    J = U.global
-    if J then
-      f = "default"
-      J = H[x[1]]
-      U = H[Y]
-      h = J
-      A = H[S]
-      P = A.default
-      A = ""
-      R = P or ""
-      J[U] = R
-      return __S[4071030]()
-    else
-      return __S[4071030]()
-    end
-  end
-
-  __S[4071030] = function()
-    m = H[S]
-    R = J
-    O = "save"
-    P = J
-    f = m.save
-    m = false
-    A = f ~= false
-    h = A
-    if A then
-      A = H[Y]
-      h = A
-      return __S[12796947]()
-    else
-      return __S[12796947]()
-    end
-  end
-
-  __S[12796947] = function()
-    f = "confirmText"
-    J = P
+  H[S] = V
+  U = H[S]
+  R = "global"
+  J = U.global
+  if J then
+    f = "default"
+    J = H[x[1]]
+    U = H[Y]
+    h = J
     A = H[S]
-    P = nil
-    U = h or nil
-    P = A.confirmText
-    h = a(11333906, { S, x[1], Y })
-    A = "addTextbox"
-    A = M.addTextbox
-    R = { A(M, C, h, P, U) }
-    V = { K(R) }
-    return K(V)
+    P = A.default
+    A = ""
+    R = P or ""
+    J[U] = R
+  else
   end
-
-  return __S[7700719]()
+  m = H[S]
+  R = J
+  O = "save"
+  P = J
+  f = m.save
+  m = false
+  A = f ~= false
+  h = A
+  if A then
+    A = H[Y]
+    h = A
+  else
+  end
+  f = "confirmText"
+  J = P
+  A = H[S]
+  P = nil
+  U = h or nil
+  P = A.confirmText
+  h = a(11333906, { S, x[1], Y })
+  A = "addTextbox"
+  A = M.addTextbox
+  R = { A(M, C, h, P, U) }
+  V = { K(R) }
+  return K(V)
 end
 PROTO[15678769] = function(G, x, z)
   local V, B
@@ -37814,415 +36061,307 @@ PROTO[6643279] = function(G, x, z)
   local S, V, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[6643241] = function()
-    M = "Angler"
-    C = "CheckQuest"
-    J = H[x[1]]
-    B = "FishingNPC"
-    V = "InvokeServer"
-    V = J.InvokeServer
-    V = J:InvokeServer("FishingNPC", "Angler", "CheckQuest")
-    J = H[x[1]]
-    M = "Angler"
-    B = "FishingNPC"
-    V = "InvokeServer"
-    C = "Speak"
-    V = J.InvokeServer
-    V = J:InvokeServer("FishingNPC", "Angler", "Speak")
-    B = V
-    V = B
-    if B then
-      S = "canAccept"
-      C = J
-      Y = B.canAccept
+  M = "Angler"
+  C = "CheckQuest"
+  J = H[x[1]]
+  B = "FishingNPC"
+  V = "InvokeServer"
+  V = J.InvokeServer
+  V = J:InvokeServer("FishingNPC", "Angler", "CheckQuest")
+  J = H[x[1]]
+  M = "Angler"
+  B = "FishingNPC"
+  V = "InvokeServer"
+  C = "Speak"
+  V = J.InvokeServer
+  V = J:InvokeServer("FishingNPC", "Angler", "Speak")
+  B = V
+  V = B
+  if B then
+    S = "canAccept"
+    C = J
+    Y = B.canAccept
+    M = Y
+    if Y then
+    else
+      U = "IsInQuest"
+      S = B.IsInQuest
+      Y = not S
       M = Y
-      if Y then
-        return __S[7461457]()
-      else
-        U = "IsInQuest"
-        S = B.IsInQuest
-        Y = not S
-        M = Y
-        return __S[7461457]()
-      end
-    else
-      return __S[9114278]()
     end
-  end
-
-  __S[9114278] = function()
-    if V then
-      M = "FishingNPC"
-      J = H[x[1]]
-      Y = "AskQuest"
-      C = "Angler"
-      V = "InvokeServer"
-      V = J.InvokeServer
-      V = J:InvokeServer("FishingNPC", "Angler", "AskQuest")
-      return __S[2038649]()
-    else
-      return __S[2038649]()
-    end
-  end
-
-  __S[2038649] = function()
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  __S[7461457] = function()
     V = M
     J = C
-    return __S[9114278]()
+  else
   end
-
-  return __S[6643241]()
+  if V then
+    M = "FishingNPC"
+    J = H[x[1]]
+    Y = "AskQuest"
+    C = "Angler"
+    V = "InvokeServer"
+    V = J.InvokeServer
+    V = J:InvokeServer("FishingNPC", "Angler", "AskQuest")
+  else
+  end
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[12719903] = function(G, x, z)
   local O, P, S, m, V, R, d, U, A, Y, L, C, o, N, h, M, f, B
   local J
   local __S = {}
-
-  __S[12719890] = function()
-    B = "Character"
-    V = H[x[1]]
-    J = V.Character
-    B = J
-    V = B
-    if B then
-      S = "HumanoidRootPart"
-      Y = "FindFirstChild"
-      C = J
-      Y = B.FindFirstChild
-      Y = B:FindFirstChild("HumanoidRootPart")
-      M = Y
-      if Y then
-        return __S[13615318]()
-      else
-        R = "Head"
-        U = "FindFirstChild"
-        S = J
-        U = B.FindFirstChild
-        U = B:FindFirstChild("Head")
-        Y = U
-        if U then
-          return __S[8637411]()
-        else
-          R = "PrimaryPart"
-          U = B.PrimaryPart
-          Y = U
-          return __S[8637411]()
-        end
-      end
-    else
-      return __S[14407260]()
-    end
-  end
-
-  __S[14407260] = function()
-    M = V
-    V = M
-    if M then
-      Y = "Position"
-      C = M.Position
-      V = C
-      return __S[748625]()
-    else
-      return __S[748625]()
-    end
-  end
-
-  __S[748625] = function()
-    S = J
-    C = V
-    Y = C
-    if C then
-      R = J
-      P = H[x[2]]
-      A = "Parent"
-      h = P.Parent
-      U = h
-      if h then
-        A = "math"
-        P = math
-        A = "floor"
-        h = P.floor
-        O = H[x[2]]
-        N = "Position"
-        m = O.Position
-        f = C - m
-        m = "Magnitude"
-        A = f.Magnitude
-        P = h(A)
-        U = P
-        return __S[13367123]()
-      else
-        return __S[13367123]()
-      end
-    else
-      return __S[1031363]()
-    end
-  end
-
-  __S[1031363] = function()
-    J = S
-    U = J
-    S = 0
-    V = Y or 0
-    Y = V
-    V = ""
-    R = H[x[3]]
-    S = ""
-    V = R
-    if R then
-      P = H[x[3]]
-      A = "Health"
-      h = P.Health
-      P = 0
-      R = h > 0
-      V = R
-      return __S[9271114]()
-    else
-      return __S[9271114]()
-    end
-  end
-
-  __S[9271114] = function()
-    J = U
-    if V then
-      R = "string"
-      U = string
-      R = "format"
-      m = "Health"
-      o = "MaxHealth"
-      A = "math"
-      V = U.format
-      P = math
-      R = "\n<font color='rgb(255,100,100)'>[%d/%d HP]</font>"
-      A = "floor"
-      h = P.floor
-      f = H[x[3]]
-      A = f.Health
-      f = "math"
-      O = "math"
-      P = h(A)
-      A = math
-      f = "max"
-      h = A.max
-      m = math
-      O = "floor"
-      f = m.floor
-      N = H[x[3]]
-      O = N.MaxHealth
-      m = f(O)
-      f = 1
-      A = { h(m, 1) }
-      U = V("\n<font color='rgb(255,100,100)'>[%d/%d HP]</font>", P, K(A))
-      S = U
-      return __S[7008961]()
-    else
-      return __S[7008961]()
-    end
-  end
-
-  __S[7008961] = function()
-    h = "string"
-    R = string
-    h = "format"
-    f = "math"
-    V = R.format
-    N = "R"
-    A = math
-    f = "floor"
-    h = "<b><font color='rgb(%d,%d,%d)'>%s</font></b>%s\n<font color='rgb(220,220,220)'>%d studs</font>"
-    P = A.floor
-    O = H[x[4]]
-    o = "G"
-    m = O.R
-    O = 255
-    f = m * 255
-    A = P(f)
-    m = "math"
-    f = math
-    m = "floor"
-    P = f.floor
-    N = H[x[4]]
-    O = N.G
-    N = 255
-    m = O * 255
-    f = P(m)
-    O = "math"
-    m = math
-    L = "B"
-    O = "floor"
-    P = m.floor
-    o = H[x[4]]
-    N = o.B
-    o = 255
-    O = N * 255
-    m = P(O)
-    P = H[x[5]]
-    R = { V("<b><font color='rgb(%d,%d,%d)'>%s</font></b>%s\n<font color='rgb(220,220,220)'>%d studs</font>", A, f, m, P, S, Y) }
-    V = { K(R) }
-    return K(V)
-  end
-
-  __S[13367123] = function()
-    Y = U
-    J = R
-    return __S[1031363]()
-  end
-
-  __S[8637411] = function()
+  B = "Character"
+  V = H[x[1]]
+  J = V.Character
+  B = J
+  V = B
+  if B then
+    S = "HumanoidRootPart"
+    Y = "FindFirstChild"
+    C = J
+    Y = B.FindFirstChild
+    Y = B:FindFirstChild("HumanoidRootPart")
     M = Y
-    J = S
-    return __S[13615318]()
-  end
-
-  __S[13615318] = function()
+    if Y then
+    else
+      R = "Head"
+      U = "FindFirstChild"
+      S = J
+      U = B.FindFirstChild
+      U = B:FindFirstChild("Head")
+      Y = U
+      if U then
+      else
+        R = "PrimaryPart"
+        U = B.PrimaryPart
+        Y = U
+      end
+      M = Y
+      J = S
+    end
     V = M
     J = C
-    return __S[14407260]()
+  else
   end
-
-  return __S[12719890]()
+  M = V
+  V = M
+  if M then
+    Y = "Position"
+    C = M.Position
+    V = C
+  else
+  end
+  S = J
+  C = V
+  Y = C
+  if C then
+    R = J
+    P = H[x[2]]
+    A = "Parent"
+    h = P.Parent
+    U = h
+    if h then
+      A = "math"
+      P = math
+      A = "floor"
+      h = P.floor
+      O = H[x[2]]
+      N = "Position"
+      m = O.Position
+      f = C - m
+      m = "Magnitude"
+      A = f.Magnitude
+      P = h(A)
+      U = P
+    else
+    end
+    Y = U
+    J = R
+  else
+  end
+  J = S
+  U = J
+  S = 0
+  V = Y or 0
+  Y = V
+  V = ""
+  R = H[x[3]]
+  S = ""
+  V = R
+  if R then
+    P = H[x[3]]
+    A = "Health"
+    h = P.Health
+    P = 0
+    R = h > 0
+    V = R
+  else
+  end
+  J = U
+  if V then
+    R = "string"
+    U = string
+    R = "format"
+    m = "Health"
+    o = "MaxHealth"
+    A = "math"
+    V = U.format
+    P = math
+    R = "\n<font color='rgb(255,100,100)'>[%d/%d HP]</font>"
+    A = "floor"
+    h = P.floor
+    f = H[x[3]]
+    A = f.Health
+    f = "math"
+    O = "math"
+    P = h(A)
+    A = math
+    f = "max"
+    h = A.max
+    m = math
+    O = "floor"
+    f = m.floor
+    N = H[x[3]]
+    O = N.MaxHealth
+    m = f(O)
+    f = 1
+    A = { h(m, 1) }
+    U = V("\n<font color='rgb(255,100,100)'>[%d/%d HP]</font>", P, K(A))
+    S = U
+  else
+  end
+  h = "string"
+  R = string
+  h = "format"
+  f = "math"
+  V = R.format
+  N = "R"
+  A = math
+  f = "floor"
+  h = "<b><font color='rgb(%d,%d,%d)'>%s</font></b>%s\n<font color='rgb(220,220,220)'>%d studs</font>"
+  P = A.floor
+  O = H[x[4]]
+  o = "G"
+  m = O.R
+  O = 255
+  f = m * 255
+  A = P(f)
+  m = "math"
+  f = math
+  m = "floor"
+  P = f.floor
+  N = H[x[4]]
+  O = N.G
+  N = 255
+  m = O * 255
+  f = P(m)
+  O = "math"
+  m = math
+  L = "B"
+  O = "floor"
+  P = m.floor
+  o = H[x[4]]
+  N = o.B
+  o = 255
+  O = N * 255
+  m = P(O)
+  P = H[x[5]]
+  R = { V("<b><font color='rgb(%d,%d,%d)'>%s</font></b>%s\n<font color='rgb(220,220,220)'>%d studs</font>", A, f, m, P, S, Y) }
+  V = { K(R) }
+  return K(V)
 end
 PROTO[7926030] = function(G, x, z)
   local S, V, R, U, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[7923437] = function()
-    Y = J
-    R = H[x[1]]
-    M = J
+  Y = J
+  R = H[x[1]]
+  M = J
+  h = "SelectPlayer"
+  U = R.SelectPlayer
+  R = "Nearest"
+  S = U == "Nearest"
+  C = S
+  if S then
+  else
     h = "SelectPlayer"
+    R = H[x[1]]
     U = R.SelectPlayer
-    R = "Nearest"
-    S = U == "Nearest"
+    S = not U
     C = S
-    if S then
-      return __S[9047016]()
-    else
-      h = "SelectPlayer"
-      R = H[x[1]]
-      U = R.SelectPlayer
-      S = not U
-      C = S
-      return __S[9047016]()
-    end
   end
-
-  __S[9047016] = function()
-    J = Y
-    B = C
-    if C then
-      Y = "GetNearestPlayer"
-      C = H[x[2]]
-      Y = C.GetNearestPlayer
-      Y = C:GetNearestPlayer()
-      B = Y
-      return __S[497014]()
-    else
-      return __S[497014]()
-    end
+  J = Y
+  B = C
+  if C then
+    Y = "GetNearestPlayer"
+    C = H[x[2]]
+    Y = C.GetNearestPlayer
+    Y = C:GetNearestPlayer()
+    B = Y
+  else
   end
-
-  __S[497014] = function()
-    V = B
-    J = M
-    if B then
-      return __S[12702520]()
-    else
-      B = H[x[3]]
-      Y = H[x[1]]
-      S = "SelectPlayer"
-      C = Y.SelectPlayer
-      M = "FindFirstChild"
-      M = B.FindFirstChild
-      M = B:FindFirstChild(C)
-      V = M
-      return __S[12702520]()
-    end
+  V = B
+  J = M
+  if B then
+  else
+    B = H[x[3]]
+    Y = H[x[1]]
+    S = "SelectPlayer"
+    C = Y.SelectPlayer
+    M = "FindFirstChild"
+    M = B.FindFirstChild
+    M = B:FindFirstChild(C)
+    V = M
   end
-
-  __S[12702520] = function()
-    B = V
-    V = B
-    if B then
-      C = J
+  B = V
+  V = B
+  if B then
+    C = J
+    S = "Character"
+    Y = B.Character
+    M = Y
+    if Y then
       S = "Character"
       Y = B.Character
-      M = Y
-      if Y then
-        S = "Character"
-        Y = B.Character
-        S = "FindFirstChildOfClass"
-        U = "Humanoid"
-        S = Y.FindFirstChildOfClass
-        S = Y:FindFirstChildOfClass("Humanoid")
-        M = S
-        return __S[8366878]()
-      else
-        return __S[8366878]()
-      end
+      S = "FindFirstChildOfClass"
+      U = "Humanoid"
+      S = Y.FindFirstChildOfClass
+      S = Y:FindFirstChildOfClass("Humanoid")
+      M = S
     else
-      return __S[15594664]()
     end
+    V = M
+    J = C
+  else
   end
-
-  __S[15594664] = function()
+  Y = H[x[4]]
+  S = "CurrentCamera"
+  C = Y.CurrentCamera
+  M = V
+  V = C
+  if C then
+  else
+    S = "Camera"
     Y = H[x[4]]
-    S = "CurrentCamera"
-    C = Y.CurrentCamera
-    M = V
+    C = Y.Camera
     V = C
-    if C then
-      return __S[3607215]()
+  end
+  C = V
+  if C then
+    V = M
+    if M then
+      U = "Health"
+      S = M.Health
+      U = 0
+      Y = S > 0
+      V = Y
     else
-      S = "Camera"
-      Y = H[x[4]]
-      C = Y.Camera
-      V = C
-      return __S[3607215]()
     end
-  end
-
-  __S[3607215] = function()
-    C = V
-    if C then
-      V = M
-      if M then
-        U = "Health"
-        S = M.Health
-        U = 0
-        Y = S > 0
-        V = Y
-        return __S[160439]()
-      else
-        return __S[160439]()
-      end
-    else
-      return __S[13455252]()
-    end
-  end
-
-  __S[13455252] = function()
-    C = nil
-    B = nil
-    M = nil
-    V = {}
-    return K(V)
-  end
-
-  __S[160439] = function()
     if V then
       V = M
       J = "CameraSubject"
       C.CameraSubject = V
-      return __S[1532130]()
     else
       U = "Character"
       S = H[x[5]]
@@ -38237,41 +36376,24 @@ PROTO[7926030] = function(G, x, z)
         S = Y.FindFirstChildOfClass
         S = Y:FindFirstChildOfClass("Humanoid")
         V = S
-        return __S[12944898]()
       else
-        return __S[12944898]()
       end
+      Y = V
+      if Y then
+        J = "CameraSubject"
+        V = Y
+        C.CameraSubject = V
+      else
+      end
+      Y = nil
     end
+  else
   end
-
-  __S[12944898] = function()
-    Y = V
-    if Y then
-      J = "CameraSubject"
-      V = Y
-      C.CameraSubject = V
-      return __S[13112974]()
-    else
-      return __S[13112974]()
-    end
-  end
-
-  __S[13112974] = function()
-    Y = nil
-    return __S[1532130]()
-  end
-
-  __S[1532130] = function()
-    return __S[13455252]()
-  end
-
-  __S[8366878] = function()
-    V = M
-    J = C
-    return __S[15594664]()
-  end
-
-  return __S[7923437]()
+  C = nil
+  B = nil
+  M = nil
+  V = {}
+  return K(V)
 end
 PROTO[11481975] = function(G, x, z)
   local V, M, B
@@ -38364,76 +36486,57 @@ PROTO[1132733] = function(G, x, z)
   local S, V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[1130632] = function()
-    B = "PreSimulation"
-    V = H[x[1]]
-    J = V.PreSimulation
-    B = H[x[2]]
-    V = "Connect"
-    V = J.Connect
-    V = J:Connect(B)
-    B = y()
-    H[B] = V
-    J = H[B]
-    H[x[3]] = J
-    V = H[x[4]]
-    C = H[x[5]]
-    Y = H[x[6]]
-    S = T(9756449, { x[7], x[8] })
-    M = V(C, Y, S)
-    M = "pcall"
-    C = s(115019, { B })
-    V = pcall
-    M = V(C)
-    M = H[x[3]]
-    C = H[B]
-    V = M == C
-    if V then
-      V = nil
-      H[x[3]] = nil
-      return __S[4893478]()
-    else
-      return __S[4893478]()
-    end
+  B = "PreSimulation"
+  V = H[x[1]]
+  J = V.PreSimulation
+  B = H[x[2]]
+  V = "Connect"
+  V = J.Connect
+  V = J:Connect(B)
+  B = y()
+  H[B] = V
+  J = H[B]
+  H[x[3]] = J
+  V = H[x[4]]
+  C = H[x[5]]
+  Y = H[x[6]]
+  S = T(9756449, { x[7], x[8] })
+  M = V(C, Y, S)
+  M = "pcall"
+  C = s(115019, { B })
+  V = pcall
+  M = V(C)
+  M = H[x[3]]
+  C = H[B]
+  V = M == C
+  if V then
+    V = nil
+    H[x[3]] = nil
+  else
   end
-
-  __S[4893478] = function()
-    S = H[x[9]]
+  S = H[x[9]]
+  Y = not S
+  M = Y
+  C = J
+  if Y then
+    Y = H[x[10]]
+    M = Y
+  else
+  end
+  J = C
+  if M then
+    M = H[x[11]]
+    C = M()
+  else
+    C = J
+    S = H[x[12]]
     Y = not S
     M = Y
-    C = J
     if Y then
-      Y = H[x[10]]
+      Y = H[x[13]]
       M = Y
-      return __S[9180436]()
     else
-      return __S[9180436]()
     end
-  end
-
-  __S[9180436] = function()
-    J = C
-    if M then
-      M = H[x[11]]
-      C = M()
-      return __S[9542970]()
-    else
-      C = J
-      S = H[x[12]]
-      Y = not S
-      M = Y
-      if Y then
-        Y = H[x[13]]
-        M = Y
-        return __S[15613066]()
-      else
-        return __S[15613066]()
-      end
-    end
-  end
-
-  __S[15613066] = function()
     J = C
     if M then
       C = "FindFirstChild"
@@ -38445,33 +36548,21 @@ PROTO[1132733] = function(G, x, z)
         M = "Destroy"
         M = C.Destroy
         M = C:Destroy()
-        return __S[1127792]()
       else
-        return __S[1127792]()
       end
+      Y = "pcall"
+      C = nil
+      M = pcall
+      S = t(8472529, { x[13] })
+      Y = M(S)
     else
-      return __S[9542970]()
     end
   end
-
-  __S[9542970] = function()
-    M = false
-    B = X(B)
-    V = {}
-    H[x[14]] = false
-    return K(V)
-  end
-
-  __S[1127792] = function()
-    Y = "pcall"
-    C = nil
-    M = pcall
-    S = t(8472529, { x[13] })
-    Y = M(S)
-    return __S[9542970]()
-  end
-
-  return __S[1130632]()
+  M = false
+  B = X(B)
+  V = {}
+  H[x[14]] = false
+  return K(V)
 end
 PROTO[6270310] = function(G, x, z)
   local V
@@ -38507,128 +36598,81 @@ PROTO[10037267] = function(G, x, z)
   local S, V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[10037193] = function()
+  M = "FindFirstChild"
+  B = H[x[1]]
+  M = B.FindFirstChild
+  C = "MysticIsland"
+  M = B:FindFirstChild("MysticIsland")
+  V = M
+  if M then
+  else
+    M = H[x[2]]
+    C = "Locations"
+    B = M.Locations
     M = "FindFirstChild"
-    B = H[x[1]]
     M = B.FindFirstChild
-    C = "MysticIsland"
-    M = B:FindFirstChild("MysticIsland")
+    C = "Mirage Island"
+    M = B:FindFirstChild("Mirage Island")
     V = M
-    if M then
-      return __S[2254330]()
-    else
-      M = H[x[2]]
-      C = "Locations"
-      B = M.Locations
-      M = "FindFirstChild"
-      M = B.FindFirstChild
-      C = "Mirage Island"
-      M = B:FindFirstChild("Mirage Island")
-      V = M
-      return __S[2254330]()
-    end
   end
-
-  __S[2254330] = function()
-    if V then
-      J = H[x[3]]
-      V = "StopBoatTween"
-      V = J.StopBoatTween
-      V = J:StopBoatTween()
-      return __S[1970292]()
-    else
-      J = H[x[4]]
-      C = "CFrame"
-      M = CFrame
-      S = 37016.25
-      C = "new"
-      Y = 31
-      B = M.new
-      V = "AutoBoatSail"
-      C = -10000000
-      M = { B((-10000000), 31, 37016.25) }
-      V = J.AutoBoatSail
-      V = J:AutoBoatSail(K(M))
-      return __S[1970292]()
-    end
+  if V then
+    J = H[x[3]]
+    V = "StopBoatTween"
+    V = J.StopBoatTween
+    V = J:StopBoatTween()
+  else
+    J = H[x[4]]
+    C = "CFrame"
+    M = CFrame
+    S = 37016.25
+    C = "new"
+    Y = 31
+    B = M.new
+    V = "AutoBoatSail"
+    C = -10000000
+    M = { B((-10000000), 31, 37016.25) }
+    V = J.AutoBoatSail
+    V = J:AutoBoatSail(K(M))
   end
-
-  __S[1970292] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[10037193]()
+  V = {}
+  return K(V)
 end
 PROTO[1272137] = function(G, x, z)
   local S, V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[1271286] = function()
-    B = H[x[1]]
+  B = H[x[1]]
+  M = "FindFirstChild"
+  C = "PrehistoricIsland"
+  M = B.FindFirstChild
+  M = B:FindFirstChild("PrehistoricIsland")
+  V = M
+  if M then
+  else
+    C = "Locations"
+    M = H[x[2]]
+    B = M.Locations
+    C = "Prehistoric Island"
     M = "FindFirstChild"
-    C = "PrehistoricIsland"
     M = B.FindFirstChild
-    M = B:FindFirstChild("PrehistoricIsland")
+    M = B:FindFirstChild("Prehistoric Island")
     V = M
-    if M then
-      return __S[6687821]()
+  end
+  if V then
+    V = "StopBoatTween"
+    J = H[x[3]]
+    B = "Sit"
+    V = J.StopBoatTween
+    V = J:StopBoatTween()
+    V = H[x[4]]
+    J = V.Sit
+    if J then
+      B = false
+      V = "Sit"
+      J = H[x[4]]
+      J.Sit = false
     else
-      C = "Locations"
-      M = H[x[2]]
-      B = M.Locations
-      C = "Prehistoric Island"
-      M = "FindFirstChild"
-      M = B.FindFirstChild
-      M = B:FindFirstChild("Prehistoric Island")
-      V = M
-      return __S[6687821]()
     end
-  end
-
-  __S[6687821] = function()
-    if V then
-      V = "StopBoatTween"
-      J = H[x[3]]
-      B = "Sit"
-      V = J.StopBoatTween
-      V = J:StopBoatTween()
-      V = H[x[4]]
-      J = V.Sit
-      if J then
-        B = false
-        V = "Sit"
-        J = H[x[4]]
-        J.Sit = false
-        return __S[9959345]()
-      else
-        return __S[9959345]()
-      end
-    else
-      S = 37016.25
-      J = H[x[6]]
-      C = "CFrame"
-      M = CFrame
-      V = "AutoBoatSail"
-      V = J.AutoBoatSail
-      C = "new"
-      Y = 31
-      B = M.new
-      C = -10000000
-      M = { B((-10000000), 31, 37016.25) }
-      V = J:AutoBoatSail(K(M))
-      return __S[2674832]()
-    end
-  end
-
-  __S[2674832] = function()
-    V = {}
-    return K(V)
-  end
-
-  __S[9959345] = function()
     B = H[x[5]]
     M = "_FindPrehistoricIsland"
     V = B._FindPrehistoricIsland
@@ -38636,59 +36680,56 @@ PROTO[1272137] = function(G, x, z)
     J = V.Update
     B = false
     V = J(false)
-    return __S[2674832]()
+  else
+    S = 37016.25
+    J = H[x[6]]
+    C = "CFrame"
+    M = CFrame
+    V = "AutoBoatSail"
+    V = J.AutoBoatSail
+    C = "new"
+    Y = 31
+    B = M.new
+    C = -10000000
+    M = { B((-10000000), 31, 37016.25) }
+    V = J:AutoBoatSail(K(M))
   end
-
-  return __S[1271286]()
+  V = {}
+  return K(V)
 end
 PROTO[1587103] = function(G, x, z)
   local V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[1585503] = function()
-    J = H[x[1]]
-    V = "FindFirstChild"
-    V = J.FindFirstChild
-    B = "EmberTemplate"
-    V = J:FindFirstChild("EmberTemplate")
-    B = V
-    V = B
-    if B then
-      M = "FindFirstChild"
-      C = "Part"
-      M = B.FindFirstChild
-      M = B:FindFirstChild("Part")
-      V = M
-      return __S[9177653]()
-    else
-      return __S[9177653]()
-    end
+  J = H[x[1]]
+  V = "FindFirstChild"
+  V = J.FindFirstChild
+  B = "EmberTemplate"
+  V = J:FindFirstChild("EmberTemplate")
+  B = V
+  V = B
+  if B then
+    M = "FindFirstChild"
+    C = "Part"
+    M = B.FindFirstChild
+    M = B:FindFirstChild("Part")
+    V = M
+  else
   end
-
-  __S[9177653] = function()
-    if V then
-      J = H[x[2]]
-      V = "topos"
-      Y = "Part"
-      C = B.Part
-      Y = "CFrame"
-      V = J.topos
-      M = C.CFrame
-      V = J:topos(M)
-      return __S[6947107]()
-    else
-      return __S[6947107]()
-    end
+  if V then
+    J = H[x[2]]
+    V = "topos"
+    Y = "Part"
+    C = B.Part
+    Y = "CFrame"
+    V = J.topos
+    M = C.CFrame
+    V = J:topos(M)
+  else
   end
-
-  __S[6947107] = function()
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  return __S[1585503]()
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[11137275] = function(G, x, z)
   local O, P, S, m, V, R, U, A, E, Y, L, D, C, o, N, h, M, f, B
@@ -39917,72 +37958,60 @@ PROTO[195871] = function(G, x, z)
   local P, S, V, R, U, A, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[195862] = function()
-    V = H[x[1]]
-    B = "PrehistoricIsland"
-    J = V.PrehistoricIsland
-    V = "FindFirstChild"
-    V = J.FindFirstChild
-    B = "TrialTeleport"
-    V = J:FindFirstChild("TrialTeleport")
-    B = V
+  V = H[x[1]]
+  B = "PrehistoricIsland"
+  J = V.PrehistoricIsland
+  V = "FindFirstChild"
+  V = J.FindFirstChild
+  B = "TrialTeleport"
+  V = J:FindFirstChild("TrialTeleport")
+  B = V
+  V = B
+  if B then
+    S = "Part"
+    Y = "IsA"
+    Y = B.IsA
+    Y = B:IsA("Part")
+    M = Y
+    C = J
+    if Y then
+      h = H[x[2]]
+      P = "Position"
+      R = h.Position
+      P = "Position"
+      h = B.Position
+      U = R - h
+      R = "Magnitude"
+      S = U.Magnitude
+      U = 10
+      Y = S <= 10
+      M = Y
+    else
+    end
+    V = M
+    J = C
+  else
+  end
+  if V then
+    C = "_AutoTrialDracoToggle"
+    M = H[x[3]]
+    V = M._AutoTrialDracoToggle
+    M = "Update"
+    J = V.Update
+    M = false
+    V = J(false)
+    V = {}
+    return K(V)
+  else
     V = B
     if B then
-      S = "Part"
-      Y = "IsA"
-      Y = B.IsA
-      Y = B:IsA("Part")
-      M = Y
-      C = J
-      if Y then
-        h = H[x[2]]
-        P = "Position"
-        R = h.Position
-        P = "Position"
-        h = B.Position
-        U = R - h
-        R = "Magnitude"
-        S = U.Magnitude
-        U = 10
-        Y = S <= 10
-        M = Y
-        return __S[4924332]()
-      else
-        return __S[4924332]()
-      end
+      M = "IsA"
+      C = "Part"
+      M = B.IsA
+      M = B:IsA("Part")
+      V = M
     else
-      return __S[12819556]()
     end
-  end
-
-  __S[12819556] = function()
-    if V then
-      C = "_AutoTrialDracoToggle"
-      M = H[x[3]]
-      V = M._AutoTrialDracoToggle
-      M = "Update"
-      J = V.Update
-      M = false
-      V = J(false)
-      V = {}
-      return K(V)
-    else
-      V = B
-      if B then
-        M = "IsA"
-        C = "Part"
-        M = B.IsA
-        M = B:IsA("Part")
-        V = M
-        return __S[8985347]()
-      else
-        return __S[8985347]()
-      end
-    end
-  end
-
-  __S[8985347] = function()
     if V then
       Y = "CFrame"
       U = "GetPivot"
@@ -40008,25 +38037,12 @@ PROTO[195871] = function(G, x, z)
       C = M(Y)
       M = true
       V = J:topos(C, true)
-      return __S[4110873]()
     else
-      return __S[4110873]()
     end
-  end
-
-  __S[4110873] = function()
     B = nil
     V = {}
     return K(V)
   end
-
-  __S[4924332] = function()
-    V = M
-    J = C
-    return __S[12819556]()
-  end
-
-  return __S[195862]()
 end
 PROTO[5149274] = function(G, x, z)
   local P, S, V, R, U, A, Y, C, h, M, f, B
@@ -42018,110 +40034,77 @@ PROTO[3013031] = function(G, x, z)
   local P, S, V, R, U, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[3011329] = function()
-    C = "PrimaryPart"
-    B = G[1]
-    M = B.PrimaryPart
+  C = "PrimaryPart"
+  B = G[1]
+  M = B.PrimaryPart
+  V = M
+  if M then
+  else
+    C = "HumanoidRootPart"
+    M = "FindFirstChild"
+    M = B.FindFirstChild
+    M = B:FindFirstChild("HumanoidRootPart")
     V = M
-    if M then
-      return __S[12252232]()
-    else
-      C = "HumanoidRootPart"
-      M = "FindFirstChild"
-      M = B.FindFirstChild
-      M = B:FindFirstChild("HumanoidRootPart")
-      V = M
-      return __S[12252232]()
-    end
   end
-
-  __S[12252232] = function()
-    M = V
-    C = not M
+  M = V
+  C = not M
+  V = C
+  if C then
+  else
+    Y = J
+    U = H[x[1]]
+    S = not U
+    C = S
+    if S then
+    else
+      P = "Position"
+      h = M.Position
+      P = H[x[1]]
+      R = h - P
+      h = "Magnitude"
+      U = R.Magnitude
+      R = 65
+      S = U > 65
+      C = S
+    end
+    J = Y
+    V = C
+  end
+  if V then
+    V = {}
+    return K(V)
+  else
+    C = "FindFirstChild"
+    C = B.FindFirstChild
+    Y = "UpperTorso"
+    C = B:FindFirstChild("UpperTorso")
     V = C
     if C then
-      return __S[14417498]()
     else
+      U = "Torso"
       Y = J
-      U = H[x[1]]
-      S = not U
+      S = "FindFirstChild"
+      S = B.FindFirstChild
+      S = B:FindFirstChild("Torso")
       C = S
       if S then
-        return __S[11485727]()
       else
-        P = "Position"
-        h = M.Position
-        P = H[x[1]]
-        R = h - P
-        h = "Magnitude"
-        U = R.Magnitude
-        R = 65
-        S = U > 65
-        C = S
-        return __S[11485727]()
-      end
-    end
-  end
-
-  __S[11485727] = function()
-    J = Y
-    V = C
-    return __S[14417498]()
-  end
-
-  __S[14417498] = function()
-    if V then
-      V = {}
-      return K(V)
-    else
-      C = "FindFirstChild"
-      C = B.FindFirstChild
-      Y = "UpperTorso"
-      C = B:FindFirstChild("UpperTorso")
-      V = C
-      if C then
-        return __S[3410878]()
-      else
-        U = "Torso"
-        Y = J
-        S = "FindFirstChild"
-        S = B.FindFirstChild
-        S = B:FindFirstChild("Torso")
-        C = S
-        if S then
-          return __S[299936]()
+        h = "Head"
+        U = J
+        R = "FindFirstChild"
+        R = B.FindFirstChild
+        R = B:FindFirstChild("Head")
+        S = R
+        if R then
         else
-          h = "Head"
-          U = J
-          R = "FindFirstChild"
-          R = B.FindFirstChild
-          R = B:FindFirstChild("Head")
-          S = R
-          if R then
-            return __S[8309828]()
-          else
-            S = M
-            return __S[8309828]()
-          end
+          S = M
         end
+        J = U
+        C = S
       end
+      J = Y
+      V = C
     end
-  end
-
-  __S[8309828] = function()
-    J = U
-    C = S
-    return __S[299936]()
-  end
-
-  __S[299936] = function()
-    J = Y
-    V = C
-    return __S[3410878]()
-  end
-
-  __S[3410878] = function()
     C = V
     V = C
     if C then
@@ -42132,13 +40115,8 @@ PROTO[3013031] = function(G, x, z)
       U = 70
       Y = S ~= 70
       V = Y
-      return __S[5151610]()
     else
-      return __S[5151610]()
     end
-  end
-
-  __S[5151610] = function()
     if V then
       J = "Size"
       S = "Vector3"
@@ -42159,13 +40137,8 @@ PROTO[3013031] = function(G, x, z)
       J = "Massless"
       V = true
       C.Massless = true
-      return __S[10533222]()
     else
-      return __S[10533222]()
     end
-  end
-
-  __S[10533222] = function()
     Y = H[x[2]]
     V = Y
     if Y then
@@ -42175,25 +40148,15 @@ PROTO[3013031] = function(G, x, z)
       U = H[x[3]]
       Y = S == U
       V = Y
-      return __S[8109363]()
     else
-      return __S[8109363]()
     end
-  end
-
-  __S[8109363] = function()
     if V then
       V = "pcall"
       Y = t(14181744, { x[2] })
       J = pcall
       V = J(Y)
-      return __S[13261944]()
     else
-      return __S[13261944]()
     end
-  end
-
-  __S[13261944] = function()
     Y = "CombatController"
     V = H[x[4]]
     M = nil
@@ -42207,8 +40170,6 @@ PROTO[3013031] = function(G, x, z)
     V = {}
     return K(V)
   end
-
-  return __S[3011329]()
 end
 PROTO[10936993] = function(G, x, z)
   local S, V, U, Y, C, M, B
@@ -42308,84 +40269,54 @@ PROTO[7349868] = function(G, x, z)
   local S, V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[7349443] = function()
+  S = "GetPlayerList"
+  M = J
+  Y = H[x[1]]
+  C = Y.GetPlayerList
+  B = C
+  if C then
     S = "GetPlayerList"
-    M = J
     Y = H[x[1]]
     C = Y.GetPlayerList
-    B = C
-    if C then
-      S = "GetPlayerList"
-      Y = H[x[1]]
-      C = Y.GetPlayerList
-      Y = C()
-      B = Y
-      return __S[9862232]()
-    else
-      return __S[9862232]()
-    end
+    Y = C()
+    B = Y
+  else
   end
-
-  __S[9862232] = function()
+  V = B
+  J = M
+  if B then
+  else
+    M = "Nearest"
+    B = { "Nearest" }
     V = B
-    J = M
-    if B then
-      return __S[569709]()
-    else
-      M = "Nearest"
-      B = { "Nearest" }
-      V = B
-      return __S[569709]()
-    end
   end
-
-  __S[569709] = function()
-    V = { V }
-    return K(V)
-  end
-
-  return __S[7349443]()
+  V = { V }
+  return K(V)
 end
 PROTO[5148908] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[5148131] = function()
-    B = H[x[1]]
+  B = H[x[1]]
+  V = B
+  if B then
+    M = H[x[1]]
+    C = "Refresh"
+    B = M.Refresh
     V = B
-    if B then
-      M = H[x[1]]
-      C = "Refresh"
-      B = M.Refresh
-      V = B
-      return __S[11386970]()
-    else
-      return __S[11386970]()
-    end
+  else
   end
-
-  __S[11386970] = function()
-    if V then
-      J = H[x[1]]
-      B = H[x[2]]
-      V = "Refresh"
-      M = { B() }
-      V = J.Refresh
-      V = J:Refresh(K(M))
-      return __S[7038777]()
-    else
-      return __S[7038777]()
-    end
+  if V then
+    J = H[x[1]]
+    B = H[x[2]]
+    V = "Refresh"
+    M = { B() }
+    V = J.Refresh
+    V = J:Refresh(K(M))
+  else
   end
-
-  __S[7038777] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[5148131]()
+  V = {}
+  return K(V)
 end
 PROTO[6473806] = function(G, x, z)
   local V, Y, C, M, B
@@ -42441,86 +40372,65 @@ PROTO[2220951] = function(G, x, z)
   local S, V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[2219937] = function()
-    B = G[1]
-    Y = H[x[1]]
-    S = "Character"
-    C = Y.Character
-    S = "Buso"
-    Y = "HasTag"
-    Y = C.HasTag
-    Y = C:HasTag("Buso")
-    M = not Y
+  B = G[1]
+  Y = H[x[1]]
+  S = "Character"
+  C = Y.Character
+  S = "Buso"
+  Y = "HasTag"
+  Y = C.HasTag
+  Y = C:HasTag("Buso")
+  M = not Y
+  V = M
+  if M then
+    Y = H[x[2]]
+    S = "Value"
+    C = Y.Value
+    Y = 25000
+    M = C >= 25000
     V = M
-    if M then
-      Y = H[x[2]]
-      S = "Value"
-      C = Y.Value
-      Y = 25000
-      M = C >= 25000
+  else
+  end
+  if V then
+    V = "InvokeServer"
+    M = "BuyHaki"
+    J = H[x[3]]
+    V = J.InvokeServer
+    C = "Buso"
+    V = J:InvokeServer("BuyHaki", "Buso")
+  else
+    C = H[x[1]]
+    Y = "Character"
+    M = C.Character
+    Y = "Buso"
+    C = "HasTag"
+    C = M.HasTag
+    C = M:HasTag("Buso")
+    V = C
+    if C then
+      S = "Character"
+      Y = H[x[1]]
+      C = Y.Character
+      Y = "FindFirstChild"
+      S = "HasBuso"
+      Y = C.FindFirstChild
+      Y = C:FindFirstChild("HasBuso")
+      M = not Y
       V = M
-      return __S[365273]()
     else
-      return __S[365273]()
     end
-  end
-
-  __S[365273] = function()
-    if V then
-      V = "InvokeServer"
-      M = "BuyHaki"
-      J = H[x[3]]
-      V = J.InvokeServer
-      C = "Buso"
-      V = J:InvokeServer("BuyHaki", "Buso")
-      return __S[12151192]()
-    else
-      C = H[x[1]]
-      Y = "Character"
-      M = C.Character
-      Y = "Buso"
-      C = "HasTag"
-      C = M.HasTag
-      C = M:HasTag("Buso")
-      V = C
-      if C then
-        S = "Character"
-        Y = H[x[1]]
-        C = Y.Character
-        Y = "FindFirstChild"
-        S = "HasBuso"
-        Y = C.FindFirstChild
-        Y = C:FindFirstChild("HasBuso")
-        M = not Y
-        V = M
-        return __S[5676335]()
-      else
-        return __S[5676335]()
-      end
-    end
-  end
-
-  __S[5676335] = function()
     if V then
       J = H[x[3]]
       V = "InvokeServer"
       V = J.InvokeServer
       M = "Buso"
       V = J:InvokeServer("Buso")
-      return __S[12151192]()
     else
-      return __S[12151192]()
     end
   end
-
-  __S[12151192] = function()
-    B = nil
-    V = {}
-    return K(V)
-  end
-
-  return __S[2219937]()
+  B = nil
+  V = {}
+  return K(V)
 end
 PROTO[1047774] = function(G, x, z)
   local O, P, Q, S, e, m, V, R, u, p, d, i, U, A, E, Y, ID, W, L, q, D, C, o, N, h, Z, xD, M, f, B
@@ -44551,49 +42461,41 @@ PROTO[5534359] = function(G, x, z)
   local P, S, V, R, U, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[5533702] = function()
-    C = G[3]
-    S = "BypassGetQuest"
-    B = G[1]
-    Y = G[4]
-    V = H[x[1]]
-    J = V.BypassGetQuest
-    M = G[2]
-    if J then
-      S = "StartQuest"
-      V = "InvokeServer"
-      J = H[x[2]]
-      V = J.InvokeServer
-      V = J:InvokeServer("StartQuest", M, C)
-      S = "task"
-      V = task
-      S = "wait"
-      J = V.wait
-      S = 0.3
-      V = J(0.3)
-      V = {}
-      return K(V)
+  C = G[3]
+  S = "BypassGetQuest"
+  B = G[1]
+  Y = G[4]
+  V = H[x[1]]
+  J = V.BypassGetQuest
+  M = G[2]
+  if J then
+    S = "StartQuest"
+    V = "InvokeServer"
+    J = H[x[2]]
+    V = J.InvokeServer
+    V = J:InvokeServer("StartQuest", M, C)
+    S = "task"
+    V = task
+    S = "wait"
+    J = V.wait
+    S = 0.3
+    V = J(0.3)
+    V = {}
+    return K(V)
+  else
+    S = "Character"
+    V = H[x[3]]
+    J = V.Character
+    S = J
+    V = S
+    if S then
+      R = "HumanoidRootPart"
+      U = "FindFirstChild"
+      U = S.FindFirstChild
+      U = S:FindFirstChild("HumanoidRootPart")
+      V = U
     else
-      S = "Character"
-      V = H[x[3]]
-      J = V.Character
-      S = J
-      V = S
-      if S then
-        R = "HumanoidRootPart"
-        U = "FindFirstChild"
-        U = S.FindFirstChild
-        U = S:FindFirstChild("HumanoidRootPart")
-        V = U
-        return __S[3910796]()
-      else
-        return __S[3910796]()
-      end
     end
-  end
-
-  __S[3910796] = function()
     U = V
     V = U
     if U then
@@ -44603,13 +42505,8 @@ PROTO[5534359] = function(G, x, z)
       h = h(B, Y)
       R = h <= 25
       V = R
-      return __S[7390847]()
     else
-      return __S[7390847]()
     end
-  end
-
-  __S[7390847] = function()
     if V then
       R = "StartQuest"
       V = "InvokeServer"
@@ -44622,17 +42519,12 @@ PROTO[5534359] = function(G, x, z)
       J = V.wait
       R = 0.5
       V = J(0.5)
-      return __S[15640254]()
     else
       V = "topos"
       J = H[x[4]]
       V = J.topos
       V = J:topos(Y)
-      return __S[15640254]()
     end
-  end
-
-  __S[15640254] = function()
     Y = nil
     M = nil
     C = nil
@@ -44642,8 +42534,6 @@ PROTO[5534359] = function(G, x, z)
     V = {}
     return K(V)
   end
-
-  return __S[5533702]()
 end
 PROTO[11738943] = function(G, x, z)
   local V, C, M, B
@@ -46043,48 +43933,38 @@ PROTO[7285339] = function(G, x, z)
   local S, V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[7285304] = function()
-    B = y()
-    H[B] = G[1]
+  B = y()
+  H[B] = G[1]
+  C = H[B]
+  M = not C
+  V = M
+  if M then
+  else
+    Y = "IsA"
     C = H[B]
-    M = not C
+    S = "Instance"
+    Y = C.IsA
+    Y = C:IsA("Instance")
+    M = not Y
     V = M
-    if M then
-      return __S[11741217]()
-    else
-      Y = "IsA"
-      C = H[B]
-      S = "Instance"
-      Y = C.IsA
-      Y = C:IsA("Instance")
-      M = not Y
-      V = M
-      return __S[11741217]()
-    end
   end
-
-  __S[11741217] = function()
-    if V then
-      V = {}
-      return K(V)
-    else
-      J = H[B]
-      V = "GetAttributeChangedSignal"
-      V = J.GetAttributeChangedSignal
-      M = "IsDisabled"
-      V = J:GetAttributeChangedSignal("IsDisabled")
-      J = "Connect"
-      M = T(12805836, { B, x[1] })
-      J = V.Connect
-      J = V:Connect(M)
-      B = X(B)
-      V = {}
-      return K(V)
-    end
+  if V then
+    V = {}
+    return K(V)
+  else
+    J = H[B]
+    V = "GetAttributeChangedSignal"
+    V = J.GetAttributeChangedSignal
+    M = "IsDisabled"
+    V = J:GetAttributeChangedSignal("IsDisabled")
+    J = "Connect"
+    M = T(12805836, { B, x[1] })
+    J = V.Connect
+    J = V:Connect(M)
+    B = X(B)
+    V = {}
+    return K(V)
   end
-
-  return __S[7285304]()
 end
 PROTO[1530573] = function(G, x, z)
   local V, Y, C, M, B
@@ -46128,298 +44008,217 @@ PROTO[14248827] = function(G, x, z)
   local P, S, V, R, U, A, Y, C, h, M, f, B
   local J
   local __S = {}
-
-  __S[14248823] = function()
-    B = H[x[1]]
+  B = H[x[1]]
+  V = B
+  if B then
+    M = H[x[1]]
+    C = "Value"
+    B = M.Value
     V = B
-    if B then
-      M = H[x[1]]
-      C = "Value"
-      B = M.Value
-      V = B
-      return __S[2271730]()
-    else
-      return __S[2271730]()
-    end
+  else
   end
-
-  __S[2271730] = function()
-    if V then
-      B = H[x[1]]
+  if V then
+    B = H[x[1]]
+    M = "Value"
+    V = B.Value
+    B = H[x[2]]
+    J = V > B
+    if J then
       M = "Value"
+      B = H[x[1]]
+      S = "SendWebhookLevelUp"
       V = B.Value
+      M = "Value"
       B = H[x[2]]
-      J = V > B
-      if J then
+      J = V - B
+      V = H[x[1]]
+      B = J
+      J = V.Value
+      M = J
+      H[x[2]] = J
+      Y = H[x[3]]
+      C = Y.SendWebhookLevelUp
+      V = C
+      if C then
+        Y = J
+        R = "AutoWebhook"
+        U = H[x[3]]
+        S = U.AutoWebhook
+        C = S
+        if S then
+        else
+          R = "SendWebhookDataLog"
+          U = H[x[3]]
+          S = U.SendWebhookDataLog
+          C = S
+        end
+        V = C
+        J = Y
+      else
+      end
+      J = M
+      if V then
+        f = "Value"
+        V = H[x[4]]
+        R = H[x[5]]
+        S = "**New Level Reached:** "
+        C = "Level Up Detected!"
+        A = H[x[1]]
+        P = A.Value
+        f = ")*"
+        M = "SendDataLog"
+        h = R(P)
+        A = B .. ")*"
+        M = V.SendDataLog
+        P = " *(+"
+        R = " *(+" .. A
+        U = h .. R
+        Y = "**New Level Reached:** " .. U
+        M = V:SendDataLog("Level Up Detected!", Y)
+      else
+      end
+      B = nil
+    else
+      C = "Value"
+      M = H[x[1]]
+      B = M.Value
+      M = H[x[2]]
+      V = B < M
+      if V then
         M = "Value"
         B = H[x[1]]
-        S = "SendWebhookLevelUp"
         V = B.Value
-        M = "Value"
-        B = H[x[2]]
-        J = V - B
-        V = H[x[1]]
-        B = J
-        J = V.Value
-        M = J
-        H[x[2]] = J
-        Y = H[x[3]]
-        C = Y.SendWebhookLevelUp
-        V = C
-        if C then
-          Y = J
-          R = "AutoWebhook"
-          U = H[x[3]]
-          S = U.AutoWebhook
-          C = S
-          if S then
-            return __S[10124012]()
-          else
-            R = "SendWebhookDataLog"
-            U = H[x[3]]
-            S = U.SendWebhookDataLog
-            C = S
-            return __S[10124012]()
-          end
-        else
-          return __S[12175843]()
-        end
+        H[x[2]] = V
       else
-        C = "Value"
-        M = H[x[1]]
-        B = M.Value
-        M = H[x[2]]
-        V = B < M
-        if V then
-          M = "Value"
-          B = H[x[1]]
-          V = B.Value
-          H[x[2]] = V
-          return __S[16376598]()
-        else
-          return __S[16376598]()
-        end
       end
-    else
-      return __S[4458295]()
     end
+  else
   end
-
-  __S[4458295] = function()
-    Y = H[x[3]]
-    S = "SendWebhookDataLog"
-    C = Y.SendWebhookDataLog
-    B = C
-    M = J
-    if C then
-      R = "AutoWebhook"
-      U = H[x[3]]
-      S = U.AutoWebhook
-      C = S
-      Y = J
-      if S then
-        return __S[10114783]()
-      else
-        P = "DataLogWebhookUrl"
-        U = J
-        h = H[x[3]]
-        R = h.DataLogWebhookUrl
-        S = R
-        if R then
-          A = "DataLogWebhookUrl"
-          P = H[x[3]]
-          h = P.DataLogWebhookUrl
-          P = ""
-          R = h ~= ""
-          S = R
-          return __S[4745724]()
-        else
-          return __S[4745724]()
-        end
-      end
-    else
-      return __S[8840256]()
-    end
-  end
-
-  __S[8840256] = function()
-    J = M
-    if B then
-      h = "tonumber"
-      C = "math"
-      M = math
-      C = "max"
-      B = M.max
-      C = 60
-      f = "DataLogInterval"
-      R = tonumber
-      A = H[x[3]]
-      P = A.DataLogInterval
-      U = J
-      h = R(P)
-      U = 60
-      R = 5
-      S = h or 5
-      Y = S * 60
-      S = "tick"
-      M = B(60, Y)
-      R = "LastDataLogTick"
-      Y = tick
-      S = Y()
-      U = H[x[6]]
-      Y = U.LastDataLogTick
-      C = S - Y
-      B = C >= M
-      if B then
-        B = H[x[4]]
-        Y = "Quantum Onyx - Periodic Farm Data Log"
-        C = "SendDataLog"
-        C = B.SendDataLog
-        C = B:SendDataLog("Quantum Onyx - Periodic Farm Data Log")
-        return __S[10693140]()
-      else
-        return __S[10693140]()
-      end
-    else
-      return __S[8252742]()
-    end
-  end
-
-  __S[8252742] = function()
-    V = {}
-    return K(V)
-  end
-
-  __S[10693140] = function()
-    M = nil
-    return __S[8252742]()
-  end
-
-  __S[4745724] = function()
-    J = U
+  Y = H[x[3]]
+  S = "SendWebhookDataLog"
+  C = Y.SendWebhookDataLog
+  B = C
+  M = J
+  if C then
+    R = "AutoWebhook"
+    U = H[x[3]]
+    S = U.AutoWebhook
     C = S
-    return __S[10114783]()
-  end
-
-  __S[10114783] = function()
+    Y = J
+    if S then
+    else
+      P = "DataLogWebhookUrl"
+      U = J
+      h = H[x[3]]
+      R = h.DataLogWebhookUrl
+      S = R
+      if R then
+        A = "DataLogWebhookUrl"
+        P = H[x[3]]
+        h = P.DataLogWebhookUrl
+        P = ""
+        R = h ~= ""
+        S = R
+      else
+      end
+      J = U
+      C = S
+    end
     J = Y
     B = C
-    return __S[8840256]()
+  else
   end
-
-  __S[16376598] = function()
-    return __S[4458295]()
-  end
-
-  __S[12175843] = function()
-    J = M
-    if V then
-      f = "Value"
-      V = H[x[4]]
-      R = H[x[5]]
-      S = "**New Level Reached:** "
-      C = "Level Up Detected!"
-      A = H[x[1]]
-      P = A.Value
-      f = ")*"
-      M = "SendDataLog"
-      h = R(P)
-      A = B .. ")*"
-      M = V.SendDataLog
-      P = " *(+"
-      R = " *(+" .. A
-      U = h .. R
-      Y = "**New Level Reached:** " .. U
-      M = V:SendDataLog("Level Up Detected!", Y)
-      return __S[16233896]()
+  J = M
+  if B then
+    h = "tonumber"
+    C = "math"
+    M = math
+    C = "max"
+    B = M.max
+    C = 60
+    f = "DataLogInterval"
+    R = tonumber
+    A = H[x[3]]
+    P = A.DataLogInterval
+    U = J
+    h = R(P)
+    U = 60
+    R = 5
+    S = h or 5
+    Y = S * 60
+    S = "tick"
+    M = B(60, Y)
+    R = "LastDataLogTick"
+    Y = tick
+    S = Y()
+    U = H[x[6]]
+    Y = U.LastDataLogTick
+    C = S - Y
+    B = C >= M
+    if B then
+      B = H[x[4]]
+      Y = "Quantum Onyx - Periodic Farm Data Log"
+      C = "SendDataLog"
+      C = B.SendDataLog
+      C = B:SendDataLog("Quantum Onyx - Periodic Farm Data Log")
     else
-      return __S[16233896]()
     end
+    M = nil
+  else
   end
-
-  __S[16233896] = function()
-    B = nil
-    return __S[16376598]()
-  end
-
-  __S[10124012] = function()
-    V = C
-    J = Y
-    return __S[12175843]()
-  end
-
-  return __S[14248823]()
+  V = {}
+  return K(V)
 end
 PROTO[15975156] = function(G, x, z)
   local V, M, B
   local J
   local __S = {}
-
-  __S[15974952] = function()
-    M = "AutoClearDebris"
-    B = H[x[1]]
-    V = B.AutoClearDebris
-    B = false
-    J = V ~= false
-    if J then
-      V = H[x[2]]
-      B = "ClearDebris"
-      J = V.ClearDebris
-      V = J()
-      return __S[6489539]()
-    else
-      return __S[6489539]()
-    end
+  M = "AutoClearDebris"
+  B = H[x[1]]
+  V = B.AutoClearDebris
+  B = false
+  J = V ~= false
+  if J then
+    V = H[x[2]]
+    B = "ClearDebris"
+    J = V.ClearDebris
+    V = J()
+  else
   end
-
-  __S[6489539] = function()
-    B = H[x[1]]
-    M = "AutoAggressiveGC"
-    V = B.AutoAggressiveGC
-    B = false
-    J = V ~= false
-    if J then
-      B = "CleanMemory"
-      V = H[x[2]]
-      J = V.CleanMemory
-      V = J()
-      return __S[6904671]()
-    else
-      return __S[6904671]()
-    end
+  B = H[x[1]]
+  M = "AutoAggressiveGC"
+  V = B.AutoAggressiveGC
+  B = false
+  J = V ~= false
+  if J then
+    B = "CleanMemory"
+    V = H[x[2]]
+    J = V.CleanMemory
+    V = J()
+  else
   end
-
-  __S[6904671] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[15974952]()
+  V = {}
+  return K(V)
 end
 PROTO[8977962] = function(G, x, z)
   local V, M, B
   local J
   local __S = {}
-
-  __S[8977473] = function()
-    B = H[x[1]]
-    M = "RemoveObservationEffect"
-    V = B.RemoveObservationEffect
-    J = not V
-    if J then
-      V = {}
-      return K(V)
-    else
-      V = "pcall"
-      B = r(11042594, { x[2], x[3] })
-      J = pcall
-      V = J(B)
-      V = {}
-      return K(V)
-    end
+  B = H[x[1]]
+  M = "RemoveObservationEffect"
+  V = B.RemoveObservationEffect
+  J = not V
+  if J then
+    V = {}
+    return K(V)
+  else
+    V = "pcall"
+    B = r(11042594, { x[2], x[3] })
+    J = pcall
+    V = J(B)
+    V = {}
+    return K(V)
   end
-
-  return __S[8977473]()
 end
 PROTO[15713149] = function(G, x, z)
   local O, P, S, m, V, R, U, A, E, Y, L, C, o, N, h, M, f, B
@@ -46636,117 +44435,87 @@ PROTO[8529942] = function(G, x, z)
   local P, S, V, R, U, A, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[8526808] = function()
-    M = "tick"
-    B = tick
-    M = B()
-    B = H[x[1]]
-    V = M - B
-    B = 3
-    J = V < 3
-    if J then
-      V = {}
-      return K(V)
-    else
-      V = "tick"
-      Y = "_ServerInfo"
-      J = tick
-      V = J()
-      H[x[1]] = V
-      C = H[x[2]]
-      M = C._ServerInfo
-      B = M
-      if M then
-        C = J
+  M = "tick"
+  B = tick
+  M = B()
+  B = H[x[1]]
+  V = M - B
+  B = 3
+  J = V < 3
+  if J then
+    V = {}
+    return K(V)
+  else
+    V = "tick"
+    Y = "_ServerInfo"
+    J = tick
+    V = J()
+    H[x[1]] = V
+    C = H[x[2]]
+    M = C._ServerInfo
+    B = M
+    if M then
+      C = J
+      U = "type"
+      S = type
+      P = H[x[2]]
+      A = "_ServerInfo"
+      h = P._ServerInfo
+      P = "RefreshDesc"
+      R = h.RefreshDesc
+      U = S(R)
+      S = "function"
+      Y = U == "function"
+      M = Y
+      if Y then
         U = "type"
         S = type
-        P = H[x[2]]
-        A = "_ServerInfo"
-        h = P._ServerInfo
-        P = "RefreshDesc"
-        R = h.RefreshDesc
+        h = H[x[2]]
+        P = "_StatusServer"
+        R = h._StatusServer
         U = S(R)
         S = "function"
         Y = U == "function"
         M = Y
-        if Y then
-          U = "type"
-          S = type
-          h = H[x[2]]
-          P = "_StatusServer"
-          R = h._StatusServer
-          U = S(R)
-          S = "function"
-          Y = U == "function"
-          M = Y
-          return __S[3995141]()
-        else
-          return __S[3995141]()
-        end
       else
-        return __S[13335595]()
       end
+      J = C
+      B = M
+    else
     end
-  end
-
-  __S[13335595] = function()
     if B then
       M = t(11103778, { x[2] })
       B = "pcall"
       J = pcall
       B = J(M)
-      return __S[15399392]()
     else
-      return __S[15399392]()
     end
-  end
-
-  __S[15399392] = function()
     V = {}
     return K(V)
   end
-
-  __S[3995141] = function()
-    J = C
-    B = M
-    return __S[13335595]()
-  end
-
-  return __S[8526808]()
 end
 PROTO[9712383] = function(G, x, z)
   local V, M, B
   local J
   local __S = {}
-
-  __S[9712279] = function()
-    J = H[x[1]]
-    V = "FindFirstChild"
-    B = "RF/JobsRemoteFunction"
-    V = J.FindFirstChild
-    V = J:FindFirstChild("RF/JobsRemoteFunction")
-    B = y()
-    H[B] = V
-    J = H[B]
-    if J then
-      V = "pcall"
-      J = pcall
-      M = s(6643279, { B })
-      V = J(M)
-      return __S[6034368]()
-    else
-      return __S[6034368]()
-    end
+  J = H[x[1]]
+  V = "FindFirstChild"
+  B = "RF/JobsRemoteFunction"
+  V = J.FindFirstChild
+  V = J:FindFirstChild("RF/JobsRemoteFunction")
+  B = y()
+  H[B] = V
+  J = H[B]
+  if J then
+    V = "pcall"
+    J = pcall
+    M = s(6643279, { B })
+    V = J(M)
+  else
   end
-
-  __S[6034368] = function()
-    B = X(B)
-    V = {}
-    return K(V)
-  end
-
-  return __S[9712279]()
+  B = X(B)
+  V = {}
+  return K(V)
 end
 PROTO[350944] = function(G, x, z)
   local V, Z, M, B
@@ -47214,77 +44983,72 @@ PROTO[15222326] = function(G, x, z)
   local P, S, V, R, U, A, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[15222138] = function()
-    M = "AutoCraftScrolls"
-    B = H[x[1]]
-    V = B.AutoCraftScrolls
-    J = not V
+  M = "AutoCraftScrolls"
+  B = H[x[1]]
+  V = B.AutoCraftScrolls
+  J = not V
+  if J then
+    V = {}
+    return K(V)
+  else
+    M = "tick"
+    B = tick
+    M = B()
+    B = H[x[2]]
+    V = M - B
+    B = 5
+    J = V < 5
     if J then
       V = {}
       return K(V)
     else
-      M = "tick"
-      B = tick
-      M = B()
-      B = H[x[2]]
-      V = M - B
-      B = 5
-      J = V < 5
-      if J then
-        V = {}
-        return K(V)
-      else
-        Y = "SelectScrollType"
-        V = "tick"
-        J = tick
-        h = "LegendaryScroll"
-        V = J()
-        P = "Mythical Scroll"
-        H[x[2]] = V
-        C = H[x[1]]
-        M = C.SelectScrollType
-        A = "MythicalScroll"
-        R = "Legendary Scroll"
-        Y = "CommonScroll"
-        S = "Rare Scroll"
-        C = "Common Scroll"
-        B = M or "Common Scroll"
-        U = "RareScroll"
-        V = {}
-        C = "Common Scroll"
-        M = { ["Common Scroll"] = "CommonScroll", ["Rare Scroll"] = "RareScroll", ["Legendary Scroll"] = "LegendaryScroll", ["Mythical Scroll"] = "MythicalScroll" }
-        R = "tonumber"
-        Y = J
-        S = M[B]
-        U = "CommonScroll"
-        Y = y()
-        A = "ScrollCraftAmount"
-        C = S or "CommonScroll"
-        B = nil
-        H[Y] = C
-        S = J
-        U = tonumber
-        S = y()
-        P = H[x[1]]
-        h = P.ScrollCraftAmount
-        R = U(h)
-        M = nil
-        U = 1
-        C = R or 1
-        R = r(16383529, { x[3], Y, S })
-        U = "pcall"
-        H[S] = C
-        C = pcall
-        S = X(S)
-        U = C(R)
-        Y = X(Y)
-        return K(V)
-      end
+      Y = "SelectScrollType"
+      V = "tick"
+      J = tick
+      h = "LegendaryScroll"
+      V = J()
+      P = "Mythical Scroll"
+      H[x[2]] = V
+      C = H[x[1]]
+      M = C.SelectScrollType
+      A = "MythicalScroll"
+      R = "Legendary Scroll"
+      Y = "CommonScroll"
+      S = "Rare Scroll"
+      C = "Common Scroll"
+      B = M or "Common Scroll"
+      U = "RareScroll"
+      V = {}
+      C = "Common Scroll"
+      M = { ["Common Scroll"] = "CommonScroll", ["Rare Scroll"] = "RareScroll", ["Legendary Scroll"] = "LegendaryScroll", ["Mythical Scroll"] = "MythicalScroll" }
+      R = "tonumber"
+      Y = J
+      S = M[B]
+      U = "CommonScroll"
+      Y = y()
+      A = "ScrollCraftAmount"
+      C = S or "CommonScroll"
+      B = nil
+      H[Y] = C
+      S = J
+      U = tonumber
+      S = y()
+      P = H[x[1]]
+      h = P.ScrollCraftAmount
+      R = U(h)
+      M = nil
+      U = 1
+      C = R or 1
+      R = r(16383529, { x[3], Y, S })
+      U = "pcall"
+      H[S] = C
+      C = pcall
+      S = X(S)
+      U = C(R)
+      Y = X(Y)
+      return K(V)
     end
   end
-
-  return __S[15222138]()
 end
 PROTO[14527918] = function(G, x, z)
   local V, M, B
@@ -47338,77 +45102,58 @@ PROTO[230629] = function(G, x, z)
   local S, V, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[229793] = function()
-    M = H[x[1]]
-    C = "Character"
-    B = M.Character
-    V = B
-    if B then
+  M = H[x[1]]
+  C = "Character"
+  B = M.Character
+  V = B
+  if B then
+    S = "Character"
+    M = J
+    Y = H[x[1]]
+    C = Y.Character
+    Y = "FindFirstChild"
+    Y = C.FindFirstChild
+    S = "RaceEnergy"
+    Y = C:FindFirstChild("RaceEnergy")
+    B = Y
+    if Y then
       S = "Character"
-      M = J
       Y = H[x[1]]
       C = Y.Character
       Y = "FindFirstChild"
       Y = C.FindFirstChild
-      S = "RaceEnergy"
-      Y = C:FindFirstChild("RaceEnergy")
+      S = "RaceTransformed"
+      Y = C:FindFirstChild("RaceTransformed")
       B = Y
-      if Y then
-        S = "Character"
-        Y = H[x[1]]
-        C = Y.Character
-        Y = "FindFirstChild"
-        Y = C.FindFirstChild
-        S = "RaceTransformed"
-        Y = C:FindFirstChild("RaceTransformed")
-        B = Y
-        return __S[15746300]()
-      else
-        return __S[15746300]()
-      end
     else
-      return __S[12983486]()
     end
+    V = B
+    J = M
+  else
   end
-
-  __S[12983486] = function()
-    if V then
-      U = "Character"
+  if V then
+    U = "Character"
+    S = H[x[1]]
+    Y = S.Character
+    S = "RaceEnergy"
+    C = Y.RaceEnergy
+    Y = "Value"
+    M = C.Value
+    C = 1
+    B = M >= 1
+    V = B
+    if B then
       S = H[x[1]]
+      U = "Character"
       Y = S.Character
-      S = "RaceEnergy"
-      C = Y.RaceEnergy
+      S = "RaceTransformed"
+      C = Y.RaceTransformed
       Y = "Value"
       M = C.Value
-      C = 1
-      B = M >= 1
+      B = not M
       V = B
-      if B then
-        S = H[x[1]]
-        U = "Character"
-        Y = S.Character
-        S = "RaceTransformed"
-        C = Y.RaceTransformed
-        Y = "Value"
-        M = C.Value
-        B = not M
-        V = B
-        return __S[3178423]()
-      else
-        return __S[3178423]()
-      end
     else
-      return __S[12622827]()
     end
-  end
-
-  __S[12622827] = function()
-    V = {}
-    return K(V)
-  end
-
-  __S[3178423] = function()
     if V then
       C = "Backpack"
       M = H[x[1]]
@@ -47423,23 +45168,12 @@ PROTO[230629] = function(G, x, z)
       V = J.InvokeServer
       B = { [1] = true }
       V = J:InvokeServer(B)
-      return __S[12871055]()
     else
-      return __S[12871055]()
     end
+  else
   end
-
-  __S[12871055] = function()
-    return __S[12622827]()
-  end
-
-  __S[15746300] = function()
-    V = B
-    J = M
-    return __S[12983486]()
-  end
-
-  return __S[229793]()
+  V = {}
+  return K(V)
 end
 PROTO[10307351] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, C, o, N, h, M, f, B
@@ -48053,79 +45787,59 @@ PROTO[12536183] = function(G, x, z)
   local S, V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[12535125] = function()
-    V = "CheckInventory"
-    B = "Material"
+  V = "CheckInventory"
+  B = "Material"
+  M = "Bones"
+  J = H[x[1]]
+  V = J.CheckInventory
+  V = J:CheckInventory("Material", "Bones")
+  B = V
+  V = 50
+  J = B >= 50
+  if J then
     M = "Bones"
-    J = H[x[1]]
-    V = J.CheckInventory
-    V = J:CheckInventory("Material", "Bones")
-    B = V
-    V = 50
-    J = B >= 50
-    if J then
-      M = "Bones"
-      J = H[x[2]]
-      V = "InvokeServer"
-      Y = 1
-      S = 1
-      V = J.InvokeServer
-      C = "Buy"
-      V = J:InvokeServer("Bones", "Buy", 1, 1)
-      M = "task"
-      V = task
-      M = "wait"
-      J = V.wait
-      M = 1.5
-      V = J(1.5)
-      return __S[8812542]()
-    else
-      return __S[8812542]()
-    end
+    J = H[x[2]]
+    V = "InvokeServer"
+    Y = 1
+    S = 1
+    V = J.InvokeServer
+    C = "Buy"
+    V = J:InvokeServer("Bones", "Buy", 1, 1)
+    M = "task"
+    V = task
+    M = "wait"
+    J = V.wait
+    M = 1.5
+    V = J(1.5)
+  else
   end
-
-  __S[8812542] = function()
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  return __S[12535125]()
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[13884155] = function(G, x, z)
   local V, M, B
   local J
   local __S = {}
-
-  __S[13883648] = function()
-    J = false
-    B = y()
+  J = false
+  B = y()
+  V = "pcall"
+  H[B] = false
+  M = r(14153872, { x[1], B, x[2], x[3] })
+  J = pcall
+  V = J(M)
+  V = H[B]
+  J = not V
+  if J then
     V = "pcall"
-    H[B] = false
-    M = r(14153872, { x[1], B, x[2], x[3] })
+    M = T(4499831, { x[4], x[3] })
     J = pcall
     V = J(M)
-    V = H[B]
-    J = not V
-    if J then
-      V = "pcall"
-      M = T(4499831, { x[4], x[3] })
-      J = pcall
-      V = J(M)
-      return __S[9421027]()
-    else
-      return __S[9421027]()
-    end
+  else
   end
-
-  __S[9421027] = function()
-    V = {}
-    B = X(B)
-    return K(V)
-  end
-
-  return __S[13883648]()
+  V = {}
+  B = X(B)
+  return K(V)
 end
 PROTO[4840570] = function(G, x, z)
   local V, M, B
@@ -48157,56 +45871,36 @@ PROTO[12500023] = function(G, x, z)
   local S, V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[12499512] = function()
-    Y = "AutoAttack"
-    C = H[x[1]]
-    M = C.AutoAttack
-    C = false
-    B = M ~= false
-    V = B
-    if B then
-      C = H[x[2]]
-      M = J
+  Y = "AutoAttack"
+  C = H[x[1]]
+  M = C.AutoAttack
+  C = false
+  B = M ~= false
+  V = B
+  if B then
+    C = H[x[2]]
+    M = J
+    B = C
+    if C then
+      S = "Attack"
+      Y = H[x[2]]
+      C = Y.Attack
       B = C
-      if C then
-        S = "Attack"
-        Y = H[x[2]]
-        C = Y.Attack
-        B = C
-        return __S[7242273]()
-      else
-        return __S[7242273]()
-      end
     else
-      return __S[8291549]()
     end
-  end
-
-  __S[8291549] = function()
-    if V then
-      B = "Attack"
-      V = H[x[2]]
-      J = V.Attack
-      V = J()
-      return __S[3669396]()
-    else
-      return __S[3669396]()
-    end
-  end
-
-  __S[3669396] = function()
-    V = {}
-    return K(V)
-  end
-
-  __S[7242273] = function()
     V = B
     J = M
-    return __S[8291549]()
+  else
   end
-
-  return __S[12499512]()
+  if V then
+    B = "Attack"
+    V = H[x[2]]
+    J = V.Attack
+    V = J()
+  else
+  end
+  V = {}
+  return K(V)
 end
 PROTO[430424] = function(G, x, z)
   local P, S, V, R, U, Y, C, h, M, B
@@ -48382,125 +46076,101 @@ PROTO[4571206] = function(G, x, z)
   local S, V, R, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[4570586] = function()
+  B = H[x[1]]
+  V = B
+  if B then
     B = H[x[1]]
-    V = B
-    if B then
-      B = H[x[1]]
-      M = "RemoteFunction"
-      C = "GachaNetworkRF"
-      M = B.RemoteFunction
-      M = B:RemoteFunction("GachaNetworkRF")
-      V = M
-      return __S[10118160]()
-    else
-      return __S[10118160]()
-    end
+    M = "RemoteFunction"
+    C = "GachaNetworkRF"
+    M = B.RemoteFunction
+    M = B:RemoteFunction("GachaNetworkRF")
+    V = M
+  else
   end
-
-  __S[10118160] = function()
-    B = V
-    if B then
-      R = "Blox Fruit Gacha"
-      U = "SpokeNPC"
-      S = "ZiolesGacha"
-      M = "Context"
-      C = "Check"
-      Y = "BoxName"
-      V = { ["Context"] = "Check", ["BoxName"] = "ZiolesGacha", ["SpokeNPC"] = "Blox Fruit Gacha" }
-      M = "InvokeServer"
-      M = B.InvokeServer
-      J = { M(B, V) }
-      V = { K(J) }
-      return K(V)
-    else
-      V = {}
-      B = nil
-      return K(V)
-    end
+  B = V
+  if B then
+    R = "Blox Fruit Gacha"
+    U = "SpokeNPC"
+    S = "ZiolesGacha"
+    M = "Context"
+    C = "Check"
+    Y = "BoxName"
+    V = { ["Context"] = "Check", ["BoxName"] = "ZiolesGacha", ["SpokeNPC"] = "Blox Fruit Gacha" }
+    M = "InvokeServer"
+    M = B.InvokeServer
+    J = { M(B, V) }
+    V = { K(J) }
+    return K(V)
+  else
+    V = {}
+    B = nil
+    return K(V)
   end
-
-  return __S[4570586]()
 end
 PROTO[6574554] = function(G, x, z)
   local O, P, S, m, V, R, U, A, E, Y, L, C, o, N, h, M, f, B
   local J
   local __S = {}
-
-  __S[6574085] = function()
-    B = y()
-    Y = G[4]
-    C = y()
-    M = y()
-    H[B] = G[1]
-    H[M] = G[2]
-    H[C] = G[3]
-    U = H[B]
-    S = not U
+  B = y()
+  Y = G[4]
+  C = y()
+  M = y()
+  H[B] = G[1]
+  H[M] = G[2]
+  H[C] = G[3]
+  U = H[B]
+  S = not U
+  V = S
+  if S then
+  else
+    R = "type"
+    U = type
+    h = H[C]
+    R = U(h)
+    U = "function"
+    S = R ~= "function"
     V = S
-    if S then
-      return __S[7525665]()
-    else
-      R = "type"
-      U = type
-      h = H[C]
-      R = U(h)
-      U = "function"
-      S = R ~= "function"
-      V = S
-      return __S[7525665]()
-    end
   end
-
-  __S[7525665] = function()
-    if V then
-      V = {}
-      return K(V)
-    else
+  if V then
+    V = {}
+    return K(V)
+  else
+    V = H[x[1]]
+    S = H[B]
+    J = V[S]
+    if J then
       V = H[x[1]]
       S = H[B]
       J = V[S]
+      S = false
+      V = "Active"
+      J.Active = false
+      S = H[x[1]]
+      U = H[B]
+      V = S[U]
+      S = "Thread"
+      J = V.Thread
       if J then
+        S = "task"
+        V = task
+        S = "cancel"
+        J = V.cancel
+        R = H[x[1]]
+        h = H[B]
+        U = R[h]
+        R = "Thread"
+        S = U.Thread
+        V = J(S)
         V = H[x[1]]
         S = H[B]
         J = V[S]
-        S = false
-        V = "Active"
-        J.Active = false
-        S = H[x[1]]
-        U = H[B]
-        V = S[U]
-        S = "Thread"
-        J = V.Thread
-        if J then
-          S = "task"
-          V = task
-          S = "cancel"
-          J = V.cancel
-          R = H[x[1]]
-          h = H[B]
-          U = R[h]
-          R = "Thread"
-          S = U.Thread
-          V = J(S)
-          V = H[x[1]]
-          S = H[B]
-          J = V[S]
-          S = nil
-          V = "Thread"
-          J.Thread = nil
-          return __S[8645426]()
-        else
-          return __S[8645426]()
-        end
+        S = nil
+        V = "Thread"
+        J.Thread = nil
       else
-        return __S[595019]()
       end
+    else
     end
-  end
-
-  __S[595019] = function()
     V = "Name"
     h = J
     m = J
@@ -48547,114 +46217,78 @@ PROTO[6574554] = function(G, x, z)
     V = {}
     return K(V)
   end
-
-  __S[8645426] = function()
-    return __S[595019]()
-  end
-
-  return __S[6574085]()
 end
 PROTO[6048433] = function(G, x, z)
   local V, M, B
   local J
   local __S = {}
-
-  __S[6048086] = function()
-    M = "FastMode"
-    B = H[x[1]]
-    V = B.FastMode
-    J = not V
-    if J then
-      V = H[x[1]]
-      B = "SetFastMode"
-      J = V.SetFastMode
-      B = true
-      V = J(true)
-      return __S[11175955]()
-    else
-      return __S[11175955]()
-    end
+  M = "FastMode"
+  B = H[x[1]]
+  V = B.FastMode
+  J = not V
+  if J then
+    V = H[x[1]]
+    B = "SetFastMode"
+    J = V.SetFastMode
+    B = true
+    V = J(true)
+  else
   end
-
-  __S[11175955] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[6048086]()
+  V = {}
+  return K(V)
 end
 PROTO[11804639] = function(G, x, z)
   local S, V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[11804152] = function()
-    V = H[x[1]]
-    B = "QuantumAttack"
-    J = V.QuantumAttack
+  V = H[x[1]]
+  B = "QuantumAttack"
+  J = V.QuantumAttack
+  if J then
+    V = H[x[2]]
+    J = not V
     if J then
-      V = H[x[2]]
-      J = not V
-      if J then
-        V = "hookfunction"
-        S = "Util"
-        C = "task"
-        J = I.hookfunction
-        M = task
-        C = "delay"
-        B = M.delay
-        M = n(1966982, { x[2] })
-        V = J(B, M)
-        H[x[2]] = V
-        B = "require"
-        J = require
-        Y = H[x[3]]
-        C = Y.Util
-        Y = "CameraShaker"
-        M = C.CameraShaker
-        B = J(M)
-        J = "Stop"
-        J = B.Stop
-        J = B:Stop()
-        B = nil
-        return __S[14651287]()
-      else
-        return __S[14651287]()
-      end
+      V = "hookfunction"
+      S = "Util"
+      C = "task"
+      J = I.hookfunction
+      M = task
+      C = "delay"
+      B = M.delay
+      M = n(1966982, { x[2] })
+      V = J(B, M)
+      H[x[2]] = V
+      B = "require"
+      J = require
+      Y = H[x[3]]
+      C = Y.Util
+      Y = "CameraShaker"
+      M = C.CameraShaker
+      B = J(M)
+      J = "Stop"
+      J = B.Stop
+      J = B:Stop()
+      B = nil
     else
-      J = H[x[2]]
-      if J then
-        B = "hookfunction"
-        Y = "task"
-        J = I.hookfunction
-        C = task
-        Y = "delay"
-        M = C.delay
-        C = H[x[2]]
-        B = J(M, C)
-        J = nil
-        H[x[2]] = nil
-        return __S[2593130]()
-      else
-        return __S[2593130]()
-      end
+    end
+  else
+    J = H[x[2]]
+    if J then
+      B = "hookfunction"
+      Y = "task"
+      J = I.hookfunction
+      C = task
+      Y = "delay"
+      M = C.delay
+      C = H[x[2]]
+      B = J(M, C)
+      J = nil
+      H[x[2]] = nil
+    else
     end
   end
-
-  __S[2593130] = function()
-    return __S[9796827]()
-  end
-
-  __S[9796827] = function()
-    V = {}
-    return K(V)
-  end
-
-  __S[14651287] = function()
-    return __S[9796827]()
-  end
-
-  return __S[11804152]()
+  V = {}
+  return K(V)
 end
 PROTO[4650416] = function(G, x, z)
   local O, P, S, m, V, R, U, A, E, Y, L, C, o, N, h, M, f, B
@@ -48860,178 +46494,112 @@ PROTO[11731656] = function(G, x, z)
   local V, M, B
   local J
   local __S = {}
-
-  __S[11728200] = function()
-    M = "_CancelHop"
-    B = H[x[1]]
-    V = B._CancelHop
-    J = not V
-    if J then
-      B = "__ServerBrowser"
-      V = H[x[2]]
-      J = V.__ServerBrowser
-      B = "teleport"
-      M = H[x[3]]
-      V = "InvokeServer"
-      V = J.InvokeServer
-      V = J:InvokeServer("teleport", M)
-      return __S[15673018]()
-    else
-      return __S[15673018]()
-    end
+  M = "_CancelHop"
+  B = H[x[1]]
+  V = B._CancelHop
+  J = not V
+  if J then
+    B = "__ServerBrowser"
+    V = H[x[2]]
+    J = V.__ServerBrowser
+    B = "teleport"
+    M = H[x[3]]
+    V = "InvokeServer"
+    V = J.InvokeServer
+    V = J:InvokeServer("teleport", M)
+  else
   end
-
-  __S[15673018] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[11728200]()
+  V = {}
+  return K(V)
 end
 PROTO[8683422] = function(G, x, z)
   local P, S, V, R, U, A, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[8682495] = function()
+  B = H[x[1]]
+  V = B
+  if B then
+    C = "PlayerGui"
     B = H[x[1]]
-    V = B
-    if B then
-      C = "PlayerGui"
-      B = H[x[1]]
-      M = "FindFirstChild"
-      M = B.FindFirstChild
-      M = B:FindFirstChild("PlayerGui")
-      V = M
-      return __S[6469549]()
-    else
-      return __S[6469549]()
-    end
-  end
-
-  __S[6469549] = function()
-    B = V
-    V = B
-    if B then
-      M = "FindFirstChild"
-      C = "Main"
-      M = B.FindFirstChild
-      M = B:FindFirstChild("Main")
-      V = M
-      return __S[1611280]()
-    else
-      return __S[1611280]()
-    end
-  end
-
-  __S[1611280] = function()
-    M = V
+    M = "FindFirstChild"
+    M = B.FindFirstChild
+    M = B:FindFirstChild("PlayerGui")
     V = M
-    if M then
-      C = "FindFirstChild"
-      C = M.FindFirstChild
-      Y = "SettingsMenu"
-      C = M:FindFirstChild("SettingsMenu")
-      V = C
-      return __S[11714976]()
-    else
-      return __S[11714976]()
-    end
+  else
   end
-
-  __S[11714976] = function()
-    C = V
+  B = V
+  V = B
+  if B then
+    M = "FindFirstChild"
+    C = "Main"
+    M = B.FindFirstChild
+    M = B:FindFirstChild("Main")
+    V = M
+  else
+  end
+  M = V
+  V = M
+  if M then
+    C = "FindFirstChild"
+    C = M.FindFirstChild
+    Y = "SettingsMenu"
+    C = M:FindFirstChild("SettingsMenu")
     V = C
-    if C then
-      Y = "FindFirstChild"
-      S = "Content"
-      Y = C.FindFirstChild
-      Y = C:FindFirstChild("Content")
-      V = Y
-      return __S[224306]()
-    else
-      return __S[224306]()
-    end
+  else
   end
-
-  __S[224306] = function()
-    Y = V
+  C = V
+  V = C
+  if C then
+    Y = "FindFirstChild"
+    S = "Content"
+    Y = C.FindFirstChild
+    Y = C:FindFirstChild("Content")
     V = Y
-    if Y then
-      U = "ScrollingFrame"
-      S = "FindFirstChild"
-      S = Y.FindFirstChild
-      S = Y:FindFirstChild("ScrollingFrame")
-      V = S
-      return __S[10404327]()
-    else
-      return __S[10404327]()
-    end
+  else
   end
-
-  __S[10404327] = function()
-    S = V
+  Y = V
+  V = Y
+  if Y then
+    U = "ScrollingFrame"
+    S = "FindFirstChild"
+    S = Y.FindFirstChild
+    S = Y:FindFirstChild("ScrollingFrame")
     V = S
-    if S then
-      U = "FindFirstChild"
-      U = S.FindFirstChild
-      R = "FastMode"
-      U = S:FindFirstChild("FastMode")
-      V = U
-      return __S[5749579]()
-    else
-      return __S[5749579]()
-    end
+  else
   end
-
-  __S[5749579] = function()
-    U = V
-    if U then
-      P = H[x[2]]
+  S = V
+  V = S
+  if S then
+    U = "FindFirstChild"
+    U = S.FindFirstChild
+    R = "FastMode"
+    U = S:FindFirstChild("FastMode")
+    V = U
+  else
+  end
+  U = V
+  if U then
+    P = H[x[2]]
+    R = P
+    h = J
+    if P then
+      P = "FindFirstChild"
+      P = U.FindFirstChild
+      A = "FirstButton"
+      P = U:FindFirstChild("FirstButton")
       R = P
-      h = J
-      if P then
-        P = "FindFirstChild"
-        P = U.FindFirstChild
-        A = "FirstButton"
-        P = U:FindFirstChild("FirstButton")
-        R = P
-        return __S[8475591]()
-      else
-        return __S[8475591]()
-      end
     else
-      return __S[9507315]()
     end
-  end
-
-  __S[9507315] = function()
-    V = {}
-    C = nil
-    B = nil
-    M = nil
-    S = nil
-    Y = nil
-    U = nil
-    return K(V)
-  end
-
-  __S[8475591] = function()
     J = h
     V = R
     if R then
-      return __S[5028721]()
     else
       h = "SecondButton"
       R = "FindFirstChild"
       R = U.FindFirstChild
       R = U:FindFirstChild("SecondButton")
       V = R
-      return __S[5028721]()
     end
-  end
-
-  __S[5028721] = function()
     R = V
     V = R
     if R then
@@ -49040,13 +46608,8 @@ PROTO[8683422] = function(G, x, z)
       h = R.IsA
       h = h(R, "GuiButton")
       V = h
-      return __S[10646832]()
     else
-      return __S[10646832]()
     end
-  end
-
-  __S[10646832] = function()
     if V then
       V = "firesignal"
       J = I.firesignal
@@ -49056,25 +46619,21 @@ PROTO[8683422] = function(G, x, z)
         P = "Activated"
         h = R.Activated
         V = J(h)
-        return __S[9355058]()
       else
-        return __S[9355058]()
       end
     else
-      return __S[6837533]()
     end
-  end
-
-  __S[6837533] = function()
     R = nil
-    return __S[9507315]()
+  else
   end
-
-  __S[9355058] = function()
-    return __S[6837533]()
-  end
-
-  return __S[8682495]()
+  V = {}
+  C = nil
+  B = nil
+  M = nil
+  S = nil
+  Y = nil
+  U = nil
+  return K(V)
 end
 PROTO[8734147] = function(G, x, z)
   local V, Y, C, M, B
@@ -49125,229 +46684,174 @@ PROTO[10346923] = function(G, x, z)
   local P, S, m, V, R, U, A, Y, C, h, M, f, B
   local J
   local __S = {}
-
-  __S[10346893] = function()
-    M = G[2]
-    C = G[3]
-    J = not M
-    B = G[1]
+  M = G[2]
+  C = G[3]
+  J = not M
+  B = G[1]
+  if J then
+    V = {}
+    return K(V)
+  else
+    V = H[x[1]]
+    J = not V
     if J then
       V = {}
       return K(V)
     else
-      V = H[x[1]]
-      J = not V
+      U = "HumanoidRootPart"
+      J = "FindFirstChildOfClass"
+      V = "Humanoid"
+      J = M.FindFirstChildOfClass
+      S = "FindFirstChild"
+      S = M.FindFirstChild
+      J = M:FindFirstChildOfClass("Humanoid")
+      Y = J
+      S = M:FindFirstChild("HumanoidRootPart")
+      V = S
+      if S then
+      else
+        U = "PrimaryPart"
+        S = M.PrimaryPart
+        V = S
+      end
+      S = V
+      J = not S
       if J then
         V = {}
         return K(V)
       else
-        U = "HumanoidRootPart"
-        J = "FindFirstChildOfClass"
-        V = "Humanoid"
-        J = M.FindFirstChildOfClass
-        S = "FindFirstChild"
-        S = M.FindFirstChild
-        J = M:FindFirstChildOfClass("Humanoid")
-        Y = J
-        S = M:FindFirstChild("HumanoidRootPart")
-        V = S
-        if S then
-          return __S[15704180]()
-        else
-          U = "PrimaryPart"
-          S = M.PrimaryPart
-          V = S
-          return __S[15704180]()
-        end
-      end
-    end
-  end
-
-  __S[15704180] = function()
-    S = V
-    J = not S
-    if J then
-      V = {}
-      return K(V)
-    else
-      R = H[x[2]]
-      U = "IsDescendantOf"
-      U = M.IsDescendantOf
-      U = M:IsDescendantOf(R)
-      V = U
-      if U then
-        R = J
-        U = Y
-        if Y then
-          A = "Health"
-          P = Y.Health
-          A = 0
-          h = P <= 0
-          U = h
-          return __S[13365938]()
-        else
-          return __S[13365938]()
-        end
-      else
-        return __S[11979484]()
-      end
-    end
-  end
-
-  __S[11979484] = function()
-    if V then
-      V = {}
-      return K(V)
-    else
-      J = H[x[3]]
-      V = "topos"
-      U = H[x[4]]
-      V = J.topos
-      R = "GetFarmCFrame"
-      R = U.GetFarmCFrame
-      R = U:GetFarmCFrame(S)
-      U = true
-      V = J:topos(R, true)
-      V = H[x[2]]
-      J = "IsDescendantOf"
-      J = M.IsDescendantOf
-      J = M:IsDescendantOf(V)
-      if J then
-        V = H[x[5]]
-        U = "MasteryFarm"
-        J = V.MasteryFarm
-        if J then
-          V = Y
+        R = H[x[2]]
+        U = "IsDescendantOf"
+        U = M.IsDescendantOf
+        U = M:IsDescendantOf(R)
+        V = U
+        if U then
+          R = J
+          U = Y
           if Y then
-            A = "MaxHealth"
-            P = "Health"
-            h = Y.Health
-            P = Y.MaxHealth
-            R = h / P
-            A = H[x[5]]
-            f = "HealthMob"
-            P = A.HealthMob
-            A = 100
-            h = P / 100
-            U = R > h
-            V = U
-            return __S[9504135]()
+            A = "Health"
+            P = Y.Health
+            A = 0
+            h = P <= 0
+            U = h
           else
-            return __S[9504135]()
           end
+          V = U
+          J = R
         else
-          R = nil
-          h = "AimbotMob"
-          A = "AutoMasterySwords"
-          I.AimbotMob = nil
-          P = H[x[5]]
-          h = P.AutoMasterySwords
-          if h then
-            A = "Sword"
-            P = "EquipWeapon"
-            h = H[x[4]]
-            P = h.EquipWeapon
-            P = h:EquipWeapon("Sword")
-            return __S[3302804]()
-          else
-            h = H[x[4]]
-            P = "EquipWeapon"
-            P = h.EquipWeapon
-            P = h:EquipWeapon()
-            return __S[3302804]()
-          end
         end
-      else
-        return __S[16183608]()
+        if V then
+          V = {}
+          return K(V)
+        else
+          J = H[x[3]]
+          V = "topos"
+          U = H[x[4]]
+          V = J.topos
+          R = "GetFarmCFrame"
+          R = U.GetFarmCFrame
+          R = U:GetFarmCFrame(S)
+          U = true
+          V = J:topos(R, true)
+          V = H[x[2]]
+          J = "IsDescendantOf"
+          J = M.IsDescendantOf
+          J = M:IsDescendantOf(V)
+          if J then
+            V = H[x[5]]
+            U = "MasteryFarm"
+            J = V.MasteryFarm
+            if J then
+              V = Y
+              if Y then
+                A = "MaxHealth"
+                P = "Health"
+                h = Y.Health
+                P = Y.MaxHealth
+                R = h / P
+                A = H[x[5]]
+                f = "HealthMob"
+                P = A.HealthMob
+                A = 100
+                h = P / 100
+                U = R > h
+                V = U
+              else
+              end
+              if V then
+                J = nil
+                U = "EquipWeapon"
+                V = "AimbotMob"
+                I.AimbotMob = nil
+                V = H[x[4]]
+                U = V.EquipWeapon
+                U = V:EquipWeapon()
+              else
+                V = S
+                U = "AimbotMob"
+                I.AimbotMob = V
+                U = H[x[6]]
+                R = U()
+                U = nil
+                R = "AimbotMob"
+                I.AimbotMob = nil
+              end
+            else
+              R = nil
+              h = "AimbotMob"
+              A = "AutoMasterySwords"
+              I.AimbotMob = nil
+              P = H[x[5]]
+              h = P.AutoMasterySwords
+              if h then
+                A = "Sword"
+                P = "EquipWeapon"
+                h = H[x[4]]
+                P = h.EquipWeapon
+                P = h:EquipWeapon("Sword")
+              else
+                h = H[x[4]]
+                P = "EquipWeapon"
+                P = h.EquipWeapon
+                P = h:EquipWeapon()
+              end
+            end
+            P = "AutoHaki"
+            f = false
+            h = H[x[4]]
+            P = h.AutoHaki
+            P = h:AutoHaki()
+            A = C ~= false
+            h = A
+            P = J
+            if A then
+              f = H[x[5]]
+              m = "BringMonster"
+              A = f.BringMonster
+              h = A
+            else
+            end
+            J = P
+            if h then
+              h = H[x[4]]
+              P = "BringEnemies"
+              P = h.BringEnemies
+              P = h:BringEnemies(M)
+            else
+            end
+          else
+          end
+          C = nil
+          B = nil
+          S = nil
+          Y = nil
+          M = nil
+          V = {}
+          return K(V)
+        end
       end
     end
   end
-
-  __S[16183608] = function()
-    C = nil
-    B = nil
-    S = nil
-    Y = nil
-    M = nil
-    V = {}
-    return K(V)
-  end
-
-  __S[3302804] = function()
-    return __S[13608414]()
-  end
-
-  __S[13608414] = function()
-    P = "AutoHaki"
-    f = false
-    h = H[x[4]]
-    P = h.AutoHaki
-    P = h:AutoHaki()
-    A = C ~= false
-    h = A
-    P = J
-    if A then
-      f = H[x[5]]
-      m = "BringMonster"
-      A = f.BringMonster
-      h = A
-      return __S[13547781]()
-    else
-      return __S[13547781]()
-    end
-  end
-
-  __S[13547781] = function()
-    J = P
-    if h then
-      h = H[x[4]]
-      P = "BringEnemies"
-      P = h.BringEnemies
-      P = h:BringEnemies(M)
-      return __S[4941980]()
-    else
-      return __S[4941980]()
-    end
-  end
-
-  __S[4941980] = function()
-    return __S[16183608]()
-  end
-
-  __S[9504135] = function()
-    if V then
-      J = nil
-      U = "EquipWeapon"
-      V = "AimbotMob"
-      I.AimbotMob = nil
-      V = H[x[4]]
-      U = V.EquipWeapon
-      U = V:EquipWeapon()
-      return __S[14071196]()
-    else
-      V = S
-      U = "AimbotMob"
-      I.AimbotMob = V
-      U = H[x[6]]
-      R = U()
-      U = nil
-      R = "AimbotMob"
-      I.AimbotMob = nil
-      return __S[14071196]()
-    end
-  end
-
-  __S[14071196] = function()
-    return __S[13608414]()
-  end
-
-  __S[13365938] = function()
-    V = U
-    J = R
-    return __S[11979484]()
-  end
-
-  return __S[10346893]()
 end
 PROTO[6951933] = function(G, x, z)
   local O, P, S, m, V, R, u, p, d, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
@@ -50157,127 +47661,94 @@ PROTO[4828691] = function(G, x, z)
   local O, P, S, m, V, R, U, A, E, Y, L, C, o, N, h, M, f, B
   local J
   local __S = {}
-
-  __S[4828662] = function()
-    C = "Character"
-    M = G[2]
-    B = G[1]
-    V = H[x[1]]
-    J = V.Character
-    C = J
-    V = C
-    if C then
-      Y = "FindFirstChildOfClass"
-      Y = C.FindFirstChildOfClass
-      S = "Humanoid"
-      Y = C:FindFirstChildOfClass("Humanoid")
-      V = Y
-      return __S[6373662]()
-    else
-      return __S[6373662]()
-    end
+  C = "Character"
+  M = G[2]
+  B = G[1]
+  V = H[x[1]]
+  J = V.Character
+  C = J
+  V = C
+  if C then
+    Y = "FindFirstChildOfClass"
+    Y = C.FindFirstChildOfClass
+    S = "Humanoid"
+    Y = C:FindFirstChildOfClass("Humanoid")
+    V = Y
+  else
   end
-
-  __S[6373662] = function()
-    Y = V
-    V = C
-    if C then
-      U = J
-      h = "HumanoidRootPart"
-      R = "FindFirstChild"
-      R = C.FindFirstChild
-      R = C:FindFirstChild("HumanoidRootPart")
+  Y = V
+  V = C
+  if C then
+    U = J
+    h = "HumanoidRootPart"
+    R = "FindFirstChild"
+    R = C.FindFirstChild
+    R = C:FindFirstChild("HumanoidRootPart")
+    S = R
+    if R then
+    else
+      h = "PrimaryPart"
+      R = C.PrimaryPart
       S = R
-      if R then
-        return __S[4581008]()
-      else
-        h = "PrimaryPart"
-        R = C.PrimaryPart
-        S = R
-        return __S[4581008]()
-      end
-    else
-      return __S[12140692]()
     end
+    J = U
+    V = S
+  else
   end
-
-  __S[12140692] = function()
-    U = not C
-    S = V
-    V = U
-    if U then
-      return __S[1333966]()
-    else
-      h = not Y
-      R = J
-      U = h
-      if h then
-        return __S[6641855]()
-      else
-        m = "Health"
-        P = J
-        f = Y.Health
-        m = 0
-        A = f <= 0
-        h = A
-        if A then
-          return __S[2095261]()
-        else
-          A = not S
-          h = A
-          return __S[2095261]()
-        end
-      end
-    end
-  end
-
-  __S[2095261] = function()
-    J = P
+  U = not C
+  S = V
+  V = U
+  if U then
+  else
+    h = not Y
+    R = J
     U = h
-    return __S[6641855]()
-  end
-
-  __S[6641855] = function()
+    if h then
+    else
+      m = "Health"
+      P = J
+      f = Y.Health
+      m = 0
+      A = f <= 0
+      h = A
+      if A then
+      else
+        A = not S
+        h = A
+      end
+      J = P
+      U = h
+    end
     V = U
     J = R
-    return __S[1333966]()
   end
-
-  __S[1333966] = function()
-    if V then
-      J = H[x[2]]
-      V = "StopBoatTween"
-      V = J.StopBoatTween
-      V = J:StopBoatTween()
-      V = {}
-      return K(V)
+  if V then
+    J = H[x[2]]
+    V = "StopBoatTween"
+    V = J.StopBoatTween
+    V = J:StopBoatTween()
+    V = {}
+    return K(V)
+  else
+    V = "GetSelectedBoat"
+    J = I.GetSelectedBoat
+    V = J()
+    U = V
+    J = false
+    R = false
+    h = not U
+    V = h
+    if h then
     else
-      V = "GetSelectedBoat"
-      J = I.GetSelectedBoat
-      V = J()
-      U = V
-      J = false
-      R = false
-      h = not U
+      A = "IsBoatAlive"
+      P = I.IsBoatAlive
+      A = P(U)
+      h = not A
       V = h
-      if h then
-        return __S[2293838]()
-      else
-        A = "IsBoatAlive"
-        P = I.IsBoatAlive
-        A = P(U)
-        h = not A
-        V = h
-        return __S[2293838]()
-      end
     end
-  end
-
-  __S[2293838] = function()
     if V then
       J = true
       R = true
-      return __S[15103033]()
     else
       h = "GetPivot"
       P = "Position"
@@ -50296,20 +47767,11 @@ PROTO[4828691] = function(G, x, z)
       if V then
         V = true
         R = true
-        return __S[14738813]()
       else
-        return __S[14738813]()
       end
+      h = nil
+      P = nil
     end
-  end
-
-  __S[14738813] = function()
-    h = nil
-    P = nil
-    return __S[15103033]()
-  end
-
-  __S[15103033] = function()
     if R then
       P = "StopBoatTween"
       A = "Locations"
@@ -50329,9 +47791,76 @@ PROTO[4828691] = function(G, x, z)
         N = "Position"
         O = P.Position
         f = O
-        return __S[16240890]()
       else
-        return __S[16240890]()
+      end
+      h = f
+      J = m
+      if f then
+      else
+        O = "Vector3"
+        o = 435.4
+        m = Vector3
+        O = "new"
+        f = m.new
+        O = -16641.5
+        N = 213.3
+        m = f(O, 213.3, 435.4)
+        h = m
+      end
+      N = "Position"
+      O = S.Position
+      J = A
+      m = O - h
+      O = "Magnitude"
+      f = m.Magnitude
+      m = 3000
+      A = f > 3000
+      if A then
+        A = "FindFirstChild"
+        f = "Head"
+        A = C.FindFirstChild
+        A = C:FindFirstChild("Head")
+        if A then
+          f = "Head"
+          A = C.Head
+          f = "Destroy"
+          f = A.Destroy
+          f = f(A)
+        else
+          A = "Health"
+          f = 0
+          Y.Health = 0
+        end
+        V = {}
+        return K(V)
+      else
+        o = "Position"
+        f = "GetNearestBoatDealerCF"
+        A = I.GetNearestBoatDealerCF
+        N = "Position"
+        f = A()
+        O = S.Position
+        N = f.Position
+        m = O - N
+        O = "Magnitude"
+        A = m.Magnitude
+        O = 25
+        m = A <= 25
+        if m then
+          L = "BoatSelected"
+          O = "BuyBoatSafe"
+          m = I.BuyBoatSafe
+          o = H[x[4]]
+          N = o.BoatSelected
+          O = m(N)
+        else
+          O = "topos"
+          m = H[x[2]]
+          O = m.topos
+          O = m:topos(f)
+        end
+        V = {}
+        return K(V)
       end
     else
       A = "FindFirstChildWhichIsA"
@@ -50342,7 +47871,6 @@ PROTO[4828691] = function(G, x, z)
       A = U:FindFirstChildWhichIsA("VehicleSeat", true)
       h = A
       if A then
-        return __S[5630894]()
       else
         f = J
         O = "VehicleSeat"
@@ -50352,7 +47880,6 @@ PROTO[4828691] = function(G, x, z)
         m = m(U, "VehicleSeat", true)
         A = m
         if m then
-          return __S[4025590]()
         else
           N = true
           m = "FindFirstChildWhichIsA"
@@ -50360,308 +47887,168 @@ PROTO[4828691] = function(G, x, z)
           m = U.FindFirstChildWhichIsA
           m = m(U, "Seat", true)
           A = m
-          return __S[4025590]()
         end
+        J = f
+        h = A
       end
-    end
-  end
-
-  __S[4025590] = function()
-    J = f
-    h = A
-    return __S[5630894]()
-  end
-
-  __S[5630894] = function()
-    J = P
-    O = "AutoRepairBoat"
-    m = H[x[4]]
-    A = J
-    f = m.AutoRepairBoat
-    P = f
-    if f then
-      m = "AutoRepairBoat"
-      f = H[x[5]]
-      m = f.AutoRepairBoat
-      m = m(f, U)
-      P = m
-      return __S[6968781]()
-    else
-      return __S[6968781]()
-    end
-  end
-
-  __S[6968781] = function()
-    J = A
-    if P then
-      P = H[x[2]]
-      V = {}
-      A = "StopBoatTween"
-      A = P.StopBoatTween
-      A = P:StopBoatTween()
-      return K(V)
-    else
-      f = "Sit"
-      A = Y.Sit
-      P = not A
+      J = P
+      O = "AutoRepairBoat"
+      m = H[x[4]]
+      A = J
+      f = m.AutoRepairBoat
+      P = f
+      if f then
+        m = "AutoRepairBoat"
+        f = H[x[5]]
+        m = f.AutoRepairBoat
+        m = m(f, U)
+        P = m
+      else
+      end
+      J = A
       if P then
         P = H[x[2]]
+        V = {}
         A = "StopBoatTween"
         A = P.StopBoatTween
         A = P:StopBoatTween()
-        A = J
-        P = h
-        if h then
-          f = "IsA"
-          m = "BasePart"
-          f = h.IsA
-          f = f(h, "BasePart")
-          P = f
-          return __S[15858474]()
+        return K(V)
+      else
+        f = "Sit"
+        A = Y.Sit
+        P = not A
+        if P then
+          P = H[x[2]]
+          A = "StopBoatTween"
+          A = P.StopBoatTween
+          A = P:StopBoatTween()
+          A = J
+          P = h
+          if h then
+            f = "IsA"
+            m = "BasePart"
+            f = h.IsA
+            f = f(h, "BasePart")
+            P = f
+          else
+          end
+          J = A
+          if P then
+            o = "CFrame"
+            E = 0
+            P = H[x[2]]
+            O = "CFrame"
+            m = h.CFrame
+            N = CFrame
+            o = "new"
+            L = 1.5
+            O = N.new
+            o = 0
+            N = O(0, 1.5, 0)
+            A = "topos"
+            f = m * N
+            A = P.topos
+            A = P:topos(f)
+            f = "task"
+            A = task
+            f = "wait"
+            P = A.wait
+            f = 0.3
+            A = P(0.3)
+          else
+          end
+          V = {}
+          return K(V)
         else
-          return __S[15858474]()
+          m = J
+          P = H[x[2]]
+          f = M
+          if M then
+          else
+            O = H[x[6]]
+            N = "CheckSeaLevel"
+            N = O.CheckSeaLevel
+            N = O:CheckSeaLevel()
+            f = N
+          end
+          J = m
+          Y = nil
+          R = nil
+          V = {}
+          h = nil
+          M = nil
+          C = nil
+          A = "toposboat"
+          A = P.toposboat
+          A = P:toposboat(f)
+          B = nil
+          S = nil
+          U = nil
+          return K(V)
         end
-      else
-        m = J
-        P = H[x[2]]
-        f = M
-        if M then
-          return __S[14513197]()
-        else
-          O = H[x[6]]
-          N = "CheckSeaLevel"
-          N = O.CheckSeaLevel
-          N = O:CheckSeaLevel()
-          f = N
-          return __S[14513197]()
-        end
       end
     end
   end
-
-  __S[14513197] = function()
-    J = m
-    Y = nil
-    R = nil
-    V = {}
-    h = nil
-    M = nil
-    C = nil
-    A = "toposboat"
-    A = P.toposboat
-    A = P:toposboat(f)
-    B = nil
-    S = nil
-    U = nil
-    return K(V)
-  end
-
-  __S[15858474] = function()
-    J = A
-    if P then
-      o = "CFrame"
-      E = 0
-      P = H[x[2]]
-      O = "CFrame"
-      m = h.CFrame
-      N = CFrame
-      o = "new"
-      L = 1.5
-      O = N.new
-      o = 0
-      N = O(0, 1.5, 0)
-      A = "topos"
-      f = m * N
-      A = P.topos
-      A = P:topos(f)
-      f = "task"
-      A = task
-      f = "wait"
-      P = A.wait
-      f = 0.3
-      A = P(0.3)
-      return __S[9568676]()
-    else
-      return __S[9568676]()
-    end
-  end
-
-  __S[9568676] = function()
-    V = {}
-    return K(V)
-  end
-
-  __S[16240890] = function()
-    h = f
-    J = m
-    if f then
-      return __S[14840598]()
-    else
-      O = "Vector3"
-      o = 435.4
-      m = Vector3
-      O = "new"
-      f = m.new
-      O = -16641.5
-      N = 213.3
-      m = f(O, 213.3, 435.4)
-      h = m
-      return __S[14840598]()
-    end
-  end
-
-  __S[14840598] = function()
-    N = "Position"
-    O = S.Position
-    J = A
-    m = O - h
-    O = "Magnitude"
-    f = m.Magnitude
-    m = 3000
-    A = f > 3000
-    if A then
-      A = "FindFirstChild"
-      f = "Head"
-      A = C.FindFirstChild
-      A = C:FindFirstChild("Head")
-      if A then
-        f = "Head"
-        A = C.Head
-        f = "Destroy"
-        f = A.Destroy
-        f = f(A)
-        return __S[837819]()
-      else
-        A = "Health"
-        f = 0
-        Y.Health = 0
-        return __S[837819]()
-      end
-    else
-      o = "Position"
-      f = "GetNearestBoatDealerCF"
-      A = I.GetNearestBoatDealerCF
-      N = "Position"
-      f = A()
-      O = S.Position
-      N = f.Position
-      m = O - N
-      O = "Magnitude"
-      A = m.Magnitude
-      O = 25
-      m = A <= 25
-      if m then
-        L = "BoatSelected"
-        O = "BuyBoatSafe"
-        m = I.BuyBoatSafe
-        o = H[x[4]]
-        N = o.BoatSelected
-        O = m(N)
-        return __S[403190]()
-      else
-        O = "topos"
-        m = H[x[2]]
-        O = m.topos
-        O = m:topos(f)
-        return __S[403190]()
-      end
-    end
-  end
-
-  __S[403190] = function()
-    V = {}
-    return K(V)
-  end
-
-  __S[837819] = function()
-    V = {}
-    return K(V)
-  end
-
-  __S[4581008] = function()
-    J = U
-    V = S
-    return __S[12140692]()
-  end
-
-  return __S[4828662]()
 end
 PROTO[97583] = function(G, x, z)
   local O, P, S, m, V, R, u, d, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
   local J
   local __S = {}
-
-  __S[97453] = function()
-    B = G[1]
-    V = H[x[1]]
-    M = G[2]
-    C = "Character"
-    J = V.Character
-    C = J
-    V = C
-    if C then
-      Y = "FindFirstChildOfClass"
-      S = "Humanoid"
-      Y = C.FindFirstChildOfClass
-      Y = C:FindFirstChildOfClass("Humanoid")
-      V = Y
-      return __S[12939501]()
-    else
-      return __S[12939501]()
-    end
+  B = G[1]
+  V = H[x[1]]
+  M = G[2]
+  C = "Character"
+  J = V.Character
+  C = J
+  V = C
+  if C then
+    Y = "FindFirstChildOfClass"
+    S = "Humanoid"
+    Y = C.FindFirstChildOfClass
+    Y = C:FindFirstChildOfClass("Humanoid")
+    V = Y
+  else
   end
-
-  __S[12939501] = function()
-    S = J
-    Y = V
-    V = C
-    if C then
-      R = J
-      U = Y
-      if Y then
-        A = "Health"
-        P = Y.Health
-        A = 0
-        h = P > 0
-        U = h
-        return __S[2513815]()
-      else
-        return __S[2513815]()
-      end
+  S = J
+  Y = V
+  V = C
+  if C then
+    R = J
+    U = Y
+    if Y then
+      A = "Health"
+      P = Y.Health
+      A = 0
+      h = P > 0
+      U = h
     else
-      return __S[12114225]()
     end
+    V = U
+    J = R
+  else
   end
-
-  __S[12114225] = function()
-    J = S
-    J = not V
-    if J then
-      J = false
-      V = { false }
-      return K(V)
+  J = S
+  J = not V
+  if J then
+    J = false
+    V = { false }
+    return K(V)
+  else
+    S = "PlayerGui"
+    J = H[x[1]]
+    V = "FindFirstChild"
+    V = J.FindFirstChild
+    V = J:FindFirstChild("PlayerGui")
+    S = V
+    V = S
+    if S then
+      U = "FindFirstChild"
+      R = "Main"
+      U = S.FindFirstChild
+      U = S:FindFirstChild("Main")
+      V = U
     else
-      S = "PlayerGui"
-      J = H[x[1]]
-      V = "FindFirstChild"
-      V = J.FindFirstChild
-      V = J:FindFirstChild("PlayerGui")
-      S = V
-      V = S
-      if S then
-        U = "FindFirstChild"
-        R = "Main"
-        U = S.FindFirstChild
-        U = S:FindFirstChild("Main")
-        V = U
-        return __S[13203158]()
-      else
-        return __S[13203158]()
-      end
     end
-  end
-
-  __S[13203158] = function()
     U = V
     V = U
     if U then
@@ -50670,13 +48057,8 @@ PROTO[97583] = function(G, x, z)
       h = "BottomHUDList"
       R = U:FindFirstChild("BottomHUDList")
       V = R
-      return __S[156887]()
     else
-      return __S[156887]()
     end
-  end
-
-  __S[156887] = function()
     R = V
     V = R
     if R then
@@ -50685,13 +48067,8 @@ PROTO[97583] = function(G, x, z)
       h = R.FindFirstChild
       h = h(R, "ShipHealthBar")
       V = h
-      return __S[2014011]()
     else
-      return __S[2014011]()
     end
-  end
-
-  __S[2014011] = function()
     P = J
     h = V
     V = h
@@ -50699,13 +48076,8 @@ PROTO[97583] = function(G, x, z)
       f = "Visible"
       A = h.Visible
       V = A
-      return __S[15457471]()
     else
-      return __S[15457471]()
     end
-  end
-
-  __S[15457471] = function()
     J = P
     J = not V
     if J then
@@ -50724,358 +48096,274 @@ PROTO[97583] = function(G, x, z)
         m = "Text"
         f = P.Text
         V = f
-        return __S[8984704]()
       else
-        return __S[8984704]()
       end
-    end
-  end
-
-  __S[8984704] = function()
-    J = A
-    J = not V
-    if J then
-      J = false
-      V = { false }
-      return K(V)
-    else
-      A = "string"
-      f = "Text"
-      V = string
-      A = "gsub"
-      J = V.gsub
-      A = P.Text
-      m = ""
-      N = 2
-      f = "Ship "
-      V = J(A, "Ship ", "")
-      A = V
-      f = "string"
-      V = string
-      O = 1
-      f = "split"
-      J = V.split
-      f = "/"
-      V = J(A, "/")
-      f = V
-      V = "tonumber"
-      J = tonumber
-      m = f[1]
-      V = J(m)
-      m = "tonumber"
-      J = tonumber
-      O = f[2]
-      m = J(O)
-      O = V
-      N = J
-      V = O
-      if O then
-        L = J
-        o = m
-        if m then
-          E = O < m
-          o = E
-          return __S[2105594]()
-        else
-          return __S[2105594]()
-        end
-      else
-        return __S[13830426]()
-      end
-    end
-  end
-
-  __S[13830426] = function()
-    J = N
-    J = not V
-    if J then
-      J = false
-      V = { false }
-      return K(V)
-    else
-      V = M
-      if M then
-        return __S[15372550]()
-      else
-        o = "GetSelectedBoat"
-        N = I.GetSelectedBoat
-        o = N()
-        V = o
-        return __S[15372550]()
-      end
-    end
-  end
-
-  __S[15372550] = function()
-    M = V
-    J = not M
-    if J then
-      J = false
-      V = { false }
-      return K(V)
-    else
-      L = "PrimaryPart"
-      o = M.PrimaryPart
-      N = o
-      if o then
-        return __S[12644016]()
-      else
-        D = "VehicleSeat"
-        L = false
-        E = "FindFirstChild"
-        E = M.FindFirstChild
-        E = M:FindFirstChild("VehicleSeat")
-        o = E
-        if E then
-          return __S[15568838]()
-        else
-          E = "FindFirstChildWhichIsA"
-          D = "BasePart"
-          E = M.FindFirstChildWhichIsA
-          E = M:FindFirstChildWhichIsA("BasePart")
-          o = E
-          return __S[15568838]()
-        end
-      end
-    end
-  end
-
-  __S[15568838] = function()
-    J = L
-    N = o
-    return __S[12644016]()
-  end
-
-  __S[12644016] = function()
-    J = not N
-    if J then
-      J = false
-      V = { false }
-      return K(V)
-    else
-      o = H[x[1]]
-      D = "Position"
-      L = "DistanceFromCharacter"
-      L = o.DistanceFromCharacter
-      E = N.Position
-      L = o:DistanceFromCharacter(E)
-      o = 20
-      J = L < 20
+      J = A
+      J = not V
       if J then
-        L = "Sit"
-        o = Y.Sit
-        J = not o
+        J = false
+        V = { false }
+        return K(V)
+      else
+        A = "string"
+        f = "Text"
+        V = string
+        A = "gsub"
+        J = V.gsub
+        A = P.Text
+        m = ""
+        N = 2
+        f = "Ship "
+        V = J(A, "Ship ", "")
+        A = V
+        f = "string"
+        V = string
+        O = 1
+        f = "split"
+        J = V.split
+        f = "/"
+        V = J(A, "/")
+        f = V
+        V = "tonumber"
+        J = tonumber
+        m = f[1]
+        V = J(m)
+        m = "tonumber"
+        J = tonumber
+        O = f[2]
+        m = J(O)
+        O = V
+        N = J
+        V = O
+        if O then
+          L = J
+          o = m
+          if m then
+            E = O < m
+            o = E
+          else
+          end
+          V = o
+          J = L
+        else
+        end
+        J = N
+        J = not V
         if J then
-          J = "FindFirstChild"
-          J = C.FindFirstChild
-          o = "_RepairHammer"
-          J = C:FindFirstChild("_RepairHammer")
-          o = J
-          if o then
-            J = "FindFirstChild"
-            J = o.FindFirstChild
-            L = "M1UP"
-            J = o:FindFirstChild("M1UP")
-            L = J
-            if L then
-              J = "Destroy"
-              J = L.Destroy
-              J = L:Destroy()
-              return __S[9526904]()
+          J = false
+          V = { false }
+          return K(V)
+        else
+          V = M
+          if M then
+          else
+            o = "GetSelectedBoat"
+            N = I.GetSelectedBoat
+            o = N()
+            V = o
+          end
+          M = V
+          J = not M
+          if J then
+            J = false
+            V = { false }
+            return K(V)
+          else
+            L = "PrimaryPart"
+            o = M.PrimaryPart
+            N = o
+            if o then
             else
-              D = "Repairing"
-              E = "GetAttribute"
-              E = o.GetAttribute
-              E = o:GetAttribute("Repairing")
-              J = not E
+              D = "VehicleSeat"
+              L = false
+              E = "FindFirstChild"
+              E = M.FindFirstChild
+              E = M:FindFirstChild("VehicleSeat")
+              o = E
+              if E then
+              else
+                E = "FindFirstChildWhichIsA"
+                D = "BasePart"
+                E = M.FindFirstChildWhichIsA
+                E = M:FindFirstChildWhichIsA("BasePart")
+                o = E
+              end
+              J = L
+              N = o
+            end
+            J = not N
+            if J then
+              J = false
+              V = { false }
+              return K(V)
+            else
+              o = H[x[1]]
+              D = "Position"
+              L = "DistanceFromCharacter"
+              L = o.DistanceFromCharacter
+              E = N.Position
+              L = o:DistanceFromCharacter(E)
+              o = 20
+              J = L < 20
               if J then
-                E = "M1Down"
-                J = "FindFirstChild"
-                J = o.FindFirstChild
-                J = o:FindFirstChild("M1Down")
-                E = J
-                if E then
-                  D = "Default"
-                  q = "task"
-                  J = "FireServer"
-                  J = E.FireServer
-                  J = E:FireServer("Default")
-                  D = task
-                  q = "wait"
-                  J = D.wait
-                  q = 0.5
-                  D = J(0.5)
-                  return __S[5761459]()
+                L = "Sit"
+                o = Y.Sit
+                J = not o
+                if J then
+                  J = "FindFirstChild"
+                  J = C.FindFirstChild
+                  o = "_RepairHammer"
+                  J = C:FindFirstChild("_RepairHammer")
+                  o = J
+                  if o then
+                    J = "FindFirstChild"
+                    J = o.FindFirstChild
+                    L = "M1UP"
+                    J = o:FindFirstChild("M1UP")
+                    L = J
+                    if L then
+                      J = "Destroy"
+                      J = L.Destroy
+                      J = L:Destroy()
+                    else
+                      D = "Repairing"
+                      E = "GetAttribute"
+                      E = o.GetAttribute
+                      E = o:GetAttribute("Repairing")
+                      J = not E
+                      if J then
+                        E = "M1Down"
+                        J = "FindFirstChild"
+                        J = o.FindFirstChild
+                        J = o:FindFirstChild("M1Down")
+                        E = J
+                        if E then
+                          D = "Default"
+                          q = "task"
+                          J = "FireServer"
+                          J = E.FireServer
+                          J = E:FireServer("Default")
+                          D = task
+                          q = "wait"
+                          J = D.wait
+                          q = 0.5
+                          D = J(0.5)
+                        else
+                        end
+                        E = nil
+                      else
+                      end
+                    end
+                    L = nil
+                  else
+                    L = "CheckToolName"
+                    J = H[x[2]]
+                    L = J.CheckToolName
+                    E = "_RepairHammer"
+                    L = J:CheckToolName("_RepairHammer")
+                    E = L
+                    if L then
+                      W = "Parent"
+                      q = L.Parent
+                      d = "Backpack"
+                      u = H[x[1]]
+                      W = u.Backpack
+                      D = q == W
+                      E = D
+                    else
+                    end
+                    if E then
+                      J = "EquipTool"
+                      J = Y.EquipTool
+                      J = Y:EquipTool(L)
+                      D = "task"
+                      E = task
+                      D = "wait"
+                      J = E.wait
+                      D = 0.2
+                      E = J(0.2)
+                    else
+                      J = H[x[3]]
+                      E = "FindFirstChild"
+                      D = "SubclassNetwork"
+                      E = J.FindFirstChild
+                      E = J:FindFirstChild("SubclassNetwork")
+                      D = E
+                      if E then
+                        W = "UseSubclass"
+                        q = "FindFirstChild"
+                        q = E.FindFirstChild
+                        q = q(E, "UseSubclass")
+                        D = q
+                      else
+                      end
+                      if D then
+                        W = "Action"
+                        J = "InvokeServer"
+                        J = D.InvokeServer
+                        u = "RequestHammer"
+                        q = { ["Action"] = "RequestHammer" }
+                        W = "task"
+                        J = D:InvokeServer(q)
+                        q = task
+                        W = "wait"
+                        J = q.wait
+                        W = 3
+                        q = J(3)
+                      else
+                      end
+                      D = nil
+                      E = nil
+                    end
+                    L = nil
+                  end
+                  o = nil
                 else
-                  return __S[5761459]()
+                  D = "CFrame"
+                  o = false
+                  u = 15
+                  J = "Sit"
+                  Y.Sit = false
+                  J = H[x[4]]
+                  E = N.CFrame
+                  W = "CFrame"
+                  o = "topos"
+                  q = CFrame
+                  W = "new"
+                  d = 0
+                  D = q.new
+                  W = 0
+                  q = D(0, 15, 0)
+                  o = J.topos
+                  L = E * q
+                  o = o(J, L)
                 end
               else
-                return __S[9526904]()
+                W = "CFrame"
+                D = "CFrame"
+                d = 0
+                J = H[x[4]]
+                E = N.CFrame
+                q = CFrame
+                W = "new"
+                u = 15
+                o = "topos"
+                o = J.topos
+                D = q.new
+                W = 0
+                q = D(0, 15, 0)
+                L = E * q
+                o = o(J, L)
               end
-            end
-          else
-            L = "CheckToolName"
-            J = H[x[2]]
-            L = J.CheckToolName
-            E = "_RepairHammer"
-            L = J:CheckToolName("_RepairHammer")
-            E = L
-            if L then
-              W = "Parent"
-              q = L.Parent
-              d = "Backpack"
-              u = H[x[1]]
-              W = u.Backpack
-              D = q == W
-              E = D
-              return __S[3658798]()
-            else
-              return __S[3658798]()
+              J = true
+              V = { true }
+              return K(V)
             end
           end
-        else
-          D = "CFrame"
-          o = false
-          u = 15
-          J = "Sit"
-          Y.Sit = false
-          J = H[x[4]]
-          E = N.CFrame
-          W = "CFrame"
-          o = "topos"
-          q = CFrame
-          W = "new"
-          d = 0
-          D = q.new
-          W = 0
-          q = D(0, 15, 0)
-          o = J.topos
-          L = E * q
-          o = o(J, L)
-          return __S[8110615]()
         end
-      else
-        W = "CFrame"
-        D = "CFrame"
-        d = 0
-        J = H[x[4]]
-        E = N.CFrame
-        q = CFrame
-        W = "new"
-        u = 15
-        o = "topos"
-        o = J.topos
-        D = q.new
-        W = 0
-        q = D(0, 15, 0)
-        L = E * q
-        o = o(J, L)
-        return __S[2481150]()
       end
     end
   end
-
-  __S[2481150] = function()
-    J = true
-    V = { true }
-    return K(V)
-  end
-
-  __S[8110615] = function()
-    return __S[2481150]()
-  end
-
-  __S[3658798] = function()
-    if E then
-      J = "EquipTool"
-      J = Y.EquipTool
-      J = Y:EquipTool(L)
-      D = "task"
-      E = task
-      D = "wait"
-      J = E.wait
-      D = 0.2
-      E = J(0.2)
-      return __S[4398344]()
-    else
-      J = H[x[3]]
-      E = "FindFirstChild"
-      D = "SubclassNetwork"
-      E = J.FindFirstChild
-      E = J:FindFirstChild("SubclassNetwork")
-      D = E
-      if E then
-        W = "UseSubclass"
-        q = "FindFirstChild"
-        q = E.FindFirstChild
-        q = q(E, "UseSubclass")
-        D = q
-        return __S[2892158]()
-      else
-        return __S[2892158]()
-      end
-    end
-  end
-
-  __S[2892158] = function()
-    if D then
-      W = "Action"
-      J = "InvokeServer"
-      J = D.InvokeServer
-      u = "RequestHammer"
-      q = { ["Action"] = "RequestHammer" }
-      W = "task"
-      J = D:InvokeServer(q)
-      q = task
-      W = "wait"
-      J = q.wait
-      W = 3
-      q = J(3)
-      return __S[12004127]()
-    else
-      return __S[12004127]()
-    end
-  end
-
-  __S[12004127] = function()
-    D = nil
-    E = nil
-    return __S[4398344]()
-  end
-
-  __S[4398344] = function()
-    L = nil
-    return __S[6681417]()
-  end
-
-  __S[6681417] = function()
-    o = nil
-    return __S[8110615]()
-  end
-
-  __S[9526904] = function()
-    L = nil
-    return __S[6681417]()
-  end
-
-  __S[5761459] = function()
-    E = nil
-    return __S[9526904]()
-  end
-
-  __S[2105594] = function()
-    V = o
-    J = L
-    return __S[13830426]()
-  end
-
-  __S[2513815] = function()
-    V = U
-    J = R
-    return __S[12114225]()
-  end
-
-  return __S[97453]()
 end
 PROTO[8123110] = function(G, x, z)
   local O, P, S, m, V, R, U, A, E, Y, L, D, C, o, N, h, M, f, B
@@ -51463,52 +48751,39 @@ PROTO[11015756] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, C, N, h, M, f, B
   local J
   local __S = {}
-
-  __S[11015190] = function()
-    B = y()
-    H[B] = G[1]
-    M = G[2]
-    C = not M
+  B = y()
+  H[B] = G[1]
+  M = G[2]
+  C = not M
+  V = C
+  if C then
+  else
+    S = "Parent"
+    Y = M.Parent
+    C = not Y
     V = C
-    if C then
-      return __S[2136980]()
-    else
-      S = "Parent"
-      Y = M.Parent
-      C = not Y
-      V = C
-      return __S[2136980]()
-    end
   end
-
-  __S[2136980] = function()
-    if V then
-      V = {}
-      return K(V)
-    else
-      Y = "FindFirstChild"
-      C = H[x[1]]
+  if V then
+    V = {}
+    return K(V)
+  else
+    Y = "FindFirstChild"
+    C = H[x[1]]
+    S = "Modules"
+    Y = C.FindFirstChild
+    Y = C:FindFirstChild("Modules")
+    V = Y
+    if Y then
+      Y = H[x[1]]
       S = "Modules"
+      C = Y.Modules
+      S = "Net"
+      Y = "FindFirstChild"
       Y = C.FindFirstChild
-      Y = C:FindFirstChild("Modules")
+      Y = C:FindFirstChild("Net")
       V = Y
-      if Y then
-        Y = H[x[1]]
-        S = "Modules"
-        C = Y.Modules
-        S = "Net"
-        Y = "FindFirstChild"
-        Y = C.FindFirstChild
-        Y = C:FindFirstChild("Net")
-        V = Y
-        return __S[293507]()
-      else
-        return __S[293507]()
-      end
+    else
     end
-  end
-
-  __S[293507] = function()
     S = "_RegisterAttack"
     Y = H[B]
     C = V
@@ -51525,16 +48800,12 @@ PROTO[11015756] = function(G, x, z)
         U = C.FindFirstChild
         U = C:FindFirstChild("RE/RegisterAttack")
         Y = U
-        return __S[4011614]()
       else
-        return __S[4011614]()
       end
+      J = S
+      J[V] = Y
     else
-      return __S[11441216]()
     end
-  end
-
-  __S[11441216] = function()
     S = "_RegisterHit"
     Y = H[B]
     V = Y._RegisterHit
@@ -51550,16 +48821,12 @@ PROTO[11015756] = function(G, x, z)
         U = C.FindFirstChild
         U = C:FindFirstChild("RE/RegisterHit")
         Y = U
-        return __S[15448188]()
       else
-        return __S[15448188]()
       end
+      J = S
+      J[V] = Y
     else
-      return __S[5682776]()
     end
-  end
-
-  __S[5682776] = function()
     R = "BasePart"
     S = J
     U = "IsA"
@@ -51568,24 +48835,17 @@ PROTO[11015756] = function(G, x, z)
     Y = U
     if U then
       Y = M
-      return __S[13612204]()
     else
-      return __S[13612204]()
     end
-  end
-
-  __S[13612204] = function()
     V = Y
     J = S
     if Y then
-      return __S[10067912]()
     else
       S = J
       R = "PrimaryPart"
       U = M.PrimaryPart
       Y = U
       if U then
-        return __S[8522724]()
       else
         R = J
         h = "FindFirstChild"
@@ -51594,7 +48854,6 @@ PROTO[11015756] = function(G, x, z)
         h = h(M, "RootPart")
         U = h
         if h then
-          return __S[2946375]()
         else
           P = J
           A = "FindFirstChild"
@@ -51603,7 +48862,6 @@ PROTO[11015756] = function(G, x, z)
           A = M:FindFirstChild("Hitbox")
           h = A
           if A then
-            return __S[8590425]()
           else
             O = "Handle"
             f = J
@@ -51612,7 +48870,6 @@ PROTO[11015756] = function(G, x, z)
             m = m(M, "Handle")
             A = m
             if m then
-              return __S[1077892]()
             else
               O = "BasePart"
               m = "FindFirstChildWhichIsA"
@@ -51620,39 +48877,19 @@ PROTO[11015756] = function(G, x, z)
               N = true
               m = m(M, "BasePart", true)
               A = m
-              return __S[1077892]()
             end
+            J = f
+            h = A
           end
+          U = h
+          J = P
         end
+        Y = U
+        J = R
       end
+      J = S
+      V = Y
     end
-  end
-
-  __S[1077892] = function()
-    J = f
-    h = A
-    return __S[8590425]()
-  end
-
-  __S[8590425] = function()
-    U = h
-    J = P
-    return __S[2946375]()
-  end
-
-  __S[2946375] = function()
-    Y = U
-    J = R
-    return __S[8522724]()
-  end
-
-  __S[8522724] = function()
-    J = S
-    V = Y
-    return __S[10067912]()
-  end
-
-  __S[10067912] = function()
     Y = y()
     H[Y] = V
     V = H[Y]
@@ -51668,103 +48905,59 @@ PROTO[11015756] = function(G, x, z)
         U = H[x[2]]
         S = U.CurrentTarget
         V = S
-        return __S[4159433]()
       else
-        return __S[4159433]()
       end
-    end
-  end
-
-  __S[4159433] = function()
-    if V then
-      S = "CurrentTarget"
-      V = H[x[2]]
-      J = V.CurrentTarget
-      V = J(M)
-      return __S[11072391]()
-    else
-      return __S[11072391]()
-    end
-  end
-
-  __S[11072391] = function()
-    S = H[x[2]]
-    V = S
-    if S then
-      R = "Attack"
-      U = H[x[2]]
-      S = U.Attack
+      if V then
+        S = "CurrentTarget"
+        V = H[x[2]]
+        J = V.CurrentTarget
+        V = J(M)
+      else
+      end
+      S = H[x[2]]
       V = S
-      return __S[5508679]()
-    else
-      return __S[5508679]()
+      if S then
+        R = "Attack"
+        U = H[x[2]]
+        S = U.Attack
+        V = S
+      else
+      end
+      if V then
+        S = "Attack"
+        V = H[x[2]]
+        J = V.Attack
+        V = J()
+      else
+      end
+      V = H[B]
+      S = "_RegisterAttack"
+      J = V._RegisterAttack
+      if J then
+        V = "pcall"
+        S = g(15678769, { B })
+        J = pcall
+        V = J(S)
+      else
+      end
+      V = H[B]
+      S = "_RegisterHit"
+      J = V._RegisterHit
+      if J then
+        S = t(108679, { B, Y })
+        V = "pcall"
+        J = pcall
+        V = J(S)
+      else
+      end
+      V = {}
+      B = X(B)
+      M = nil
+      Y = X(Y)
+      C = nil
+      return K(V)
     end
   end
-
-  __S[5508679] = function()
-    if V then
-      S = "Attack"
-      V = H[x[2]]
-      J = V.Attack
-      V = J()
-      return __S[826839]()
-    else
-      return __S[826839]()
-    end
-  end
-
-  __S[826839] = function()
-    V = H[B]
-    S = "_RegisterAttack"
-    J = V._RegisterAttack
-    if J then
-      V = "pcall"
-      S = g(15678769, { B })
-      J = pcall
-      V = J(S)
-      return __S[808237]()
-    else
-      return __S[808237]()
-    end
-  end
-
-  __S[808237] = function()
-    V = H[B]
-    S = "_RegisterHit"
-    J = V._RegisterHit
-    if J then
-      S = t(108679, { B, Y })
-      V = "pcall"
-      J = pcall
-      V = J(S)
-      return __S[1759422]()
-    else
-      return __S[1759422]()
-    end
-  end
-
-  __S[1759422] = function()
-    V = {}
-    B = X(B)
-    M = nil
-    Y = X(Y)
-    C = nil
-    return K(V)
-  end
-
-  __S[15448188] = function()
-    J = S
-    J[V] = Y
-    return __S[5682776]()
-  end
-
-  __S[4011614] = function()
-    J = S
-    J[V] = Y
-    return __S[11441216]()
-  end
-
-  return __S[11015190]()
 end
 PROTO[4640241] = function(G, x, z)
   local V
@@ -51782,32 +48975,22 @@ PROTO[5896388] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[5896291] = function()
-    V = H[x[1]]
-    B = "StatusServer"
-    J = V.StatusServer
-    if J then
-      J = H[x[2]]
-      M = H[x[1]]
-      C = "StatusServer"
-      B = M.StatusServer
-      V = "RefreshDesc"
-      M = { B() }
-      V = J.RefreshDesc
-      V = J:RefreshDesc(K(M))
-      return __S[10922969]()
-    else
-      return __S[10922969]()
-    end
+  V = H[x[1]]
+  B = "StatusServer"
+  J = V.StatusServer
+  if J then
+    J = H[x[2]]
+    M = H[x[1]]
+    C = "StatusServer"
+    B = M.StatusServer
+    V = "RefreshDesc"
+    M = { B() }
+    V = J.RefreshDesc
+    V = J:RefreshDesc(K(M))
+  else
   end
-
-  __S[10922969] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[5896291]()
+  V = {}
+  return K(V)
 end
 PROTO[12920350] = function(G, x, z)
   local V, M, B
@@ -52462,40 +49645,30 @@ PROTO[13657428] = function(G, x, z)
   local V, M, B
   local J
   local __S = {}
-
-  __S[13656835] = function()
+  B = H[x[1]]
+  V = #B
+  B = 0
+  J = V == 0
+  if J then
+    B = "SecretTrackerDropdown"
+    V = H[x[2]]
+    J = V.SecretTrackerDropdown
+    M = "None Completed Yet"
+    B = { "None Completed Yet" }
+    V = "Refresh"
+    V = J.Refresh
+    V = J:Refresh(B)
+  else
+    V = H[x[2]]
+    B = "SecretTrackerDropdown"
+    J = V.SecretTrackerDropdown
     B = H[x[1]]
-    V = #B
-    B = 0
-    J = V == 0
-    if J then
-      B = "SecretTrackerDropdown"
-      V = H[x[2]]
-      J = V.SecretTrackerDropdown
-      M = "None Completed Yet"
-      B = { "None Completed Yet" }
-      V = "Refresh"
-      V = J.Refresh
-      V = J:Refresh(B)
-      return __S[15548215]()
-    else
-      V = H[x[2]]
-      B = "SecretTrackerDropdown"
-      J = V.SecretTrackerDropdown
-      B = H[x[1]]
-      V = "Refresh"
-      V = J.Refresh
-      V = J:Refresh(B)
-      return __S[15548215]()
-    end
+    V = "Refresh"
+    V = J.Refresh
+    V = J:Refresh(B)
   end
-
-  __S[15548215] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[13656835]()
+  V = {}
+  return K(V)
 end
 PROTO[108679] = function(G, x, z)
   local S, V, Y, C, M, B
@@ -53254,265 +50427,190 @@ PROTO[7214325] = function(G, x, z)
   local S, V, R, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[7213850] = function()
-    M = G[2]
-    C = H[x[1]]
-    B = G[1]
-    Y = C(B)
+  M = G[2]
+  C = H[x[1]]
+  B = G[1]
+  Y = C(B)
+  V = Y
+  if Y then
+  else
+    Y = "GetPivot"
+    Y = B.GetPivot
+    S = "Position"
+    Y = B:GetPivot()
+    C = Y.Position
+    V = C
+  end
+  C = V
+  Y = H[x[1]]
+  S = Y(M)
+  V = S
+  if S then
+  else
+    U = "Position"
+    S = "GetPivot"
+    S = M.GetPivot
+    S = M:GetPivot()
+    Y = S.Position
     V = Y
-    if Y then
-      return __S[6196320]()
-    else
-      Y = "GetPivot"
-      Y = B.GetPivot
-      S = "Position"
-      Y = B:GetPivot()
-      C = Y.Position
-      V = C
-      return __S[6196320]()
-    end
   end
-
-  __S[6196320] = function()
-    C = V
-    Y = H[x[1]]
-    S = Y(M)
-    V = S
-    if S then
-      return __S[16647199]()
-    else
-      U = "Position"
-      S = "GetPivot"
-      S = M.GetPivot
-      S = M:GetPivot()
-      Y = S.Position
-      V = Y
-      return __S[16647199]()
-    end
-  end
-
-  __S[16647199] = function()
-    U = H[x[2]]
-    Y = V
-    S = C - U
-    U = "Magnitude"
-    V = S.Magnitude
-    R = H[x[2]]
-    U = Y - R
-    R = "Magnitude"
-    S = U.Magnitude
-    J = V < S
-    V = { J }
-    return K(V)
-  end
-
-  return __S[7213850]()
+  U = H[x[2]]
+  Y = V
+  S = C - U
+  U = "Magnitude"
+  V = S.Magnitude
+  R = H[x[2]]
+  U = Y - R
+  R = "Magnitude"
+  S = U.Magnitude
+  J = V < S
+  V = { J }
+  return K(V)
 end
 PROTO[2921813] = function(G, x, z)
   local O, P, S, m, V, R, d, U, A, Y, C, o, N, h, M, f, B
   local J
   local __S = {}
-
-  __S[2921697] = function()
-    V = H[x[1]]
-    J = nil
-    B = nil
-    M = "Character"
-    J = V.Character
-    M = J
-    V = M
-    if M then
-      Y = J
-      S = "FindFirstChild"
-      U = "HumanoidRootPart"
-      S = M.FindFirstChild
-      S = M:FindFirstChild("HumanoidRootPart")
-      C = S
-      if S then
-        return __S[12193723]()
-      else
-        R = "FindFirstChild"
-        R = M.FindFirstChild
-        U = J
-        h = "Head"
-        R = M:FindFirstChild("Head")
-        S = R
-        if R then
-          return __S[689022]()
-        else
-          h = "PrimaryPart"
-          R = M.PrimaryPart
-          S = R
-          return __S[689022]()
-        end
-      end
-    else
-      return __S[8678997]()
-    end
-  end
-
-  __S[8678997] = function()
-    C = V
-    V = C
-    if C then
-      S = "Position"
-      Y = C.Position
-      V = Y
-      return __S[15481295]()
-    else
-      return __S[15481295]()
-    end
-  end
-
-  __S[15481295] = function()
-    U = J
-    B = V
-    S = B
-    if B then
-      f = "Parent"
-      h = J
-      A = H[x[2]]
-      P = A.Parent
-      R = P
-      if P then
-        f = "math"
-        A = math
-        o = "Position"
-        f = "floor"
-        P = A.floor
-        N = H[x[2]]
-        O = N.Position
-        m = B - O
-        O = "Magnitude"
-        f = m.Magnitude
-        A = P(f)
-        R = A
-        return __S[11448411]()
-      else
-        return __S[11448411]()
-      end
-    else
-      return __S[12903103]()
-    end
-  end
-
-  __S[12903103] = function()
-    R = "string"
-    J = U
-    U = 0
-    Y = S or 0
-    U = string
-    R = "format"
-    S = U.format
-    R = "<b><font color='rgb(220,80,255)'>Boss Door</font></b>\n<font color='rgb(220,220,220)'>%d studs</font>"
-    U = { S("<b><font color='rgb(220,80,255)'>Boss Door</font></b>\n<font color='rgb(220,220,220)'>%d studs</font>", Y) }
-    V = { K(U) }
-    return K(V)
-  end
-
-  __S[11448411] = function()
-    J = h
-    S = R
-    return __S[12903103]()
-  end
-
-  __S[689022] = function()
-    J = U
+  V = H[x[1]]
+  J = nil
+  B = nil
+  M = "Character"
+  J = V.Character
+  M = J
+  V = M
+  if M then
+    Y = J
+    S = "FindFirstChild"
+    U = "HumanoidRootPart"
+    S = M.FindFirstChild
+    S = M:FindFirstChild("HumanoidRootPart")
     C = S
-    return __S[12193723]()
-  end
-
-  __S[12193723] = function()
+    if S then
+    else
+      R = "FindFirstChild"
+      R = M.FindFirstChild
+      U = J
+      h = "Head"
+      R = M:FindFirstChild("Head")
+      S = R
+      if R then
+      else
+        h = "PrimaryPart"
+        R = M.PrimaryPart
+        S = R
+      end
+      J = U
+      C = S
+    end
     V = C
     J = Y
-    return __S[8678997]()
+  else
   end
-
-  return __S[2921697]()
+  C = V
+  V = C
+  if C then
+    S = "Position"
+    Y = C.Position
+    V = Y
+  else
+  end
+  U = J
+  B = V
+  S = B
+  if B then
+    f = "Parent"
+    h = J
+    A = H[x[2]]
+    P = A.Parent
+    R = P
+    if P then
+      f = "math"
+      A = math
+      o = "Position"
+      f = "floor"
+      P = A.floor
+      N = H[x[2]]
+      O = N.Position
+      m = B - O
+      O = "Magnitude"
+      f = m.Magnitude
+      A = P(f)
+      R = A
+    else
+    end
+    J = h
+    S = R
+  else
+  end
+  R = "string"
+  J = U
+  U = 0
+  Y = S or 0
+  U = string
+  R = "format"
+  S = U.format
+  R = "<b><font color='rgb(220,80,255)'>Boss Door</font></b>\n<font color='rgb(220,220,220)'>%d studs</font>"
+  U = { S("<b><font color='rgb(220,80,255)'>Boss Door</font></b>\n<font color='rgb(220,220,220)'>%d studs</font>", Y) }
+  V = { K(U) }
+  return K(V)
 end
 PROTO[10841216] = function(G, x, z)
   local V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[10840881] = function()
-    B = G[1]
-    J = H[x[1]]
-    C = 2
-    M = H[x[2]]
-    V = M[2]
-    M = B
-    J[V] = M
-    J = not B
+  B = G[1]
+  J = H[x[1]]
+  C = 2
+  M = H[x[2]]
+  V = M[2]
+  M = B
+  J[V] = M
+  J = not B
+  if J then
+    V = "ClearESP"
+    J = I.ClearESP
     if J then
       V = "ClearESP"
+      Y = 3
       J = I.ClearESP
-      if J then
-        V = "ClearESP"
-        Y = 3
-        J = I.ClearESP
-        C = H[x[2]]
-        M = C[3]
-        V = J(M)
-        return __S[7851733]()
-      else
-        return __S[7851733]()
-      end
+      C = H[x[2]]
+      M = C[3]
+      V = J(M)
     else
+    end
+  else
+    V = H[x[2]]
+    M = 4
+    J = V[4]
+    if J then
       V = H[x[2]]
       M = 4
       J = V[4]
-      if J then
-        V = H[x[2]]
-        M = 4
-        J = V[4]
-        V = J()
-        return __S[2727010]()
-      else
-        return __S[2727010]()
-      end
+      V = J()
+    else
     end
   end
-
-  __S[2727010] = function()
-    return __S[14784233]()
-  end
-
-  __S[14784233] = function()
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  __S[7851733] = function()
-    return __S[14784233]()
-  end
-
-  return __S[10840881]()
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[12510747] = function(G, x, z)
   local V, B
   local J
   local __S = {}
-
-  __S[12509771] = function()
-    B = G[1]
-    V = H[x[1]]
-    J = not V
-    if J then
-      J = nil
-      V = { nil }
-      return K(V)
-    else
-      J = H[x[1]]
-      V = { J(B) }
-      V = { K(V) }
-      return K(V)
-    end
+  B = G[1]
+  V = H[x[1]]
+  J = not V
+  if J then
+    J = nil
+    V = { nil }
+    return K(V)
+  else
+    J = H[x[1]]
+    V = { J(B) }
+    V = { K(V) }
+    return K(V)
   end
-
-  return __S[12509771]()
 end
 PROTO[11768101] = function(G, x, z)
   local V, C, M, B
@@ -53535,68 +50633,53 @@ PROTO[8581644] = function(G, x, z)
   local S, V, R, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[8580763] = function()
-    V = "require"
-    J = require
-    Y = "Modules"
-    C = H[x[1]]
-    M = C.Modules
-    C = "Net"
-    B = M.Net
-    V = J(B)
-    B = V
-    J = "RemoteEvent"
-    V = "RegisterAttack"
-    J = B.RemoteEvent
-    J = B:RemoteEvent("RegisterAttack")
-    M = J
-    if M then
-      V = 0.3
-      J = "FireServer"
-      J = M.FireServer
-      J = M:FireServer(0.3)
-      return __S[2525139]()
-    else
-      return __S[2525139]()
-    end
+  V = "require"
+  J = require
+  Y = "Modules"
+  C = H[x[1]]
+  M = C.Modules
+  C = "Net"
+  B = M.Net
+  V = J(B)
+  B = V
+  J = "RemoteEvent"
+  V = "RegisterAttack"
+  J = B.RemoteEvent
+  J = B:RemoteEvent("RegisterAttack")
+  M = J
+  if M then
+    V = 0.3
+    J = "FireServer"
+    J = M.FireServer
+    J = M:FireServer(0.3)
+  else
   end
-
-  __S[2525139] = function()
-    V = "RegisterHit"
-    C = true
-    J = "RemoteEvent"
-    J = B.RemoteEvent
-    J = B:RemoteEvent("RegisterHit", true)
-    C = J
-    if C then
-      V = H[x[2]]
-      R = H[x[2]]
-      U = nil
-      S = { nil, R }
-      Y = { S }
-      J = "FireServer"
-      J = C.FireServer
-      J = C:FireServer(V, Y)
-      J = "FireServer"
-      J = C.FireServer
-      V = H[x[2]]
-      J = C:FireServer(V)
-      return __S[915018]()
-    else
-      return __S[915018]()
-    end
+  V = "RegisterHit"
+  C = true
+  J = "RemoteEvent"
+  J = B.RemoteEvent
+  J = B:RemoteEvent("RegisterHit", true)
+  C = J
+  if C then
+    V = H[x[2]]
+    R = H[x[2]]
+    U = nil
+    S = { nil, R }
+    Y = { S }
+    J = "FireServer"
+    J = C.FireServer
+    J = C:FireServer(V, Y)
+    J = "FireServer"
+    J = C.FireServer
+    V = H[x[2]]
+    J = C:FireServer(V)
+  else
   end
-
-  __S[915018] = function()
-    B = nil
-    V = {}
-    C = nil
-    M = nil
-    return K(V)
-  end
-
-  return __S[8580763]()
+  B = nil
+  V = {}
+  C = nil
+  M = nil
+  return K(V)
 end
 PROTO[15986835] = function(G, x, z)
   local V
@@ -54023,25 +51106,20 @@ PROTO[11234907] = function(G, x, z)
   local V, B
   local J
   local __S = {}
-
-  __S[11234554] = function()
-    B = "RemoveAnimationFast"
-    V = H[x[1]]
-    J = V.RemoveAnimationFast
-    if J then
-      V = {}
-      return K(V)
-    else
-      V = "pcall"
-      B = g(9558703, { x[2], x[3], x[4] })
-      J = pcall
-      V = J(B)
-      V = {}
-      return K(V)
-    end
+  B = "RemoveAnimationFast"
+  V = H[x[1]]
+  J = V.RemoveAnimationFast
+  if J then
+    V = {}
+    return K(V)
+  else
+    V = "pcall"
+    B = g(9558703, { x[2], x[3], x[4] })
+    J = pcall
+    V = J(B)
+    V = {}
+    return K(V)
   end
-
-  return __S[11234554]()
 end
 PROTO[14654434] = function(G, x, z)
   local P, S, V, R, U, A, Y, C, h, M, f, B
@@ -56674,48 +53752,39 @@ PROTO[16407022] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, L, C, o, N, h, M, f, B
   local J
   local __S = {}
-
-  __S[16406577] = function()
-    B = G[1]
-    M = y()
-    C = G[3]
-    H[M] = G[2]
-    J = not B
-    if J then
-      V = {}
-      return K(V)
-    else
-      Y = y()
-      V = "Name"
-      J = B.Name
-      V = "pcall"
-      S = y()
-      H[Y] = J
-      J = nil
-      U = r(12196624, { x[1], Y, S })
-      H[S] = nil
-      J = pcall
-      R = J
-      V = J(U)
-      h = H[S]
+  B = G[1]
+  M = y()
+  C = G[3]
+  H[M] = G[2]
+  J = not B
+  if J then
+    V = {}
+    return K(V)
+  else
+    Y = y()
+    V = "Name"
+    J = B.Name
+    V = "pcall"
+    S = y()
+    H[Y] = J
+    J = nil
+    U = r(12196624, { x[1], Y, S })
+    H[S] = nil
+    J = pcall
+    R = J
+    V = J(U)
+    h = H[S]
+    U = h
+    if h then
+      P = H[S]
+      A = "ShootType"
+      h = P.ShootType
       U = h
-      if h then
-        P = H[S]
-        A = "ShootType"
-        h = P.ShootType
-        U = h
-        return __S[1015206]()
-      else
-        return __S[1015206]()
-      end
+    else
     end
-  end
-
-  __S[1015206] = function()
     J = R
     V = U
     if U then
-      return __S[9402693]()
     else
       R = J
       f = "ShootStyles"
@@ -56726,11 +53795,7 @@ PROTO[16407022] = function(G, x, z)
       P = "Normal"
       U = h or "Normal"
       V = U
-      return __S[9402693]()
     end
-  end
-
-  __S[9402693] = function()
     P = J
     P = 1
     A = "GetAttribute"
@@ -56753,19 +53818,13 @@ PROTO[16407022] = function(G, x, z)
       R = "pcall"
       V = pcall
       R = V(h)
-      return __S[5740437]()
     else
-      return __S[5740437]()
     end
-  end
-
-  __S[5740437] = function()
     P = "Custom"
     R = J
     h = U == "Custom"
     V = h
     if h then
-      return __S[9763428]()
     else
       m = "Skull Guitar"
       f = H[Y]
@@ -56773,24 +53832,15 @@ PROTO[16407022] = function(G, x, z)
       A = f == "Skull Guitar"
       h = A
       if A then
-        return __S[6033293]()
       else
         m = "Soul Guitar"
         f = H[Y]
         A = f == "Soul Guitar"
         h = A
-        return __S[6033293]()
       end
+      V = h
+      J = P
     end
-  end
-
-  __S[6033293] = function()
-    V = h
-    J = P
-    return __S[9763428]()
-  end
-
-  __S[9763428] = function()
     J = R
     if V then
       P = "FindFirstChild"
@@ -56809,17 +53859,88 @@ PROTO[16407022] = function(G, x, z)
         P = h.FindFirstChild
         P = h:FindFirstChild("ShootSoulGuitar")
         V = P
-        return __S[13728173]()
       else
-        return __S[13728173]()
       end
+      J = R
+      R = y()
+      H[R] = V
+      P = H[R]
+      h = J
+      V = P
+      if P then
+        f = "BindableFunction"
+        P = H[R]
+        A = "IsA"
+        A = P.IsA
+        A = P:IsA("BindableFunction")
+        V = A
+      else
+      end
+      J = h
+      if V then
+        P = g(15188414, { R, M })
+        h = "pcall"
+        V = pcall
+        h = V(P)
+        P = J
+        A = not h
+        V = A
+        if A then
+          m = "ShootGun"
+          f = H[x[1]]
+          A = f.ShootGun
+          V = A
+        else
+        end
+        J = P
+        if V then
+          A = "ShootGun"
+          P = H[x[1]]
+          V = P.ShootGun
+          A = H[M]
+          P = "FireServer"
+          P = V.FireServer
+          P = V:FireServer(A)
+        else
+        end
+        h = nil
+      else
+        h = "RemoteEvent"
+        V = "FindFirstChild"
+        V = B.FindFirstChild
+        V = B:FindFirstChild("RemoteEvent")
+        if V then
+          h = "RemoteEvent"
+          P = "TAP"
+          V = B.RemoteEvent
+          A = H[M]
+          h = "FireServer"
+          h = V.FireServer
+          h = h(V, "TAP", A)
+        else
+          P = "ShootGun"
+          h = H[x[1]]
+          V = h.ShootGun
+          if V then
+            P = "ShootGun"
+            h = H[x[1]]
+            V = h.ShootGun
+            h = "FireServer"
+            P = H[M]
+            h = V.FireServer
+            h = h(V, P)
+          else
+          end
+        end
+      end
+      V = {}
+      return K(V)
     else
       R = J
       P = "Projectile"
       h = U == "Projectile"
       V = h
       if h then
-        return __S[14716246]()
       else
         P = J
         f = H[Y]
@@ -56827,315 +53948,155 @@ PROTO[16407022] = function(G, x, z)
         A = f == "Cannon"
         h = A
         if A then
-          return __S[11120810]()
         else
           f = H[Y]
           m = "Bazooka"
           A = f == "Bazooka"
           h = A
-          return __S[11120810]()
         end
-      end
-    end
-  end
-
-  __S[11120810] = function()
-    J = P
-    V = h
-    return __S[14716246]()
-  end
-
-  __S[14716246] = function()
-    J = R
-    if V then
-      h = "ShootGun"
-      R = H[x[1]]
-      V = R.ShootGun
-      if V then
-        R = H[x[1]]
-        h = "ShootGun"
-        V = R.ShootGun
-        h = H[M]
-        R = "FireServer"
-        R = V.FireServer
-        R = V:FireServer(h)
-        return __S[15700887]()
-      else
-        return __S[15700887]()
-      end
-    else
-      R = J
-      P = "HitscanBurst"
-      h = U == "HitscanBurst"
-      V = h
-      if h then
-        return __S[1609383]()
-      else
-        P = H[Y]
-        A = "Dual Flintlock"
-        h = P == "Dual Flintlock"
+        J = P
         V = h
-        return __S[1609383]()
       end
-    end
-  end
-
-  __S[1609383] = function()
-    J = R
-    if V then
-      h = "ShootGun"
-      R = H[x[1]]
-      V = R.ShootGun
+      J = R
       if V then
-        A = J
-        R = H[x[1]]
-        f = C
         h = "ShootGun"
+        R = H[x[1]]
         V = R.ShootGun
-        h = H[M]
-        m = J
-        if C then
-          O = { C }
-          f = O
-          return __S[1171689]()
-        else
-          return __S[1171689]()
-        end
-      else
-        return __S[3214226]()
-      end
-    else
-      h = "ShootGun"
-      R = H[x[1]]
-      V = R.ShootGun
-      if V then
-        m = "type"
-        f = type
-        m = f(C)
-        R = J
-        f = "table"
-        P = J
-        A = m == "table"
-        h = A
-        if A then
-          h = C
-          return __S[10701735]()
-        else
-          return __S[10701735]()
-        end
-      else
-        return __S[15683508]()
-      end
-    end
-  end
-
-  __S[15683508] = function()
-    B = nil
-    M = X(M)
-    Y = X(Y)
-    C = nil
-    S = X(S)
-    V = {}
-    U = nil
-    return K(V)
-  end
-
-  __S[10701735] = function()
-    J = P
-    V = h
-    if h then
-      return __S[5754911]()
-    else
-      P = J
-      A = C
-      f = J
-      if C then
-        m = { C }
-        A = m
-        return __S[6455180]()
-      else
-        return __S[6455180]()
-      end
-    end
-  end
-
-  __S[6455180] = function()
-    J = f
-    h = A
-    if A then
-      return __S[11436299]()
-    else
-      A = {}
-      h = A
-      return __S[11436299]()
-    end
-  end
-
-  __S[11436299] = function()
-    J = P
-    V = h
-    return __S[5754911]()
-  end
-
-  __S[5754911] = function()
-    h = H[x[1]]
-    P = "ShootGun"
-    J = R
-    R = V
-    V = h.ShootGun
-    P = H[M]
-    h = "FireServer"
-    h = V.FireServer
-    h = h(V, P, R)
-    R = nil
-    return __S[15683508]()
-  end
-
-  __S[3214226] = function()
-    V = {}
-    return K(V)
-  end
-
-  __S[1171689] = function()
-    P = f
-    J = m
-    if f then
-      return __S[12404367]()
-    else
-      f = {}
-      P = f
-      return __S[12404367]()
-    end
-  end
-
-  __S[12404367] = function()
-    m = "math"
-    o = "workspace"
-    f = math
-    N = "math"
-    J = A
-    R = "FireServer"
-    L = "GetServerTimeNow"
-    m = "random"
-    A = f.random
-    O = math
-    R = V.FireServer
-    N = "floor"
-    m = O.floor
-    N = workspace
-    L = N.GetServerTimeNow
-    o = { L(N) }
-    O = { m(K(o)) }
-    f = { A(K(O)) }
-    R = V:FireServer(h, P, K(f))
-    return __S[3214226]()
-  end
-
-  __S[15700887] = function()
-    V = {}
-    return K(V)
-  end
-
-  __S[13728173] = function()
-    J = R
-    R = y()
-    H[R] = V
-    P = H[R]
-    h = J
-    V = P
-    if P then
-      f = "BindableFunction"
-      P = H[R]
-      A = "IsA"
-      A = P.IsA
-      A = P:IsA("BindableFunction")
-      V = A
-      return __S[14638553]()
-    else
-      return __S[14638553]()
-    end
-  end
-
-  __S[14638553] = function()
-    J = h
-    if V then
-      P = g(15188414, { R, M })
-      h = "pcall"
-      V = pcall
-      h = V(P)
-      P = J
-      A = not h
-      V = A
-      if A then
-        m = "ShootGun"
-        f = H[x[1]]
-        A = f.ShootGun
-        V = A
-        return __S[784768]()
-      else
-        return __S[784768]()
-      end
-    else
-      h = "RemoteEvent"
-      V = "FindFirstChild"
-      V = B.FindFirstChild
-      V = B:FindFirstChild("RemoteEvent")
-      if V then
-        h = "RemoteEvent"
-        P = "TAP"
-        V = B.RemoteEvent
-        A = H[M]
-        h = "FireServer"
-        h = V.FireServer
-        h = h(V, "TAP", A)
-        return __S[142626]()
-      else
-        P = "ShootGun"
-        h = H[x[1]]
-        V = h.ShootGun
         if V then
-          P = "ShootGun"
-          h = H[x[1]]
-          V = h.ShootGun
-          h = "FireServer"
-          P = H[M]
-          h = V.FireServer
-          h = h(V, P)
-          return __S[142626]()
+          R = H[x[1]]
+          h = "ShootGun"
+          V = R.ShootGun
+          h = H[M]
+          R = "FireServer"
+          R = V.FireServer
+          R = V:FireServer(h)
         else
-          return __S[142626]()
+        end
+        V = {}
+        return K(V)
+      else
+        R = J
+        P = "HitscanBurst"
+        h = U == "HitscanBurst"
+        V = h
+        if h then
+        else
+          P = H[Y]
+          A = "Dual Flintlock"
+          h = P == "Dual Flintlock"
+          V = h
+        end
+        J = R
+        if V then
+          h = "ShootGun"
+          R = H[x[1]]
+          V = R.ShootGun
+          if V then
+            A = J
+            R = H[x[1]]
+            f = C
+            h = "ShootGun"
+            V = R.ShootGun
+            h = H[M]
+            m = J
+            if C then
+              O = { C }
+              f = O
+            else
+            end
+            P = f
+            J = m
+            if f then
+            else
+              f = {}
+              P = f
+            end
+            m = "math"
+            o = "workspace"
+            f = math
+            N = "math"
+            J = A
+            R = "FireServer"
+            L = "GetServerTimeNow"
+            m = "random"
+            A = f.random
+            O = math
+            R = V.FireServer
+            N = "floor"
+            m = O.floor
+            N = workspace
+            L = N.GetServerTimeNow
+            o = { L(N) }
+            O = { m(K(o)) }
+            f = { A(K(O)) }
+            R = V:FireServer(h, P, K(f))
+          else
+          end
+          V = {}
+          return K(V)
+        else
+          h = "ShootGun"
+          R = H[x[1]]
+          V = R.ShootGun
+          if V then
+            m = "type"
+            f = type
+            m = f(C)
+            R = J
+            f = "table"
+            P = J
+            A = m == "table"
+            h = A
+            if A then
+              h = C
+            else
+            end
+            J = P
+            V = h
+            if h then
+            else
+              P = J
+              A = C
+              f = J
+              if C then
+                m = { C }
+                A = m
+              else
+              end
+              J = f
+              h = A
+              if A then
+              else
+                A = {}
+                h = A
+              end
+              J = P
+              V = h
+            end
+            h = H[x[1]]
+            P = "ShootGun"
+            J = R
+            R = V
+            V = h.ShootGun
+            P = H[M]
+            h = "FireServer"
+            h = V.FireServer
+            h = h(V, P, R)
+            R = nil
+          else
+          end
+          B = nil
+          M = X(M)
+          Y = X(Y)
+          C = nil
+          S = X(S)
+          V = {}
+          U = nil
+          return K(V)
         end
       end
     end
   end
-
-  __S[142626] = function()
-    V = {}
-    return K(V)
-  end
-
-  __S[784768] = function()
-    J = P
-    if V then
-      A = "ShootGun"
-      P = H[x[1]]
-      V = P.ShootGun
-      A = H[M]
-      P = "FireServer"
-      P = V.FireServer
-      P = V:FireServer(A)
-      return __S[3313756]()
-    else
-      return __S[3313756]()
-    end
-  end
-
-  __S[3313756] = function()
-    h = nil
-    return __S[142626]()
-  end
-
-  return __S[16406577]()
 end
 PROTO[7723630] = function(G, x, z)
   local O, P, Q, S, e, m, V, R, u, p, d, i, cD, U, A, E, Y, ID, W, L, q, D, C, o, N, h, Z, xD, M, f, B
@@ -60660,35 +57621,30 @@ PROTO[15843020] = function(G, x, z)
   local V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[15840420] = function()
-    B = G[1]
-    J = not B
-    if J then
-      V = {}
-      return K(V)
-    else
-      J = B
-      H[x[1]] = J
-      M = "Humanoid"
-      C = 10
-      Y = 10
-      V = "WaitForChild"
-      V = B.WaitForChild
-      V = B:WaitForChild("Humanoid", 10)
-      M = "WaitForChild"
-      M = B.WaitForChild
-      C = "HumanoidRootPart"
-      H[x[2]] = V
-      M = B:WaitForChild("HumanoidRootPart", 10)
-      H[x[3]] = M
-      B = nil
-      V = {}
-      return K(V)
-    end
+  B = G[1]
+  J = not B
+  if J then
+    V = {}
+    return K(V)
+  else
+    J = B
+    H[x[1]] = J
+    M = "Humanoid"
+    C = 10
+    Y = 10
+    V = "WaitForChild"
+    V = B.WaitForChild
+    V = B:WaitForChild("Humanoid", 10)
+    M = "WaitForChild"
+    M = B.WaitForChild
+    C = "HumanoidRootPart"
+    H[x[2]] = V
+    M = B:WaitForChild("HumanoidRootPart", 10)
+    H[x[3]] = M
+    B = nil
+    V = {}
+    return K(V)
   end
-
-  return __S[15840420]()
 end
 PROTO[997187] = function(G, x, z)
   local V, B
@@ -60840,32 +57796,22 @@ end
 PROTO[10429164] = function(G, x, z)
   local V, Y, C, M, B
   local __S = {}
-
-  __S[10429162] = function()
-    B = H[x[1]]
+  B = H[x[1]]
+  V = B
+  if B then
+    M = H[x[1]]
+    C = "GetAttribute"
+    C = M.GetAttribute
+    Y = "MatchActive"
+    C = M:GetAttribute("MatchActive")
+    M = true
+    B = C == true
     V = B
-    if B then
-      M = H[x[1]]
-      C = "GetAttribute"
-      C = M.GetAttribute
-      Y = "MatchActive"
-      C = M:GetAttribute("MatchActive")
-      M = true
-      B = C == true
-      V = B
-      return __S[3541976]()
-    else
-      return __S[3541976]()
-    end
+  else
   end
-
-  __S[3541976] = function()
-    H[x[2]] = V
-    V = {}
-    return K(V)
-  end
-
-  return __S[10429162]()
+  H[x[2]] = V
+  V = {}
+  return K(V)
 end
 PROTO[16696953] = function(G, x, z)
   local V
@@ -60877,99 +57823,52 @@ PROTO[13602019] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[13601697] = function()
-    M = H[x[1]]
-    C = "ChangeQuest"
-    B = M.ChangeQuest
+  M = H[x[1]]
+  C = "ChangeQuest"
+  B = M.ChangeQuest
+  V = B
+  if B then
+    B = H[x[2]]
     V = B
-    if B then
-      B = H[x[2]]
-      V = B
-      return __S[8976073]()
-    else
-      return __S[8976073]()
-    end
+  else
   end
-
-  __S[8976073] = function()
-    if V then
-      B = "ChangeQuest"
-      V = H[x[1]]
-      J = V.ChangeQuest
-      B = H[x[2]]
-      V = J(B)
-      return __S[5104697]()
-    else
-      return __S[5104697]()
-    end
+  if V then
+    B = "ChangeQuest"
+    V = H[x[1]]
+    J = V.ChangeQuest
+    B = H[x[2]]
+    V = J(B)
+  else
   end
-
-  __S[5104697] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[13601697]()
+  V = {}
+  return K(V)
 end
 PROTO[15728245] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[15727012] = function()
-    B = G[1]
-    M = "task"
-    V = task
-    M = "wait"
-    J = V.wait
-    M = 0.4
-    V = J(0.4)
-    V = H[x[1]]
-    M = H[x[2]]
-    J = V == M
+  B = G[1]
+  M = "task"
+  V = task
+  M = "wait"
+  J = V.wait
+  M = 0.4
+  V = J(0.4)
+  V = H[x[1]]
+  M = H[x[2]]
+  J = V == M
+  if J then
+    V = H[x[3]]
+    M = "ESPPlayer"
+    J = V.ESPPlayer
     if J then
-      V = H[x[3]]
-      M = "ESPPlayer"
-      J = V.ESPPlayer
-      if J then
-        C = "PlayerESP"
-        V = "pcall"
-        J = pcall
-        M = I.PlayerESP
-        V = J(M)
-        return __S[4376541]()
-      else
-        return __S[4376541]()
-      end
+      C = "PlayerESP"
+      V = "pcall"
+      J = pcall
+      M = I.PlayerESP
+      V = J(M)
     else
-      V = H[x[3]]
-      M = "ESPPlayer"
-      J = V.ESPPlayer
-      if J then
-        C = "PlayerESP"
-        V = "pcall"
-        J = pcall
-        M = I.PlayerESP
-        V = J(M)
-        return __S[13070784]()
-      else
-        return __S[13070784]()
-      end
     end
-  end
-
-  __S[13070784] = function()
-    return __S[6372191]()
-  end
-
-  __S[6372191] = function()
-    B = nil
-    V = {}
-    return K(V)
-  end
-
-  __S[4376541] = function()
     M = "ESPIsland"
     V = H[x[3]]
     J = V.ESPIsland
@@ -60979,13 +57878,8 @@ PROTO[15728245] = function(G, x, z)
       J = pcall
       M = I.IslandESP
       V = J(M)
-      return __S[3494573]()
     else
-      return __S[3494573]()
     end
-  end
-
-  __S[3494573] = function()
     M = "DevilFruitESP"
     V = H[x[3]]
     J = V.DevilFruitESP
@@ -60995,13 +57889,8 @@ PROTO[15728245] = function(G, x, z)
       J = pcall
       M = I.FruitESP
       V = J(M)
-      return __S[4306408]()
     else
-      return __S[4306408]()
     end
-  end
-
-  __S[4306408] = function()
     V = H[x[3]]
     M = "ESPChest"
     J = V.ESPChest
@@ -61011,13 +57900,8 @@ PROTO[15728245] = function(G, x, z)
       J = pcall
       M = I.ChestESP
       V = J(M)
-      return __S[15512287]()
     else
-      return __S[15512287]()
     end
-  end
-
-  __S[15512287] = function()
     M = "ESP_Berries"
     V = H[x[3]]
     J = V.ESP_Berries
@@ -61027,13 +57911,8 @@ PROTO[15728245] = function(G, x, z)
       J = pcall
       M = I.BerryESP
       V = J(M)
-      return __S[5124582]()
     else
-      return __S[5124582]()
     end
-  end
-
-  __S[5124582] = function()
     V = H[x[3]]
     M = "ESP_RealFruits"
     J = V.ESP_RealFruits
@@ -61043,13 +57922,8 @@ PROTO[15728245] = function(G, x, z)
       J = pcall
       M = I.RealFruitESP
       V = J(M)
-      return __S[14248913]()
     else
-      return __S[14248913]()
     end
-  end
-
-  __S[14248913] = function()
     V = H[x[3]]
     M = "ESPMyBoat"
     J = V.ESPMyBoat
@@ -61059,13 +57933,8 @@ PROTO[15728245] = function(G, x, z)
       J = pcall
       M = I.MyBoatESP
       V = J(M)
-      return __S[3599293]()
     else
-      return __S[3599293]()
     end
-  end
-
-  __S[3599293] = function()
     V = H[x[3]]
     M = "ESPHalloween"
     J = V.ESPHalloween
@@ -61075,17 +57944,24 @@ PROTO[15728245] = function(G, x, z)
       J = pcall
       M = I.HalloweenESP
       V = J(M)
-      return __S[1198170]()
     else
-      return __S[1198170]()
+    end
+  else
+    V = H[x[3]]
+    M = "ESPPlayer"
+    J = V.ESPPlayer
+    if J then
+      C = "PlayerESP"
+      V = "pcall"
+      J = pcall
+      M = I.PlayerESP
+      V = J(M)
+    else
     end
   end
-
-  __S[1198170] = function()
-    return __S[6372191]()
-  end
-
-  return __S[15727012]()
+  B = nil
+  V = {}
+  return K(V)
 end
 PROTO[11823280] = function(G, x, z)
   local V
@@ -61145,499 +58021,374 @@ PROTO[2157582] = function(G, x, z)
   local P, S, m, V, R, U, A, Y, C, h, M, f, B
   local J
   local __S = {}
-
-  __S[2156339] = function()
-    M = G[2]
-    C = not M
-    V = C
-    B = G[1]
-    if C then
-      return __S[2731567]()
+  M = G[2]
+  C = not M
+  V = C
+  B = G[1]
+  if C then
+  else
+    Y = J
+    R = "Parent"
+    U = M.Parent
+    S = not U
+    C = S
+    if S then
     else
-      Y = J
-      R = "Parent"
-      U = M.Parent
+      R = H[x[1]]
+      U = "IsDescendantOf"
+      U = M.IsDescendantOf
+      U = M:IsDescendantOf(R)
       S = not U
       C = S
-      if S then
-        return __S[3255660]()
-      else
-        R = H[x[1]]
-        U = "IsDescendantOf"
-        U = M.IsDescendantOf
-        U = M:IsDescendantOf(R)
-        S = not U
-        C = S
-        return __S[3255660]()
-      end
     end
-  end
-
-  __S[3255660] = function()
     J = Y
     V = C
-    return __S[2731567]()
   end
-
-  __S[2731567] = function()
-    if V then
+  if V then
+    J = false
+    V = { false }
+    return K(V)
+  else
+    V = "Ignored"
+    J = "FindFirstChild"
+    J = M.FindFirstChild
+    J = M:FindFirstChild("Ignored")
+    if J then
       J = false
       V = { false }
       return K(V)
     else
-      V = "Ignored"
-      J = "FindFirstChild"
-      J = M.FindFirstChild
-      J = M:FindFirstChild("Ignored")
-      if J then
-        J = false
-        V = { false }
-        return K(V)
+      S = "Parent"
+      Y = M.Parent
+      S = H[x[2]]
+      C = Y == S
+      V = C
+      if C then
       else
-        S = "Parent"
-        Y = M.Parent
-        S = H[x[2]]
-        C = Y == S
-        V = C
-        if C then
-          return __S[13768809]()
+        Y = false
+        U = "IsBoat"
+        S = "GetAttribute"
+        S = M.GetAttribute
+        S = M:GetAttribute("IsBoat")
+        C = S
+        if S then
         else
-          Y = false
-          U = "IsBoat"
-          S = "GetAttribute"
-          S = M.GetAttribute
-          S = M:GetAttribute("IsBoat")
-          C = S
-          if S then
-            return __S[11140578]()
+          h = "Name"
+          R = M.Name
+          U = false
+          P = "Brigade"
+          h = "find"
+          h = R.find
+          h = h(R, "Brigade")
+          S = h
+          if h then
           else
-            h = "Name"
-            R = M.Name
-            U = false
-            P = "Brigade"
-            h = "find"
-            h = R.find
-            h = h(R, "Brigade")
-            S = h
-            if h then
-              return __S[12460964]()
+            h = J
+            f = "Boat"
+            A = "Name"
+            P = M.Name
+            A = "find"
+            A = P.find
+            A = P:find("Boat")
+            R = A
+            if A then
             else
-              h = J
-              f = "Boat"
+              f = "Ship"
               A = "Name"
               P = M.Name
               A = "find"
               A = P.find
-              A = P:find("Boat")
+              A = P:find("Ship")
               R = A
-              if A then
-                return __S[8885293]()
-              else
-                f = "Ship"
-                A = "Name"
-                P = M.Name
-                A = "find"
-                A = P.find
-                A = P:find("Ship")
-                R = A
-                return __S[8885293]()
-              end
             end
+            J = h
+            S = R
           end
+          C = S
+          J = U
         end
+        J = Y
+        V = C
       end
-    end
-  end
-
-  __S[8885293] = function()
-    J = h
-    S = R
-    return __S[12460964]()
-  end
-
-  __S[12460964] = function()
-    C = S
-    J = U
-    return __S[11140578]()
-  end
-
-  __S[11140578] = function()
-    J = Y
-    V = C
-    return __S[13768809]()
-  end
-
-  __S[13768809] = function()
-    if V then
-      V = "Health"
-      J = "FindFirstChild"
-      J = M.FindFirstChild
-      J = M:FindFirstChild("Health")
-      C = J
-      V = C
-      if C then
-        h = "IsA"
-        R = J
-        P = "ValueBase"
-        S = J
-        h = C.IsA
-        h = h(C, "ValueBase")
-        U = h
-        if h then
-          A = "Value"
-          P = C.Value
-          A = 0
-          h = P <= 0
-          U = h
-          return __S[4848040]()
-        else
-          return __S[4848040]()
-        end
-      else
-        return __S[745835]()
-      end
-    else
-      C = "Parent"
-      V = M.Parent
-      C = H[x[3]]
-      J = V == C
-      if J then
-        J = "FindFirstChild"
+      if V then
         V = "Health"
+        J = "FindFirstChild"
         J = M.FindFirstChild
         J = M:FindFirstChild("Health")
         C = J
         V = C
         if C then
-          U = "Value"
-          S = C.Value
-          U = 0
-          Y = S > 0
+          h = "IsA"
+          R = J
+          P = "ValueBase"
+          S = J
+          h = C.IsA
+          h = h(C, "ValueBase")
+          U = h
+          if h then
+            A = "Value"
+            P = C.Value
+            A = 0
+            h = P <= 0
+            U = h
+          else
+          end
+          Y = U
+          J = R
+          if U then
+          else
+            R = J
+            m = "Value"
+            A = "type"
+            P = type
+            f = C.Value
+            A = P(f)
+            P = "number"
+            h = A == "number"
+            U = h
+            if h then
+              A = "Value"
+              P = C.Value
+              A = 0
+              h = P <= 0
+              U = h
+            else
+            end
+            J = R
+            Y = U
+          end
+          J = S
           V = Y
-          return __S[11065089]()
         else
-          return __S[11065089]()
         end
-      else
-        J = "FindFirstChildOfClass"
-        Y = "FindFirstChild"
-        S = "HumanoidRootPart"
-        Y = M.FindFirstChild
-        J = M.FindFirstChildOfClass
-        V = "Humanoid"
-        J = M:FindFirstChildOfClass("Humanoid")
-        C = J
-        Y = M:FindFirstChild("HumanoidRootPart")
-        V = Y
-        if Y then
-          return __S[5256106]()
+        if V then
+          J = false
+          V = { false }
+          return K(V)
         else
-          S = "PrimaryPart"
-          Y = M.PrimaryPart
+          S = "Humanoid"
+          Y = "FindFirstChildOfClass"
+          Y = M.FindFirstChildOfClass
+          Y = M:FindFirstChildOfClass("Humanoid")
           V = Y
-          return __S[5256106]()
+          if Y then
+          else
+            Y = "FindFirstChild"
+            S = "Humanoid"
+            Y = M.FindFirstChild
+            Y = M:FindFirstChild("Humanoid")
+            V = Y
+          end
+          Y = V
+          V = Y
+          if Y then
+            P = "IsA"
+            A = "Humanoid"
+            P = Y.IsA
+            P = Y:IsA("Humanoid")
+            h = J
+            U = J
+            R = P
+            if P then
+              f = "Health"
+              A = Y.Health
+              f = 0
+              P = A <= 0
+              R = P
+            else
+            end
+            S = R
+            J = h
+            if R then
+            else
+              h = J
+              P = "IsA"
+              P = Y.IsA
+              A = "ValueBase"
+              P = Y:IsA("ValueBase")
+              R = P
+              if P then
+                f = "Value"
+                A = Y.Value
+                f = 0
+                P = A <= 0
+                R = P
+              else
+              end
+              J = h
+              S = R
+            end
+            J = U
+            V = S
+          else
+          end
+          if V then
+            J = false
+            V = { false }
+            return K(V)
+          else
+            U = "GetAttribute"
+            R = "Dead"
+            U = M.GetAttribute
+            U = M:GetAttribute("Dead")
+            R = true
+            S = U == true
+            V = S
+            if S then
+            else
+              R = "Sunk"
+              U = "GetAttribute"
+              U = M.GetAttribute
+              U = M:GetAttribute("Sunk")
+              R = true
+              S = U == true
+              V = S
+            end
+            if V then
+              J = false
+              V = { false }
+              return K(V)
+            else
+              S = "FindFirstChild"
+              S = M.FindFirstChild
+              U = "Engine"
+              S = M:FindFirstChild("Engine")
+              V = S
+              if S then
+              else
+                h = "PrimaryPart"
+                R = M.PrimaryPart
+                S = R
+                U = false
+                if R then
+                else
+                  R = "FindFirstChildWhichIsA"
+                  R = M.FindFirstChildWhichIsA
+                  h = "BasePart"
+                  R = M:FindFirstChildWhichIsA("BasePart")
+                  S = R
+                end
+                J = U
+                V = S
+              end
+              S = V
+              U = not S
+              V = U
+              if U then
+              else
+                P = "Position"
+                h = S.Position
+                P = "Y"
+                R = h.Y
+                h = -15
+                U = R < h
+                V = U
+              end
+              if V then
+                J = false
+                V = { false }
+                return K(V)
+              else
+                J = true
+                V = { true }
+                return K(V)
+              end
+            end
+          end
         end
-      end
-    end
-  end
-
-  __S[5256106] = function()
-    Y = V
-    V = C
-    if C then
-      U = J
-      P = "Health"
-      h = C.Health
-      P = 0
-      R = h > 0
-      S = R
-      if R then
-        S = Y
-        return __S[5763343]()
       else
-        return __S[5763343]()
-      end
-    else
-      return __S[2331254]()
-    end
-  end
-
-  __S[2331254] = function()
-    if V then
-      J = true
-      V = { true }
-      return K(V)
-    else
-      J = false
-      V = { false }
-      return K(V)
-    end
-  end
-
-  __S[5763343] = function()
-    V = S
-    J = U
-    return __S[2331254]()
-  end
-
-  __S[11065089] = function()
-    V = { V }
-    return K(V)
-  end
-
-  __S[745835] = function()
-    if V then
-      J = false
-      V = { false }
-      return K(V)
-    else
-      S = "Humanoid"
-      Y = "FindFirstChildOfClass"
-      Y = M.FindFirstChildOfClass
-      Y = M:FindFirstChildOfClass("Humanoid")
-      V = Y
-      if Y then
-        return __S[12865950]()
-      else
-        Y = "FindFirstChild"
-        S = "Humanoid"
-        Y = M.FindFirstChild
-        Y = M:FindFirstChild("Humanoid")
-        V = Y
-        return __S[12865950]()
-      end
-    end
-  end
-
-  __S[12865950] = function()
-    Y = V
-    V = Y
-    if Y then
-      P = "IsA"
-      A = "Humanoid"
-      P = Y.IsA
-      P = Y:IsA("Humanoid")
-      h = J
-      U = J
-      R = P
-      if P then
-        f = "Health"
-        A = Y.Health
-        f = 0
-        P = A <= 0
-        R = P
-        return __S[5820971]()
-      else
-        return __S[5820971]()
-      end
-    else
-      return __S[5273802]()
-    end
-  end
-
-  __S[5273802] = function()
-    if V then
-      J = false
-      V = { false }
-      return K(V)
-    else
-      U = "GetAttribute"
-      R = "Dead"
-      U = M.GetAttribute
-      U = M:GetAttribute("Dead")
-      R = true
-      S = U == true
-      V = S
-      if S then
-        return __S[8183568]()
-      else
-        R = "Sunk"
-        U = "GetAttribute"
-        U = M.GetAttribute
-        U = M:GetAttribute("Sunk")
-        R = true
-        S = U == true
-        V = S
-        return __S[8183568]()
-      end
-    end
-  end
-
-  __S[8183568] = function()
-    if V then
-      J = false
-      V = { false }
-      return K(V)
-    else
-      S = "FindFirstChild"
-      S = M.FindFirstChild
-      U = "Engine"
-      S = M:FindFirstChild("Engine")
-      V = S
-      if S then
-        return __S[12783153]()
-      else
-        h = "PrimaryPart"
-        R = M.PrimaryPart
-        S = R
-        U = false
-        if R then
-          return __S[122770]()
+        C = "Parent"
+        V = M.Parent
+        C = H[x[3]]
+        J = V == C
+        if J then
+          J = "FindFirstChild"
+          V = "Health"
+          J = M.FindFirstChild
+          J = M:FindFirstChild("Health")
+          C = J
+          V = C
+          if C then
+            U = "Value"
+            S = C.Value
+            U = 0
+            Y = S > 0
+            V = Y
+          else
+          end
+          V = { V }
+          return K(V)
         else
-          R = "FindFirstChildWhichIsA"
-          R = M.FindFirstChildWhichIsA
-          h = "BasePart"
-          R = M:FindFirstChildWhichIsA("BasePart")
-          S = R
-          return __S[122770]()
+          J = "FindFirstChildOfClass"
+          Y = "FindFirstChild"
+          S = "HumanoidRootPart"
+          Y = M.FindFirstChild
+          J = M.FindFirstChildOfClass
+          V = "Humanoid"
+          J = M:FindFirstChildOfClass("Humanoid")
+          C = J
+          Y = M:FindFirstChild("HumanoidRootPart")
+          V = Y
+          if Y then
+          else
+            S = "PrimaryPart"
+            Y = M.PrimaryPart
+            V = Y
+          end
+          Y = V
+          V = C
+          if C then
+            U = J
+            P = "Health"
+            h = C.Health
+            P = 0
+            R = h > 0
+            S = R
+            if R then
+              S = Y
+            else
+            end
+            V = S
+            J = U
+          else
+          end
+          if V then
+            J = true
+            V = { true }
+            return K(V)
+          else
+            J = false
+            V = { false }
+            return K(V)
+          end
         end
       end
     end
   end
-
-  __S[122770] = function()
-    J = U
-    V = S
-    return __S[12783153]()
-  end
-
-  __S[12783153] = function()
-    S = V
-    U = not S
-    V = U
-    if U then
-      return __S[3042338]()
-    else
-      P = "Position"
-      h = S.Position
-      P = "Y"
-      R = h.Y
-      h = -15
-      U = R < h
-      V = U
-      return __S[3042338]()
-    end
-  end
-
-  __S[3042338] = function()
-    if V then
-      J = false
-      V = { false }
-      return K(V)
-    else
-      J = true
-      V = { true }
-      return K(V)
-    end
-  end
-
-  __S[5820971] = function()
-    S = R
-    J = h
-    if R then
-      return __S[9825679]()
-    else
-      h = J
-      P = "IsA"
-      P = Y.IsA
-      A = "ValueBase"
-      P = Y:IsA("ValueBase")
-      R = P
-      if P then
-        f = "Value"
-        A = Y.Value
-        f = 0
-        P = A <= 0
-        R = P
-        return __S[11352983]()
-      else
-        return __S[11352983]()
-      end
-    end
-  end
-
-  __S[11352983] = function()
-    J = h
-    S = R
-    return __S[9825679]()
-  end
-
-  __S[9825679] = function()
-    J = U
-    V = S
-    return __S[5273802]()
-  end
-
-  __S[4848040] = function()
-    Y = U
-    J = R
-    if U then
-      return __S[15005446]()
-    else
-      R = J
-      m = "Value"
-      A = "type"
-      P = type
-      f = C.Value
-      A = P(f)
-      P = "number"
-      h = A == "number"
-      U = h
-      if h then
-        A = "Value"
-        P = C.Value
-        A = 0
-        h = P <= 0
-        U = h
-        return __S[3554708]()
-      else
-        return __S[3554708]()
-      end
-    end
-  end
-
-  __S[3554708] = function()
-    J = R
-    Y = U
-    return __S[15005446]()
-  end
-
-  __S[15005446] = function()
-    J = S
-    V = Y
-    return __S[745835]()
-  end
-
-  return __S[2156339]()
 end
 PROTO[1179287] = function(G, x, z)
   local V, B
   local J
   local __S = {}
-
-  __S[1179212] = function()
+  V = H[x[1]]
+  J = not V
+  if J then
+    J = 0
+    V = { 0 }
+    return K(V)
+  else
+    B = "GetPivot"
     V = H[x[1]]
-    J = not V
-    if J then
-      J = 0
-      V = { 0 }
-      return K(V)
-    else
-      B = "GetPivot"
-      V = H[x[1]]
-      B = V.GetPivot
-      B = V:GetPivot()
-      V = "Position"
-      J = B.Position
-      B = J
-      J = H[x[2]]
-      V = { J(B) }
-      V = { K(V) }
-      return K(V)
-    end
+    B = V.GetPivot
+    B = V:GetPivot()
+    V = "Position"
+    J = B.Position
+    B = J
+    J = H[x[2]]
+    V = { J(B) }
+    V = { K(V) }
+    return K(V)
   end
-
-  return __S[1179212]()
 end
 PROTO[11619704] = function(G, x, z)
   local V, Y, C, M, B
@@ -62147,63 +58898,43 @@ PROTO[11091008] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[11086681] = function()
-    V = H[x[1]]
-    B = "PlayerStatus"
-    J = V.PlayerStatus
-    if J then
-      J = H[x[2]]
-      M = H[x[1]]
-      C = "PlayerStatus"
-      B = M.PlayerStatus
-      M = { B() }
-      V = "RefreshDesc"
-      V = J.RefreshDesc
-      V = J:RefreshDesc(K(M))
-      return __S[14169065]()
-    else
-      return __S[14169065]()
-    end
+  V = H[x[1]]
+  B = "PlayerStatus"
+  J = V.PlayerStatus
+  if J then
+    J = H[x[2]]
+    M = H[x[1]]
+    C = "PlayerStatus"
+    B = M.PlayerStatus
+    M = { B() }
+    V = "RefreshDesc"
+    V = J.RefreshDesc
+    V = J:RefreshDesc(K(M))
+  else
   end
-
-  __S[14169065] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[11086681]()
+  V = {}
+  return K(V)
 end
 PROTO[3617123] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[3616013] = function()
-    B = "GetFruitStock"
-    V = H[x[1]]
-    J = V.GetFruitStock
-    if J then
-      C = "GetFruitStock"
-      V = "RefreshDesc"
-      J = H[x[2]]
-      M = H[x[1]]
-      B = M.GetFruitStock
-      V = J.RefreshDesc
-      M = { B() }
-      V = J:RefreshDesc(K(M))
-      return __S[15161421]()
-    else
-      return __S[15161421]()
-    end
+  B = "GetFruitStock"
+  V = H[x[1]]
+  J = V.GetFruitStock
+  if J then
+    C = "GetFruitStock"
+    V = "RefreshDesc"
+    J = H[x[2]]
+    M = H[x[1]]
+    B = M.GetFruitStock
+    V = J.RefreshDesc
+    M = { B() }
+    V = J:RefreshDesc(K(M))
+  else
   end
-
-  __S[15161421] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[3616013]()
+  V = {}
+  return K(V)
 end
 PROTO[1061130] = function(G, x, z)
   local V, B
@@ -62508,34 +59239,24 @@ PROTO[7486414] = function(G, x, z)
   local S, V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[7486406] = function()
-    B = G[1]
-    V = "pcall"
-    J = pcall
-    C = { J(B) }
-    V = C[1]
-    S = J
-    M = C[2]
-    C = V
-    Y = C
-    if C then
-      Y = M
-      return __S[10805399]()
-    else
-      return __S[10805399]()
-    end
+  B = G[1]
+  V = "pcall"
+  J = pcall
+  C = { J(B) }
+  V = C[1]
+  S = J
+  M = C[2]
+  C = V
+  Y = C
+  if C then
+    Y = M
+  else
   end
-
-  __S[10805399] = function()
-    J = S
-    S = "Error"
-    V = Y or "Error"
-    V = { V }
-    return K(V)
-  end
-
-  return __S[7486406]()
+  J = S
+  S = "Error"
+  V = Y or "Error"
+  V = { V }
+  return K(V)
 end
 PROTO[11907105] = function(G, x, z)
   local V, Y, C, M, B
@@ -62781,28 +59502,18 @@ PROTO[14820788] = function(G, x, z)
   local V, B
   local J
   local __S = {}
-
-  __S[14820761] = function()
-    V = H[x[1]]
-    B = "Parent"
-    J = V.Parent
-    if J then
-      J = H[x[1]]
-      V = "Destroy"
-      V = J.Destroy
-      V = J:Destroy()
-      return __S[5902347]()
-    else
-      return __S[5902347]()
-    end
+  V = H[x[1]]
+  B = "Parent"
+  J = V.Parent
+  if J then
+    J = H[x[1]]
+    V = "Destroy"
+    V = J.Destroy
+    V = J:Destroy()
+  else
   end
-
-  __S[5902347] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[14820761]()
+  V = {}
+  return K(V)
 end
 PROTO[11787609] = function(G, x, z)
   local V, B
@@ -62833,98 +59544,68 @@ PROTO[5618518] = function(G, x, z)
   local V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[5618093] = function()
-    B = "GetUnlockables"
-    V = "InvokeServer"
-    J = H[x[1]]
-    V = J.InvokeServer
-    V = J:InvokeServer("GetUnlockables")
-    B = V
-    Y = "typeof"
-    C = typeof
-    Y = C(B)
-    C = "table"
-    M = Y == "table"
+  B = "GetUnlockables"
+  V = "InvokeServer"
+  J = H[x[1]]
+  V = J.InvokeServer
+  V = J:InvokeServer("GetUnlockables")
+  B = V
+  Y = "typeof"
+  C = typeof
+  Y = C(B)
+  C = "table"
+  M = Y == "table"
+  V = M
+  if M then
+    Y = "DefeatedIndraTrueForm"
+    C = B.DefeatedIndraTrueForm
+    Y = true
+    M = C == true
     V = M
-    if M then
-      Y = "DefeatedIndraTrueForm"
-      C = B.DefeatedIndraTrueForm
-      Y = true
-      M = C == true
-      V = M
-      return __S[3816104]()
-    else
-      return __S[3816104]()
-    end
+  else
   end
-
-  __S[3816104] = function()
-    H[x[2]] = V
-    B = nil
-    V = {}
-    return K(V)
-  end
-
-  return __S[5618093]()
+  H[x[2]] = V
+  B = nil
+  V = {}
+  return K(V)
 end
 PROTO[955107] = function(G, x, z)
   local S, V, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[955036] = function()
-    B = G[1]
-    V = B
-    if B then
-      U = H[x[1]]
-      S = U[B]
-      C = J
-      Y = not S
-      M = Y
-      if Y then
-        Y = H[x[2]]
-        S = Y(B)
-        M = S
-        return __S[15537201]()
-      else
-        return __S[15537201]()
-      end
+  B = G[1]
+  V = B
+  if B then
+    U = H[x[1]]
+    S = U[B]
+    C = J
+    Y = not S
+    M = Y
+    if Y then
+      Y = H[x[2]]
+      S = Y(B)
+      M = S
     else
-      return __S[1927670]()
     end
-  end
-
-  __S[1927670] = function()
-    if V then
-      J = H[x[1]]
-      M = "table"
-      V = true
-      J[B] = true
-      V = table
-      M = "insert"
-      J = V.insert
-      M = H[x[3]]
-      V = J(M, B)
-      return __S[2570229]()
-    else
-      return __S[2570229]()
-    end
-  end
-
-  __S[2570229] = function()
-    B = nil
-    V = {}
-    return K(V)
-  end
-
-  __S[15537201] = function()
     J = C
     V = M
-    return __S[1927670]()
+  else
   end
-
-  return __S[955036]()
+  if V then
+    J = H[x[1]]
+    M = "table"
+    V = true
+    J[B] = true
+    V = table
+    M = "insert"
+    J = V.insert
+    M = H[x[3]]
+    V = J(M, B)
+  else
+  end
+  B = nil
+  V = {}
+  return K(V)
 end
 PROTO[14758427] = function(G, x, z)
   local S, V, R, d, U, Y, C, h, M, B
@@ -63070,58 +59751,38 @@ PROTO[11434991] = function(G, x, z)
   local S, V, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[11434034] = function()
-    J = H[x[1]]
-    M = { J() }
-    V = M[1]
-    B = M[2]
-    M = V
-    V = M
-    if M then
-      Y = J
-      C = B
-      if B then
-        U = 0
-        S = M ~= 0
-        C = S
-        return __S[14711275]()
-      else
-        return __S[14711275]()
-      end
+  J = H[x[1]]
+  M = { J() }
+  V = M[1]
+  B = M[2]
+  M = V
+  V = M
+  if M then
+    Y = J
+    C = B
+    if B then
+      U = 0
+      S = M ~= 0
+      C = S
     else
-      return __S[11453307]()
     end
-  end
-
-  __S[11453307] = function()
-    if V then
-      C = "GunValidator"
-      V = H[x[2]]
-      J = V.GunValidator
-      V = "FireServer"
-      V = J.FireServer
-      V = J:FireServer(M, B)
-      return __S[11478542]()
-    else
-      return __S[11478542]()
-    end
-  end
-
-  __S[11478542] = function()
-    V = {}
-    B = nil
-    M = nil
-    return K(V)
-  end
-
-  __S[14711275] = function()
     V = C
     J = Y
-    return __S[11453307]()
+  else
   end
-
-  return __S[11434034]()
+  if V then
+    C = "GunValidator"
+    V = H[x[2]]
+    J = V.GunValidator
+    V = "FireServer"
+    V = J.FireServer
+    V = J:FireServer(M, B)
+  else
+  end
+  V = {}
+  B = nil
+  M = nil
+  return K(V)
 end
 PROTO[8306743] = function(G, x, z)
   local V, B
@@ -63165,34 +59826,24 @@ PROTO[2578790] = function(G, x, z)
   local V, M, B
   local J
   local __S = {}
-
-  __S[2578268] = function()
-    V = H[x[1]]
+  V = H[x[1]]
+  B = "GetAllBoats"
+  J = V.GetAllBoats
+  if J then
     B = "GetAllBoats"
+    V = H[x[1]]
     J = V.GetAllBoats
-    if J then
-      B = "GetAllBoats"
-      V = H[x[1]]
-      J = V.GetAllBoats
-      V = J()
-      H[x[2]] = V
-      B = "Refresh"
-      J = H[x[3]]
-      M = H[x[2]]
-      B = J.Refresh
-      B = J:Refresh(M)
-      return __S[11444552]()
-    else
-      return __S[11444552]()
-    end
+    V = J()
+    H[x[2]] = V
+    B = "Refresh"
+    J = H[x[3]]
+    M = H[x[2]]
+    B = J.Refresh
+    B = J:Refresh(M)
+  else
   end
-
-  __S[11444552] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[2578268]()
+  V = {}
+  return K(V)
 end
 PROTO[12120628] = function(G, x, z)
   local V, B
@@ -63267,49 +59918,44 @@ PROTO[11164172] = function(G, x, z)
   local V, B
   local J
   local __S = {}
-
-  __S[11163935] = function()
-    J = H[x[1]]
-    V = "FindFirstChild"
-    B = "Dungeon"
-    V = J.FindFirstChild
-    V = J:FindFirstChild("Dungeon")
-    if V then
-      V = {}
-      return K(V)
-    else
-      B = b(10659152, {})
-      V = "pcall"
-      J = pcall
-      V = J(B)
-      B = T(10590615, {})
-      V = "pcall"
-      J = pcall
-      V = J(B)
-      V = "pcall"
-      J = pcall
-      B = b(12119204, { x[2] })
-      V = J(B)
-      B = T(12530974, { x[2] })
-      V = "pcall"
-      J = pcall
-      V = J(B)
-      B = T(6277352, { x[2] })
-      V = "pcall"
-      J = pcall
-      V = J(B)
-      B = "task"
-      V = task
-      B = "wait"
-      J = V.wait
-      B = 5
-      V = J(5)
-      V = {}
-      return K(V)
-    end
+  J = H[x[1]]
+  V = "FindFirstChild"
+  B = "Dungeon"
+  V = J.FindFirstChild
+  V = J:FindFirstChild("Dungeon")
+  if V then
+    V = {}
+    return K(V)
+  else
+    B = b(10659152, {})
+    V = "pcall"
+    J = pcall
+    V = J(B)
+    B = T(10590615, {})
+    V = "pcall"
+    J = pcall
+    V = J(B)
+    V = "pcall"
+    J = pcall
+    B = b(12119204, { x[2] })
+    V = J(B)
+    B = T(12530974, { x[2] })
+    V = "pcall"
+    J = pcall
+    V = J(B)
+    B = T(6277352, { x[2] })
+    V = "pcall"
+    J = pcall
+    V = J(B)
+    B = "task"
+    V = task
+    B = "wait"
+    J = V.wait
+    B = 5
+    V = J(5)
+    V = {}
+    return K(V)
   end
-
-  return __S[11163935]()
 end
 PROTO[7589181] = function(G, x, z)
   local V, B
@@ -64389,196 +61035,176 @@ PROTO[12085807] = function(G, x, z)
   local S, V, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[12085267] = function()
-    V = H[x[1]]
-    S = 1208
-    B = "DistanceFromCharacter"
-    U = 870
-    B = V.DistanceFromCharacter
-    Y = "Vector3"
-    C = Vector3
-    Y = "new"
-    M = C.new
-    Y = 5867
-    C = { M(5867, 1208, 870) }
-    B = V:DistanceFromCharacter(K(C))
-    V = 5
-    J = B <= 5
-    if J then
-      S = "ClaimQuest"
-      V = H[x[2]]
-      B = "RF/InteractDragonQuest"
-      M = "NPC"
-      J = V["RF/InteractDragonQuest"]
-      C = "Dojo Trainer"
-      Y = "Command"
-      V = "InvokeServer"
-      B = { ["NPC"] = "Dojo Trainer", ["Command"] = "ClaimQuest" }
-      V = J.InvokeServer
-      V = J:InvokeServer(B)
-      B = "task"
-      V = task
-      B = "wait"
-      Y = "Command"
-      J = V.wait
-      B = 1
-      C = "Dojo Trainer"
-      V = J(1)
-      V = H[x[2]]
-      M = "NPC"
-      B = "RF/InteractDragonQuest"
-      J = V["RF/InteractDragonQuest"]
-      S = "RequestQuest"
-      V = "InvokeServer"
-      V = J.InvokeServer
-      B = { ["NPC"] = "Dojo Trainer", ["Command"] = "RequestQuest" }
-      V = J:InvokeServer(B)
-      B = "task"
-      V = task
-      B = "wait"
-      J = V.wait
-      B = 1
-      V = J(1)
-      return __S[12820244]()
-    else
-      S = 870
-      C = "CFrame"
-      Y = 1208
-      V = "topos"
-      J = H[x[3]]
-      V = J.topos
-      M = CFrame
-      C = "new"
-      B = M.new
-      C = 5867
-      M = { B(5867, 1208, 870) }
-      V = J:topos(K(M))
-      return __S[12820244]()
-    end
+  V = H[x[1]]
+  S = 1208
+  B = "DistanceFromCharacter"
+  U = 870
+  B = V.DistanceFromCharacter
+  Y = "Vector3"
+  C = Vector3
+  Y = "new"
+  M = C.new
+  Y = 5867
+  C = { M(5867, 1208, 870) }
+  B = V:DistanceFromCharacter(K(C))
+  V = 5
+  J = B <= 5
+  if J then
+    S = "ClaimQuest"
+    V = H[x[2]]
+    B = "RF/InteractDragonQuest"
+    M = "NPC"
+    J = V["RF/InteractDragonQuest"]
+    C = "Dojo Trainer"
+    Y = "Command"
+    V = "InvokeServer"
+    B = { ["NPC"] = "Dojo Trainer", ["Command"] = "ClaimQuest" }
+    V = J.InvokeServer
+    V = J:InvokeServer(B)
+    B = "task"
+    V = task
+    B = "wait"
+    Y = "Command"
+    J = V.wait
+    B = 1
+    C = "Dojo Trainer"
+    V = J(1)
+    V = H[x[2]]
+    M = "NPC"
+    B = "RF/InteractDragonQuest"
+    J = V["RF/InteractDragonQuest"]
+    S = "RequestQuest"
+    V = "InvokeServer"
+    V = J.InvokeServer
+    B = { ["NPC"] = "Dojo Trainer", ["Command"] = "RequestQuest" }
+    V = J:InvokeServer(B)
+    B = "task"
+    V = task
+    B = "wait"
+    J = V.wait
+    B = 1
+    V = J(1)
+  else
+    S = 870
+    C = "CFrame"
+    Y = 1208
+    V = "topos"
+    J = H[x[3]]
+    V = J.topos
+    M = CFrame
+    C = "new"
+    B = M.new
+    C = 5867
+    M = { B(5867, 1208, 870) }
+    V = J:topos(K(M))
   end
-
-  __S[12820244] = function()
-    C = "CheckQuest"
+  C = "CheckQuest"
+  J = H[x[4]]
+  M = I.CheckQuest
+  C = M()
+  V = "GetEnemies"
+  V = J.GetEnemies
+  M = 2
+  B = C[2]
+  V = J:GetEnemies(B)
+  B = V
+  if B then
+    J = H[x[5]]
+    M = "Attack"
+    M = J.Attack
+    V = { M(J, B) }
+    V = { K(V) }
+    return K(V)
+  else
     J = H[x[4]]
-    M = I.CheckQuest
-    C = M()
-    V = "GetEnemies"
-    V = J.GetEnemies
-    M = 2
-    B = C[2]
-    V = J:GetEnemies(B)
-    B = V
-    if B then
-      J = H[x[5]]
-      M = "Attack"
-      M = J.Attack
-      V = { M(J, B) }
-      V = { K(V) }
-      return K(V)
-    else
-      J = H[x[4]]
-      Y = "CheckQuest"
-      C = I.CheckQuest
-      Y = C()
-      C = 2
-      M = Y[2]
-      V = "MobsNextSpawn"
-      V = J.MobsNextSpawn
-      V = J:MobsNextSpawn(M)
-      V = {}
-      B = nil
-      return K(V)
-    end
+    Y = "CheckQuest"
+    C = I.CheckQuest
+    Y = C()
+    C = 2
+    M = Y[2]
+    V = "MobsNextSpawn"
+    V = J.MobsNextSpawn
+    V = J:MobsNextSpawn(M)
+    V = {}
+    B = nil
+    return K(V)
   end
-
-  return __S[12085267]()
 end
 PROTO[5561287] = function(G, x, z)
   local S, V, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[5560926] = function()
-    V = H[x[1]]
-    Y = "Vector3"
-    U = 870
-    B = "DistanceFromCharacter"
-    B = V.DistanceFromCharacter
-    C = Vector3
-    S = 1208
-    Y = "new"
-    M = C.new
-    Y = 5867
-    C = { M(5867, 1208, 870) }
-    B = V:DistanceFromCharacter(K(C))
-    V = 5
-    J = B <= 5
-    if J then
-      Y = "Command"
-      V = H[x[2]]
-      M = "NPC"
-      B = "RF/InteractDragonQuest"
-      J = V["RF/InteractDragonQuest"]
-      C = "Dojo Trainer"
-      V = "InvokeServer"
-      S = "ClaimQuest"
-      B = { ["NPC"] = "Dojo Trainer", ["Command"] = "ClaimQuest" }
-      V = J.InvokeServer
-      V = J:InvokeServer(B)
-      B = "task"
-      V = task
-      B = "wait"
-      J = V.wait
-      B = 1
-      C = "Dojo Trainer"
-      V = J(1)
-      S = "RequestQuest"
-      M = "NPC"
-      B = "RF/InteractDragonQuest"
-      V = H[x[2]]
-      Y = "Command"
-      J = V["RF/InteractDragonQuest"]
-      V = "InvokeServer"
-      B = { ["NPC"] = "Dojo Trainer", ["Command"] = "RequestQuest" }
-      V = J.InvokeServer
-      V = J:InvokeServer(B)
-      B = "task"
-      V = task
-      B = "wait"
-      J = V.wait
-      B = 1
-      V = J(1)
-      return __S[13820845]()
-    else
-      C = "CFrame"
-      J = H[x[3]]
-      S = 870
-      Y = 1208
-      M = CFrame
-      V = "topos"
-      V = J.topos
-      C = "new"
-      B = M.new
-      C = 5867
-      M = { B(5867, 1208, 870) }
-      V = J:topos(K(M))
-      return __S[13820845]()
-    end
+  V = H[x[1]]
+  Y = "Vector3"
+  U = 870
+  B = "DistanceFromCharacter"
+  B = V.DistanceFromCharacter
+  C = Vector3
+  S = 1208
+  Y = "new"
+  M = C.new
+  Y = 5867
+  C = { M(5867, 1208, 870) }
+  B = V:DistanceFromCharacter(K(C))
+  V = 5
+  J = B <= 5
+  if J then
+    Y = "Command"
+    V = H[x[2]]
+    M = "NPC"
+    B = "RF/InteractDragonQuest"
+    J = V["RF/InteractDragonQuest"]
+    C = "Dojo Trainer"
+    V = "InvokeServer"
+    S = "ClaimQuest"
+    B = { ["NPC"] = "Dojo Trainer", ["Command"] = "ClaimQuest" }
+    V = J.InvokeServer
+    V = J:InvokeServer(B)
+    B = "task"
+    V = task
+    B = "wait"
+    J = V.wait
+    B = 1
+    C = "Dojo Trainer"
+    V = J(1)
+    S = "RequestQuest"
+    M = "NPC"
+    B = "RF/InteractDragonQuest"
+    V = H[x[2]]
+    Y = "Command"
+    J = V["RF/InteractDragonQuest"]
+    V = "InvokeServer"
+    B = { ["NPC"] = "Dojo Trainer", ["Command"] = "RequestQuest" }
+    V = J.InvokeServer
+    V = J:InvokeServer(B)
+    B = "task"
+    V = task
+    B = "wait"
+    J = V.wait
+    B = 1
+    V = J(1)
+  else
+    C = "CFrame"
+    J = H[x[3]]
+    S = 870
+    Y = 1208
+    M = CFrame
+    V = "topos"
+    V = J.topos
+    C = "new"
+    B = M.new
+    C = 5867
+    M = { B(5867, 1208, 870) }
+    V = J:topos(K(M))
   end
-
-  __S[13820845] = function()
-    B = H[x[4]]
-    M = "AutoTaskEliteHunter"
-    V = B.AutoTaskEliteHunter
-    B = "Call"
-    J = V.Call
-    V = J()
-    V = {}
-    return K(V)
-  end
-
-  return __S[5560926]()
+  B = H[x[4]]
+  M = "AutoTaskEliteHunter"
+  V = B.AutoTaskEliteHunter
+  B = "Call"
+  J = V.Call
+  V = J()
+  V = {}
+  return K(V)
 end
 PROTO[3967776] = function(G, x, z)
   local S, V, R, U, Y, C, h, M, B
@@ -67191,65 +63817,57 @@ PROTO[3007165] = function(G, x, z)
   local S, V, R, U, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[3007165] = function()
+  J = H[x[1]]
+  V = "CheckMon"
+  V = J.CheckMon
+  B = "Order"
+  V = J:CheckMon("Order")
+  if V then
+    V = "GetEnemies"
     J = H[x[1]]
-    V = "CheckMon"
-    V = J.CheckMon
+    V = J.GetEnemies
     B = "Order"
-    V = J:CheckMon("Order")
-    if V then
-      V = "GetEnemies"
-      J = H[x[1]]
-      V = J.GetEnemies
-      B = "Order"
-      V = J:GetEnemies("Order")
-      B = V
-      if B then
-        V = "Attack"
-        J = H[x[2]]
-        V = J.Attack
-        V = J:Attack(B)
-        return __S[9045683]()
-      else
-        J = H[x[3]]
-        Y = "CFrame"
-        C = CFrame
-        Y = "new"
-        M = C.new
-        S = 16
-        V = "topos"
-        U = -4997
-        Y = -6300
-        C = { M((-6300), 16, (-4997)) }
-        V = J.topos
-        V = J:topos(K(C))
-        return __S[9045683]()
-      end
+    V = J:GetEnemies("Order")
+    B = V
+    if B then
+      V = "Attack"
+      J = H[x[2]]
+      V = J.Attack
+      V = J:Attack(B)
     else
-      Y = "Order"
-      C = "CheckMon"
+      J = H[x[3]]
+      Y = "CFrame"
+      C = CFrame
+      Y = "new"
+      M = C.new
+      S = 16
+      V = "topos"
+      U = -4997
+      Y = -6300
+      C = { M((-6300), 16, (-4997)) }
+      V = J.topos
+      V = J:topos(K(C))
+    end
+    V = {}
+    return K(V)
+  else
+    Y = "Order"
+    C = "CheckMon"
+    M = H[x[1]]
+    C = M.CheckMon
+    C = M:CheckMon("Order")
+    B = not C
+    V = B
+    if B then
       M = H[x[1]]
-      C = M.CheckMon
-      C = M:CheckMon("Order")
+      Y = "Microchip"
+      C = "CheckToolName"
+      C = M.CheckToolName
+      C = M:CheckToolName("Microchip")
       B = not C
       V = B
-      if B then
-        M = H[x[1]]
-        Y = "Microchip"
-        C = "CheckToolName"
-        C = M.CheckToolName
-        C = M:CheckToolName("Microchip")
-        B = not C
-        V = B
-        return __S[2068829]()
-      else
-        return __S[2068829]()
-      end
+    else
     end
-  end
-
-  __S[2068829] = function()
     if V then
       J = H[x[4]]
       V = "InvokeServer"
@@ -67258,7 +63876,6 @@ PROTO[3007165] = function(G, x, z)
       V = J.InvokeServer
       M = "Microchip"
       V = J:InvokeServer("BlackbeardReward", "Microchip", "2")
-      return __S[9518965]()
     else
       Y = "Order"
       C = "CheckMon"
@@ -67274,100 +63891,77 @@ PROTO[3007165] = function(G, x, z)
         M = B.CheckToolName
         M = B:CheckToolName("Microchip")
         V = M
-        return __S[3991659]()
       else
-        return __S[3991659]()
+      end
+      if V then
+        B = "Vector3"
+        C = -5938
+        V = Vector3
+        B = "new"
+        J = V.new
+        S = "Position"
+        Y = "CFrame"
+        B = -5544
+        M = 229
+        V = J((-5544), 229, (-5938))
+        B = V
+        V = "topos"
+        J = H[x[3]]
+        C = CFrame
+        Y = "new"
+        M = C.new
+        V = J.topos
+        C = { M(B) }
+        V = J:topos(K(C))
+        Y = H[x[5]]
+        C = Y.Position
+        M = C - B
+        C = "Magnitude"
+        V = M.Magnitude
+        M = 5
+        J = V <= 5
+        if J then
+          V = "fireclickdetector"
+          J = I.fireclickdetector
+          R = H[x[6]]
+          h = "CircleIsland"
+          U = R.CircleIsland
+          R = "RaidSummon"
+          S = U.RaidSummon
+          U = "Button"
+          Y = S.Button
+          S = "Main"
+          C = Y.Main
+          Y = "ClickDetector"
+          M = C.ClickDetector
+          V = J(M)
+        else
+        end
+        B = nil
+      else
+        C = "Microchip"
+        M = "BlackbeardReward"
+        V = H[x[4]]
+        B = "InvokeServer"
+        Y = "1"
+        B = V.InvokeServer
+        B = V:InvokeServer("BlackbeardReward", "Microchip", "1")
+        J = not B
+        if J then
+          M = "Not Enough Frags"
+          J = H[x[7]]
+          C = 8
+          B = "Auto Law Raid"
+          V = "SendNotify"
+          V = J.SendNotify
+          V = J:SendNotify("Auto Law Raid", "Not Enough Frags", 8)
+        else
+        end
       end
     end
-  end
-
-  __S[3991659] = function()
-    if V then
-      B = "Vector3"
-      C = -5938
-      V = Vector3
-      B = "new"
-      J = V.new
-      S = "Position"
-      Y = "CFrame"
-      B = -5544
-      M = 229
-      V = J((-5544), 229, (-5938))
-      B = V
-      V = "topos"
-      J = H[x[3]]
-      C = CFrame
-      Y = "new"
-      M = C.new
-      V = J.topos
-      C = { M(B) }
-      V = J:topos(K(C))
-      Y = H[x[5]]
-      C = Y.Position
-      M = C - B
-      C = "Magnitude"
-      V = M.Magnitude
-      M = 5
-      J = V <= 5
-      if J then
-        V = "fireclickdetector"
-        J = I.fireclickdetector
-        R = H[x[6]]
-        h = "CircleIsland"
-        U = R.CircleIsland
-        R = "RaidSummon"
-        S = U.RaidSummon
-        U = "Button"
-        Y = S.Button
-        S = "Main"
-        C = Y.Main
-        Y = "ClickDetector"
-        M = C.ClickDetector
-        V = J(M)
-        return __S[14214755]()
-      else
-        return __S[14214755]()
-      end
-    else
-      C = "Microchip"
-      M = "BlackbeardReward"
-      V = H[x[4]]
-      B = "InvokeServer"
-      Y = "1"
-      B = V.InvokeServer
-      B = V:InvokeServer("BlackbeardReward", "Microchip", "1")
-      J = not B
-      if J then
-        M = "Not Enough Frags"
-        J = H[x[7]]
-        C = 8
-        B = "Auto Law Raid"
-        V = "SendNotify"
-        V = J.SendNotify
-        V = J:SendNotify("Auto Law Raid", "Not Enough Frags", 8)
-        return __S[9518965]()
-      else
-        return __S[9518965]()
-      end
-    end
-  end
-
-  __S[9518965] = function()
     V = {}
     return K(V)
   end
-
-  __S[14214755] = function()
-    B = nil
-    return __S[9518965]()
-  end
-
-  __S[9045683] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[3007165]()
 end
 PROTO[1857283] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, C, o, N, h, M, f, B
@@ -67657,57 +64251,36 @@ PROTO[414269] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, C, h, M, f, B
   local J
   local __S = {}
-
-  __S[413754] = function()
-    V = H[x[1]]
-    B = "PlayerGui"
-    J = V.PlayerGui
-    B = "FishSlapMinigame"
-    V = "FindFirstChild"
-    V = J.FindFirstChild
-    V = J:FindFirstChild("FishSlapMinigame")
-    B = V
-    V = B
-    if B then
-      C = "Enabled"
-      M = B.Enabled
-      V = M
-      return __S[2359695]()
+  V = H[x[1]]
+  B = "PlayerGui"
+  J = V.PlayerGui
+  B = "FishSlapMinigame"
+  V = "FindFirstChild"
+  V = J.FindFirstChild
+  V = J:FindFirstChild("FishSlapMinigame")
+  B = V
+  V = B
+  if B then
+    C = "Enabled"
+    M = B.Enabled
+    V = M
+  else
+  end
+  if V then
+    J = "FindFirstChild"
+    V = "Bar"
+    J = B.FindFirstChild
+    J = B:FindFirstChild("Bar")
+    M = J
+    V = M
+    if M then
+      Y = "GreenZone"
+      C = "FindFirstChild"
+      C = M.FindFirstChild
+      C = M:FindFirstChild("GreenZone")
+      V = C
     else
-      return __S[2359695]()
     end
-  end
-
-  __S[2359695] = function()
-    if V then
-      J = "FindFirstChild"
-      V = "Bar"
-      J = B.FindFirstChild
-      J = B:FindFirstChild("Bar")
-      M = J
-      V = M
-      if M then
-        Y = "GreenZone"
-        C = "FindFirstChild"
-        C = M.FindFirstChild
-        C = M:FindFirstChild("GreenZone")
-        V = C
-        return __S[14525441]()
-      else
-        return __S[14525441]()
-      end
-    else
-      return __S[891463]()
-    end
-  end
-
-  __S[891463] = function()
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  __S[14525441] = function()
     C = V
     V = M
     if M then
@@ -67716,13 +64289,8 @@ PROTO[414269] = function(G, x, z)
       Y = M.FindFirstChild
       Y = M:FindFirstChild("Tick")
       V = Y
-      return __S[4996723]()
     else
-      return __S[4996723]()
     end
-  end
-
-  __S[4996723] = function()
     Y = V
     V = "SlapButton"
     J = "FindFirstChild"
@@ -67745,19 +64313,16 @@ PROTO[414269] = function(G, x, z)
           m = 0.1
           A = f >= 0.1
           h = A
-          return __S[538197]()
         else
-          return __S[538197]()
         end
+        J = P
+        U = h
       else
-        return __S[15013047]()
       end
+      J = R
+      V = U
     else
-      return __S[9144344]()
     end
-  end
-
-  __S[9144344] = function()
     if V then
       R = "AbsolutePosition"
       P = "AbsoluteSize"
@@ -67810,50 +64375,24 @@ PROTO[414269] = function(G, x, z)
           J = I.firesignal
           A = S.Activated
           P = J(A)
-          return __S[2277851]()
         else
-          return __S[2277851]()
         end
       else
-        return __S[14571730]()
       end
+      R = nil
+      h = nil
+      U = nil
     else
-      return __S[15012361]()
     end
-  end
-
-  __S[15012361] = function()
     C = nil
     M = nil
     Y = nil
     S = nil
-    return __S[891463]()
+  else
   end
-
-  __S[14571730] = function()
-    R = nil
-    h = nil
-    U = nil
-    return __S[15012361]()
-  end
-
-  __S[2277851] = function()
-    return __S[14571730]()
-  end
-
-  __S[15013047] = function()
-    J = R
-    V = U
-    return __S[9144344]()
-  end
-
-  __S[538197] = function()
-    J = P
-    U = h
-    return __S[15013047]()
-  end
-
-  return __S[413754]()
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[14070971] = function(G, x, z)
   local O, P, Q, S, m, V, R, u, p, d, U, A, E, Y, W, L, q, D, C, o, N, h, Z, M, f, B
@@ -71876,54 +68415,39 @@ PROTO[11333906] = function(G, x, z)
   local S, V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[11333230] = function()
-    M = "global"
-    B = G[1]
-    V = H[x[1]]
-    J = V.global
-    if J then
-      J = H[x[2]]
-      V = H[x[3]]
-      M = B
-      J[V] = M
-      return __S[2236098]()
-    else
-      return __S[2236098]()
-    end
-  end
-
-  __S[2236098] = function()
+  M = "global"
+  B = G[1]
+  V = H[x[1]]
+  J = V.global
+  if J then
     J = H[x[2]]
     V = H[x[3]]
     M = B
     J[V] = M
-    S = "callback"
-    M = "type"
-    V = type
-    Y = H[x[1]]
-    C = Y.callback
-    M = V(C)
-    V = "function"
-    J = M == "function"
-    if J then
-      M = "callback"
-      V = H[x[1]]
-      J = V.callback
-      V = J(B)
-      return __S[11923881]()
-    else
-      return __S[11923881]()
-    end
+  else
   end
-
-  __S[11923881] = function()
-    B = nil
-    V = {}
-    return K(V)
+  J = H[x[2]]
+  V = H[x[3]]
+  M = B
+  J[V] = M
+  S = "callback"
+  M = "type"
+  V = type
+  Y = H[x[1]]
+  C = Y.callback
+  M = V(C)
+  V = "function"
+  J = M == "function"
+  if J then
+    M = "callback"
+    V = H[x[1]]
+    J = V.callback
+    V = J(B)
+  else
   end
-
-  return __S[11333230]()
+  B = nil
+  V = {}
+  return K(V)
 end
 PROTO[2839950] = function(G, x, z)
   local V
@@ -71935,58 +68459,38 @@ PROTO[6036226] = function(G, x, z)
   local S, V, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[6036223] = function()
-    J = H[x[1]]
-    M = { J() }
-    V = M[1]
-    B = M[2]
-    M = V
-    V = M
-    if M then
-      C = B
-      Y = J
-      if B then
-        U = 0
-        S = M ~= 0
-        C = S
-        return __S[8674758]()
-      else
-        return __S[8674758]()
-      end
+  J = H[x[1]]
+  M = { J() }
+  V = M[1]
+  B = M[2]
+  M = V
+  V = M
+  if M then
+    C = B
+    Y = J
+    if B then
+      U = 0
+      S = M ~= 0
+      C = S
     else
-      return __S[3811389]()
     end
-  end
-
-  __S[3811389] = function()
-    if V then
-      V = H[x[2]]
-      C = "GunValidator"
-      J = V.GunValidator
-      V = "FireServer"
-      V = J.FireServer
-      V = J:FireServer(M, B)
-      return __S[7577521]()
-    else
-      return __S[7577521]()
-    end
-  end
-
-  __S[7577521] = function()
-    V = {}
-    B = nil
-    M = nil
-    return K(V)
-  end
-
-  __S[8674758] = function()
     J = Y
     V = C
-    return __S[3811389]()
+  else
   end
-
-  return __S[6036223]()
+  if V then
+    V = H[x[2]]
+    C = "GunValidator"
+    J = V.GunValidator
+    V = "FireServer"
+    V = J.FireServer
+    V = J:FireServer(M, B)
+  else
+  end
+  V = {}
+  B = nil
+  M = nil
+  return K(V)
 end
 PROTO[124709] = function(G, x, z)
   local S, V, Y, C, M, B
@@ -72110,80 +68614,65 @@ PROTO[2298314] = function(G, x, z)
   local S, V, R, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[2298300] = function()
-    B = y()
-    H[B] = G[1]
-    C = H[B]
+  B = y()
+  H[B] = G[1]
+  C = H[B]
+  M = not C
+  V = M
+  if M then
+  else
+    Y = H[B]
+    S = "Parent"
+    C = Y.Parent
     M = not C
     V = M
-    if M then
-      return __S[10898742]()
-    else
-      Y = H[B]
-      S = "Parent"
-      C = Y.Parent
-      M = not C
-      V = M
-      return __S[10898742]()
-    end
   end
-
-  __S[10898742] = function()
-    if V then
+  if V then
+    J = 0
+    V = { 0 }
+    return K(V)
+  else
+    J = H[x[1]]
+    V = J()
+    M = V
+    J = not M
+    if J then
       J = 0
       V = { 0 }
       return K(V)
     else
-      J = H[x[1]]
-      V = J()
-      M = V
-      J = not M
-      if J then
+      Y = b(7743111, { B })
+      V = "pcall"
+      J = pcall
+      S = { J(Y) }
+      C = S[2]
+      V = S[1]
+      Y = V
+      S = not Y
+      V = S
+      if S then
+      else
+        S = not C
+        V = S
+      end
+      if V then
         J = 0
         V = { 0 }
         return K(V)
       else
-        Y = b(7743111, { B })
-        V = "pcall"
-        J = pcall
-        S = { J(Y) }
-        C = S[2]
-        V = S[1]
-        Y = V
-        S = not Y
-        V = S
-        if S then
-          return __S[5730170]()
-        else
-          S = not C
-          V = S
-          return __S[5730170]()
-        end
+        R = "Magnitude"
+        S = "math"
+        V = math
+        S = "floor"
+        J = V.floor
+        U = M - C
+        S = U.Magnitude
+        V = { J(S) }
+        V = { K(V) }
+        return K(V)
       end
     end
   end
-
-  __S[5730170] = function()
-    if V then
-      J = 0
-      V = { 0 }
-      return K(V)
-    else
-      R = "Magnitude"
-      S = "math"
-      V = math
-      S = "floor"
-      J = V.floor
-      U = M - C
-      S = U.Magnitude
-      V = { J(S) }
-      V = { K(V) }
-      return K(V)
-    end
-  end
-
-  return __S[2298300]()
 end
 PROTO[3055151] = function(G, x, z)
   local P, S, m, V, R, U, A, Y, C, h, M, f, B
@@ -73747,76 +70236,66 @@ PROTO[11584574] = function(G, x, z)
   local S, V, R, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[11584401] = function()
-    M = H[x[1]]
-    C = "AcceptQuests"
-    B = M.AcceptQuests
+  M = H[x[1]]
+  C = "AcceptQuests"
+  B = M.AcceptQuests
+  V = B
+  if B then
+    C = "VerifyQuest"
+    M = I.VerifyQuest
+    Y = "Demonic Soul"
+    C = M("Demonic Soul")
+    B = not C
     V = B
-    if B then
-      C = "VerifyQuest"
-      M = I.VerifyQuest
-      Y = "Demonic Soul"
-      C = M("Demonic Soul")
-      B = not C
-      V = B
-      return __S[1663709]()
-    else
-      return __S[1663709]()
-    end
+  else
   end
-
-  __S[1663709] = function()
-    if V then
-      U = 172
-      J = H[x[2]]
-      B = "HauntedQuest2"
-      M = 1
-      S = "CFrame"
-      Y = CFrame
-      S = "new"
-      C = Y.new
-      R = 6078
-      S = -9517
-      Y = { C((-9517), 172, 6078) }
-      C = "StartQuest"
-      C = J.StartQuest
-      V = { C(J, "HauntedQuest2", 1, K(Y)) }
+  if V then
+    U = 172
+    J = H[x[2]]
+    B = "HauntedQuest2"
+    M = 1
+    S = "CFrame"
+    Y = CFrame
+    S = "new"
+    C = Y.new
+    R = 6078
+    S = -9517
+    Y = { C((-9517), 172, 6078) }
+    C = "StartQuest"
+    C = J.StartQuest
+    V = { C(J, "HauntedQuest2", 1, K(Y)) }
+    V = { K(V) }
+    return K(V)
+  else
+    J = H[x[2]]
+    V = "GetEnemies"
+    Y = "DataList"
+    V = J.GetEnemies
+    C = H[x[3]]
+    M = C.DataList
+    C = "BonesList"
+    B = M.BonesList
+    V = J:GetEnemies(B)
+    B = V
+    if B then
+      M = true
+      C = "Attack"
+      J = H[x[4]]
+      C = J.Attack
+      V = { C(J, B, true) }
       V = { K(V) }
       return K(V)
     else
       J = H[x[2]]
-      V = "GetEnemies"
-      Y = "DataList"
-      V = J.GetEnemies
-      C = H[x[3]]
-      M = C.DataList
-      C = "BonesList"
-      B = M.BonesList
-      V = J:GetEnemies(B)
-      B = V
-      if B then
-        M = true
-        C = "Attack"
-        J = H[x[4]]
-        C = J.Attack
-        V = { C(J, B, true) }
-        V = { K(V) }
-        return K(V)
-      else
-        J = H[x[2]]
-        M = "Reborn Skeleton"
-        B = nil
-        V = "MobsNextSpawn"
-        V = J.MobsNextSpawn
-        V = J:MobsNextSpawn("Reborn Skeleton")
-        V = {}
-        return K(V)
-      end
+      M = "Reborn Skeleton"
+      B = nil
+      V = "MobsNextSpawn"
+      V = J.MobsNextSpawn
+      V = J:MobsNextSpawn("Reborn Skeleton")
+      V = {}
+      return K(V)
     end
   end
-
-  return __S[11584401]()
 end
 PROTO[7714100] = function(G, x, z)
   local O, P, S, m, V, R, U, A, E, Y, L, C, o, N, h, M, f, B
@@ -74280,148 +70759,103 @@ PROTO[5440885] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[5440486] = function()
-    C = "NpcTween"
-    V = "DetectNpc"
-    J = I.DetectNpc
-    M = H[x[1]]
-    B = M.NpcTween
-    V = J(B)
-    B = V
-    if B then
-      C = "GetPivot"
-      J = H[x[2]]
-      C = B.GetPivot
-      M = { C(B) }
-      V = "topos"
-      V = J.topos
-      V = J:topos(K(M))
-      return __S[12031917]()
-    else
-      return __S[12031917]()
-    end
+  C = "NpcTween"
+  V = "DetectNpc"
+  J = I.DetectNpc
+  M = H[x[1]]
+  B = M.NpcTween
+  V = J(B)
+  B = V
+  if B then
+    C = "GetPivot"
+    J = H[x[2]]
+    C = B.GetPivot
+    M = { C(B) }
+    V = "topos"
+    V = J.topos
+    V = J:topos(K(M))
+  else
   end
-
-  __S[12031917] = function()
-    B = nil
-    V = {}
-    return K(V)
-  end
-
-  return __S[5440486]()
+  B = nil
+  V = {}
+  return K(V)
 end
 PROTO[4635399] = function(G, x, z)
   local S, V, R, U, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[4634412] = function()
+  R = H[x[1]]
+  Y = J
+  h = "SelectPlayer"
+  M = J
+  U = R.SelectPlayer
+  R = "Nearest"
+  S = U == "Nearest"
+  C = S
+  if S then
+  else
     R = H[x[1]]
-    Y = J
     h = "SelectPlayer"
-    M = J
     U = R.SelectPlayer
-    R = "Nearest"
-    S = U == "Nearest"
+    S = not U
     C = S
-    if S then
-      return __S[13783027]()
-    else
-      R = H[x[1]]
-      h = "SelectPlayer"
-      U = R.SelectPlayer
-      S = not U
-      C = S
-      return __S[13783027]()
-    end
   end
-
-  __S[13783027] = function()
-    B = C
-    J = Y
-    if C then
-      C = H[x[2]]
-      Y = "GetNearestPlayer"
-      Y = C.GetNearestPlayer
-      Y = C:GetNearestPlayer()
-      B = Y
-      return __S[5110367]()
-    else
-      return __S[5110367]()
-    end
+  B = C
+  J = Y
+  if C then
+    C = H[x[2]]
+    Y = "GetNearestPlayer"
+    Y = C.GetNearestPlayer
+    Y = C:GetNearestPlayer()
+    B = Y
+  else
   end
-
-  __S[5110367] = function()
-    V = B
-    J = M
-    if B then
-      return __S[12739681]()
-    else
-      S = "SelectPlayer"
-      M = "FindFirstChild"
-      B = H[x[3]]
-      Y = H[x[1]]
-      C = Y.SelectPlayer
-      M = B.FindFirstChild
-      M = B:FindFirstChild(C)
-      V = M
-      return __S[12739681]()
-    end
+  V = B
+  J = M
+  if B then
+  else
+    S = "SelectPlayer"
+    M = "FindFirstChild"
+    B = H[x[3]]
+    Y = H[x[1]]
+    C = Y.SelectPlayer
+    M = B.FindFirstChild
+    M = B:FindFirstChild(C)
+    V = M
   end
-
-  __S[12739681] = function()
-    B = V
-    V = B
-    if B then
-      C = J
-      S = H[x[4]]
-      Y = B ~= S
+  B = V
+  V = B
+  if B then
+    C = J
+    S = H[x[4]]
+    Y = B ~= S
+    M = Y
+    if Y then
+      S = "Character"
+      Y = B.Character
       M = Y
-      if Y then
-        S = "Character"
-        Y = B.Character
-        M = Y
-        return __S[8999692]()
-      else
-        return __S[8999692]()
-      end
     else
-      return __S[13659064]()
     end
+    J = C
+    V = M
+  else
   end
-
-  __S[13659064] = function()
-    if V then
-      Y = "HumanoidRootPart"
-      C = "Character"
-      M = B.Character
-      C = "FindFirstChild"
-      C = M.FindFirstChild
-      C = M:FindFirstChild("HumanoidRootPart")
-      V = C
-      if C then
-        return __S[10770556]()
-      else
-        Y = "Character"
-        C = B.Character
-        Y = "PrimaryPart"
-        M = C.PrimaryPart
-        V = M
-        return __S[10770556]()
-      end
+  if V then
+    Y = "HumanoidRootPart"
+    C = "Character"
+    M = B.Character
+    C = "FindFirstChild"
+    C = M.FindFirstChild
+    C = M:FindFirstChild("HumanoidRootPart")
+    V = C
+    if C then
     else
-      return __S[6060067]()
+      Y = "Character"
+      C = B.Character
+      Y = "PrimaryPart"
+      M = C.PrimaryPart
+      V = M
     end
-  end
-
-  __S[6060067] = function()
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  __S[10770556] = function()
     M = V
     V = "Character"
     J = B.Character
@@ -74440,16 +70874,12 @@ PROTO[4635399] = function(G, x, z)
         h = 0
         U = R > 0
         Y = U
-        return __S[13460487]()
       else
-        return __S[13460487]()
       end
+      V = Y
+      J = S
     else
-      return __S[7434977]()
     end
-  end
-
-  __S[7434977] = function()
     if V then
       J = H[x[5]]
       V = "topos"
@@ -74457,31 +70887,15 @@ PROTO[4635399] = function(G, x, z)
       S = "CFrame"
       Y = M.CFrame
       V = J:topos(Y)
-      return __S[5159450]()
     else
-      return __S[5159450]()
     end
-  end
-
-  __S[5159450] = function()
     M = nil
     C = nil
-    return __S[6060067]()
+  else
   end
-
-  __S[13460487] = function()
-    V = Y
-    J = S
-    return __S[7434977]()
-  end
-
-  __S[8999692] = function()
-    J = C
-    V = M
-    return __S[13659064]()
-  end
-
-  return __S[4634412]()
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[5041680] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, L, C, o, N, h, M, f, B
@@ -75712,95 +72126,78 @@ PROTO[16404786] = function(G, x, z)
   local S, V, R, U, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[16404580] = function()
-    V = H[x[1]]
-    B = "SelectMaterial"
-    J = V.SelectMaterial
-    B = J
-    J = nil
-    M = nil
-    J = H[x[2]]
-    if J then
-      C = H[x[3]]
-      Y = "Sea_1"
-      V = C.Sea_1
-      J = V[B]
-      M = J
-      return __S[6775306]()
+  V = H[x[1]]
+  B = "SelectMaterial"
+  J = V.SelectMaterial
+  B = J
+  J = nil
+  M = nil
+  J = H[x[2]]
+  if J then
+    C = H[x[3]]
+    Y = "Sea_1"
+    V = C.Sea_1
+    J = V[B]
+    M = J
+  else
+    V = H[x[4]]
+    if V then
+      Y = H[x[3]]
+      S = "Sea_2"
+      C = Y.Sea_2
+      V = C[B]
+      M = V
     else
-      V = H[x[4]]
-      if V then
-        Y = H[x[3]]
-        S = "Sea_2"
-        C = Y.Sea_2
-        V = C[B]
-        M = V
-        return __S[6775306]()
+      C = H[x[5]]
+      if C then
+        S = H[x[3]]
+        U = "Sea_3"
+        Y = S.Sea_3
+        C = Y[B]
+        M = C
       else
-        C = H[x[5]]
-        if C then
-          S = H[x[3]]
-          U = "Sea_3"
-          Y = S.Sea_3
-          C = Y[B]
-          M = C
-          return __S[6775306]()
-        else
-          return __S[6775306]()
-        end
       end
     end
   end
-
-  __S[6775306] = function()
-    S = J
-    Y = M
-    if M then
-      h = 0
-      R = #M
-      U = R > 0
-      Y = U
-      return __S[3408032]()
-    else
-      return __S[3408032]()
-    end
+  S = J
+  Y = M
+  if M then
+    h = 0
+    R = #M
+    U = R > 0
+    Y = U
+  else
   end
-
-  __S[3408032] = function()
-    J = S
-    if Y then
-      S = "GetEnemies"
+  J = S
+  if Y then
+    S = "GetEnemies"
+    Y = H[x[6]]
+    S = Y.GetEnemies
+    S = Y:GetEnemies(M)
+    if S then
+      Y = H[x[7]]
+      h = "Attack"
+      R = true
+      h = Y.Attack
+      U = { h(Y, S, true) }
+      V = { K(U) }
+      return K(V)
+    else
+      h = 1
       Y = H[x[6]]
-      S = Y.GetEnemies
-      S = Y:GetEnemies(M)
-      if S then
-        Y = H[x[7]]
-        h = "Attack"
-        R = true
-        h = Y.Attack
-        U = { h(Y, S, true) }
-        V = { K(U) }
-        return K(V)
-      else
-        h = 1
-        Y = H[x[6]]
-        R = M[1]
-        h = "MobsNextSpawn"
-        h = Y.MobsNextSpawn
-        U = { h(Y, R) }
-        V = { K(U) }
-        return K(V)
-      end
-    else
-      B = nil
-      M = nil
-      V = {}
+      R = M[1]
+      h = "MobsNextSpawn"
+      h = Y.MobsNextSpawn
+      U = { h(Y, R) }
+      V = { K(U) }
       return K(V)
     end
+  else
+    B = nil
+    M = nil
+    V = {}
+    return K(V)
   end
-
-  return __S[16404580]()
 end
 PROTO[10634388] = function(G, x, z)
   local S, V, R, U, Y, C, M, B
@@ -77402,150 +73799,110 @@ PROTO[2693946] = function(G, x, z)
   local V, M, B
   local J
   local __S = {}
-
-  __S[2690821] = function()
-    B = "Remotes"
-    V = H[x[1]]
-    J = V.Remotes
-    B = "BonusMomentsRemoteEvent"
-    V = "FindFirstChild"
-    V = J.FindFirstChild
-    V = J:FindFirstChild("BonusMomentsRemoteEvent")
-    B = V
-    if B then
-      V = "OnClientEvent"
-      J = B.OnClientEvent
-      V = "Connect"
-      V = J.Connect
-      M = n(10976296, { x[2] })
-      V = J:Connect(M)
-      return __S[6010673]()
-    else
-      return __S[6010673]()
-    end
+  B = "Remotes"
+  V = H[x[1]]
+  J = V.Remotes
+  B = "BonusMomentsRemoteEvent"
+  V = "FindFirstChild"
+  V = J.FindFirstChild
+  V = J:FindFirstChild("BonusMomentsRemoteEvent")
+  B = V
+  if B then
+    V = "OnClientEvent"
+    J = B.OnClientEvent
+    V = "Connect"
+    V = J.Connect
+    M = n(10976296, { x[2] })
+    V = J:Connect(M)
+  else
   end
-
-  __S[6010673] = function()
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  return __S[2690821]()
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[6002743] = function(G, x, z)
   local S, V, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[6002555] = function()
-    B = y()
-    H[B] = G[1]
+  B = y()
+  H[B] = G[1]
+  C = H[B]
+  M = not C
+  V = M
+  if M then
+  else
+    S = "BasePart"
     C = H[B]
-    M = not C
+    Y = "IsA"
+    Y = C.IsA
+    Y = C:IsA("BasePart")
+    M = not Y
     V = M
-    if M then
-      return __S[4204716]()
-    else
-      S = "BasePart"
-      C = H[B]
-      Y = "IsA"
-      Y = C.IsA
-      Y = C:IsA("BasePart")
-      M = not Y
-      V = M
-      return __S[4204716]()
-    end
   end
-
-  __S[4204716] = function()
-    if V then
+  if V then
+    V = {}
+    return K(V)
+  else
+    V = H[x[1]]
+    M = "Character"
+    J = V.Character
+    M = J
+    J = not M
+    if J then
       V = {}
       return K(V)
     else
-      V = H[x[1]]
-      M = "Character"
-      J = V.Character
-      M = J
-      J = not M
+      C = y()
+      V = "Tool"
+      J = "FindFirstChildOfClass"
+      J = M.FindFirstChildOfClass
+      J = M:FindFirstChildOfClass("Tool")
+      H[C] = J
+      V = H[C]
+      J = not V
       if J then
-        V = {}
-        return K(V)
-      else
-        C = y()
-        V = "Tool"
+        Y = H[x[2]]
+        V = Y
+        if Y then
+          U = "EquipWeapon"
+          S = H[x[2]]
+          Y = S.EquipWeapon
+          V = Y
+        else
+        end
+        if V then
+          J = H[x[2]]
+          V = "EquipWeapon"
+          V = J.EquipWeapon
+          V = J:EquipWeapon()
+        else
+        end
         J = "FindFirstChildOfClass"
         J = M.FindFirstChildOfClass
+        V = "Tool"
         J = M:FindFirstChildOfClass("Tool")
         H[C] = J
-        V = H[C]
-        J = not V
-        if J then
-          Y = H[x[2]]
-          V = Y
-          if Y then
-            U = "EquipWeapon"
-            S = H[x[2]]
-            Y = S.EquipWeapon
-            V = Y
-            return __S[13571641]()
-          else
-            return __S[13571641]()
-          end
-        else
-          return __S[6905236]()
-        end
+      else
       end
-    end
-  end
-
-  __S[6905236] = function()
-    V = H[C]
-    if V then
-      S = b(12035174, { C })
+      V = H[C]
+      if V then
+        S = b(12035174, { C })
+        Y = "pcall"
+        V = pcall
+        Y = V(S)
+      else
+      end
+      M = nil
+      S = g(8581644, { x[3], B })
       Y = "pcall"
       V = pcall
       Y = V(S)
-      return __S[9394194]()
-    else
-      return __S[9394194]()
+      B = X(B)
+      C = X(C)
+      V = {}
+      return K(V)
     end
   end
-
-  __S[9394194] = function()
-    M = nil
-    S = g(8581644, { x[3], B })
-    Y = "pcall"
-    V = pcall
-    Y = V(S)
-    B = X(B)
-    C = X(C)
-    V = {}
-    return K(V)
-  end
-
-  __S[13571641] = function()
-    if V then
-      J = H[x[2]]
-      V = "EquipWeapon"
-      V = J.EquipWeapon
-      V = J:EquipWeapon()
-      return __S[11834570]()
-    else
-      return __S[11834570]()
-    end
-  end
-
-  __S[11834570] = function()
-    J = "FindFirstChildOfClass"
-    J = M.FindFirstChildOfClass
-    V = "Tool"
-    J = M:FindFirstChildOfClass("Tool")
-    H[C] = J
-    return __S[6905236]()
-  end
-
-  return __S[6002555]()
 end
 PROTO[9913278] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, C, N, h, M, f, B
@@ -77707,45 +74064,30 @@ PROTO[7686163] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[7685625] = function()
-    B = "task"
-    V = task
-    B = "wait"
-    J = V.wait
-    B = 3
-    V = J(3)
-    B = H[x[1]]
+  B = "task"
+  V = task
+  B = "wait"
+  J = V.wait
+  B = 3
+  V = J(3)
+  B = H[x[1]]
+  V = B
+  if B then
+    C = "UpdateSecretTracker"
+    M = H[x[1]]
+    B = M.UpdateSecretTracker
     V = B
-    if B then
-      C = "UpdateSecretTracker"
-      M = H[x[1]]
-      B = M.UpdateSecretTracker
-      V = B
-      return __S[1677369]()
-    else
-      return __S[1677369]()
-    end
+  else
   end
-
-  __S[1677369] = function()
-    if V then
-      B = "UpdateSecretTracker"
-      V = H[x[1]]
-      J = V.UpdateSecretTracker
-      V = J()
-      return __S[15063041]()
-    else
-      return __S[15063041]()
-    end
+  if V then
+    B = "UpdateSecretTracker"
+    V = H[x[1]]
+    J = V.UpdateSecretTracker
+    V = J()
+  else
   end
-
-  __S[15063041] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[7685625]()
+  V = {}
+  return K(V)
 end
 PROTO[12701935] = function(G, x, z)
   local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, p, d, i, cD, MD, U, A, E, Y, ID, W, L, q, D, C, o, N, yD, h, Z, xD, M, f, jD, B, KD, HD, VD, GD
@@ -82358,113 +78700,105 @@ PROTO[913043] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, C, N, h, M, f, B
   local J
   local __S = {}
-
-  __S[911922] = function()
+  J = H[x[1]]
+  V = "DetectChest"
+  V = J.DetectChest
+  V = J:DetectChest()
+  B = V
+  J = not B
+  if J then
     J = H[x[1]]
-    V = "DetectChest"
-    V = J.DetectChest
-    V = J:DetectChest()
-    B = V
-    J = not B
+    V = "CurrentChest"
+    M = nil
+    J.CurrentChest = nil
+    V = H[x[2]]
+    M = "AutoHopChest"
+    J = V.AutoHopChest
     if J then
-      J = H[x[1]]
-      V = "CurrentChest"
-      M = nil
-      J.CurrentChest = nil
-      V = H[x[2]]
-      M = "AutoHopChest"
-      J = V.AutoHopChest
-      if J then
-        C = "tonumber"
-        M = tonumber
-        U = "ChestHopCount"
-        S = H[x[2]]
-        Y = S.ChestHopCount
-        C = M(Y)
-        M = 10
-        V = C or 10
-        C = H[x[3]]
-        M = V
-        V = C >= M
-        if V then
-          V = 0
-          H[x[3]] = 0
-          U = "tonumber"
-          Y = J
-          S = tonumber
-          m = "math"
-          h = H[x[2]]
-          P = "HopDelay"
-          R = h.HopDelay
-          U = S(R)
-          Y = H[x[4]]
-          S = 10
-          C = U or 10
-          h = "Target reached. Hopping in "
-          U = "Chest Farm"
-          f = math
-          m = "floor"
-          A = f.floor
-          f = A(C)
-          A = "s..."
-          P = f .. "s..."
-          S = "SendNotify"
-          R = "Target reached. Hopping in " .. P
-          A = "math"
-          P = math
-          A = "min"
-          h = P.min
-          m = "math"
-          f = math
-          m = "floor"
-          A = f.floor
-          f = A(C)
-          A = 5
-          P = { h(f, 5) }
-          S = Y.SendNotify
-          S = Y:SendNotify("Chest Farm", R, K(P))
-          Y = H[x[5]]
-          S = "ServerHop"
-          S = Y.ServerHop
-          U = "task"
-          S = Y:ServerHop(C)
-          R = 5
-          S = task
-          U = "wait"
-          Y = S.wait
-          U = C + 5
-          C = nil
-          S = Y(U)
-          return __S[2838555]()
-        else
-          return __S[2838555]()
-        end
+      C = "tonumber"
+      M = tonumber
+      U = "ChestHopCount"
+      S = H[x[2]]
+      Y = S.ChestHopCount
+      C = M(Y)
+      M = 10
+      V = C or 10
+      C = H[x[3]]
+      M = V
+      V = C >= M
+      if V then
+        V = 0
+        H[x[3]] = 0
+        U = "tonumber"
+        Y = J
+        S = tonumber
+        m = "math"
+        h = H[x[2]]
+        P = "HopDelay"
+        R = h.HopDelay
+        U = S(R)
+        Y = H[x[4]]
+        S = 10
+        C = U or 10
+        h = "Target reached. Hopping in "
+        U = "Chest Farm"
+        f = math
+        m = "floor"
+        A = f.floor
+        f = A(C)
+        A = "s..."
+        P = f .. "s..."
+        S = "SendNotify"
+        R = "Target reached. Hopping in " .. P
+        A = "math"
+        P = math
+        A = "min"
+        h = P.min
+        m = "math"
+        f = math
+        m = "floor"
+        A = f.floor
+        f = A(C)
+        A = 5
+        P = { h(f, 5) }
+        S = Y.SendNotify
+        S = Y:SendNotify("Chest Farm", R, K(P))
+        Y = H[x[5]]
+        S = "ServerHop"
+        S = Y.ServerHop
+        U = "task"
+        S = Y:ServerHop(C)
+        R = 5
+        S = task
+        U = "wait"
+        Y = S.wait
+        U = C + 5
+        C = nil
+        S = Y(U)
       else
-        return __S[6287399]()
       end
+      M = nil
     else
+    end
+    V = {}
+    return K(V)
+  else
+    S = H[x[6]]
+    C = J
+    U = "Character"
+    Y = S.Character
+    M = Y
+    if Y then
       S = H[x[6]]
-      C = J
       U = "Character"
       Y = S.Character
-      M = Y
-      if Y then
-        S = H[x[6]]
-        U = "Character"
-        Y = S.Character
-        S = "FindFirstChild"
-        U = "HumanoidRootPart"
-        S = Y.FindFirstChild
-        S = Y:FindFirstChild("HumanoidRootPart")
-        M = S
-        return __S[13991514]()
-      else
-        return __S[13991514]()
-      end
+      S = "FindFirstChild"
+      U = "HumanoidRootPart"
+      S = Y.FindFirstChild
+      S = Y:FindFirstChild("HumanoidRootPart")
+      M = S
+    else
     end
-  end
-
-  __S[13991514] = function()
     J = C
     C = not M
     if C then
@@ -82490,428 +78824,340 @@ PROTO[913043] = function(G, x, z)
         C = H[x[1]]
         Y = "ChestNearTime"
         C.ChestNearTime = 0
-        return __S[12318716]()
       else
-        return __S[12318716]()
       end
-    end
-  end
-
-  __S[12318716] = function()
-    Y = J
-    U = J
-    h = "BasePart"
-    R = "IsA"
-    R = B.IsA
-    R = B:IsA("BasePart")
-    S = R
-    if R then
-      h = "CFrame"
-      R = B.CFrame
-      S = R
-      return __S[14189494]()
-    else
-      return __S[14189494]()
-    end
-  end
-
-  __S[14189494] = function()
-    J = U
-    C = S
-    if S then
-      return __S[4736304]()
-    else
+      Y = J
       U = J
-      h = "Model"
+      h = "BasePart"
       R = "IsA"
       R = B.IsA
-      R = B:IsA("Model")
+      R = B:IsA("BasePart")
       S = R
       if R then
-        m = "PrimaryPart"
-        A = J
-        h = J
-        f = B.PrimaryPart
-        P = f
-        if f then
-          O = "PrimaryPart"
-          m = B.PrimaryPart
-          O = "CFrame"
-          f = m.CFrame
-          P = f
-          return __S[11653243]()
-        else
-          return __S[11653243]()
-        end
+        h = "CFrame"
+        R = B.CFrame
+        S = R
       else
-        return __S[4021251]()
       end
-    end
-  end
-
-  __S[4021251] = function()
-    J = U
-    C = S
-    return __S[4736304]()
-  end
-
-  __S[4736304] = function()
-    J = Y
-    Y = not C
-    if Y then
-      V = {}
-      return K(V)
-    else
-      R = "Position"
-      h = "Position"
-      U = M.Position
-      R = C.Position
-      S = U - R
-      U = "Magnitude"
-      Y = S.Magnitude
-      U = 15
-      S = Y <= 15
+      J = U
+      C = S
       if S then
+      else
         U = J
-        h = "GetAttribute"
-        P = "IsDisabled"
-        h = B.GetAttribute
-        h = h(B, "IsDisabled")
-        P = true
-        R = h == true
+        h = "Model"
+        R = "IsA"
+        R = B.IsA
+        R = B:IsA("Model")
         S = R
         if R then
-          return __S[1976965]()
-        else
-          f = "Collected"
+          m = "PrimaryPart"
+          A = J
           h = J
-          A = "GetAttribute"
-          A = B.GetAttribute
-          A = B:GetAttribute("Collected")
-          f = true
-          P = A == true
+          f = B.PrimaryPart
+          P = f
+          if f then
+            O = "PrimaryPart"
+            m = B.PrimaryPart
+            O = "CFrame"
+            f = m.CFrame
+            P = f
+          else
+          end
+          J = A
           R = P
           if P then
-            return __S[1312237]()
           else
-            N = true
-            A = J
-            O = "TouchTransmitter"
-            m = "FindFirstChildWhichIsA"
-            m = B.FindFirstChildWhichIsA
-            m = m(B, "TouchTransmitter", true)
-            f = not m
-            P = f
-            if f then
-              return __S[410669]()
+            P = "GetPivot"
+            P = B.GetPivot
+            P = B:GetPivot()
+            R = P
+          end
+          S = R
+          J = h
+        else
+        end
+        J = U
+        C = S
+      end
+      J = Y
+      Y = not C
+      if Y then
+        V = {}
+        return K(V)
+      else
+        R = "Position"
+        h = "Position"
+        U = M.Position
+        R = C.Position
+        S = U - R
+        U = "Magnitude"
+        Y = S.Magnitude
+        U = 15
+        S = Y <= 15
+        if S then
+          U = J
+          h = "GetAttribute"
+          P = "IsDisabled"
+          h = B.GetAttribute
+          h = h(B, "IsDisabled")
+          P = true
+          R = h == true
+          S = R
+          if R then
+          else
+            f = "Collected"
+            h = J
+            A = "GetAttribute"
+            A = B.GetAttribute
+            A = B:GetAttribute("Collected")
+            f = true
+            P = A == true
+            R = P
+            if P then
             else
-              N = "workspace"
-              m = "IsDescendantOf"
-              m = B.IsDescendantOf
-              O = workspace
-              m = m(B, O)
+              N = true
+              A = J
+              O = "TouchTransmitter"
+              m = "FindFirstChildWhichIsA"
+              m = B.FindFirstChildWhichIsA
+              m = m(B, "TouchTransmitter", true)
               f = not m
               P = f
-              return __S[410669]()
+              if f then
+              else
+                N = "workspace"
+                m = "IsDescendantOf"
+                m = B.IsDescendantOf
+                O = workspace
+                m = m(B, O)
+                f = not m
+                P = f
+              end
+              J = A
+              R = P
             end
+            S = R
+            J = h
           end
-        end
-      else
-        h = "math"
-        m = "ChestTargetTime"
-        R = math
-        h = "max"
-        f = 140
-        S = R.max
-        h = 30
-        A = Y / 140
-        f = 10
-        P = A + 10
-        R = S(30, P)
-        A = "tick"
-        P = tick
-        A = P()
-        f = H[x[1]]
-        P = f.ChestTargetTime
-        h = A - P
-        S = h > R
-        if S then
-          P = "BlacklistChest"
-          h = H[x[1]]
-          S = h.BlacklistChest
-          P = 60
-          h = S(B, 60)
-          h = "CurrentChest"
-          P = nil
-          S = H[x[1]]
-          S.CurrentChest = nil
-          S = H[x[1]]
-          h = "ChestTargetTime"
-          P = 0
-          S.ChestTargetTime = 0
-          S = H[x[7]]
-          h = "StopTween"
-          V = {}
-          h = S.StopTween
-          h = h(S)
-          return K(V)
-        else
-          h = "topos"
-          m = "CFrame"
-          S = H[x[7]]
-          f = CFrame
-          O = 1.5
-          m = "new"
-          A = f.new
-          m = 0
-          N = 0
-          f = A(0, 1.5, 0)
-          h = S.topos
-          A = true
-          P = C * f
-          h = h(S, P, true)
-          P = "task"
-          h = task
-          P = "wait"
-          S = h.wait
-          P = 0.1
-          h = S(0.1)
-          h = J
-          A = H[x[2]]
-          f = "StopChest"
-          P = A.StopChest
-          S = P
-          if P then
-            return __S[9145355]()
+          J = U
+          if S then
+            h = "BlacklistChest"
+            R = H[x[1]]
+            U = R.BlacklistChest
+            h = 90
+            P = nil
+            R = U(B, 90)
+            h = "VisitedChests"
+            R = H[x[1]]
+            U = R.VisitedChests
+            R = true
+            U[B] = true
+            h = 1
+            R = H[x[3]]
+            U = R + 1
+            h = "CurrentChest"
+            H[x[3]] = U
+            R = H[x[1]]
+            R.CurrentChest = nil
+            h = "ChestNearTime"
+            P = 0
+            V = {}
+            R = H[x[1]]
+            R.ChestNearTime = 0
+            h = "ChestTargetTime"
+            P = 0
+            R = H[x[1]]
+            R.ChestTargetTime = 0
+            h = "StopTween"
+            R = H[x[7]]
+            P = "task"
+            h = R.StopTween
+            h = h(R)
+            h = task
+            P = "wait"
+            R = h.wait
+            P = 0.15
+            h = R(0.15)
+            return K(V)
           else
+            P = H[x[1]]
+            A = "ChestNearTime"
+            h = P.ChestNearTime
+            P = 0
+            R = h == 0
+            if R then
+              A = "tick"
+              h = "ChestNearTime"
+              R = H[x[1]]
+              P = tick
+              A = P()
+              R.ChestNearTime = A
+            else
+              A = "tick"
+              m = "ChestNearTime"
+              P = tick
+              A = P()
+              f = H[x[1]]
+              P = f.ChestNearTime
+              h = A - P
+              P = 2
+              R = h > 2
+              if R then
+                P = "BlacklistChest"
+                h = H[x[1]]
+                R = h.BlacklistChest
+                P = 60
+                h = R(B, 60)
+                h = "CurrentChest"
+                R = H[x[1]]
+                P = nil
+                R.CurrentChest = nil
+                P = 0
+                h = "ChestNearTime"
+                R = H[x[1]]
+                R.ChestNearTime = 0
+                P = 0
+                h = "ChestTargetTime"
+                R = H[x[1]]
+                R.ChestTargetTime = 0
+                h = "StopTween"
+                R = H[x[7]]
+                h = R.StopTween
+                h = h(R)
+              else
+              end
+            end
+            V = {}
+            return K(V)
+          end
+        else
+          h = "math"
+          m = "ChestTargetTime"
+          R = math
+          h = "max"
+          f = 140
+          S = R.max
+          h = 30
+          A = Y / 140
+          f = 10
+          P = A + 10
+          R = S(30, P)
+          A = "tick"
+          P = tick
+          A = P()
+          f = H[x[1]]
+          P = f.ChestTargetTime
+          h = A - P
+          S = h > R
+          if S then
+            P = "BlacklistChest"
+            h = H[x[1]]
+            S = h.BlacklistChest
+            P = 60
+            h = S(B, 60)
+            h = "CurrentChest"
+            P = nil
+            S = H[x[1]]
+            S.CurrentChest = nil
+            S = H[x[1]]
+            h = "ChestTargetTime"
+            P = 0
+            S.ChestTargetTime = 0
+            S = H[x[7]]
+            h = "StopTween"
+            V = {}
+            h = S.StopTween
+            h = h(S)
+            return K(V)
+          else
+            h = "topos"
+            m = "CFrame"
+            S = H[x[7]]
+            f = CFrame
+            O = 1.5
+            m = "new"
+            A = f.new
+            m = 0
+            N = 0
+            f = A(0, 1.5, 0)
+            h = S.topos
+            A = true
+            P = C * f
+            h = h(S, P, true)
+            P = "task"
+            h = task
+            P = "wait"
+            S = h.wait
+            P = 0.1
+            h = S(0.1)
+            h = J
             A = H[x[2]]
-            f = "StopHopChestIfChalice"
-            P = A.StopHopChestIfChalice
+            f = "StopChest"
+            P = A.StopChest
             S = P
-            return __S[9145355]()
+            if P then
+            else
+              A = H[x[2]]
+              f = "StopHopChestIfChalice"
+              P = A.StopHopChestIfChalice
+              S = P
+            end
+            J = h
+            if S then
+              f = "God's Chalice"
+              A = "CheckToolName"
+              P = H[x[5]]
+              h = J
+              A = P.CheckToolName
+              A = P:CheckToolName("God's Chalice")
+              S = A
+              if A then
+              else
+                m = "CheckToolName"
+                O = "Fist of Darkness"
+                A = J
+                f = H[x[5]]
+                m = f.CheckToolName
+                m = m(f, "Fist of Darkness")
+                P = m
+                if m then
+                else
+                  m = "CheckToolName"
+                  O = "Sweet Chalice"
+                  f = H[x[5]]
+                  m = f.CheckToolName
+                  m = m(f, "Sweet Chalice")
+                  P = m
+                end
+                S = P
+                J = A
+              end
+              J = h
+              if S then
+                P = false
+                S = H[x[2]]
+                h = "AutoChest"
+                S.AutoChest = false
+                h = "AutoHopChest"
+                P = false
+                S = H[x[2]]
+                S.AutoHopChest = false
+              else
+              end
+            else
+            end
+            M = nil
+            R = nil
+            Y = nil
+            B = nil
+            C = nil
+            V = {}
+            return K(V)
           end
         end
       end
     end
   end
-
-  __S[9145355] = function()
-    J = h
-    if S then
-      f = "God's Chalice"
-      A = "CheckToolName"
-      P = H[x[5]]
-      h = J
-      A = P.CheckToolName
-      A = P:CheckToolName("God's Chalice")
-      S = A
-      if A then
-        return __S[4687711]()
-      else
-        m = "CheckToolName"
-        O = "Fist of Darkness"
-        A = J
-        f = H[x[5]]
-        m = f.CheckToolName
-        m = m(f, "Fist of Darkness")
-        P = m
-        if m then
-          return __S[4772594]()
-        else
-          m = "CheckToolName"
-          O = "Sweet Chalice"
-          f = H[x[5]]
-          m = f.CheckToolName
-          m = m(f, "Sweet Chalice")
-          P = m
-          return __S[4772594]()
-        end
-      end
-    else
-      return __S[14820515]()
-    end
-  end
-
-  __S[14820515] = function()
-    M = nil
-    R = nil
-    Y = nil
-    B = nil
-    C = nil
-    V = {}
-    return K(V)
-  end
-
-  __S[4772594] = function()
-    S = P
-    J = A
-    return __S[4687711]()
-  end
-
-  __S[4687711] = function()
-    J = h
-    if S then
-      P = false
-      S = H[x[2]]
-      h = "AutoChest"
-      S.AutoChest = false
-      h = "AutoHopChest"
-      P = false
-      S = H[x[2]]
-      S.AutoHopChest = false
-      return __S[7575932]()
-    else
-      return __S[7575932]()
-    end
-  end
-
-  __S[7575932] = function()
-    return __S[14820515]()
-  end
-
-  __S[410669] = function()
-    J = A
-    R = P
-    return __S[1312237]()
-  end
-
-  __S[1312237] = function()
-    S = R
-    J = h
-    return __S[1976965]()
-  end
-
-  __S[1976965] = function()
-    J = U
-    if S then
-      h = "BlacklistChest"
-      R = H[x[1]]
-      U = R.BlacklistChest
-      h = 90
-      P = nil
-      R = U(B, 90)
-      h = "VisitedChests"
-      R = H[x[1]]
-      U = R.VisitedChests
-      R = true
-      U[B] = true
-      h = 1
-      R = H[x[3]]
-      U = R + 1
-      h = "CurrentChest"
-      H[x[3]] = U
-      R = H[x[1]]
-      R.CurrentChest = nil
-      h = "ChestNearTime"
-      P = 0
-      V = {}
-      R = H[x[1]]
-      R.ChestNearTime = 0
-      h = "ChestTargetTime"
-      P = 0
-      R = H[x[1]]
-      R.ChestTargetTime = 0
-      h = "StopTween"
-      R = H[x[7]]
-      P = "task"
-      h = R.StopTween
-      h = h(R)
-      h = task
-      P = "wait"
-      R = h.wait
-      P = 0.15
-      h = R(0.15)
-      return K(V)
-    else
-      P = H[x[1]]
-      A = "ChestNearTime"
-      h = P.ChestNearTime
-      P = 0
-      R = h == 0
-      if R then
-        A = "tick"
-        h = "ChestNearTime"
-        R = H[x[1]]
-        P = tick
-        A = P()
-        R.ChestNearTime = A
-        return __S[9553912]()
-      else
-        A = "tick"
-        m = "ChestNearTime"
-        P = tick
-        A = P()
-        f = H[x[1]]
-        P = f.ChestNearTime
-        h = A - P
-        P = 2
-        R = h > 2
-        if R then
-          P = "BlacklistChest"
-          h = H[x[1]]
-          R = h.BlacklistChest
-          P = 60
-          h = R(B, 60)
-          h = "CurrentChest"
-          R = H[x[1]]
-          P = nil
-          R.CurrentChest = nil
-          P = 0
-          h = "ChestNearTime"
-          R = H[x[1]]
-          R.ChestNearTime = 0
-          P = 0
-          h = "ChestTargetTime"
-          R = H[x[1]]
-          R.ChestTargetTime = 0
-          h = "StopTween"
-          R = H[x[7]]
-          h = R.StopTween
-          h = h(R)
-          return __S[9553912]()
-        else
-          return __S[9553912]()
-        end
-      end
-    end
-  end
-
-  __S[9553912] = function()
-    V = {}
-    return K(V)
-  end
-
-  __S[11653243] = function()
-    J = A
-    R = P
-    if P then
-      return __S[6634132]()
-    else
-      P = "GetPivot"
-      P = B.GetPivot
-      P = B:GetPivot()
-      R = P
-      return __S[6634132]()
-    end
-  end
-
-  __S[6634132] = function()
-    S = R
-    J = h
-    return __S[4021251]()
-  end
-
-  __S[6287399] = function()
-    V = {}
-    return K(V)
-  end
-
-  __S[2838555] = function()
-    M = nil
-    return __S[6287399]()
-  end
-
-  return __S[911922]()
 end
 PROTO[4440102] = function(G, x, z)
   local V, M, B
@@ -83127,56 +79373,51 @@ PROTO[6346490] = function(G, x, z)
   local S, V, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[6346020] = function()
-    B = "Soul Reaper"
+  B = "Soul Reaper"
+  J = H[x[1]]
+  V = "GetEnemies"
+  V = J.GetEnemies
+  V = J:GetEnemies("Soul Reaper")
+  B = V
+  if B then
+    M = "Attack"
+    J = H[x[2]]
+    M = J.Attack
+    V = { M(J, B) }
+    V = { K(V) }
+    return K(V)
+  else
     J = H[x[1]]
-    V = "GetEnemies"
-    V = J.GetEnemies
-    V = J:GetEnemies("Soul Reaper")
-    B = V
-    if B then
-      M = "Attack"
-      J = H[x[2]]
-      M = J.Attack
-      V = { M(J, B) }
+    M = "Hallow Essence"
+    V = "CheckToolName"
+    V = J.CheckToolName
+    V = J:CheckToolName("Hallow Essence")
+    if V then
+      Y = "CFrame"
+      V = "EquipTool"
+      M = "Hallow Essence"
+      J = H[x[1]]
+      V = J.EquipTool
+      V = J:EquipTool("Hallow Essence")
+      J = H[x[3]]
+      U = 6062.55078125
+      C = CFrame
+      Y = "new"
+      S = 146.83154296875
+      M = C.new
+      Y = -8932.322265625
+      C = { M((-8932.322265625), 146.83154296875, 6062.55078125) }
+      M = "topos"
+      M = J.topos
+      V = { M(J, K(C)) }
       V = { K(V) }
       return K(V)
     else
-      J = H[x[1]]
-      M = "Hallow Essence"
-      V = "CheckToolName"
-      V = J.CheckToolName
-      V = J:CheckToolName("Hallow Essence")
-      if V then
-        Y = "CFrame"
-        V = "EquipTool"
-        M = "Hallow Essence"
-        J = H[x[1]]
-        V = J.EquipTool
-        V = J:EquipTool("Hallow Essence")
-        J = H[x[3]]
-        U = 6062.55078125
-        C = CFrame
-        Y = "new"
-        S = 146.83154296875
-        M = C.new
-        Y = -8932.322265625
-        C = { M((-8932.322265625), 146.83154296875, 6062.55078125) }
-        M = "topos"
-        M = J.topos
-        V = { M(J, K(C)) }
-        V = { K(V) }
-        return K(V)
-      else
-        V = {}
-        B = nil
-        return K(V)
-      end
+      V = {}
+      B = nil
+      return K(V)
     end
   end
-
-  return __S[6346020]()
 end
 PROTO[3501323] = function(G, x, z)
   local S, V, Y, C, M, B
@@ -83291,78 +79532,73 @@ PROTO[14674356] = function(G, x, z)
   local S, V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[14674136] = function()
-    V = "CheckMon"
+  V = "CheckMon"
+  J = H[x[1]]
+  V = J.CheckMon
+  B = "rip_indra True Form"
+  V = J:CheckMon("rip_indra True Form")
+  if V then
     J = H[x[1]]
-    V = J.CheckMon
     B = "rip_indra True Form"
-    V = J:CheckMon("rip_indra True Form")
-    if V then
+    V = "GetEnemies"
+    V = J.GetEnemies
+    V = J:GetEnemies("rip_indra True Form")
+    B = V
+    if B then
+      M = "Attack"
+      J = H[x[2]]
+      M = J.Attack
+      V = { M(J, B) }
+      V = { K(V) }
+      return K(V)
+    else
+      B = nil
+      V = "CheckToolName"
+      B = "God's Chalice"
       J = H[x[1]]
-      B = "rip_indra True Form"
-      V = "GetEnemies"
-      V = J.GetEnemies
-      V = J:GetEnemies("rip_indra True Form")
-      B = V
-      if B then
-        M = "Attack"
-        J = H[x[2]]
-        M = J.Attack
-        V = { M(J, B) }
+      V = J.CheckToolName
+      V = J:CheckToolName("God's Chalice")
+      if V then
+        B = "God's Chalice"
+        V = "EquipTool"
+        J = H[x[1]]
+        C = "CFrame"
+        V = J.EquipTool
+        V = J:EquipTool("God's Chalice")
+        J = H[x[3]]
+        M = CFrame
+        Y = 314
+        C = "new"
+        B = M.new
+        S = -2663
+        C = -5561
+        M = { B((-5561), 314, (-2663)) }
+        B = "topos"
+        B = J.topos
+        V = { B(J, K(M)) }
         V = { K(V) }
         return K(V)
       else
-        B = nil
-        V = "CheckToolName"
-        B = "God's Chalice"
-        J = H[x[1]]
-        V = J.CheckToolName
-        V = J:CheckToolName("God's Chalice")
-        if V then
-          B = "God's Chalice"
-          V = "EquipTool"
-          J = H[x[1]]
-          C = "CFrame"
-          V = J.EquipTool
-          V = J:EquipTool("God's Chalice")
-          J = H[x[3]]
-          M = CFrame
-          Y = 314
-          C = "new"
-          B = M.new
-          S = -2663
-          C = -5561
-          M = { B((-5561), 314, (-2663)) }
-          B = "topos"
-          B = J.topos
-          V = { B(J, K(M)) }
-          V = { K(V) }
-          return K(V)
-        else
-          V = {}
-          return K(V)
-        end
+        V = {}
+        return K(V)
       end
-    else
-      C = "CFrame"
-      J = H[x[3]]
-      Y = 424
-      M = CFrame
-      C = "new"
-      B = M.new
-      C = -5333
-      S = -2673
-      M = { B((-5333), 424, (-2673)) }
-      B = "topos"
-      B = J.topos
-      V = { B(J, K(M)) }
-      V = { K(V) }
-      return K(V)
     end
+  else
+    C = "CFrame"
+    J = H[x[3]]
+    Y = 424
+    M = CFrame
+    C = "new"
+    B = M.new
+    C = -5333
+    S = -2673
+    M = { B((-5333), 424, (-2673)) }
+    B = "topos"
+    B = J.topos
+    V = { B(J, K(M)) }
+    V = { K(V) }
+    return K(V)
   end
-
-  return __S[14674136]()
 end
 PROTO[11998821] = function(G, x, z)
   local O, P, S, m, V, R, U, A, E, Y, L, q, D, C, o, N, h, M, f, B
@@ -84682,197 +80918,147 @@ PROTO[5713231] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[5712797] = function()
-    M = H[x[1]]
-    C = "BuyAccessories"
-    B = M.BuyAccessories
+  M = H[x[1]]
+  C = "BuyAccessories"
+  B = M.BuyAccessories
+  V = B
+  if B then
+    C = "BuyItem"
+    M = H[x[2]]
+    B = M.BuyItem
     V = B
-    if B then
-      C = "BuyItem"
-      M = H[x[2]]
-      B = M.BuyItem
-      V = B
-      return __S[14623923]()
-    else
-      return __S[14623923]()
-    end
+  else
   end
-
-  __S[14623923] = function()
-    if V then
-      V = H[x[2]]
-      B = "BuyItem"
-      J = V.BuyItem
-      C = "BuyAccessories"
-      M = H[x[1]]
-      B = M.BuyAccessories
-      M = "Accessory"
-      V = J(B, "Accessory")
-      return __S[2599445]()
-    else
-      return __S[2599445]()
-    end
+  if V then
+    V = H[x[2]]
+    B = "BuyItem"
+    J = V.BuyItem
+    C = "BuyAccessories"
+    M = H[x[1]]
+    B = M.BuyAccessories
+    M = "Accessory"
+    V = J(B, "Accessory")
+  else
   end
-
-  __S[2599445] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[5712797]()
+  V = {}
+  return K(V)
 end
 PROTO[1401974] = function(G, x, z)
   local O, P, S, m, V, R, d, U, A, Y, C, N, h, M, f, B
   local J
   local __S = {}
-
-  __S[1401779] = function()
-    B = "Character"
-    V = H[x[1]]
-    J = V.Character
-    B = J
-    V = B
-    if B then
-      C = J
-      S = "HumanoidRootPart"
-      Y = "FindFirstChild"
-      Y = B.FindFirstChild
-      Y = B:FindFirstChild("HumanoidRootPart")
-      M = Y
-      if Y then
-        return __S[3134571]()
-      else
-        S = J
-        U = "FindFirstChild"
-        U = B.FindFirstChild
-        R = "Head"
-        U = B:FindFirstChild("Head")
-        Y = U
-        if U then
-          return __S[12954533]()
-        else
-          R = "PrimaryPart"
-          U = B.PrimaryPart
-          Y = U
-          return __S[12954533]()
-        end
-      end
-    else
-      return __S[3951613]()
-    end
-  end
-
-  __S[3951613] = function()
-    M = V
-    V = M
-    if M then
-      Y = "Position"
-      C = M.Position
-      V = C
-      return __S[15283180]()
-    else
-      return __S[15283180]()
-    end
-  end
-
-  __S[15283180] = function()
-    S = J
-    C = V
-    Y = C
-    if C then
-      R = J
-      P = H[x[2]]
-      A = "Parent"
-      h = P.Parent
-      U = h
-      if h then
-        A = "math"
-        N = "Position"
-        P = math
-        A = "floor"
-        h = P.floor
-        O = H[x[2]]
-        m = O.Position
-        f = C - m
-        m = "Magnitude"
-        A = f.Magnitude
-        P = h(A)
-        U = P
-        return __S[4924125]()
-      else
-        return __S[4924125]()
-      end
-    else
-      return __S[2560690]()
-    end
-  end
-
-  __S[2560690] = function()
-    J = S
-    S = 0
-    N = "B"
-    V = Y or 0
-    P = "math"
-    U = "string"
-    S = string
-    U = "format"
-    Y = V
-    V = S.format
-    U = "<b><font color='rgb(%d,%d,%d)'>%s</font></b>\n<font color='rgb(220,220,220)'>%d studs</font>"
-    h = math
-    P = "floor"
-    R = h.floor
-    m = "R"
-    f = H[x[3]]
-    A = f.R
-    O = "G"
-    f = 255
-    P = A * 255
-    h = R(P)
-    A = "math"
-    P = math
-    A = "floor"
-    R = P.floor
-    m = H[x[3]]
-    f = m.G
-    m = 255
-    A = f * 255
-    P = R(A)
-    f = "math"
-    A = math
-    f = "floor"
-    R = A.floor
-    O = H[x[3]]
-    m = O.B
-    O = 255
-    f = m * 255
-    A = R(f)
-    R = H[x[4]]
-    S = { V("<b><font color='rgb(%d,%d,%d)'>%s</font></b>\n<font color='rgb(220,220,220)'>%d studs</font>", h, P, A, R, Y) }
-    V = { K(S) }
-    return K(V)
-  end
-
-  __S[4924125] = function()
-    J = R
-    Y = U
-    return __S[2560690]()
-  end
-
-  __S[12954533] = function()
+  B = "Character"
+  V = H[x[1]]
+  J = V.Character
+  B = J
+  V = B
+  if B then
+    C = J
+    S = "HumanoidRootPart"
+    Y = "FindFirstChild"
+    Y = B.FindFirstChild
+    Y = B:FindFirstChild("HumanoidRootPart")
     M = Y
-    J = S
-    return __S[3134571]()
-  end
-
-  __S[3134571] = function()
+    if Y then
+    else
+      S = J
+      U = "FindFirstChild"
+      U = B.FindFirstChild
+      R = "Head"
+      U = B:FindFirstChild("Head")
+      Y = U
+      if U then
+      else
+        R = "PrimaryPart"
+        U = B.PrimaryPart
+        Y = U
+      end
+      M = Y
+      J = S
+    end
     J = C
     V = M
-    return __S[3951613]()
+  else
   end
-
-  return __S[1401779]()
+  M = V
+  V = M
+  if M then
+    Y = "Position"
+    C = M.Position
+    V = C
+  else
+  end
+  S = J
+  C = V
+  Y = C
+  if C then
+    R = J
+    P = H[x[2]]
+    A = "Parent"
+    h = P.Parent
+    U = h
+    if h then
+      A = "math"
+      N = "Position"
+      P = math
+      A = "floor"
+      h = P.floor
+      O = H[x[2]]
+      m = O.Position
+      f = C - m
+      m = "Magnitude"
+      A = f.Magnitude
+      P = h(A)
+      U = P
+    else
+    end
+    J = R
+    Y = U
+  else
+  end
+  J = S
+  S = 0
+  N = "B"
+  V = Y or 0
+  P = "math"
+  U = "string"
+  S = string
+  U = "format"
+  Y = V
+  V = S.format
+  U = "<b><font color='rgb(%d,%d,%d)'>%s</font></b>\n<font color='rgb(220,220,220)'>%d studs</font>"
+  h = math
+  P = "floor"
+  R = h.floor
+  m = "R"
+  f = H[x[3]]
+  A = f.R
+  O = "G"
+  f = 255
+  P = A * 255
+  h = R(P)
+  A = "math"
+  P = math
+  A = "floor"
+  R = P.floor
+  m = H[x[3]]
+  f = m.G
+  m = 255
+  A = f * 255
+  P = R(A)
+  f = "math"
+  A = math
+  f = "floor"
+  R = A.floor
+  O = H[x[3]]
+  m = O.B
+  O = 255
+  f = m * 255
+  A = R(f)
+  R = H[x[4]]
+  S = { V("<b><font color='rgb(%d,%d,%d)'>%s</font></b>\n<font color='rgb(220,220,220)'>%d studs</font>", h, P, A, R, Y) }
+  V = { K(S) }
+  return K(V)
 end
 PROTO[13516061] = function(G, x, z)
   local V, M, B
@@ -84941,115 +81127,85 @@ PROTO[9057276] = function(G, x, z)
   local S, V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[9055180] = function()
-    V = "require"
-    J = require
-    Y = "Util"
-    C = H[x[1]]
-    M = C.Util
-    C = "Trajectory"
-    B = M.Trajectory
-    V = J(B)
-    B = V
-    V = "getArcAim"
-    J = B.getArcAim
-    Y = "Position"
-    C = H[x[2]]
-    M = C.Position
-    C = H[x[3]]
-    V = J(M, C)
+  V = "require"
+  J = require
+  Y = "Util"
+  C = H[x[1]]
+  M = C.Util
+  C = "Trajectory"
+  B = M.Trajectory
+  V = J(B)
+  B = V
+  V = "getArcAim"
+  J = B.getArcAim
+  Y = "Position"
+  C = H[x[2]]
+  M = C.Position
+  C = H[x[3]]
+  V = J(M, C)
+  J = H[x[4]]
+  M = V
+  if J then
     J = H[x[4]]
-    M = V
-    if J then
-      J = H[x[4]]
-      C = "Zipline Repair"
-      S = "Grappling Hook"
-      Y = "Throw"
-      V = "InvokeServer"
-      V = J.InvokeServer
-      V = J:InvokeServer("Zipline Repair", "Throw", "Grappling Hook", M)
-      return __S[12844311]()
-    else
-      return __S[12844311]()
-    end
+    C = "Zipline Repair"
+    S = "Grappling Hook"
+    Y = "Throw"
+    V = "InvokeServer"
+    V = J.InvokeServer
+    V = J:InvokeServer("Zipline Repair", "Throw", "Grappling Hook", M)
+  else
   end
-
-  __S[12844311] = function()
-    M = nil
-    B = nil
-    V = {}
-    return K(V)
-  end
-
-  return __S[9055180]()
+  M = nil
+  B = nil
+  V = {}
+  return K(V)
 end
 PROTO[11168681] = function(G, x, z)
   local S, V, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[11168554] = function()
-    B = H[x[1]]
-    V = B
-    if B then
-      C = H[x[1]]
+  B = H[x[1]]
+  V = B
+  if B then
+    C = H[x[1]]
+    S = "PlayerScripts"
+    Y = "FindFirstChild"
+    M = J
+    Y = C.FindFirstChild
+    Y = C:FindFirstChild("PlayerScripts")
+    B = Y
+    if Y then
+      Y = H[x[1]]
       S = "PlayerScripts"
+      C = Y.PlayerScripts
       Y = "FindFirstChild"
-      M = J
       Y = C.FindFirstChild
-      Y = C:FindFirstChild("PlayerScripts")
+      S = "HalloweenLocal"
+      Y = C:FindFirstChild("HalloweenLocal")
       B = Y
-      if Y then
-        Y = H[x[1]]
-        S = "PlayerScripts"
-        C = Y.PlayerScripts
-        Y = "FindFirstChild"
-        Y = C.FindFirstChild
-        S = "HalloweenLocal"
-        Y = C:FindFirstChild("HalloweenLocal")
-        B = Y
-        return __S[11700503]()
-      else
-        return __S[11700503]()
-      end
     else
-      return __S[9562149]()
     end
-  end
-
-  __S[9562149] = function()
-    B = V
-    V = B
-    if B then
-      U = "FindFirstChild"
-      S = "GhostChase"
-      C = "require"
-      M = require
-      U = B.FindFirstChild
-      Y = { U(B, "GhostChase") }
-      C = M(K(Y))
-      V = C
-      return __S[807044]()
-    else
-      return __S[807044]()
-    end
-  end
-
-  __S[807044] = function()
-    B = nil
-    H[x[2]] = V
-    V = {}
-    return K(V)
-  end
-
-  __S[11700503] = function()
     J = M
     V = B
-    return __S[9562149]()
+  else
   end
-
-  return __S[11168554]()
+  B = V
+  V = B
+  if B then
+    U = "FindFirstChild"
+    S = "GhostChase"
+    C = "require"
+    M = require
+    U = B.FindFirstChild
+    Y = { U(B, "GhostChase") }
+    C = M(K(Y))
+    V = C
+  else
+  end
+  B = nil
+  H[x[2]] = V
+  V = {}
+  return K(V)
 end
 PROTO[4296950] = function(G, x, z)
   local O, P, Q, S, e, m, V, R, u, p, d, U, A, E, Y, W, L, q, D, C, o, N, h, Z, M, f, B
@@ -85324,27 +81480,17 @@ end
 PROTO[8601036] = function(G, x, z)
   local V, C, M, B
   local __S = {}
-
-  __S[8600020] = function()
-    B = H[x[1]]
+  B = H[x[1]]
+  V = B
+  if B then
+    M = H[x[1]]
+    C = "Active"
+    B = M.Active
     V = B
-    if B then
-      M = H[x[1]]
-      C = "Active"
-      B = M.Active
-      V = B
-      return __S[15572753]()
-    else
-      return __S[15572753]()
-    end
+  else
   end
-
-  __S[15572753] = function()
-    V = { V }
-    return K(V)
-  end
-
-  return __S[8600020]()
+  V = { V }
+  return K(V)
 end
 PROTO[392136] = function(G, x, z)
   local P, S, V, R, U, A, Y, C, h, M, f, B
@@ -86848,77 +82994,57 @@ PROTO[8706972] = function(G, x, z)
   local S, V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[8706749] = function()
-    J = H[x[1]]
-    B = G[1]
-    V = H[x[2]]
-    Y = "Functions"
-    M = B
-    J[V] = M
-    J = H[x[3]]
-    C = H[x[4]]
-    M = C.Functions
-    V = J(M, B)
-    J = H[x[3]]
-    C = H[x[4]]
-    Y = "Loops"
-    M = C.Loops
-    V = J(M, B)
-    M = not B
+  J = H[x[1]]
+  B = G[1]
+  V = H[x[2]]
+  Y = "Functions"
+  M = B
+  J[V] = M
+  J = H[x[3]]
+  C = H[x[4]]
+  M = C.Functions
+  V = J(M, B)
+  J = H[x[3]]
+  C = H[x[4]]
+  Y = "Loops"
+  M = C.Loops
+  V = J(M, B)
+  M = not B
+  V = M
+  if M then
+    Y = H[x[4]]
+    S = "ActiveFunction"
+    C = Y.ActiveFunction
+    Y = H[x[2]]
+    M = C == Y
     V = M
-    if M then
-      Y = H[x[4]]
-      S = "ActiveFunction"
-      C = Y.ActiveFunction
-      Y = H[x[2]]
-      M = C == Y
-      V = M
-      return __S[5446643]()
-    else
-      return __S[5446643]()
-    end
+  else
   end
-
-  __S[5446643] = function()
-    if V then
-      V = "ActiveFunction"
-      J = H[x[4]]
-      M = nil
-      J.ActiveFunction = nil
-      return __S[13865558]()
-    else
-      return __S[13865558]()
-    end
+  if V then
+    V = "ActiveFunction"
+    J = H[x[4]]
+    M = nil
+    J.ActiveFunction = nil
+  else
   end
-
-  __S[13865558] = function()
-    M = "type"
-    S = "callback"
-    V = type
-    Y = H[x[5]]
-    C = Y.callback
-    M = V(C)
-    V = "function"
-    J = M == "function"
-    if J then
-      M = "callback"
-      V = H[x[5]]
-      J = V.callback
-      V = J(B)
-      return __S[10426724]()
-    else
-      return __S[10426724]()
-    end
+  M = "type"
+  S = "callback"
+  V = type
+  Y = H[x[5]]
+  C = Y.callback
+  M = V(C)
+  V = "function"
+  J = M == "function"
+  if J then
+    M = "callback"
+    V = H[x[5]]
+    J = V.callback
+    V = J(B)
+  else
   end
-
-  __S[10426724] = function()
-    V = {}
-    B = nil
-    return K(V)
-  end
-
-  return __S[8706749]()
+  V = {}
+  B = nil
+  return K(V)
 end
 PROTO[4601914] = function(G, x, z)
   local V, M, B
@@ -86947,294 +83073,229 @@ PROTO[2944733] = function(G, x, z)
   local S, V, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[2944707] = function()
-    B = G[1]
-    J = not B
+  B = G[1]
+  J = not B
+  if J then
+    J = nil
+    V = { nil }
+    return K(V)
+  else
+    V = "BasePart"
+    J = "IsA"
+    J = B.IsA
+    J = B:IsA("BasePart")
     if J then
-      J = nil
-      V = { nil }
+      V = "CFrame"
+      J = B.CFrame
+      V = { J }
       return K(V)
     else
-      V = "BasePart"
+      V = "Model"
       J = "IsA"
       J = B.IsA
-      J = B:IsA("BasePart")
+      J = B:IsA("Model")
       if J then
-        V = "CFrame"
-        J = B.CFrame
-        V = { J }
+        C = J
+        S = "PrimaryPart"
+        Y = B.PrimaryPart
+        M = Y
+        if Y then
+          U = "PrimaryPart"
+          S = B.PrimaryPart
+          U = "CFrame"
+          Y = S.CFrame
+          M = Y
+        else
+        end
+        V = M
+        J = C
+        if M then
+        else
+          M = "GetPivot"
+          M = B.GetPivot
+          M = B:GetPivot()
+          V = M
+        end
+        V = { V }
         return K(V)
       else
-        V = "Model"
-        J = "IsA"
-        J = B.IsA
-        J = B:IsA("Model")
-        if J then
-          C = J
-          S = "PrimaryPart"
-          Y = B.PrimaryPart
-          M = Y
-          if Y then
-            U = "PrimaryPart"
-            S = B.PrimaryPart
-            U = "CFrame"
-            Y = S.CFrame
-            M = Y
-            return __S[4311752]()
-          else
-            return __S[4311752]()
-          end
-        else
-          J = nil
-          V = { nil }
-          return K(V)
-        end
+        J = nil
+        V = { nil }
+        return K(V)
       end
     end
   end
-
-  __S[4311752] = function()
-    V = M
-    J = C
-    if M then
-      return __S[14968757]()
-    else
-      M = "GetPivot"
-      M = B.GetPivot
-      M = B:GetPivot()
-      V = M
-      return __S[14968757]()
-    end
-  end
-
-  __S[14968757] = function()
-    V = { V }
-    return K(V)
-  end
-
-  return __S[2944707]()
 end
 PROTO[16470431] = function(G, x, z)
   local S, V, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[16468177] = function()
-    J = H[x[1]]
-    B = G[1]
-    V = J(B)
-    Y = J
-    M = V
-    C = M
-    if M then
-      U = "Position"
-      S = M.Position
-      C = S
-      return __S[13066312]()
-    else
-      return __S[13066312]()
-    end
+  J = H[x[1]]
+  B = G[1]
+  V = J(B)
+  Y = J
+  M = V
+  C = M
+  if M then
+    U = "Position"
+    S = M.Position
+    C = S
+  else
   end
-
-  __S[13066312] = function()
-    J = Y
-    Y = nil
-    V = C or nil
-    V = { V }
-    return K(V)
-  end
-
-  return __S[16468177]()
+  J = Y
+  Y = nil
+  V = C or nil
+  V = { V }
+  return K(V)
 end
 PROTO[4045473] = function(G, x, z)
   local S, V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[4044963] = function()
-    B = G[1]
-    M = not B
+  B = G[1]
+  M = not B
+  V = M
+  if M then
+  else
+    Y = "Parent"
+    C = B.Parent
+    M = not C
     V = M
-    if M then
-      return __S[11259398]()
-    else
-      Y = "Parent"
-      C = B.Parent
-      M = not C
-      V = M
-      return __S[11259398]()
-    end
   end
-
-  __S[11259398] = function()
-    if V then
-      J = false
-      V = { false }
-      return K(V)
-    else
-      M = "HasTag"
-      V = H[x[1]]
-      C = "_ChestTagged"
-      M = V.HasTag
-      M = V:HasTag(B, "_ChestTagged")
-      J = not M
-      if J then
-        J = false
-        V = { false }
-        return K(V)
-      else
-        C = "IsA"
-        C = B.IsA
-        Y = "BasePart"
-        C = B:IsA("BasePart")
-        M = not C
-        V = M
-        if M then
-          C = "IsA"
-          Y = "Model"
-          C = B.IsA
-          C = B:IsA("Model")
-          M = not C
-          V = M
-          return __S[1975224]()
-        else
-          return __S[1975224]()
-        end
-      end
-    end
-  end
-
-  __S[1975224] = function()
-    if V then
-      J = false
-      V = { false }
-      return K(V)
-    else
-      C = H[x[2]]
-      M = C[B]
-      V = M
-      if M then
-        Y = "tick"
-        C = tick
-        Y = C()
-        S = H[x[2]]
-        C = S[B]
-        M = Y < C
-        V = M
-        return __S[13811728]()
-      else
-        return __S[13811728]()
-      end
-    end
-  end
-
-  __S[13811728] = function()
-    if V then
-      J = false
-      V = { false }
-      return K(V)
-    else
-      C = "GetAttribute"
-      C = B.GetAttribute
-      Y = "IsDisabled"
-      C = B:GetAttribute("IsDisabled")
-      Y = true
-      M = C == true
-      V = M
-      if M then
-        return __S[196979]()
-      else
-        Y = "Collected"
-        C = "GetAttribute"
-        C = B.GetAttribute
-        C = B:GetAttribute("Collected")
-        Y = true
-        M = C == true
-        V = M
-        return __S[196979]()
-      end
-    end
-  end
-
-  __S[196979] = function()
-    if V then
-      J = false
-      V = { false }
-      return K(V)
-    else
-      S = "BasePart"
-      Y = "IsA"
-      C = false
-      Y = B.IsA
-      Y = B:IsA("BasePart")
-      M = Y
-      if Y then
-        M = B
-        return __S[14396514]()
-      else
-        return __S[14396514]()
-      end
-    end
-  end
-
-  __S[14396514] = function()
-    J = C
-    V = M
-    if M then
-      return __S[14971594]()
-    else
-      S = "PrimaryPart"
-      C = J
-      Y = B.PrimaryPart
-      M = Y
-      if Y then
-        return __S[14440591]()
-      else
-        Y = "FindFirstChildWhichIsA"
-        S = "BasePart"
-        Y = B.FindFirstChildWhichIsA
-        Y = B:FindFirstChildWhichIsA("BasePart")
-        M = Y
-        return __S[14440591]()
-      end
-    end
-  end
-
-  __S[14440591] = function()
-    V = M
-    J = C
-    return __S[14971594]()
-  end
-
-  __S[14971594] = function()
-    M = V
+  if V then
+    J = false
+    V = { false }
+    return K(V)
+  else
+    M = "HasTag"
+    V = H[x[1]]
+    C = "_ChestTagged"
+    M = V.HasTag
+    M = V:HasTag(B, "_ChestTagged")
     J = not M
     if J then
       J = false
       V = { false }
       return K(V)
     else
-      J = "FindFirstChildWhichIsA"
-      J = B.FindFirstChildWhichIsA
-      C = true
-      V = "TouchTransmitter"
-      J = B:FindFirstChildWhichIsA("TouchTransmitter", true)
-      C = J
-      J = not C
-      if J then
+      C = "IsA"
+      C = B.IsA
+      Y = "BasePart"
+      C = B:IsA("BasePart")
+      M = not C
+      V = M
+      if M then
+        C = "IsA"
+        Y = "Model"
+        C = B.IsA
+        C = B:IsA("Model")
+        M = not C
+        V = M
+      else
+      end
+      if V then
         J = false
         V = { false }
         return K(V)
       else
-        J = true
-        V = { true }
-        return K(V)
+        C = H[x[2]]
+        M = C[B]
+        V = M
+        if M then
+          Y = "tick"
+          C = tick
+          Y = C()
+          S = H[x[2]]
+          C = S[B]
+          M = Y < C
+          V = M
+        else
+        end
+        if V then
+          J = false
+          V = { false }
+          return K(V)
+        else
+          C = "GetAttribute"
+          C = B.GetAttribute
+          Y = "IsDisabled"
+          C = B:GetAttribute("IsDisabled")
+          Y = true
+          M = C == true
+          V = M
+          if M then
+          else
+            Y = "Collected"
+            C = "GetAttribute"
+            C = B.GetAttribute
+            C = B:GetAttribute("Collected")
+            Y = true
+            M = C == true
+            V = M
+          end
+          if V then
+            J = false
+            V = { false }
+            return K(V)
+          else
+            S = "BasePart"
+            Y = "IsA"
+            C = false
+            Y = B.IsA
+            Y = B:IsA("BasePart")
+            M = Y
+            if Y then
+              M = B
+            else
+            end
+            J = C
+            V = M
+            if M then
+            else
+              S = "PrimaryPart"
+              C = J
+              Y = B.PrimaryPart
+              M = Y
+              if Y then
+              else
+                Y = "FindFirstChildWhichIsA"
+                S = "BasePart"
+                Y = B.FindFirstChildWhichIsA
+                Y = B:FindFirstChildWhichIsA("BasePart")
+                M = Y
+              end
+              V = M
+              J = C
+            end
+            M = V
+            J = not M
+            if J then
+              J = false
+              V = { false }
+              return K(V)
+            else
+              J = "FindFirstChildWhichIsA"
+              J = B.FindFirstChildWhichIsA
+              C = true
+              V = "TouchTransmitter"
+              J = B:FindFirstChildWhichIsA("TouchTransmitter", true)
+              C = J
+              J = not C
+              if J then
+                J = false
+                V = { false }
+                return K(V)
+              else
+                J = true
+                V = { true }
+                return K(V)
+              end
+            end
+          end
+        end
       end
     end
   end
-
-  return __S[4044963]()
 end
 PROTO[3388481] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, C, h, M, f, B
@@ -87526,42 +83587,37 @@ PROTO[5251270] = function(G, x, z)
   local V, M, B
   local J
   local __S = {}
-
-  __S[5250044] = function()
-    J = H[x[1]]
-    B = G[1]
-    V = J(B)
-    M = V
-    V = "Diamond"
-    J = M == "Diamond"
+  J = H[x[1]]
+  B = G[1]
+  V = J(B)
+  M = V
+  V = "Diamond"
+  J = M == "Diamond"
+  if J then
+    J = 3
+    V = { 3 }
+    return K(V)
+  else
+    V = "Gold"
+    J = M == "Gold"
     if J then
-      J = 3
-      V = { 3 }
+      J = 2
+      V = { 2 }
       return K(V)
     else
-      V = "Gold"
-      J = M == "Gold"
+      V = "Silver"
+      J = M == "Silver"
       if J then
-        J = 2
-        V = { 2 }
+        J = 1
+        V = { 1 }
         return K(V)
       else
-        V = "Silver"
-        J = M == "Silver"
-        if J then
-          J = 1
-          V = { 1 }
-          return K(V)
-        else
-          J = 0
-          V = { 0 }
-          return K(V)
-        end
+        J = 0
+        V = { 0 }
+        return K(V)
       end
     end
   end
-
-  return __S[5250044]()
 end
 PROTO[15915840] = function(G, x, z)
   local O, P, Q, S, e, m, V, R, u, p, d, i, cD, U, A, E, Y, ID, W, L, q, D, C, o, N, h, Z, xD, M, f, B, GD
@@ -88368,49 +84424,39 @@ PROTO[10151857] = function(G, x, z)
   local S, V, d, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[10151744] = function()
-    B = G[1]
-    J = "GetRaidIslands"
-    J = B.GetRaidIslands
-    J = B:GetRaidIslands()
-    M = J
-    V = M
-    if M then
-      S = "Island (%d+)"
-      Y = "Name"
-      C = M.Name
-      Y = "match"
-      Y = C.match
-      Y = C:match("Island (%d+)")
-      V = Y
-      return __S[11121552]()
-    else
-      return __S[11121552]()
-    end
+  B = G[1]
+  J = "GetRaidIslands"
+  J = B.GetRaidIslands
+  J = B:GetRaidIslands()
+  M = J
+  V = M
+  if M then
+    S = "Island (%d+)"
+    Y = "Name"
+    C = M.Name
+    Y = "match"
+    Y = C.match
+    Y = C:match("Island (%d+)")
+    V = Y
+  else
   end
-
-  __S[11121552] = function()
-    if V then
-      Y = "Name"
-      V = "tonumber"
-      J = tonumber
-      C = M.Name
-      S = "Island (%d+)"
-      U = "match"
-      U = C.match
-      Y = { U(C, "Island (%d+)") }
-      V = { J(K(Y)) }
-      V = { K(V) }
-      return K(V)
-    else
-      J = nil
-      V = { nil }
-      return K(V)
-    end
+  if V then
+    Y = "Name"
+    V = "tonumber"
+    J = tonumber
+    C = M.Name
+    S = "Island (%d+)"
+    U = "match"
+    U = C.match
+    Y = { U(C, "Island (%d+)") }
+    V = { J(K(Y)) }
+    V = { K(V) }
+    return K(V)
+  else
+    J = nil
+    V = { nil }
+    return K(V)
   end
-
-  return __S[10151744]()
 end
 PROTO[9098741] = function(G, x, z)
   local P, S, V, R, U, A, Y, C, h, M, f, B
@@ -88730,131 +84776,96 @@ PROTO[9305889] = function(G, x, z)
   local O, P, S, m, V, R, U, A, E, Y, L, D, C, o, N, h, M, f, B
   local J
   local __S = {}
-
-  __S[9305606] = function()
-    B = G[1]
-    C = "Checkfruit"
-    M = H[x[1]]
-    C = M.Checkfruit
-    C = M:Checkfruit()
-    V = C
-    if C then
-      return __S[3084984]()
+  B = G[1]
+  C = "Checkfruit"
+  M = H[x[1]]
+  C = M.Checkfruit
+  C = M:Checkfruit()
+  V = C
+  if C then
+  else
+    C = J
+    S = "CheckToolName"
+    U = "Microchip"
+    Y = H[x[1]]
+    S = Y.CheckToolName
+    S = Y:CheckToolName("Microchip")
+    M = S
+    if S then
     else
-      C = J
-      S = "CheckToolName"
-      U = "Microchip"
-      Y = H[x[1]]
-      S = Y.CheckToolName
-      S = Y:CheckToolName("Microchip")
-      M = S
-      if S then
-        return __S[14341699]()
+      S = J
+      U = H[x[1]]
+      R = "CheckToolName"
+      h = "Special Microchip"
+      R = U.CheckToolName
+      R = U:CheckToolName("Special Microchip")
+      Y = R
+      if R then
       else
-        S = J
-        U = H[x[1]]
-        R = "CheckToolName"
-        h = "Special Microchip"
-        R = U.CheckToolName
-        R = U:CheckToolName("Special Microchip")
-        Y = R
-        if R then
-          return __S[8090974]()
+        P = "CheckToolName"
+        h = H[x[1]]
+        R = J
+        P = h.CheckToolName
+        A = "Fist of Darkness"
+        P = h:CheckToolName("Fist of Darkness")
+        U = P
+        if P then
         else
-          P = "CheckToolName"
-          h = H[x[1]]
-          R = J
-          P = h.CheckToolName
-          A = "Fist of Darkness"
-          P = h:CheckToolName("Fist of Darkness")
-          U = P
-          if P then
-            return __S[8779463]()
+          f = "CheckToolName"
+          A = H[x[1]]
+          f = A.CheckToolName
+          P = J
+          m = "God's Chalice"
+          f = f(A, "God's Chalice")
+          h = f
+          if f then
           else
-            f = "CheckToolName"
-            A = H[x[1]]
-            f = A.CheckToolName
-            P = J
-            m = "God's Chalice"
-            f = f(A, "God's Chalice")
-            h = f
-            if f then
-              return __S[12112470]()
+            D = "PlayerGui"
+            f = J
+            E = H[x[2]]
+            L = E.PlayerGui
+            E = "Main"
+            o = L.Main
+            L = "TopHUDList"
+            N = o.TopHUDList
+            o = "RaidTimer"
+            O = N.RaidTimer
+            N = "Visible"
+            m = O.Visible
+            A = m
+            if m then
             else
-              D = "PlayerGui"
-              f = J
-              E = H[x[2]]
-              L = E.PlayerGui
-              E = "Main"
-              o = L.Main
-              L = "TopHUDList"
-              N = o.TopHUDList
-              o = "RaidTimer"
-              O = N.RaidTimer
-              N = "Visible"
-              m = O.Visible
-              A = m
-              if m then
-                return __S[7788575]()
-              else
-                N = "IslandRaiding"
-                m = H[x[2]]
-                O = "GetAttribute"
-                O = m.GetAttribute
-                O = m:GetAttribute("IslandRaiding")
-                A = O
-                return __S[7788575]()
-              end
+              N = "IslandRaiding"
+              m = H[x[2]]
+              O = "GetAttribute"
+              O = m.GetAttribute
+              O = m:GetAttribute("IslandRaiding")
+              A = O
             end
+            J = f
+            h = A
           end
+          J = P
+          U = h
         end
+        J = R
+        Y = U
       end
+      M = Y
+      J = S
     end
-  end
-
-  __S[7788575] = function()
-    J = f
-    h = A
-    return __S[12112470]()
-  end
-
-  __S[12112470] = function()
-    J = P
-    U = h
-    return __S[8779463]()
-  end
-
-  __S[8779463] = function()
-    J = R
-    Y = U
-    return __S[8090974]()
-  end
-
-  __S[8090974] = function()
-    M = Y
-    J = S
-    return __S[14341699]()
-  end
-
-  __S[14341699] = function()
     V = M
     J = C
-    return __S[3084984]()
   end
-
-  __S[3084984] = function()
-    if V then
-      J = true
-      V = { true }
-      return K(V)
-    else
-      J = false
-      V = { false }
-      return K(V)
-    end
+  if V then
+    J = true
+    V = { true }
+    return K(V)
+  else
+    J = false
+    V = { false }
+    return K(V)
   end
-
-  return __S[9305606]()
 end
 PROTO[7038023] = function(G, x, z)
   local O, P, S, m, V, R, U, A, E, Y, L, q, D, C, o, N, h, Z, M, f, B
@@ -90851,138 +86862,118 @@ PROTO[12329835] = function(G, x, z)
   local O, P, S, m, V, R, U, A, E, Y, L, q, D, C, o, N, h, M, f, B
   local J
   local __S = {}
-
-  __S[12329630] = function()
-    Y = "Level 4"
-    B = G[1]
-    C = "Level 3"
-    V = "Level 1"
-    M = "Level 2"
+  Y = "Level 4"
+  B = G[1]
+  C = "Level 3"
+  V = "Level 1"
+  M = "Level 2"
+  U = "Level 6"
+  S = "Level 5"
+  m = 30.2187
+  R = "Infinite"
+  f = -2256.9377
+  J = { "Level 1", "Level 2", "Level 3", "Level 4", "Level 5", "Level 6", "Infinite" }
+  V = "Level 1"
+  M = J
+  U = 30.0006
+  S = "CFrame"
+  Y = CFrame
+  P = -822.858
+  S = "new"
+  O = -2560.1201
+  C = Y.new
+  R = -682.309
+  S = -21998.375
+  Y = C((-21998.375), 30.0006, (-682.309))
+  R = "CFrame"
+  h = 30.0005
+  U = CFrame
+  C = "Level 2"
+  R = "new"
+  S = U.new
+  R = -26779.5215
+  D = 31
+  U = S((-26779.5215), 30.0005, (-822.858))
+  A = 30.0001
+  S = "Level 3"
+  P = "CFrame"
+  h = CFrame
+  P = "new"
+  E = -1244.8584
+  q = 37016.25
+  R = h.new
+  o = -2162.9902
+  P = -31171.957
+  h = R(P, 30.0001, f)
+  R = "Level 4"
+  f = "CFrame"
+  A = CFrame
+  f = "new"
+  P = A.new
+  f = -34054.6875
+  N = 30.0004
+  A = P(f, 30.2187, (-2560.1201))
+  O = "CFrame"
+  m = CFrame
+  P = "Level 5"
+  O = "new"
+  f = m.new
+  O = -38887.5547
+  m = f(O, 30.0004, o)
+  f = "Level 6"
+  L = 30.0003
+  o = "CFrame"
+  N = CFrame
+  o = "new"
+  O = N.new
+  o = -44541.7617
+  N = O(o, 30.0003, (-1244.8584))
+  E = "CFrame"
+  O = "Infinite"
+  L = CFrame
+  E = "new"
+  o = L.new
+  E = -10000000
+  L = o((-10000000), 31, 37016.25)
+  J = { ["Level 1"] = Y, ["Level 2"] = U, ["Level 3"] = h, ["Level 4"] = A, ["Level 5"] = m, ["Level 6"] = N, ["Infinite"] = L }
+  Y = "SeaLevelSelected"
+  C = J
+  V = H[x[1]]
+  S = "typeof"
+  J = V.SeaLevelSelected
+  V = typeof
+  Y = J
+  S = V(Y)
+  V = "number"
+  J = S == "number"
+  if J then
+    S = M[Y]
     U = "Level 6"
-    S = "Level 5"
-    m = 30.2187
-    R = "Infinite"
-    f = -2256.9377
-    J = { "Level 1", "Level 2", "Level 3", "Level 4", "Level 5", "Level 6", "Infinite" }
-    V = "Level 1"
-    M = J
-    U = 30.0006
-    S = "CFrame"
-    Y = CFrame
-    P = -822.858
-    S = "new"
-    O = -2560.1201
-    C = Y.new
-    R = -682.309
-    S = -21998.375
-    Y = C((-21998.375), 30.0006, (-682.309))
-    R = "CFrame"
-    h = 30.0005
-    U = CFrame
-    C = "Level 2"
-    R = "new"
-    S = U.new
-    R = -26779.5215
-    D = 31
-    U = S((-26779.5215), 30.0005, (-822.858))
-    A = 30.0001
-    S = "Level 3"
-    P = "CFrame"
-    h = CFrame
-    P = "new"
-    E = -1244.8584
-    q = 37016.25
-    R = h.new
-    o = -2162.9902
-    P = -31171.957
-    h = R(P, 30.0001, f)
-    R = "Level 4"
-    f = "CFrame"
-    A = CFrame
-    f = "new"
-    P = A.new
-    f = -34054.6875
-    N = 30.0004
-    A = P(f, 30.2187, (-2560.1201))
-    O = "CFrame"
-    m = CFrame
-    P = "Level 5"
-    O = "new"
-    f = m.new
-    O = -38887.5547
-    m = f(O, 30.0004, o)
-    f = "Level 6"
-    L = 30.0003
-    o = "CFrame"
-    N = CFrame
-    o = "new"
-    O = N.new
-    o = -44541.7617
-    N = O(o, 30.0003, (-1244.8584))
-    E = "CFrame"
-    O = "Infinite"
-    L = CFrame
-    E = "new"
-    o = L.new
-    E = -10000000
-    L = o((-10000000), 31, 37016.25)
-    J = { ["Level 1"] = Y, ["Level 2"] = U, ["Level 3"] = h, ["Level 4"] = A, ["Level 5"] = m, ["Level 6"] = N, ["Infinite"] = L }
-    Y = "SeaLevelSelected"
-    C = J
-    V = H[x[1]]
-    S = "typeof"
-    J = V.SeaLevelSelected
-    V = typeof
-    Y = J
-    S = V(Y)
-    V = "number"
-    J = S == "number"
-    if J then
-      S = M[Y]
-      U = "Level 6"
-      V = S or "Level 6"
-      Y = V
-      return __S[15772531]()
-    else
-      return __S[15772531]()
-    end
+    V = S or "Level 6"
+    Y = V
+  else
   end
-
-  __S[15772531] = function()
-    R = C[Y]
-    S = R
-    U = J
-    if R then
-      return __S[15094375]()
+  R = C[Y]
+  S = R
+  U = J
+  if R then
+  else
+    h = J
+    A = "Level 6"
+    P = C["Level 6"]
+    R = P
+    if P then
     else
-      h = J
-      A = "Level 6"
-      P = C["Level 6"]
+      A = "Level 1"
+      P = C["Level 1"]
       R = P
-      if P then
-        return __S[11710021]()
-      else
-        A = "Level 1"
-        P = C["Level 1"]
-        R = P
-        return __S[11710021]()
-      end
     end
-  end
-
-  __S[11710021] = function()
     J = h
     S = R
-    return __S[15094375]()
   end
-
-  __S[15094375] = function()
-    V = { S }
-    J = U
-    return K(V)
-  end
-
-  return __S[12329630]()
+  V = { S }
+  J = U
+  return K(V)
 end
 PROTO[10621199] = function(G, x, z)
   local O, P, S, m, V, R, U, A, E, Y, L, C, o, N, h, M, f, B
@@ -91520,44 +87511,29 @@ end
 PROTO[4634103] = function(G, x, z)
   local V, Y, C, M, B
   local __S = {}
-
-  __S[4633137] = function()
-    B = G[1]
-    V = B
-    if B then
-      Y = true
-      C = "ProximityPrompt"
-      M = "FindFirstChildWhichIsA"
-      M = B.FindFirstChildWhichIsA
-      M = B:FindFirstChildWhichIsA("ProximityPrompt", true)
-      V = M
-      return __S[13714090]()
-    else
-      return __S[13714090]()
-    end
+  B = G[1]
+  V = B
+  if B then
+    Y = true
+    C = "ProximityPrompt"
+    M = "FindFirstChildWhichIsA"
+    M = B.FindFirstChildWhichIsA
+    M = B:FindFirstChildWhichIsA("ProximityPrompt", true)
+    V = M
+  else
   end
-
-  __S[13714090] = function()
-    M = V
-    Y = nil
-    C = M ~= nil
+  M = V
+  Y = nil
+  C = M ~= nil
+  V = C
+  if C then
+    Y = "Enabled"
+    C = M.Enabled
     V = C
-    if C then
-      Y = "Enabled"
-      C = M.Enabled
-      V = C
-      return __S[8987141]()
-    else
-      return __S[8987141]()
-    end
+  else
   end
-
-  __S[8987141] = function()
-    V = { V }
-    return K(V)
-  end
-
-  return __S[4633137]()
+  V = { V }
+  return K(V)
 end
 PROTO[9498576] = function(G, x, z)
   local V, C, M, B
@@ -91576,173 +87552,122 @@ PROTO[11525187] = function(G, x, z)
   local P, S, V, R, U, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[11523679] = function()
+  h = "SelectPlayer"
+  M = J
+  R = H[x[1]]
+  U = R.SelectPlayer
+  R = "Nearest"
+  Y = J
+  S = U == "Nearest"
+  C = S
+  if S then
+  else
     h = "SelectPlayer"
-    M = J
     R = H[x[1]]
     U = R.SelectPlayer
-    R = "Nearest"
-    Y = J
-    S = U == "Nearest"
+    S = not U
     C = S
-    if S then
-      return __S[631835]()
-    else
-      h = "SelectPlayer"
-      R = H[x[1]]
-      U = R.SelectPlayer
-      S = not U
-      C = S
-      return __S[631835]()
-    end
   end
-
-  __S[631835] = function()
-    B = C
-    J = Y
-    if C then
-      C = H[x[2]]
-      Y = "GetNearestPlayer"
-      Y = C.GetNearestPlayer
-      Y = C:GetNearestPlayer()
-      B = Y
-      return __S[5652015]()
-    else
-      return __S[5652015]()
-    end
+  B = C
+  J = Y
+  if C then
+    C = H[x[2]]
+    Y = "GetNearestPlayer"
+    Y = C.GetNearestPlayer
+    Y = C:GetNearestPlayer()
+    B = Y
+  else
   end
-
-  __S[5652015] = function()
-    J = M
-    V = B
-    if B then
-      return __S[2056444]()
-    else
-      M = "FindFirstChild"
-      S = "SelectPlayer"
-      B = H[x[3]]
-      Y = H[x[1]]
-      C = Y.SelectPlayer
-      M = B.FindFirstChild
-      M = B:FindFirstChild(C)
-      V = M
-      return __S[2056444]()
-    end
-  end
-
-  __S[2056444] = function()
-    B = V
-    V = B
-    if B then
-      C = "Character"
-      M = B.Character
-      V = M
-      return __S[4369875]()
-    else
-      return __S[4369875]()
-    end
-  end
-
-  __S[4369875] = function()
-    M = V
+  J = M
+  V = B
+  if B then
+  else
+    M = "FindFirstChild"
+    S = "SelectPlayer"
+    B = H[x[3]]
+    Y = H[x[1]]
+    C = Y.SelectPlayer
+    M = B.FindFirstChild
+    M = B:FindFirstChild(C)
     V = M
-    if M then
-      Y = "Humanoid"
-      C = "FindFirstChildOfClass"
-      C = M.FindFirstChildOfClass
-      C = M:FindFirstChildOfClass("Humanoid")
-      V = C
-      return __S[15737887]()
-    else
-      return __S[15737887]()
-    end
   end
-
-  __S[15737887] = function()
-    C = V
+  B = V
+  V = B
+  if B then
+    C = "Character"
+    M = B.Character
     V = M
-    if M then
-      U = "FindFirstChild"
-      U = M.FindFirstChild
-      R = "Head"
-      U = M:FindFirstChild("Head")
-      Y = U
-      S = J
-      if U then
-        return __S[12469536]()
+  else
+  end
+  M = V
+  V = M
+  if M then
+    Y = "Humanoid"
+    C = "FindFirstChildOfClass"
+    C = M.FindFirstChildOfClass
+    C = M:FindFirstChildOfClass("Humanoid")
+    V = C
+  else
+  end
+  C = V
+  V = M
+  if M then
+    U = "FindFirstChild"
+    U = M.FindFirstChild
+    R = "Head"
+    U = M:FindFirstChild("Head")
+    Y = U
+    S = J
+    if U then
+    else
+      h = "FindFirstChild"
+      R = J
+      h = M.FindFirstChild
+      P = "HumanoidRootPart"
+      h = h(M, "HumanoidRootPart")
+      U = h
+      if h then
       else
-        h = "FindFirstChild"
-        R = J
-        h = M.FindFirstChild
-        P = "HumanoidRootPart"
-        h = h(M, "HumanoidRootPart")
+        P = "PrimaryPart"
+        h = M.PrimaryPart
         U = h
-        if h then
-          return __S[2491116]()
-        else
-          P = "PrimaryPart"
-          h = M.PrimaryPart
-          U = h
-          return __S[2491116]()
-        end
       end
-    else
-      return __S[14285770]()
+      J = R
+      Y = U
     end
-  end
-
-  __S[14285770] = function()
-    Y = V
     V = Y
-    if Y then
-      S = C
-      U = J
-      if C then
-        P = "Health"
-        h = C.Health
-        P = 0
-        R = h > 0
-        S = R
-        return __S[153913]()
-      else
-        return __S[153913]()
-      end
-    else
-      return __S[2741679]()
-    end
+    J = S
+  else
   end
-
-  __S[2741679] = function()
-    if V then
+  Y = V
+  V = Y
+  if Y then
+    S = C
+    U = J
+    if C then
+      P = "Health"
+      h = C.Health
+      P = 0
+      R = h > 0
+      S = R
+    else
+    end
+    V = S
+    J = U
+  else
+  end
+  if V then
+    U = H[x[4]]
+    R = "CurrentCamera"
+    S = U.CurrentCamera
+    V = S
+    if S then
+    else
       U = H[x[4]]
-      R = "CurrentCamera"
-      S = U.CurrentCamera
+      R = "Camera"
+      S = U.Camera
       V = S
-      if S then
-        return __S[14588267]()
-      else
-        U = H[x[4]]
-        R = "Camera"
-        S = U.Camera
-        V = S
-        return __S[14588267]()
-      end
-    else
-      return __S[3677342]()
     end
-  end
-
-  __S[3677342] = function()
-    V = {}
-    M = nil
-    B = nil
-    Y = nil
-    C = nil
-    return K(V)
-  end
-
-  __S[14588267] = function()
     S = V
     if S then
       R = "CFrame"
@@ -91758,36 +87683,17 @@ PROTO[11525187] = function(G, x, z)
       h = Y.Position
       U = V(R, h)
       S.CFrame = U
-      return __S[10681004]()
     else
-      return __S[10681004]()
     end
-  end
-
-  __S[10681004] = function()
     S = nil
-    return __S[3677342]()
+  else
   end
-
-  __S[153913] = function()
-    V = S
-    J = U
-    return __S[2741679]()
-  end
-
-  __S[2491116] = function()
-    J = R
-    Y = U
-    return __S[12469536]()
-  end
-
-  __S[12469536] = function()
-    V = Y
-    J = S
-    return __S[14285770]()
-  end
-
-  return __S[11523679]()
+  V = {}
+  M = nil
+  B = nil
+  Y = nil
+  C = nil
+  return K(V)
 end
 PROTO[15343064] = function(G, x, z)
   local V, B
@@ -92105,125 +88011,87 @@ PROTO[5517010] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[5516286] = function()
+  C = "MapStash"
+  M = "FindFirstChild"
+  B = H[x[1]]
+  M = B.FindFirstChild
+  M = B:FindFirstChild("MapStash")
+  V = M
+  if M then
+    M = H[x[1]]
     C = "MapStash"
+    B = M.MapStash
+    C = "Temple of Time"
     M = "FindFirstChild"
-    B = H[x[1]]
     M = B.FindFirstChild
-    M = B:FindFirstChild("MapStash")
+    M = B:FindFirstChild("Temple of Time")
     V = M
-    if M then
-      M = H[x[1]]
-      C = "MapStash"
-      B = M.MapStash
-      C = "Temple of Time"
-      M = "FindFirstChild"
-      M = B.FindFirstChild
-      M = B:FindFirstChild("Temple of Time")
-      V = M
-      return __S[4116009]()
-    else
-      return __S[4116009]()
-    end
+  else
   end
-
-  __S[4116009] = function()
-    if V then
-      M = "MapStash"
-      C = "Map"
-      B = H[x[1]]
-      V = B.MapStash
-      B = "Temple of Time"
-      J = V["Temple of Time"]
-      B = H[x[2]]
-      V = "Parent"
-      M = "FindFirstChild"
-      M = B.FindFirstChild
-      M = B:FindFirstChild("Map")
-      J.Parent = M
-      return __S[6291366]()
-    else
-      return __S[6291366]()
-    end
+  if V then
+    M = "MapStash"
+    C = "Map"
+    B = H[x[1]]
+    V = B.MapStash
+    B = "Temple of Time"
+    J = V["Temple of Time"]
+    B = H[x[2]]
+    V = "Parent"
+    M = "FindFirstChild"
+    M = B.FindFirstChild
+    M = B:FindFirstChild("Map")
+    J.Parent = M
+  else
   end
-
-  __S[6291366] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[5516286]()
+  V = {}
+  return K(V)
 end
 PROTO[434980] = function(G, x, z)
   local S, V, R, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[434940] = function()
-    Y = "Modules"
-    V = "require"
-    J = require
-    C = H[x[1]]
-    M = C.Modules
-    C = "Net"
-    Y = "GetMomentProgress"
-    B = M.Net
-    V = J(B)
-    B = V
-    C = "Type"
-    V = "RequestBonusMomentReplication"
-    J = "RemoteFunction"
-    J = B.RemoteFunction
-    J = B:RemoteFunction("RequestBonusMomentReplication")
-    M = J
-    J = "InvokeServer"
-    V = { ["Type"] = "GetMomentProgress" }
-    J = M.InvokeServer
-    J = M:InvokeServer(V)
-    C = J
-    V = C
-    if C then
-      S = "Data"
-      Y = C.Data
-      V = Y
-      return __S[2858014]()
-    else
-      return __S[2858014]()
-    end
+  Y = "Modules"
+  V = "require"
+  J = require
+  C = H[x[1]]
+  M = C.Modules
+  C = "Net"
+  Y = "GetMomentProgress"
+  B = M.Net
+  V = J(B)
+  B = V
+  C = "Type"
+  V = "RequestBonusMomentReplication"
+  J = "RemoteFunction"
+  J = B.RemoteFunction
+  J = B:RemoteFunction("RequestBonusMomentReplication")
+  M = J
+  J = "InvokeServer"
+  V = { ["Type"] = "GetMomentProgress" }
+  J = M.InvokeServer
+  J = M:InvokeServer(V)
+  C = J
+  V = C
+  if C then
+    S = "Data"
+    Y = C.Data
+    V = Y
+  else
   end
-
-  __S[2858014] = function()
-    if V then
-      V = "Data"
-      J = C.Data
-      Y = J
-      H[x[2]] = J
-      S = H[x[3]]
+  if V then
+    V = "Data"
+    J = C.Data
+    Y = J
+    H[x[2]] = J
+    S = H[x[3]]
+    V = S
+    if S then
+      U = H[x[3]]
+      R = "UpdateSecretTracker"
+      S = U.UpdateSecretTracker
       V = S
-      if S then
-        U = H[x[3]]
-        R = "UpdateSecretTracker"
-        S = U.UpdateSecretTracker
-        V = S
-        return __S[5045891]()
-      else
-        return __S[5045891]()
-      end
     else
-      return __S[16282474]()
     end
-  end
-
-  __S[16282474] = function()
-    C = nil
-    B = nil
-    V = {}
-    M = nil
-    return K(V)
-  end
-
-  __S[5045891] = function()
     J = Y
     if V then
       S = "UpdateSecretTracker"
@@ -92231,17 +88099,15 @@ PROTO[434980] = function(G, x, z)
       V = Y.UpdateSecretTracker
       S = H[x[2]]
       Y = V(S)
-      return __S[15666997]()
     else
-      return __S[15666997]()
     end
+  else
   end
-
-  __S[15666997] = function()
-    return __S[16282474]()
-  end
-
-  return __S[434940]()
+  C = nil
+  B = nil
+  V = {}
+  M = nil
+  return K(V)
 end
 PROTO[16488763] = function(G, x, z)
   local V
@@ -92253,55 +88119,45 @@ PROTO[15419227] = function(G, x, z)
   local P, S, V, R, d, U, Y, C, h, M, B
   local J
   local __S = {}
-
-  __S[15418775] = function()
-    M = "Health"
-    J = H[x[1]]
-    B = H[x[2]]
-    V = J(B)
-    B = V
-    V = "FindFirstChild"
-    J = H[x[3]]
-    V = J.FindFirstChild
-    V = J:FindFirstChild("Health")
-    Y = J
-    M = V
-    C = M
-    if M then
-      R = "string"
-      U = string
-      P = "Value"
-      R = "format"
-      S = U.format
-      R = " [%d HP]"
-      h = M.Value
-      U = S(" [%d HP]", h)
-      C = U
-      return __S[9799714]()
-    else
-      return __S[9799714]()
-    end
+  M = "Health"
+  J = H[x[1]]
+  B = H[x[2]]
+  V = J(B)
+  B = V
+  V = "FindFirstChild"
+  J = H[x[3]]
+  V = J.FindFirstChild
+  V = J:FindFirstChild("Health")
+  Y = J
+  M = V
+  C = M
+  if M then
+    R = "string"
+    U = string
+    P = "Value"
+    R = "format"
+    S = U.format
+    R = " [%d HP]"
+    h = M.Value
+    U = S(" [%d HP]", h)
+    C = U
+  else
   end
-
-  __S[9799714] = function()
-    S = "string"
-    J = Y
-    Y = ""
-    V = C or ""
-    h = "Name"
-    Y = string
-    C = V
-    S = "format"
-    V = Y.format
-    S = "My Boat (%s)%s\n%d studs away"
-    R = H[x[3]]
-    U = R.Name
-    Y = { V("My Boat (%s)%s\n%d studs away", U, C, B) }
-    V = { K(Y) }
-    return K(V)
-  end
-
-  return __S[15418775]()
+  S = "string"
+  J = Y
+  Y = ""
+  V = C or ""
+  h = "Name"
+  Y = string
+  C = V
+  S = "format"
+  V = Y.format
+  S = "My Boat (%s)%s\n%d studs away"
+  R = H[x[3]]
+  U = R.Name
+  Y = { V("My Boat (%s)%s\n%d studs away", U, C, B) }
+  V = { K(Y) }
+  return K(V)
 end
 PROTO[2409845] = function(G, x, z)
   local V, B
@@ -92487,74 +88343,49 @@ PROTO[9107681] = function(G, x, z)
   local V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[9107548] = function()
+  M = H[x[1]]
+  C = "CurrentCamera"
+  B = M.CurrentCamera
+  V = B
+  if B then
+  else
     M = H[x[1]]
-    C = "CurrentCamera"
-    B = M.CurrentCamera
+    C = "Camera"
+    B = M.Camera
     V = B
-    if B then
-      return __S[15081102]()
-    else
-      M = H[x[1]]
-      C = "Camera"
-      B = M.Camera
-      V = B
-      return __S[15081102]()
-    end
   end
-
-  __S[15081102] = function()
-    C = H[x[2]]
-    B = V
+  C = H[x[2]]
+  B = V
+  Y = "Character"
+  M = C.Character
+  V = M
+  if M then
     Y = "Character"
+    C = H[x[2]]
     M = C.Character
+    C = "FindFirstChildOfClass"
+    Y = "Humanoid"
+    C = M.FindFirstChildOfClass
+    C = M:FindFirstChildOfClass("Humanoid")
+    V = C
+  else
+  end
+  M = V
+  V = B
+  if B then
     V = M
-    if M then
-      Y = "Character"
-      C = H[x[2]]
-      M = C.Character
-      C = "FindFirstChildOfClass"
-      Y = "Humanoid"
-      C = M.FindFirstChildOfClass
-      C = M:FindFirstChildOfClass("Humanoid")
-      V = C
-      return __S[13500610]()
-    else
-      return __S[13500610]()
-    end
+  else
   end
-
-  __S[13500610] = function()
-    M = V
-    V = B
-    if B then
-      V = M
-      return __S[4689480]()
-    else
-      return __S[4689480]()
-    end
+  if V then
+    V = M
+    J = "CameraSubject"
+    B.CameraSubject = V
+  else
   end
-
-  __S[4689480] = function()
-    if V then
-      V = M
-      J = "CameraSubject"
-      B.CameraSubject = V
-      return __S[7553611]()
-    else
-      return __S[7553611]()
-    end
-  end
-
-  __S[7553611] = function()
-    B = nil
-    V = {}
-    M = nil
-    return K(V)
-  end
-
-  return __S[9107548]()
+  B = nil
+  V = {}
+  M = nil
+  return K(V)
 end
 PROTO[3825639] = function(G, x, z)
   local V, C, M, B
@@ -92587,147 +88418,105 @@ PROTO[8608539] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, L, C, o, N, h, M, f, B
   local J
   local __S = {}
-
-  __S[8608396] = function()
-    B = G[1]
+  B = G[1]
+  M = J
+  V = B
+  if B then
+    U = "Parent"
+    S = B.Parent
+    Y = J
+    C = S
+    if S then
+      R = H[x[1]]
+      U = R[B]
+      S = not U
+      C = S
+    else
+    end
+    V = C
+    J = Y
+  else
+  end
+  J = M
+  J = not V
+  if J then
+    V = {}
+    return K(V)
+  else
+    V = "Name"
+    Y = "Dapper Jack"
+    J = B.Name
     M = J
-    V = B
-    if B then
-      U = "Parent"
-      S = B.Parent
+    C = M == "Dapper Jack"
+    V = C
+    if C then
+    else
       Y = J
+      S = "find"
+      S = M.find
+      U = "Dapper Jack"
+      S = M:find("Dapper Jack")
       C = S
       if S then
-        R = H[x[1]]
-        U = R[B]
-        S = not U
-        C = S
-        return __S[7746324]()
       else
-        return __S[7746324]()
-      end
-    else
-      return __S[137971]()
-    end
-  end
-
-  __S[137971] = function()
-    J = M
-    J = not V
-    if J then
-      V = {}
-      return K(V)
-    else
-      V = "Name"
-      Y = "Dapper Jack"
-      J = B.Name
-      M = J
-      C = M == "Dapper Jack"
-      V = C
-      if C then
-        return __S[5764853]()
-      else
-        Y = J
-        S = "find"
-        S = M.find
-        U = "Dapper Jack"
-        S = M:find("Dapper Jack")
-        C = S
-        if S then
-          return __S[1759166]()
+        h = "Jack o' Lantern"
+        U = J
+        R = M == "Jack o' Lantern"
+        S = R
+        if R then
         else
-          h = "Jack o' Lantern"
-          U = J
-          R = M == "Jack o' Lantern"
-          S = R
-          if R then
-            return __S[12103436]()
+          A = "Jack o"
+          h = J
+          P = "find"
+          P = M.find
+          P = M:find("Jack o")
+          R = P
+          if P then
           else
-            A = "Jack o"
-            h = J
-            P = "find"
-            P = M.find
-            P = M:find("Jack o")
-            R = P
-            if P then
-              return __S[4667448]()
+            m = "Unbound Werewolf"
+            f = M == "Unbound Werewolf"
+            A = J
+            P = f
+            if f then
             else
-              m = "Unbound Werewolf"
-              f = M == "Unbound Werewolf"
-              A = J
-              P = f
-              if f then
-                return __S[3484931]()
+              m = J
+              O = "find"
+              O = M.find
+              N = "Werewolf"
+              O = M:find("Werewolf")
+              f = O
+              if O then
               else
-                m = J
-                O = "find"
-                O = M.find
-                N = "Werewolf"
-                O = M:find("Werewolf")
-                f = O
-                if O then
-                  return __S[10151935]()
+                L = "Hellfire Gas"
+                o = M == "Hellfire Gas"
+                N = J
+                O = o
+                if o then
                 else
+                  o = "find"
                   L = "Hellfire Gas"
-                  o = M == "Hellfire Gas"
-                  N = J
+                  o = M.find
+                  o = o(M, "Hellfire Gas")
                   O = o
-                  if o then
-                    return __S[16562415]()
-                  else
-                    o = "find"
-                    L = "Hellfire Gas"
-                    o = M.find
-                    o = o(M, "Hellfire Gas")
-                    O = o
-                    return __S[16562415]()
-                  end
                 end
+                J = N
+                f = O
               end
+              P = f
+              J = m
             end
+            J = A
+            R = P
           end
+          S = R
+          J = h
         end
+        J = U
+        C = S
       end
+      J = Y
+      V = C
     end
-  end
-
-  __S[16562415] = function()
-    J = N
-    f = O
-    return __S[10151935]()
-  end
-
-  __S[10151935] = function()
-    P = f
-    J = m
-    return __S[3484931]()
-  end
-
-  __S[3484931] = function()
-    J = A
-    R = P
-    return __S[4667448]()
-  end
-
-  __S[4667448] = function()
-    S = R
-    J = h
-    return __S[12103436]()
-  end
-
-  __S[12103436] = function()
-    J = U
-    C = S
-    return __S[1759166]()
-  end
-
-  __S[1759166] = function()
-    J = Y
-    V = C
-    return __S[5764853]()
-  end
-
-  __S[5764853] = function()
     if V then
       C = "table"
       J = H[x[1]]
@@ -92738,26 +88527,13 @@ PROTO[8608539] = function(G, x, z)
       J = V.insert
       C = H[x[2]]
       V = J(C, B)
-      return __S[1138575]()
     else
-      return __S[1138575]()
     end
-  end
-
-  __S[1138575] = function()
     B = nil
     M = nil
     V = {}
     return K(V)
   end
-
-  __S[7746324] = function()
-    V = C
-    J = Y
-    return __S[137971]()
-  end
-
-  return __S[8608396]()
 end
 PROTO[1042772] = function(G, x, z)
   local O, P, S, m, V, R, U, A, Y, C, h, M, f, B
@@ -93520,33 +89296,23 @@ PROTO[11103778] = function(G, x, z)
   local V, M, B
   local J
   local __S = {}
-
-  __S[11103489] = function()
-    B = "_StatusServer"
+  B = "_StatusServer"
+  V = H[x[1]]
+  J = V._StatusServer
+  V = J()
+  B = V
+  if B then
     V = H[x[1]]
-    J = V._StatusServer
-    V = J()
-    B = V
-    if B then
-      V = H[x[1]]
-      M = "_ServerInfo"
-      J = V._ServerInfo
-      V = "RefreshDesc"
-      V = J.RefreshDesc
-      V = J:RefreshDesc(B)
-      return __S[16144205]()
-    else
-      return __S[16144205]()
-    end
+    M = "_ServerInfo"
+    J = V._ServerInfo
+    V = "RefreshDesc"
+    V = J.RefreshDesc
+    V = J:RefreshDesc(B)
+  else
   end
-
-  __S[16144205] = function()
-    B = nil
-    V = {}
-    return K(V)
-  end
-
-  return __S[11103489]()
+  B = nil
+  V = {}
+  return K(V)
 end
 PROTO[14863921] = function(G, x, z)
   local V, C, M, B
@@ -93566,113 +89332,83 @@ PROTO[10001766] = function(G, x, z)
   local S, V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[10001577] = function()
-    M = "global"
-    B = G[1]
-    V = H[x[1]]
-    J = V.global
-    if J then
-      J = H[x[2]]
-      M = B
-      V = H[x[3]]
-      J[V] = M
-      return __S[141968]()
-    else
-      return __S[141968]()
-    end
-  end
-
-  __S[141968] = function()
+  M = "global"
+  B = G[1]
+  V = H[x[1]]
+  J = V.global
+  if J then
     J = H[x[2]]
-    S = "callback"
-    V = H[x[3]]
     M = B
+    V = H[x[3]]
     J[V] = M
-    M = "type"
-    V = type
-    Y = H[x[1]]
-    C = Y.callback
-    M = V(C)
-    V = "function"
-    J = M == "function"
-    if J then
-      M = "callback"
-      V = H[x[1]]
-      J = V.callback
-      V = J(B)
-      return __S[8734763]()
-    else
-      return __S[8734763]()
-    end
+  else
   end
-
-  __S[8734763] = function()
-    B = nil
-    V = {}
-    return K(V)
+  J = H[x[2]]
+  S = "callback"
+  V = H[x[3]]
+  M = B
+  J[V] = M
+  M = "type"
+  V = type
+  Y = H[x[1]]
+  C = Y.callback
+  M = V(C)
+  V = "function"
+  J = M == "function"
+  if J then
+    M = "callback"
+    V = H[x[1]]
+    J = V.callback
+    V = J(B)
+  else
   end
-
-  return __S[10001577]()
+  B = nil
+  V = {}
+  return K(V)
 end
 PROTO[2042570] = function(G, x, z)
   local S, V, R, U, Y, C, M, B
   local J
   local __S = {}
-
-  __S[2042296] = function()
-    C = H[x[1]]
-    B = G[1]
-    Y = C(B)
-    M = G[2]
+  C = H[x[1]]
+  B = G[1]
+  Y = C(B)
+  M = G[2]
+  V = Y
+  if Y then
+  else
+    Y = "GetPivot"
+    Y = B.GetPivot
+    Y = B:GetPivot()
+    S = "Position"
+    C = Y.Position
+    V = C
+  end
+  Y = H[x[1]]
+  C = V
+  S = Y(M)
+  V = S
+  if S then
+  else
+    U = "Position"
+    S = "GetPivot"
+    S = M.GetPivot
+    S = M:GetPivot()
+    Y = S.Position
     V = Y
-    if Y then
-      return __S[15085767]()
-    else
-      Y = "GetPivot"
-      Y = B.GetPivot
-      Y = B:GetPivot()
-      S = "Position"
-      C = Y.Position
-      V = C
-      return __S[15085767]()
-    end
   end
-
-  __S[15085767] = function()
-    Y = H[x[1]]
-    C = V
-    S = Y(M)
-    V = S
-    if S then
-      return __S[10686465]()
-    else
-      U = "Position"
-      S = "GetPivot"
-      S = M.GetPivot
-      S = M:GetPivot()
-      Y = S.Position
-      V = Y
-      return __S[10686465]()
-    end
-  end
-
-  __S[10686465] = function()
-    U = H[x[2]]
-    S = C - U
-    Y = V
-    U = "Magnitude"
-    V = S.Magnitude
-    R = H[x[2]]
-    U = Y - R
-    R = "Magnitude"
-    S = U.Magnitude
-    J = V < S
-    V = { J }
-    return K(V)
-  end
-
-  return __S[2042296]()
+  U = H[x[2]]
+  S = C - U
+  Y = V
+  U = "Magnitude"
+  V = S.Magnitude
+  R = H[x[2]]
+  U = Y - R
+  R = "Magnitude"
+  S = U.Magnitude
+  J = V < S
+  V = { J }
+  return K(V)
 end
 PROTO[1791728] = function(G, x, z)
   local V, C, M, B
@@ -93708,53 +89444,40 @@ PROTO[7612350] = function(G, x, z)
   local O, P, S, m, V, R, u, p, d, U, A, E, Y, W, L, q, D, C, o, N, h, Z, M, f, B
   local J
   local __S = {}
-
-  __S[7612309] = function()
-    V = H[x[1]]
-    B = "Character"
-    J = V.Character
-    B = J
-    V = B
+  V = H[x[1]]
+  B = "Character"
+  J = V.Character
+  B = J
+  V = B
+  M = J
+  if B then
+    Y = "Parent"
+    C = B.Parent
+    V = C
+  else
+  end
+  J = M
+  J = not V
+  if J then
+    J = nil
+    V = { nil }
+    return K(V)
+  else
+    V = "Humanoid"
+    J = "FindFirstChildOfClass"
+    J = B.FindFirstChildOfClass
+    J = B:FindFirstChildOfClass("Humanoid")
     M = J
-    if B then
-      Y = "Parent"
-      C = B.Parent
-      V = C
-      return __S[6466768]()
+    C = not M
+    V = C
+    if C then
     else
-      return __S[6466768]()
-    end
-  end
-
-  __S[6466768] = function()
-    J = M
-    J = not V
-    if J then
-      J = nil
-      V = { nil }
-      return K(V)
-    else
-      V = "Humanoid"
-      J = "FindFirstChildOfClass"
-      J = B.FindFirstChildOfClass
-      J = B:FindFirstChildOfClass("Humanoid")
-      M = J
-      C = not M
+      S = "Health"
+      Y = M.Health
+      S = 0
+      C = Y <= 0
       V = C
-      if C then
-        return __S[7421790]()
-      else
-        S = "Health"
-        Y = M.Health
-        S = 0
-        C = Y <= 0
-        V = C
-        return __S[7421790]()
-      end
     end
-  end
-
-  __S[7421790] = function()
     if V then
       J = nil
       V = { nil }
@@ -93804,283 +89527,226 @@ PROTO[7612350] = function(G, x, z)
         A = 0
         P = h(0, 255, 140)
         U = P
-        return __S[16099736]()
       else
-        return __S[16099736]()
       end
-    end
-  end
-
-  __S[16099736] = function()
-    J = R
-    V = U
-    if U then
-      return __S[15828709]()
-    else
-      A = 100
-      h = "Color3"
-      R = Color3
-      h = "fromRGB"
-      U = R.fromRGB
-      h = 50
-      P = 255
-      R = U(50, 255, 100)
-      V = R
-      return __S[15828709]()
-    end
-  end
-
-  __S[15828709] = function()
-    U = V
-    R = "string"
-    V = string
-    R = "format"
-    J = V.format
-    R = "%d/%d HP"
-    V = J("%d/%d HP", C, Y)
-    J = 100
-    R = V
-    h = 100
-    V = 100
-    J = "FindFirstChild"
-    P = 100
-    V = "Energy"
-    J = B.FindFirstChild
-    J = B:FindFirstChild("Energy")
-    A = J
-    V = A
-    if A then
-      O = "Value"
-      m = A.Value
-      O = nil
-      f = m ~= nil
-      V = f
-      return __S[14119392]()
-    else
-      return __S[14119392]()
-    end
-  end
-
-  __S[14119392] = function()
-    if V then
-      f = "math"
-      V = math
-      L = "Value"
-      N = "tonumber"
-      f = "floor"
-      J = V.floor
-      O = tonumber
-      o = A.Value
-      N = O(o)
-      m = J
-      O = 0
-      f = N or 0
-      V = J(f)
-      h = V
-      O = "math"
-      L = "tonumber"
-      N = J
-      D = "MaxValue"
-      m = math
-      O = "max"
-      f = m.max
-      o = tonumber
-      N = 1
-      E = A.MaxValue
-      L = o(E)
-      o = 100
-      O = L or 100
-      m = f(O, 1)
-      P = m
-      return __S[2129190]()
-    else
-      O = "FindFirstChild"
-      f = H[x[1]]
-      O = f.FindFirstChild
-      N = "Data"
-      O = f:FindFirstChild("Data")
-      N = J
-      f = O
-      if O then
-        L = J
-        E = "FindFirstChild"
-        E = O.FindFirstChild
-        D = "Stats"
-        E = O:FindFirstChild("Stats")
-        o = E
-        if E then
-          W = "Stats"
-          q = O.Stats
-          W = "FindFirstChild"
-          W = q.FindFirstChild
-          u = "Melee"
-          W = q:FindFirstChild("Melee")
-          D = J
-          E = W
-          if W then
-            u = "Stats"
-            W = O.Stats
-            u = "Melee"
-            q = W.Melee
-            u = "Level"
+      J = R
+      V = U
+      if U then
+      else
+        A = 100
+        h = "Color3"
+        R = Color3
+        h = "fromRGB"
+        U = R.fromRGB
+        h = 50
+        P = 255
+        R = U(50, 255, 100)
+        V = R
+      end
+      U = V
+      R = "string"
+      V = string
+      R = "format"
+      J = V.format
+      R = "%d/%d HP"
+      V = J("%d/%d HP", C, Y)
+      J = 100
+      R = V
+      h = 100
+      V = 100
+      J = "FindFirstChild"
+      P = 100
+      V = "Energy"
+      J = B.FindFirstChild
+      J = B:FindFirstChild("Energy")
+      A = J
+      V = A
+      if A then
+        O = "Value"
+        m = A.Value
+        O = nil
+        f = m ~= nil
+        V = f
+      else
+      end
+      if V then
+        f = "math"
+        V = math
+        L = "Value"
+        N = "tonumber"
+        f = "floor"
+        J = V.floor
+        O = tonumber
+        o = A.Value
+        N = O(o)
+        m = J
+        O = 0
+        f = N or 0
+        V = J(f)
+        h = V
+        O = "math"
+        L = "tonumber"
+        N = J
+        D = "MaxValue"
+        m = math
+        O = "max"
+        f = m.max
+        o = tonumber
+        N = 1
+        E = A.MaxValue
+        L = o(E)
+        o = 100
+        O = L or 100
+        m = f(O, 1)
+        P = m
+      else
+        O = "FindFirstChild"
+        f = H[x[1]]
+        O = f.FindFirstChild
+        N = "Data"
+        O = f:FindFirstChild("Data")
+        N = J
+        f = O
+        if O then
+          L = J
+          E = "FindFirstChild"
+          E = O.FindFirstChild
+          D = "Stats"
+          E = O:FindFirstChild("Stats")
+          o = E
+          if E then
+            W = "Stats"
+            q = O.Stats
             W = "FindFirstChild"
             W = q.FindFirstChild
-            W = q:FindFirstChild("Level")
+            u = "Melee"
+            W = q:FindFirstChild("Melee")
+            D = J
             E = W
-            return __S[3865348]()
+            if W then
+              u = "Stats"
+              W = O.Stats
+              u = "Melee"
+              q = W.Melee
+              u = "Level"
+              W = "FindFirstChild"
+              W = q.FindFirstChild
+              W = q:FindFirstChild("Level")
+              E = W
+            else
+            end
+            o = E
+            J = D
           else
-            return __S[3865348]()
           end
+          J = L
+          f = o
         else
-          return __S[14279616]()
         end
-      else
-        return __S[12260708]()
+        J = N
+        if f then
+          E = J
+          q = "tonumber"
+          D = tonumber
+          N = 100
+          Z = "Stats"
+          p = O.Stats
+          Z = "Melee"
+          d = p.Melee
+          p = "Level"
+          u = d.Level
+          E = 5
+          d = "Value"
+          W = u.Value
+          q = D(W)
+          D = 1
+          L = q or 1
+          o = L * 5
+          f = 100 + o
+          P = f
+          N = P
+          h = N
+        else
+        end
+        O = nil
       end
-    end
-  end
-
-  __S[12260708] = function()
-    J = N
-    if f then
-      E = J
-      q = "tonumber"
-      D = tonumber
-      N = 100
-      Z = "Stats"
-      p = O.Stats
-      Z = "Melee"
-      d = p.Melee
-      p = "Level"
-      u = d.Level
-      E = 5
-      d = "Value"
-      W = u.Value
-      q = D(W)
+      L = "math"
+      E = 0
+      o = math
       D = 1
-      L = q or 1
-      o = L * 5
-      f = 100 + o
-      P = f
-      N = P
-      h = N
-      return __S[8536796]()
-    else
-      return __S[8536796]()
+      L = "clamp"
+      O = o.clamp
+      L = h / P
+      o = O(L, 0, 1)
+      E = "Color3"
+      L = Color3
+      E = "fromRGB"
+      O = L.fromRGB
+      E = 70
+      D = 180
+      q = 255
+      L = O(70, 180, 255)
+      D = "string"
+      E = string
+      D = "format"
+      O = E.format
+      D = "%d/%d EN"
+      E = O("%d/%d EN", h, P)
+      V = { S, U, R, o, L, E }
+      return K(V)
     end
   end
-
-  __S[8536796] = function()
-    O = nil
-    return __S[2129190]()
-  end
-
-  __S[2129190] = function()
-    L = "math"
-    E = 0
-    o = math
-    D = 1
-    L = "clamp"
-    O = o.clamp
-    L = h / P
-    o = O(L, 0, 1)
-    E = "Color3"
-    L = Color3
-    E = "fromRGB"
-    O = L.fromRGB
-    E = 70
-    D = 180
-    q = 255
-    L = O(70, 180, 255)
-    D = "string"
-    E = string
-    D = "format"
-    O = E.format
-    D = "%d/%d EN"
-    E = O("%d/%d EN", h, P)
-    V = { S, U, R, o, L, E }
-    return K(V)
-  end
-
-  __S[14279616] = function()
-    J = L
-    f = o
-    return __S[12260708]()
-  end
-
-  __S[3865348] = function()
-    o = E
-    J = D
-    return __S[14279616]()
-  end
-
-  return __S[7612309]()
 end
 PROTO[9015992] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[9015270] = function()
-    B = G[1]
-    M = G[2]
-    V = nil
-    J = M == nil
-    if J then
-      J = nil
-      V = { nil }
-      return K(V)
-    else
-      J = H[x[1]]
-      V = J(M)
-      C = V
-      V = "rawset"
-      J = rawset
-      V = J(B, M, C)
-      V = { C }
-      return K(V)
-    end
+  B = G[1]
+  M = G[2]
+  V = nil
+  J = M == nil
+  if J then
+    J = nil
+    V = { nil }
+    return K(V)
+  else
+    J = H[x[1]]
+    V = J(M)
+    C = V
+    V = "rawset"
+    J = rawset
+    V = J(B, M, C)
+    V = { C }
+    return K(V)
   end
-
-  return __S[9015270]()
 end
 PROTO[127955] = function(G, x, z)
   local V, C, M, B
   local J
   local __S = {}
-
-  __S[125478] = function()
+  B = H[x[1]]
+  V = B
+  if B then
+    C = "RequestNextRaidHint"
+    M = "RemoteFunction"
     B = H[x[1]]
-    V = B
-    if B then
-      C = "RequestNextRaidHint"
-      M = "RemoteFunction"
-      B = H[x[1]]
-      M = B.RemoteFunction
-      M = B:RemoteFunction("RequestNextRaidHint")
-      V = M
-      return __S[1225808]()
-    else
-      return __S[1225808]()
-    end
+    M = B.RemoteFunction
+    M = B:RemoteFunction("RequestNextRaidHint")
+    V = M
+  else
   end
-
-  __S[1225808] = function()
-    B = V
-    if B then
-      V = "InvokeServer"
-      V = B.InvokeServer
-      J = { V(B) }
-      V = { K(J) }
-      return K(V)
-    else
-      B = nil
-      V = {}
-      return K(V)
-    end
+  B = V
+  if B then
+    V = "InvokeServer"
+    V = B.InvokeServer
+    J = { V(B) }
+    V = { K(J) }
+    return K(V)
+  else
+    B = nil
+    V = {}
+    return K(V)
   end
-
-  return __S[125478]()
 end
 PROTO[3437195] = function(G, x, z)
   local V, M, B
@@ -94099,67 +89765,42 @@ PROTO[15819238] = function(G, x, z)
   local V, M, B
   local J
   local __S = {}
-
-  __S[15818556] = function()
+  V = "collectgarbage"
+  J = I.collectgarbage
+  if J then
     V = "collectgarbage"
+    M = 200
+    B = "step"
     J = I.collectgarbage
-    if J then
-      V = "collectgarbage"
-      M = 200
-      B = "step"
-      J = I.collectgarbage
-      V = J("step", 200)
-      return __S[9735635]()
-    else
-      return __S[9735635]()
-    end
+    V = J("step", 200)
+  else
   end
-
-  __S[9735635] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[15818556]()
+  V = {}
+  return K(V)
 end
 PROTO[1143079] = function(G, x, z)
   local V, Y, C, M, B
   local J
   local __S = {}
-
-  __S[1142097] = function()
-    B = G[1]
-    V = B
-    if B then
-      Y = "AutoStats"
-      C = H[x[1]]
-      M = C.AutoStats
-      V = M
-      return __S[11320462]()
-    else
-      return __S[11320462]()
-    end
+  B = G[1]
+  V = B
+  if B then
+    Y = "AutoStats"
+    C = H[x[1]]
+    M = C.AutoStats
+    V = M
+  else
   end
-
-  __S[11320462] = function()
-    if V then
-      V = H[x[1]]
-      M = "AutoStats"
-      J = V.AutoStats
-      V = J()
-      return __S[11225760]()
-    else
-      return __S[11225760]()
-    end
+  if V then
+    V = H[x[1]]
+    M = "AutoStats"
+    J = V.AutoStats
+    V = J()
+  else
   end
-
-  __S[11225760] = function()
-    B = nil
-    V = {}
-    return K(V)
-  end
-
-  return __S[1142097]()
+  B = nil
+  V = {}
+  return K(V)
 end
 PROTO[10958824] = function(G, x, z)
   local V, C, M, B
@@ -94218,59 +89859,39 @@ PROTO[3026994] = function(G, x, z)
   local V, M, B
   local J
   local __S = {}
-
-  __S[3025448] = function()
-    V = H[x[1]]
+  V = H[x[1]]
+  B = "BuyItem"
+  J = V.BuyItem
+  if J then
     B = "BuyItem"
+    V = H[x[1]]
     J = V.BuyItem
-    if J then
-      B = "BuyItem"
-      V = H[x[1]]
-      J = V.BuyItem
-      M = "Frags"
-      B = "Race Rerol"
-      V = J("Race Rerol", "Frags")
-      return __S[34850]()
-    else
-      return __S[34850]()
-    end
+    M = "Frags"
+    B = "Race Rerol"
+    V = J("Race Rerol", "Frags")
+  else
   end
-
-  __S[34850] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[3025448]()
+  V = {}
+  return K(V)
 end
 PROTO[8629647] = function(G, x, z)
   local V, M, B
   local J
   local __S = {}
-
-  __S[8629499] = function()
+  V = H[x[1]]
+  B = "BuyItem"
+  J = V.BuyItem
+  if J then
     V = H[x[1]]
     B = "BuyItem"
     J = V.BuyItem
-    if J then
-      V = H[x[1]]
-      B = "BuyItem"
-      J = V.BuyItem
-      B = "Reset Stats"
-      M = "Frags"
-      V = J("Reset Stats", "Frags")
-      return __S[11889079]()
-    else
-      return __S[11889079]()
-    end
+    B = "Reset Stats"
+    M = "Frags"
+    V = J("Reset Stats", "Frags")
+  else
   end
-
-  __S[11889079] = function()
-    V = {}
-    return K(V)
-  end
-
-  return __S[8629499]()
+  V = {}
+  return K(V)
 end
 PROTO[8040409] = function(G, x, z)
   local V
@@ -94722,41 +90343,31 @@ PROTO[6419756] = function(G, x, z)
   local V, M, B
   local J
   local __S = {}
-
-  __S[6419462] = function()
-    M = "CamLock"
-    B = H[x[1]]
-    V = B.CamLock
-    J = not V
+  M = "CamLock"
+  B = H[x[1]]
+  V = B.CamLock
+  J = not V
+  if J then
+    J = H[x[2]]
     if J then
       J = H[x[2]]
-      if J then
-        J = H[x[2]]
-        V = "Disconnect"
-        V = J.Disconnect
-        V = J:Disconnect()
-        J = nil
-        H[x[2]] = nil
-        return __S[4442895]()
-      else
-        return __S[4442895]()
-      end
+      V = "Disconnect"
+      V = J.Disconnect
+      V = J:Disconnect()
+      J = nil
+      H[x[2]] = nil
     else
-      M = b(11525187, { x[1], x[3], x[4], x[5] })
-      B = "pcall"
-      V = pcall
-      B = V(M)
-      V = {}
-      return K(V)
     end
-  end
-
-  __S[4442895] = function()
+    V = {}
+    return K(V)
+  else
+    M = b(11525187, { x[1], x[3], x[4], x[5] })
+    B = "pcall"
+    V = pcall
+    B = V(M)
     V = {}
     return K(V)
   end
-
-  return __S[6419462]()
 end
 PROTO[5010111] = function(G, x, z)
   local V, C, M, B
