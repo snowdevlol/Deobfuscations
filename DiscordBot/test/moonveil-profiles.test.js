@@ -354,3 +354,22 @@ test('2.0.12: the chunk is a twelve-thousand-instruction Luau program, not a 219
   assert.equal(program.instructions.length, 23);
   assert.ok(12830 / 219 > 50, 'the machine is under two percent of the program');
 });
+
+// The listing beside the upload, and the reason it can be trusted to stay true.
+//
+// It is generated, not written: every body table the decoder built, every
+// instruction in it, with a name only where a name was measured. The test
+// regenerates it and compares, so a listing that drifts from the sample is a
+// failure rather than a stale document somebody reads later.
+test('2.0.12: the committed listing is a regenerable reading of the sample', { skip: !hasLuau || !fs.existsSync(build12) }, () => {
+  const { listing } = require('../scripts/moonveil-v2-disasm');
+  const committed = path.join(samples, '2.0.12-beta-2b82cbb0937dffba.disasm.txt');
+  assert.ok(fs.existsSync(committed), 'the listing is committed beside the upload');
+  const fresh = listing(fs.readFileSync(build12, 'utf8'), '2.0.12-beta-2b82cbb0937dffba.upload');
+  assert.equal(fs.readFileSync(committed, 'utf8'), fresh, 'the committed listing is what the sample says today');
+
+  // What the listing is allowed to claim: every decoded instruction, ten names.
+  const lines = fresh.split('\n').filter(line => /^\s+\d+\s+\d+\s+/.test(line));
+  assert.equal(lines.length, 219, 'every instruction in every body table');
+  assert.equal(lines.filter(line => !line.includes('  ?  ')).length, 146, 'the instructions a measured opcode names');
+});

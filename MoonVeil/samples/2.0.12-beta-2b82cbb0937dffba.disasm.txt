@@ -1,0 +1,233 @@
+; MoonVeil 2.x program, 2.0.12-beta-2b82cbb0937dffba.upload
+; 4 body table(s), 219 instructions decoded, 25 distinct opcodes
+; dispatches the trace saw in one run: 23
+; named by measurement: 16 CONCAT, 48 FORLOOP, 62 GETTABLE, 70 GETGLOBAL, 73 CLOSURE, 83 LOADK, 96 TEST, 109 MOVE, 126 GETTABUP, 216 CALL
+; the rest are unnamed: their number is printed, with their raw arguments
+; columns: index  opcode  name  operands   "const" for the string an instruction carries
+
+; table 1 — 201 instruction(s)
+    1   83  LOADK      A=1   const "V�1�2c�E�<�\u0000!#�"
+    2   70  GETGLOBAL  A=2   const "game"
+    3   70  GETGLOBAL  A=3   const "Enum"
+    4   70  GETGLOBAL  A=4   const "debug"
+    5   96  TEST       
+    6  193  ?          37 0 0 0
+    7  193  ?          38 0 0 0
+    8   70  GETGLOBAL  A=8   const "type"
+    9  109  MOVE       A=9 B=2
+   10  216  CALL       A=8 B=3 C=1
+   11   83  LOADK      A=9   const "userdata"
+   12  242  ?          20 35 23 0
+   13   96  TEST       
+   14   83  LOADK      A=5   const "��\u001c��\u00058U�ivQ���"
+   15   16  CONCAT     A=1 B=1 C=5
+   16   48  FORLOOP    
+   17   83  LOADK      A=7   const "�'�]<�|5R�dúL^�"
+   18   16  CONCAT     A=1 B=1 C=7
+   19   48  FORLOOP    
+   20   70  GETGLOBAL  A=7   const "pcall"
+   21   73  CLOSURE    A=8
+   22   58  ?          1 2 0 0
+   23   58  ?          1 1 0 0
+   24  216  CALL       A=7 B=3 C=2
+   25  109  MOVE       A=5 B=7
+   26  109  MOVE       A=6 B=8
+   27  109  MOVE       A=7 B=5
+   28   96  TEST       
+   29   96  TEST       
+   30   96  TEST       
+   31   83  LOADK      A=9   const "waJsRqEIE"
+   32  106  ?          64 37 0 0
+   33  216  CALL       A=7 B=4 C=1
+   34   48  FORLOOP    
+   35  193  ?          37 0 0 0
+   36  193  ?          38 0 0 0
+   37   70  GETGLOBAL  A=8   const "type"
+   38  109  MOVE       A=9 B=3
+   39  216  CALL       A=8 B=3 C=1
+   40   83  LOADK      A=9   const "userdata"
+   41  242  ?          20 35 23 0
+   42   96  TEST       
+   43   83  LOADK      A=5   const "�����+�����0\u001cH"
+   44   16  CONCAT     A=1 B=1 C=5
+   45   48  FORLOOP    
+   46   83  LOADK      A=7   const "�'�]<�|5R�dúL^�"
+   47   71  ?          24 0 0 0
+   48   81  ?          25 59 0 0
+   49   70  GETGLOBAL  A=7   const "pcall"
+   50   73  CLOSURE    A=8
+   51   58  ?          1 2 0 0
+   52   58  ?          1 1 0 0
+   53  216  CALL       A=7 B=3 C=2
+   54  109  MOVE       A=5 B=7
+   55  109  MOVE       A=6 B=8
+   56   86  ?          8 64 0 0
+   57   96  TEST       
+   58   83  LOADK      A=7   const "�'�]<�|5R�dúL^�"
+   59   16  CONCAT     A=1 B=1 C=7
+   60   48  FORLOOP    
+   61   70  GETGLOBAL  A=7   const "pcall"
+   62   73  CLOSURE    A=8
+   63   58  ?          1 3 0 0
+   64   58  ?          1 1 0 0
+   65  216  CALL       A=7 B=3 C=2
+   66  109  MOVE       A=5 B=7
+   67  109  MOVE       A=6 B=8
+   68  109  MOVE       A=7 B=5
+   69   96  TEST       
+   70   73  CLOSURE    A=5
+   71   58  ?          1 4 0 0
+   72  109  MOVE       A=6 B=5
+   73  216  CALL       A=6 B=2 C=1
+   74  164  ?          59 0 0 0
+   75   83  LOADK      A=13
+   76  106  ?          68 37 0 0
+   77  216  CALL       A=11 B=4 C=1
+   78  164  ?          61 0 0 0
+   79  211  ?          18 26 72 0
+   80  106  ?          65 37 0 0
+   81  216  CALL       A=8 B=5 C=1
+   82   83  LOADK      A=9   const "eeJUqfKWShixvHKxeQ"
+   83  242  ?          20 35 23 0
+   84   96  TEST       
+   85   83  LOADK      A=10   const "waJsRqEIE"
+   86  106  ?          65 37 0 0
+   87  216  CALL       A=8 B=4 C=1
+   88   86  ?          8 67 0 0
+   89   48  FORLOOP    
+   90   96  TEST       
+   91   96  TEST       
+   92   83  LOADK      A=9   const "waJsRqEIE"
+   93  106  ?          64 37 0 0
+   94  216  CALL       A=7 B=4 C=1
+   95   48  FORLOOP    
+   96   83  LOADK      A=7   const "�'�]<�|5R�dúL^�"
+   97   16  CONCAT     A=1 B=1 C=7
+   98   48  FORLOOP    
+   99   83  LOADK      A=9   const ":(%d*)"
+  100  106  ?          64 37 0 0
+  101  216  CALL       A=7 B=4 C=1
+  102  109  MOVE       A=10 B=7
+  103  216  CALL       A=10 B=2 C=1
+  104  109  MOVE       A=8 B=10
+  105  164  ?          58 0 0 0
+  106  109  MOVE       A=10 B=7
+  107  193  ?          43 0 0 0
+  108  193  ?          44 0 0 0
+  109  135  ?          11 63 0 0
+  110   83  LOADK      A=7   const "�'�]<�|5R�dúL^�"
+  111   71  ?          24 0 0 0
+  112   81  ?          25 59 0 0
+  113   70  GETGLOBAL  A=7   const "pcall"
+  114   73  CLOSURE    A=8
+  115   58  ?          1 2 0 0
+  116   58  ?          1 1 0 0
+  117  216  CALL       A=7 B=3 C=2
+  118  109  MOVE       A=5 B=7
+  119  109  MOVE       A=6 B=8
+  120   86  ?          8 64 0 0
+  121   96  TEST       
+  122   83  LOADK      A=7   const "�'�]<�|5R�dúL^�"
+  123   71  ?          24 0 0 0
+  124   81  ?          25 59 0 0
+  125   70  GETGLOBAL  A=7   const "pcall"
+  126   73  CLOSURE    A=8
+  127   58  ?          1 3 0 0
+  128   58  ?          1 1 0 0
+  129  216  CALL       A=7 B=3 C=2
+  130  109  MOVE       A=5 B=7
+  131  109  MOVE       A=6 B=8
+  132   86  ?          8 64 0 0
+  133   96  TEST       
+  134  242  ?          28 35 27 0
+  135   96  TEST       
+  136  164  ?          60 0 0 0
+  137   22  ?          13 56 30 0
+  138   96  TEST       
+  139   83  LOADK      A=10   const "waJsRqEIE"
+  140  106  ?          65 37 0 0
+  141  216  CALL       A=8 B=4 C=1
+  142   86  ?          8 67 0 0
+  143   48  FORLOOP    
+  144   96  TEST       
+  145   83  LOADK      A=10   const "waJsRqEIE"
+  146  106  ?          65 37 0 0
+  147  216  CALL       A=8 B=4 C=1
+  148   86  ?          8 67 0 0
+  149   48  FORLOOP    
+  150   96  TEST       
+  151  164  ?          65 0 0 0
+  152   22  ?          18 56 35 0
+  153   48  FORLOOP    
+  154   96  TEST       
+  155   83  LOADK      A=10   const "�'�]<�|5R�dúL^�"
+  156   16  CONCAT     A=1 B=1 C=10
+  157   48  FORLOOP    
+  158   62  GETTABLE   A=10 B=4
+  159  164  ?          60 0 0 0
+  160   83  LOADK      A=12   const "l"
+  161  216  CALL       A=10 B=4 C=1
+  162   83  LOADK      A=13
+  163   16  CONCAT     A=12 B=13 C=10
+  164  242  ?          24 39 22 0
+  165   96  TEST       
+  166   83  LOADK      A=7   const "�'�]<�|5R�dúL^�"
+  167   71  ?          24 0 0 0
+  168   81  ?          25 59 0 0
+  169   83  LOADK      A=7   const "�'�]<�|5R�dúL^�"
+  170   71  ?          24 0 0 0
+  171   81  ?          25 59 0 0
+  172   70  GETGLOBAL  A=7   const "pcall"
+  173   73  CLOSURE    A=8
+  174   58  ?          1 3 0 0
+  175   58  ?          1 1 0 0
+  176  216  CALL       A=7 B=3 C=2
+  177  109  MOVE       A=5 B=7
+  178  109  MOVE       A=6 B=8
+  179  109  MOVE       A=7 B=5
+  180   96  TEST       
+  181   83  LOADK      A=15   const "�'�]<�|5R�dúL^�"
+  182   16  CONCAT     A=1 B=1 C=15
+  183   48  FORLOOP    
+  184  164  ?          64 0 0 0
+  185   82  ?          21 9 29 0
+  186   48  FORLOOP    
+  187   83  LOADK      A=11   const "�'�]<�|5R�dúL^�"
+  188   16  CONCAT     A=1 B=1 C=11
+  189   48  FORLOOP    
+  190   71  ?          24 0 0 0
+  191   81  ?          19 59 0 0
+  192   96  TEST       
+  193   83  LOADK      A=10   const "waJsRqEIE"
+  194  106  ?          65 37 0 0
+  195  216  CALL       A=8 B=4 C=1
+  196   86  ?          8 67 0 0
+  197   48  FORLOOP    
+  198  155  ?          50 18 0 0
+  199   83  LOADK      A=7   const "�'�]<�|5R�dúL^�"
+  200   71  ?          24 0 0 0
+  201   81  ?          25 59 0 0
+
+; table 2 — 8 instruction(s)
+    1   73  CLOSURE    A=1
+    2  109  MOVE       A=3 B=1
+    3  216  CALL       A=3 B=2 C=1
+    4  234  ?          28 57 63 63
+    5  109  MOVE       A=3 B=2
+    6   55  ?          33 44 0 0
+    7  216  CALL       A=3 B=1 C=-1
+    8   81  ?          21 57 0 0
+
+; table 3 — 5 instruction(s)
+    1   73  CLOSURE    A=1
+    2   58  ?          0 1 0 0
+    3   83  LOADK      A=2   const "eeJUqfKWShixvHKxeQ"
+    4  216  CALL       A=1 B=3 C=1
+    5   81  ?          19 59 0 0
+
+; table 4 — 5 instruction(s)
+    1  126  GETTABUP   A=3 B=1
+    2   62  GETTABLE   A=2 B=3
+    3  109  MOVE       A=3 B=1
+    4  216  CALL       A=2 B=3 C=-1
+    5   81  ?          20 57 0 0
