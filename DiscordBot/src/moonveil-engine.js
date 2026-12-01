@@ -133,6 +133,17 @@ function runMoonVeilRuntime(inputPath, outputPath, options = {}) {
  * diagnostics and exit status all have to match; paths and line numbers are
  * stripped first, because the layout is what moves them.
  */
+/** The decoy head a MoonVeil build prints when it carries no program, or null. */
+const DECOY_MARK = /brought to you by discord\.gg\/25ms/i;
+
+function decoyBannerOf(run) {
+  const out = String(run?.out ?? '');
+  if (!DECOY_MARK.test(out)) return null;
+  const head = out.split('\n').map(line => line.trim())
+    .find(line => /this is|with full settings|no antitamper/i.test(line));
+  return (head || 'the 25ms watermark').slice(0, 120);
+}
+
 async function runChunk(options, body, luau) {
   if (!luau) return null;
   const timeoutMs = Math.min(Number(options.timeoutMs) || 60000, 60000);
@@ -312,6 +323,20 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
   if (!baseline) {
     throw Object.assign(fail('MNV_RUNTIME_UNAVAILABLE', 'The {luau} interpreter could not run the submitted 2.x chunk in time.'), {
       detail: version,
+    });
+  }
+  // A MoonVeil build can be a decoy: the chunk runs and prints the obfuscator's
+  // own watermark instead of doing anything at all. No reader will ever get a
+  // program out of it, so the refusal repeats what the run said rather than
+  // sending the person after a gap that is not there. The watermark is the one
+  // thing every decoy variant shares (`skid vm`, `fox vm`, `CFF with full
+  // settings` are heads; `25ms` is the tail), and it is read from the upload's
+  // own run, not from text that might merely mention it.
+  const decoy = decoyBannerOf(baseline);
+  if (decoy) {
+    throw Object.assign(fail('MNV_DECOY_OUTPUT', 'The upload prints the MoonVeil decoy banner.'), {
+      detail: version,
+      banner: decoy,
     });
   }
   let code = result.code;
@@ -778,4 +803,4 @@ function v2Note(info) {
   };
 }
 
-module.exports = { runMoonVeilRuntime, runConstantsPass, sameBehaviour, runChunk, v2Note, tryLift, availability, commandPrefix, luauBinary, enabled, cliFailure, exitSummary, ENGINE_DIR };
+module.exports = { runMoonVeilRuntime, runConstantsPass, sameBehaviour, runChunk, v2Note, tryLift, availability, commandPrefix, luauBinary, enabled, cliFailure, exitSummary, decoyBannerOf, ENGINE_DIR };

@@ -519,6 +519,14 @@ function userError(error, lang) {
         : `the lift refused (${error?.reason || 'no reason was given'})`;
     return t('err_mnv_v2_not_lifted', resolvedLang, { version: error?.detail || '2.x', why });
   }
+  // A decoy is not a reader gap: the chunk runs and prints the obfuscator's own
+  // watermark, so the reply quotes that line instead of promising an update.
+  if (code === 'MNV_DECOY_OUTPUT') {
+    const banner = typeof error?.banner === 'string' && error.banner.trim()
+      ? error.banner.trim().slice(0, 160)
+      : 'a decoy banner';
+    return t('err_mnv_decoy_output', resolvedLang, { version: error?.detail || '2.x', banner });
+  }
   if (code === 'MNV_RUNTIME_DISABLED') return t('err_mnv_runtime_disabled', resolvedLang);
   if (code === 'MNV_INPUT_NO_CODE') return t('err_mnv_input_no_code', resolvedLang);
   if (code === 'MNV_V2_NOT_READ') {
