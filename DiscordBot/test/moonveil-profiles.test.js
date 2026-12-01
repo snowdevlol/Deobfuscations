@@ -400,3 +400,16 @@ test('2.0.12: slots 6 and 7 are shared by 83, 96, 135 and 155 — not a branch s
   // 83 is LOADK, and a LOADK does not branch: the shape is not a signature.
   assert.ok(withBoth.includes(83) && withBoth.includes(96));
 });
+
+// What the refusal carries, because the reply is built out of it.
+//
+// "opcode 83 has no rule" is the work item; the numbers around it are what tell
+// a reader whether their file is damaged or the naming is unfinished. The reply
+// reads `named` and `unnamed` off this, so the counts are pinned here rather than
+// being assembled in the string where nothing checks them.
+test('2.0.12: the refusal carries the inventory the reply counts', { skip: !hasLuau || !fs.existsSync(build12) }, () => {
+  const { tryLift } = require('../src/moonveil-engine');
+  const refused = tryLift(fs.readFileSync(build12, 'utf8'), { LUAU_BIN: LUAU, version: '2.0.12-beta' }).refused;
+  assert.equal(refused.opcode, 83);
+  assert.deepEqual(refused.read, { held: 219, executed: 23, tables: 4, opcodes: 25, unnamed: 25, named: 10 });
+});

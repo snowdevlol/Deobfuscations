@@ -113,11 +113,25 @@ test('a 2.x chunk that could not be lifted is told which opcode stopped it', () 
     { code: 'MNV_V2_NOT_LIFTED', detail: '2.0.5-beta', opcode: 213 }));
   assert.match(refused, /2\.0\.5-beta/);
   assert.match(refused, /opcode 213/);
-  // The point of the refusal: it says the machine is not the answer.
-  assert.match(refused, /Nothing is being sent instead/);
+  // The point of the refusal is unchanged — the machine is not the answer — and
+  // it now also says what would close the gap, because "send it again after the
+  // next update" was true but useless to the person holding one file.
+  assert.match(refused, /Nothing is sent in place of source/);
   assert.match(refused, /not source/);
+  assert.match(refused, /same build seen a second time/);
+  assert.doesNotMatch(refused, /Send the same file again after the next update/);
   const unmapped = userError(Object.assign(new Error('x'), { code: 'MNV_V2_NOT_LIFTED' }));
   assert.match(unmapped, /MoonVeil 2\.x/);
+
+  // With the machine's inventory attached, the refusal counts both halves: what
+  // is named and what is not, so the gap reads as naming work, not damage.
+  const counted = userError(Object.assign(new Error('x'), {
+    code: 'MNV_V2_NOT_LIFTED', detail: '2.0.12-beta', opcode: 83,
+    read: { held: 219, executed: 23, tables: 4, opcodes: 25, unnamed: 25, named: 10 },
+  }));
+  assert.match(counted, /219 instructions across 4 table/);
+  assert.match(counted, /10 of them are named by measurement/);
+  assert.match(counted, /25 have no rule yet/);
 });
 
 test('a MoonVeil failure repeats the deobfuscator reason and points somewhere', () => {

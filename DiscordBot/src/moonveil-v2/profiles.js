@@ -54,6 +54,14 @@ const BUILDS = {
       16: 'CONCAT', 62: 'GETTABLE', 70: 'GETGLOBAL', 73: 'CLOSURE',
       83: 'LOADK', 109: 'MOVE', 126: 'GETGLOBAL', 216: 'CALL',
     },
+    // The vocubulary as a reader needs it: all ten opcodes one run measured,
+    // including the two that name no register and therefore have no action body.
+    // This is a naming table and nothing more; `ops` above stays empty because a
+    // name is not a rule.
+    names: {
+      16: 'CONCAT', 48: 'FORLOOP', 62: 'GETTABLE', 70: 'GETGLOBAL', 73: 'CLOSURE',
+      83: 'LOADK', 96: 'TEST', 109: 'MOVE', 126: 'GETTABUP', 216: 'CALL',
+    },
     // No emitter table, and not because the registers are unknown: the call was
     // found by the register file. Op 216 reads a register that holds a function,
     // and its raw first operand is 22, 25 and 20 where those registers are 3, 6

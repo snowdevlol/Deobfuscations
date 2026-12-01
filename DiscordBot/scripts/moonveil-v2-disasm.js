@@ -17,6 +17,13 @@ const fs = require('fs');
 const path = require('path');
 
 const { dump } = require('../src/moonveil-v2/program');
+const { BUILDS, profileOf } = require('../src/moonveil-v2/profiles');
+
+/** The names a build has measured, and only that build's. */
+function namesOf(label) {
+  const version = Object.keys(BUILDS).find(one => String(label).startsWith(one));
+  return version ? profileOf(version)?.names ?? {} : {};
+}
 
 // The operands each measured opcode carries, as `letter = arg - bias` in the
 // descriptor's slot order. Empty for the two that write no register.
@@ -33,19 +40,6 @@ const OPERANDS = {
   216: [['A', 19], ['B', 22], ['C', 64]],
 };
 
-const NAMES = {
-  16: 'CONCAT',
-  48: 'FORLOOP',
-  62: 'GETTABLE',
-  70: 'GETGLOBAL',
-  73: 'CLOSURE',
-  83: 'LOADK',
-  96: 'TEST',
-  109: 'MOVE',
-  126: 'GETTABUP',
-  216: 'CALL',
-};
-
 /** The constants an instruction carries past its operands, when it carries one. */
 function constants(arguments_) {
   return arguments_
@@ -56,6 +50,7 @@ function constants(arguments_) {
 }
 
 function listing(source, label) {
+  const NAMES = namesOf(label);
   const program = dump(source);
   const bodies = [...program.bodies.entries()]
     .map(([id, entries]) => ({ id, entries }))
@@ -124,4 +119,4 @@ if (require.main === module) {
   else process.stdout.write(text);
 }
 
-module.exports = { listing, NAMES, OPERANDS };
+module.exports = { listing, OPERANDS, namesOf };

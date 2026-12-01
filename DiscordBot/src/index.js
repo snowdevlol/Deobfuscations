@@ -506,7 +506,7 @@ function userError(error, lang) {
     // like the upload. Saying "an unmapped opcode" for all three named nothing.
     const read = error?.read;
     const counted = read && read.opcodes
-      ? ` — this build uses ${read.opcodes} opcodes in ${read.held} instructions across ${read.tables} table(s), and ${read.unnamed} of them have no rule`
+      ? ` — this build uses ${read.opcodes} opcodes in ${read.held} instructions across ${read.tables} table(s): ${read.named || 0} of them are named by measurement, ${read.unnamed} have no rule yet`
       : '';
     const why = Number.isInteger(error?.opcode)
       ? `opcode ${error.opcode} has no rule yet${counted}`
