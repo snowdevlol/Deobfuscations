@@ -1001,6 +1001,11 @@ if (require.main === module) {
     console.log(JSON.stringify({ slots: result.slots, roles: [...result.roles], instructions: result.instructions }, null, 2));
   } else {
     console.log(`${result.instructions.length} instructions decoded, ${result.roles.size} shapes`);
+    // What the run dispatched and what the machine holds are two numbers: a
+    // build whose dispatcher the probe cannot reach still has its tables, and
+    // that is the part a lift has to cover.
+    const held = [...result.bodies.values()].reduce((sum, entries) => sum + entries.length, 0);
+    if (result.bodies.size) console.log(`  ${held} instructions held in ${result.bodies.size} table(s)`);
     console.log('slots:', Object.entries(result.slots).map(([key, name]) => `${name}=${key}`).join(' '));
     for (const [shape, roles] of [...result.roles].sort((a, b) => a[0] - b[0])) {
       console.log(`  shape ${String(shape).padEnd(4)} operands ${roles.join(',')}`);
