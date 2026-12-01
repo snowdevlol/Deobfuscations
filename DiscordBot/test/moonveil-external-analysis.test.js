@@ -394,3 +394,35 @@ test('the delivered catalogue is the one that is documented', () => {
   assert.match(readme, /f2fcc68bae5b9cfbab92cd58a722db3eabccdf50/);
   assert.match(readme, /518e8546d341d26e42e423e8ea4f64a46dc4405a/);
 });
+
+// The candidate is a third party's reading, so the one fact worth adding is
+// whether it behaves like the upload. That needs an interpreter; without one the
+// check is skipped, never guessed.
+const luau = process.env.LUAU_BIN || '';
+
+test('a candidate is checked against the upload when luau is present', { skip: !luau || !fs.existsSync(luau) }, async () => {
+  const { verifyCandidate } = require('../src/moonveil-v1/luauvmp');
+  const dir = tmp();
+  const upload = path.join(dir, 'upload.lua');
+  fs.writeFileSync(upload, "local t = {} for i = 1, 3 do t[i] = i * 2 end print(t[1], t[2], t[3])\n");
+  const env = { LUAU_BIN: luau, MOONVEIL_CS_ENABLED: '1' };
+  assert.equal((await verifyCandidate('print(2, 4, 6)\n', upload, {}, env)).status, 'same');
+  assert.equal((await verifyCandidate("print(2, 4, 7)\n", upload, {}, env)).status, 'differs');
+  // No runtime, no claim: the check reports that it was skipped.
+  assert.equal((await verifyCandidate('print(1)\n', upload, {}, {})).status, 'skipped');
+  assert.equal((await verifyCandidate('print(1)\n', upload, {}, { LUAU_BIN: luau, MOONVEIL_CS_ENABLED: '0' })).status, 'skipped');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('the verified and the unverified sentence are different claims', () => {
+  const { t } = require('../src/i18n');
+  const same = t('note_mnv_external_verified', 'en', { version: '2.0.26' });
+  const differs = t('note_mnv_external_differs', 'en', { version: '2.0.26' });
+  assert.notEqual(same, differs);
+  assert.match(same, /exactly the same thing/);
+  assert.match(differs, /does not print the same thing/);
+  for (const text of [same, differs]) {
+    assert.ok(text.length <= 220, `short (${text.length})`);
+    assert.doesNotMatch(text, /axom|nonition|third-party|vendored/i);
+  }
+});

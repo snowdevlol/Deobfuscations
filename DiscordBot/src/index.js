@@ -2350,11 +2350,18 @@ async function handleMessage(message) {
       const ext = toolResult.externalAnalysis;
       result.reviewWarning = true;
       result.engine = ext.version && ext.version !== 'unbannered' ? `MoonVeil ${ext.version}` : 'MoonVeil';
+      // A verified candidate is a different claim from an unverified one, and the
+      // two sentences are not interchangeable.
+      const verdict = ext.verification?.status;
       result.note = ext.candidate
-        ? t(ext.source === 'primary' ? 'note_mnv_external_primary' : 'note_mnv_external_analysis', lang, {
-            version: ext.version || 'unbannered',
-            what: t(ext.candidate.complete ? 'note_mnv_external_candidate_complete' : 'note_mnv_external_candidate', lang),
-          })
+        ? verdict === 'same'
+          ? t('note_mnv_external_verified', lang, { version: ext.version || 'unbannered' })
+          : verdict === 'differs'
+            ? t('note_mnv_external_differs', lang, { version: ext.version || 'unbannered' })
+            : t(ext.source === 'primary' ? 'note_mnv_external_primary' : 'note_mnv_external_analysis', lang, {
+                version: ext.version || 'unbannered',
+                what: t(ext.candidate.complete ? 'note_mnv_external_candidate_complete' : 'note_mnv_external_candidate', lang),
+              })
         : t('note_mnv_external_no_candidate', lang, { version: ext.version || 'unbannered' });
     } else if ((toolKey === 'mnv' || toolKey === 'mnv2') && toolResult?.runtimeEngine) {
       // The MoonVeil CLI dumps the VM by running the submission under

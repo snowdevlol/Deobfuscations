@@ -25,7 +25,7 @@
 // status, and `.inspectionOnly` keeps it out of the source-branding path.
 
 const fs = require('node:fs');
-const { runMoonVeilRuntime, availability } = require('../moonveil-engine');
+const { runMoonVeilRuntime, availability, sameBehaviour, luauBinary, enabled: runtimeEnabled } = require('../moonveil-engine');
 const { versionOf } = require('../moonveil-v2/v2');
 const fail = code => Object.assign(new Error(code), { code });
 
@@ -73,6 +73,36 @@ function externalBudget(options) {
     Number(options.externalTimeoutMs) || 90000,
     Number(options.timeoutMs) || 90000,
   );
+}
+
+/**
+ * Does the candidate behave like the upload?
+ *
+ * A candidate is a third party's reading and nobody has proved it. Running both
+ * under `luau` is the same test this bot uses for its own deliveries, and it is
+ * the one fact that separates "this is a lead" from "this prints what the upload
+ * prints". It is skipped — not guessed — when the runtime is off or there is no
+ * interpreter, because executing a submission is an operator decision.
+ */
+async function verifyCandidate(candidateText, inputPath, options, env) {
+  if (!runtimeEnabled(env)) return { status: 'skipped', reason: 'runtime-disabled' };
+  const luau = luauBinary(env);
+  if (!luau) return { status: 'skipped', reason: 'no-luau' };
+  let upload;
+  try {
+    upload = await fs.promises.readFile(inputPath, 'utf8');
+  } catch {
+    return { status: 'skipped', reason: 'unreadable' };
+  }
+  try {
+    const same = await sameBehaviour(
+      { tmpDir: options.tmpDir, timeoutMs: Math.min(Number(options.timeoutMs) || 30000, 45000) },
+      upload, candidateText, luau,
+    );
+    return { status: same ? 'same' : 'differs' };
+  } catch (error) {
+    return { status: 'failed', reason: error?.code || 'run-failed' };
+  }
 }
 
 /** Ask the vendored tools once, and only once, per submission. */
@@ -141,7 +171,13 @@ async function runVmp(mode, inputPath, outputPath, options = {}) {
   let advised = null;
   if (externalOn && primaryTools(env)) {
     advised = await ask();
-    if (advised?.candidate) return deliver(advised, outputPath, inputPath, 'primary', external, null);
+    if (advised?.candidate) {
+      // The verdict travels with the delivery either way: a candidate that
+      // prints something else is still the user's call, but it is not presented
+      // as if it had been proved.
+      advised = { ...advised, verification: await verifyCandidate(advised.candidate.text, inputPath, options, env) };
+      return deliver(advised, outputPath, inputPath, 'primary', external, null);
+    }
     if (external.hasNoExecutableCode(advised)) throw fail('MNV_INPUT_NO_CODE');
   }
 
@@ -170,8 +206,11 @@ async function runVmp(mode, inputPath, outputPath, options = {}) {
     // comments, and the stub a pipeline exports for that input is not the user's
     // code. Say what it is instead of handing over a file.
     if (external.hasNoExecutableCode(advised)) throw fail('MNV_INPUT_NO_CODE');
+    if (advised.candidate) {
+      advised = { ...advised, verification: await verifyCandidate(advised.candidate.text, inputPath, options, env) };
+    }
     return deliver(advised, outputPath, inputPath, 'fallback', external, error);
   }
 }
 
-module.exports = { runVmp, primaryTools };
+module.exports = { runVmp, primaryTools, verifyCandidate };
