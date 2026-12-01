@@ -1898,11 +1898,15 @@ async function handleMessage(message) {
     const durationMs = Date.now() - startedAt;
     const luastStaticData = toolKey === 'luast' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'constants';
     const lobAnalysis = toolKey === 'luaobfuscator' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'luaobfuscator-analysis';
+    // A MoonVeil 2.x build whose opcodes are not all named: the machine travels
+    // as its own artifact, named `machine`, with the refusal attached — never as
+    // a `.lua` standing in for source.
+    const moonveilMachine = (toolKey === 'mnv' || toolKey === 'mnv2') && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'moonveil-machine';
     const aztCandidate = toolKey === 'azt' && toolResult?.partialAnalysis === true && toolResult?.inspectionOnly === true && toolResult?.partialKind === 'azt-candidate';
     if (toolKey === 'azt' && !aztCandidate) throw Object.assign(new Error('Invalid AZT result'), {code:'AZT_FAILED'});
     const phsPayload = toolKey === 'phs1xo' && toolResult?.partialAnalysis === true && toolResult?.inspectionOnly === true && toolResult?.partialKind === 'phs1xo-payload';
     if (toolKey === 'phs1xo' && !phsPayload) throw Object.assign(new Error('Invalid PHS1XO result'), {code:'PHS1XO_FAILED'});
-    const partialAnalysis = aztCandidate || phsPayload || (toolKey === 'hercules' && toolResult?.partialAnalysis === true) || luastStaticData || goofyFinalPartial || decomplierGoofyPartial || exfPartial || lobAnalysis;
+    const partialAnalysis = aztCandidate || phsPayload || (toolKey === 'hercules' && toolResult?.partialAnalysis === true) || luastStaticData || goofyFinalPartial || decomplierGoofyPartial || exfPartial || lobAnalysis || moonveilMachine;
     const goofyCandidate = toolKey === 'goofy' && !parsed.rawGoofy && toolResult?.goofyReadableCandidate?.outputPath;
     const exfSource = exfPartial && toolResult?.exfSourceCandidate?.status === 'partial_model_reconstructed'
       ? toolResult?.exfSourceCandidate?.outputPath : undefined;
@@ -1923,6 +1927,8 @@ async function handleMessage(message) {
       ? safeOutputName(input.name, toolResult?.syntax === 'luau' ? '.luau' : outputExtension, `.${toolResult.family.toLowerCase()}.deobfuscated`)
       : toolKey === 'decomplier' && toolResult?.syntax === 'luau'
       ? safeOutputName(input.name, '.luau')
+      : moonveilMachine
+      ? safeOutputName(input.name, '.txt', '.machine.lua')
       : aztCandidate
       ? safeOutputName(input.name, '.txt', '.azt.candidate')
       : phsPayload
@@ -2000,6 +2006,20 @@ async function handleMessage(message) {
     if (toolResult?.formattingWarning) {
       result.formattingWarning = true;
       result.note = t('status_format_warning', lang);
+    }
+
+    if (moonveilMachine) {
+      // The note is the refusal: what stopped the source, and what the file that
+      // did arrive actually is.
+      const read = toolResult?.refused?.read;
+      const counted = read
+        ? ` — ${read.opcodes} opcodes in ${read.held} instructions across ${read.tables} table(s): ${read.named} named by measurement, ${read.unnamed} without a rule`
+        : '';
+      const why = Number.isInteger(toolResult?.refused?.opcode)
+        ? `opcode ${toolResult.refused.opcode} has no rule yet${counted}`
+        : 'the lift refused';
+      result.note = t('status_moonveil_machine', lang, { why });
+      result.reviewWarning = true;
     }
 
     // `.dump` output is generated from observed behaviour, so the user is told
