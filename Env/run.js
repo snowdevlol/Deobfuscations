@@ -38,7 +38,14 @@ async function main() {
   if (exploreCallbacks && trace) throw new Error('--explore-callbacks cannot be combined with --trace');
   const [inputPath, outputPath] = positional;
   const source = fs.readFileSync(inputPath, 'utf8');
+  // The bot screens an upload before it gets here (`hostile-source.js`); this CLI
+  // is the same logger without a Discord message around it, so it keeps the one
+  // rule that does not need a verdict: a credential that reaches the trace is
+  // removed from it on the way out.
+  let scrub = null;
+  try { scrub = require(path.resolve(__dirname, '../DiscordBot/src/credential-scrub')).scrubCredentials; } catch { scrub = null; }
   const result = await loadDumper().dumpEnvironment(source, {runtime, exploreCallbacks, exploreEvents, trace, profile, scheduler, compat});
+  if (scrub && typeof result.source === 'string') result.source = scrub(result.source);
   if (!result.source.trim()) {
     console.error('no observable behaviour recorded in the simulated environment');
     process.exitCode = 66;

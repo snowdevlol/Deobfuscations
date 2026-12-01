@@ -14,6 +14,10 @@
  * report can be checked instead of trusted.
  */
 
+const {
+  hasCredential, looksLikeGrabber, credentialLines, GRABBER_ENDPOINT,
+} = require('./credential-scrub');
+
 const MAX_SNIPPET = 160;
 const MAX_EVIDENCE_LINES = 5;
 
@@ -143,6 +147,25 @@ const RULES = [
     test: (source) => NETWORK_CALLS.test(source) && /https?:\/\//i.test(source),
     detail: 'sends data to a URL',
   },
+  // A credential in the file is not a request for the host: it is the thing
+  // someone came for. The trace would echo it, the quarantine copy would store
+  // it, and the operator alert would quote it, so the file is stopped before any
+  // of that and the evidence is a line number rather than the match.
+  {
+    id: 'credential',
+    category: 'credential in file',
+    severity: 'critical',
+    test: (source) => hasCredential(source),
+    detail: 'carries a Discord token, webhook URL or bot authorization string',
+    redacted: true,
+  },
+  {
+    id: 'credential-harvest',
+    category: 'token harvesting',
+    severity: 'critical',
+    test: (source) => looksLikeGrabber(source),
+    detail: 'validates or collects tokens rather than doing anything with them',
+  },
 ];
 
 const SEVERITY_RANK = { critical: 3, high: 2, medium: 1 };
@@ -164,6 +187,7 @@ function snippetAt(source, index) {
 /** Find the occurrences of a pattern with their line numbers, for the report. */
 function evidenceFor(source, pattern) {
   const evidence = [];
+  if (!pattern) return evidence;
   for (const match of source.matchAll(new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`))) {
     if (evidence.length >= MAX_EVIDENCE_LINES) break;
     const line = lineOf(source, match.index);
@@ -171,6 +195,16 @@ function evidenceFor(source, pattern) {
     evidence.push({ line, snippet: snippetAt(source, match.index) });
   }
   return evidence;
+}
+
+/**
+ * Evidence for the credential rule is the line number alone: the alert is sent
+ * to a Discord channel, and quoting the token there would move it from one
+ * place it must not be to another.
+ */
+function credentialEvidence(source) {
+  const lines = [...new Set(credentialLines(source).map(entry => entry.line))].slice(0, MAX_EVIDENCE_LINES);
+  return lines.map(line => ({ line, snippet: '[credential removed]' }));
 }
 
 const EVIDENCE_PATTERN = {
@@ -181,6 +215,7 @@ const EVIDENCE_PATTERN = {
   'shell-escape': ESCAPE_CALLS,
   'env-probe': ENV_PROBE,
   exfiltration: NETWORK_CALLS,
+  'credential-harvest': GRABBER_ENDPOINT,
 };
 
 /**
@@ -191,7 +226,7 @@ const EVIDENCE_PATTERN = {
  * milliseconds, and almost every upload contains none of these words at all, so
  * the full pass only runs when it could possibly find something.
  */
-const PREFILTER = /delfile|delfolder|deletefile|deletefolder|listfiles|readdir|scandir|getfiles|readfile|writefile|os\.execute|os\.remove|io\.popen|rmdir|unlink|HttpPost|HttpGet|http_request|syn\.request|fetch\s*\(|require\s*\(\s*["'](?:fs|child_process|@lune\/fs|@lute\/fs|@zune\/fs)["']/i;
+const PREFILTER = /delfile|delfolder|deletefile|deletefolder|listfiles|readdir|scandir|getfiles|readfile|writefile|os\.execute|os\.remove|io\.popen|rmdir|unlink|HttpPost|HttpGet|http_request|syn\.request|fetch\s*\(|require\s*\(\s*["'](?:fs|child_process|@lune\/fs|@lute\/fs|@zune\/fs)["']|discord(?:app)?\.com\/api|webhooks\/|\bBot\s+[\w-]{20,}|\bBearer\s|mfa\.|[MNO][A-Za-z\d]{23,27}\.[\w-]{6,7}\.|\btoken[\s_-]?(?:checker|check|grabber|stealer|valid)/i;
 
 function scanHostileSource(source) {
   if (typeof source !== 'string' || !source.trim()) return { verdict: 'clear', severity: 'none', findings: [] };
@@ -199,8 +234,11 @@ function scanHostileSource(source) {
   const code = stripComments(source);
   const findings = [];
   for (const rule of RULES) {
-    if (!rule.test(code)) continue;
-    const evidence = evidenceFor(code, EVIDENCE_PATTERN[rule.id]);
+    // The credential rule reads the file as delivered, not the comment-stripped
+    // copy: a token pasted into a comment is still a token in the file.
+    const subject = rule.redacted ? source : code;
+    if (!rule.test(subject)) continue;
+    const evidence = rule.redacted ? credentialEvidence(subject) : evidenceFor(code, EVIDENCE_PATTERN[rule.id]);
     findings.push({
       id: rule.id,
       category: rule.category,

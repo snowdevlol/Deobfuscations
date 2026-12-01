@@ -1493,8 +1493,13 @@ partDefaults.Material = env.Enum.Material.Plastic
 partDefaults.TopSurface, partDefaults.BottomSurface = env.Enum.SurfaceType.Smooth, env.Enum.SurfaceType.Smooth
 env.tick = function() return clockEpoch + virtualTime end
 env.time = env.tick
+-- An allowlist, not a copy. The interpreter's `os` is four clock functions
+-- today, but a copy would hand a new one (`execute`, `getenv`, `remove`) to the
+-- script the day the runtime grows it, silently and without a test failing.
 local simulatedOs = {}
-for k, v in pairs(base.os or {}) do simulatedOs[k] = v end
+for _, k in ipairs({"clock", "time", "date", "difftime"}) do
+    if (base.os or {})[k] ~= nil then simulatedOs[k] = base.os[k] end
+end
 simulatedOs.clock = function() return virtualTime end
 simulatedOs.time = function(dateTable)
     if dateTable ~= nil then return base.os.time(dateTable) end

@@ -692,6 +692,9 @@ async function runDump(inputPath, outputPath, options = {}) {
       },
     });
     require('./sensitive-output').rejectSensitiveOutput(outcome.source);
+    // A token that fell out of the wrapper's decoded payload is a credential
+    // too: it is removed from the report and from the decoded stream below.
+    outcome.source = require('./credential-scrub').scrubCredentials(outcome.source);
     await fs.promises.writeFile(outputPath, outcome.source, { encoding: 'utf8', mode: 0o600 });
     // The decoder's own text is attached separately when it is large enough to be
     // useful: the report only carries a short excerpt.
@@ -704,7 +707,7 @@ async function runDump(inputPath, outputPath, options = {}) {
         '-- Do not execute it.',
         '',
       ].join('\n');
-      await fs.promises.writeFile(decodedPath, banner + outcome.decodedStream, { encoding: 'utf8', mode: 0o600 });
+      await fs.promises.writeFile(decodedPath, banner + require('./credential-scrub').scrubCredentials(outcome.decodedStream), { encoding: 'utf8', mode: 0o600 });
       snowveilDecodedPath = decodedPath;
     }
     return {
@@ -820,8 +823,13 @@ async function runDump(inputPath, outputPath, options = {}) {
   if (Buffer.byteLength(result.source) > (options.maxOutputBytes || 8 * 1024 * 1024)) {
     throw Object.assign(new Error('dumper output too large'), { code: 'OUTPUT_LIMIT' });
   }
+  // Every token shape is gone from what is delivered: a printed string, a
+  // `loadstring` echo and a decoded byte array all end up in the same trace, and
+  // the configured-secret check above has already had its chance to withhold the
+  // whole result instead of masking one match in it.
+  result.source = require('./credential-scrub').scrubCredentials(result.source);
   await fs.promises.writeFile(outputPath, result.source, { encoding: 'utf8', mode: 0o600 });
-  return { stdout: result.log.join('\n'), stderr: '', size: Buffer.byteLength(result.source), stats: result.stats, recoveredFrom: result.recoveredFrom, layers: result.layers, provider: 'local', ...(result.antiTamper ? { antiTamper: { found: true, name: result.antiTamper.name, bytes: result.antiTamper.bytes, hiddenNames: result.antiTamper.hiddenNames, steps: result.antiTamper.steps.length, observed: result.antiTamper.observed?.length || 0, completed: result.antiTamper.completed === true } } : {}), ...(result.globalLookups ? { globalLookups: { key: result.globalLookups.key, count: result.globalLookups.names.length, names: result.globalLookups.names.slice(0, 16) } } : {}), ...(snowveilCleaner ? {snowveilCleaner, existingTrace} : {}) };
+  return { stdout: require('./credential-scrub').scrubCredentials(result.log.join('\n')), stderr: '', size: Buffer.byteLength(result.source), stats: result.stats, recoveredFrom: result.recoveredFrom, layers: result.layers, provider: 'local', ...(result.antiTamper ? { antiTamper: { found: true, name: result.antiTamper.name, bytes: result.antiTamper.bytes, hiddenNames: result.antiTamper.hiddenNames, steps: result.antiTamper.steps.length, observed: result.antiTamper.observed?.length || 0, completed: result.antiTamper.completed === true } } : {}), ...(result.globalLookups ? { globalLookups: { key: result.globalLookups.key, count: result.globalLookups.names.length, names: result.globalLookups.names.slice(0, 16) } } : {}), ...(snowveilCleaner ? {snowveilCleaner, existingTrace} : {}) };
 }
 
 // Only fixed protocol codes from Clyde's CLI may reach a Discord result. Do not

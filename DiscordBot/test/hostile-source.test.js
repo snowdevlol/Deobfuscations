@@ -140,3 +140,47 @@ test('only a critical finding stops the job', () => {
   assert.strictEqual(blocksJob(null), false);
   assert.strictEqual(blocksJob({ verdict: 'clear' }), false);
 });
+
+// A token in a submitted file is the same class of problem as a delete: the file
+// is not trying to be deobfuscated, it is carrying or validating a credential, and
+// the trace, the quarantine copy and the operator alert would each pass it on.
+
+const TOKEN = ['MTIzNDU2Nzg5MDEyMzQ1Njc4', 'GaBcDe', 'abcdEFGHijklMNOPqrstuvwxyz0123456789'].join('.');
+
+test('a file that carries a token is hostile, and the report does not quote it', () => {
+  const scan = scanHostileSource(`local captured = "${TOKEN}"\nprint(captured)`);
+  assert.strictEqual(scan.verdict, 'hostile');
+  const finding = scan.findings.find((entry) => entry.id === 'credential');
+  assert.ok(finding, 'the credential finding is present');
+  assert.strictEqual(finding.severity, 'critical');
+  assert.ok(!JSON.stringify(scan).includes(TOKEN), 'the token is not in the scan result');
+  assert.ok(finding.evidence.every((entry) => entry.snippet === '[credential removed]'), 'evidence is redacted');
+});
+
+test('a token pasted into a comment is still a token in the file', () => {
+  const scan = scanHostileSource(`--[[ old build: ${TOKEN} ]]\nprint("hello")`);
+  assert.strictEqual(scan.verdict, 'hostile');
+  assert.ok(scan.findings.some((entry) => entry.id === 'credential'));
+});
+
+test('a token checker is hostile even before it finds a token', () => {
+  const source = [
+    'local candidate = arg',
+    'local ok, body = pcall(function()',
+    '  return Http.get("https://discord.com/api/v10/users/@me", {Authorization = "Bot " .. candidate})',
+    'end)',
+  ].join('\n');
+  const scan = scanHostileSource(source);
+  assert.strictEqual(scan.verdict, 'hostile');
+  assert.ok(scan.findings.some((entry) => entry.id === 'credential-harvest'));
+});
+
+test('a script that only mentions tokens stays clear', () => {
+  for (const source of [
+    'local tokens = {} for _, word in ipairs(words) do tokens[word] = true end',
+    'local header = {Authorization = "Bearer " .. apiKey}\nHttp.get(url, header)',
+    'print("token count", #tokens)',
+  ]) {
+    assert.strictEqual(scanHostileSource(source).verdict, 'clear', source);
+  }
+});
