@@ -21,6 +21,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const sandbox = require('./luau-sandbox');
 
 /** Every instruction fetch records the pc, so each call can be attributed. */
 const PC_MARK = 'n, o, p, q = c[1][3], "B", c[2][3], c[3][3]';
@@ -66,7 +67,8 @@ function instrument(source) {
 function spy(file, options = {}) {
   const source = fs.readFileSync(file, 'utf8');
   const probe = path.join(os.tmpdir(), `moonveil-vmspy-${process.pid}.lua`);
-  fs.writeFileSync(probe, instrument(source), { mode: 0o600 });
+  // The chunk is the member's: it runs behind `luau-sandbox`.
+  fs.writeFileSync(probe, sandbox.wrap(instrument(source)), { mode: 0o600 });
   try {
     const binary = options.luau || process.env.LUAU_BIN || 'luau';
     const run = spawnSync(binary, [probe], { encoding: 'utf8', timeout: options.timeoutMs || 180000, maxBuffer: 64 * 1024 * 1024 });

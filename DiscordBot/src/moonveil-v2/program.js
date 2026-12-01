@@ -36,6 +36,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const sandbox = require('./luau-sandbox');
 
 /** Split on commas that are not inside brackets or a string literal. */
 function splitTop(text, separator = ',') {
@@ -584,10 +585,16 @@ function stateNumberOf(source, decoder, options = {}) {
   return null;
 }
 
-/** Run one instrumented chunk under `luau` and hand back what it printed. */
+/**
+ * Run one instrumented chunk under `luau` and hand back what it printed.
+ *
+ * The chunk is the member's, so it runs behind `luau-sandbox`: `require`,
+ * `debug`, `io`, `dofile` and `os.execute` are gone before its first line. The
+ * preamble is only in this copy — the chunk written for the member is their own.
+ */
 function runChunkText(text, options = {}) {
   const probePath = path.join(options.tmpDir || os.tmpdir(), `moonveil-program-${process.pid}.lua`);
-  fs.writeFileSync(probePath, text, { mode: 0o600 });
+  fs.writeFileSync(probePath, sandbox.wrap(text), { mode: 0o600 });
   try {
     const binary = options.LUAU_BIN || process.env.LUAU_BIN || 'luau';
     const run = spawnSync(binary, [probePath], {

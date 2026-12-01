@@ -29,6 +29,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const sandbox = require('./luau-sandbox');
 
 const clean = require('./clean');
 
@@ -86,7 +87,8 @@ function trace(file, options = {}) {
   const instrumented = injectAt === at
     ? [...lines.slice(0, at + 1), `print("ST\\t" .. tostring(${variable}))`, ...lines.slice(at + 1)].join('\n')
     : `${source.slice(0, dispatch.node.startIndex + 10)}\nprint("ST\\t" .. tostring(${variable}))${source.slice(dispatch.node.startIndex + 10)}`;
-  fs.writeFileSync(probe, instrumented, { mode: 0o600 });
+  // The chunk is the member's: it runs behind `luau-sandbox`.
+  fs.writeFileSync(probe, sandbox.wrap(instrumented), { mode: 0o600 });
   try {
     const binary = options.LUAU_BIN || process.env.LUAU_BIN || 'luau';
     const run = spawnSync(binary, [probe], {
