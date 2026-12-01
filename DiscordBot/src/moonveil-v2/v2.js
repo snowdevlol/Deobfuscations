@@ -22,6 +22,7 @@ const os = require('node:os');
 const path = require('node:path');
 const luaparse = require('luaparse');
 const { runProcess } = require('../process-runner');
+const sandbox = require('./luau-sandbox');
 
 const VERSION_RE = /MoonVeil\s+(2\.[0-9][0-9a-z.\-]*)/i;
 const MAX_SITES = 8000;
@@ -197,7 +198,10 @@ function collectDecodeSites(source) {
 /** Hex so a decoded string survives the trip back through a text channel. */
 function probeSource(tableText, sites) {
   const lines = [
-    '-- generated: asks this chunk\'s own decoders for its operands, nothing else.',
+    // The generated probe calls into a table that came from a member's file, so
+    // it runs behind `luau-sandbox` like every other chunk here: no `require`,
+    // `debug`, `io`, `dofile` or `os.execute` before the first line of it.
+    sandbox.preamble().trimEnd(),
     'local realFormat, realGsub, realByte, realConcat, realTostring, realType, realPcall, realPrint',
     '  = string.format, string.gsub, string.byte, table.concat, tostring, type, pcall, print',
     'local machine = (' + tableText + ')',

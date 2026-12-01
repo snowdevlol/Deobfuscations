@@ -23,6 +23,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const sandbox = require('./luau-sandbox');
 
 const ENV = `(function()
   local g = getfenv()
@@ -62,7 +63,9 @@ function extract(file, options = {}) {
     throw new Error('this chunk does not start its machine from `_ = getfenv()`');
   }
   const probe = path.join(options.tmpDir || os.tmpdir(), `moonveil-payload-${process.pid}.lua`);
-  fs.writeFileSync(probe, source.replace(anchor[0], `_ = ${ENV}`), { mode: 0o600 });
+  // The chunk is the member's: it runs behind `luau-sandbox`, so the names that
+  // leave this process are shadowed before its first line.
+  fs.writeFileSync(probe, sandbox.wrap(source.replace(anchor[0], `_ = ${ENV}`)), { mode: 0o600 });
   try {
     const binary = luauOf(options);
     const run = spawnSync(binary, [probe], {
