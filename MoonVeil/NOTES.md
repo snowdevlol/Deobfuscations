@@ -849,17 +849,27 @@ registers is named with no offset:
 | 73 | `R(r) = s(t, u)` | CALL |
 | 83 | `R(m.A - 17) = m.E` | constant load |
 | 109 | `R(m.A - 42) = R(m.B - 25)` | MOVE |
-| 126 | `R(m.A - 31) = K(11,1,K(11,3))[m.B - 35][1][K(11,1,K(11,3))[m.B - 35][3]]` | GETGLOBAL, two levels |
+| 126 | `R(m.A - 31) = K(3,1,K(3,3))[m.B - 35][1][K(3,1,K(3,3))[m.B - 35][3]]` | GETGLOBAL, two levels |
 | 48, 96, 216 | — | no single action (loops and closes write no register) |
 
 What this changes and what it does not:
 
-- **The bias is per opcode, not per slot.** The earlier note read one action
-  (`0x31` then `{}`) and called it the build's offset. Ten readings give ten
-  offsets on the same slot `A`: 2, 7, 11, 17, 31, 42. So an emitter rule for this
-  build cannot subtract one constant; it has to carry the offset of the operand
-  it is naming, and that is why the reader reports it per opcode rather than
-  folding it away.
+- **The bias is per opcode and per operand.** The earlier note read one action
+  (`0x31` then `{}`) and called it the build's offset. Read in full, every
+  register an action names carries its own offset, reads included:
+
+  | opcode | A | B | C |
+  | --- | --- | --- | --- |
+  | 16 CONCAT | 2 | 54 | 57 |
+  | 62 GETTABLE | 11 | 38 | — (the key is a slot value) |
+  | 70 GETGLOBAL | 7 | — | — |
+  | 83 constant load | 17 | — | — |
+  | 109 MOVE | 42 | 25 | — |
+  | 126 GETGLOBAL | 31 | 35 | — |
+
+  So an emitter rule for this build cannot subtract one constant: it has to
+  carry the offset of the operand it is naming. That map is what the reader
+  reports, and it is what the missing rules have to be written against.
 - **The names are shapes, and they match.** `R(A) = R(B)` is MOVE in both
   builds, `R(A) = R(B)..R(C)` is CONCAT in both, `R(A) = K(…)[E]` is GETGLOBAL
   in both. The vocabulary does not need inventing; it needs the offset.

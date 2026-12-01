@@ -15,6 +15,7 @@
 // is the property that made its table walkable in the first place.
 
 const test = require('node:test');
+const os = require('node:os');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -124,4 +125,42 @@ test('the upload\'s version wins over the candidate text', { skip: !hasLuau || !
   const refused = engine.tryLift(fs.readFileSync(build05, 'utf8'), { version: '2.0.12-beta' });
   assert.equal(refused.source, null);
   assert.equal(refused.refused.code, 'LIFT_VERSION_INCOMPLETE');
+});
+
+// The build that works stays exactly where it is.
+//
+// Everything above is about keeping tables apart; this is the other half of that
+// promise — the separation must not move the build that already delivers. The
+// expected text is what `.mnv2` wrote before any of this existed, byte for byte,
+// so a change that spills out of 2.0.12 and into 2.0.5 fails here instead of in
+// someone's hands.
+const DELIVERED_2_0_5 = [
+  'for i = 1, 10 do',
+  '    print(i)',
+  'end',
+  '',
+  'for index, value in pairs({ "h", "e", "l", "l", "o" }) do',
+  '    print(index, value)',
+  'end',
+  '',
+  'print("hello world!")',
+  '',
+].join('\n');
+
+test('2.0.5 still delivers the same nine lines, byte for byte', { skip: !hasLuau || !fs.existsSync(build05) }, async () => {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mnv2-pin-'));
+  try {
+    const output = path.join(dir, 'out.lua');
+    await engine.runMoonVeilRuntime(build05, output, {
+      mode: 'v2',
+      env: { MOONVEIL_CS_ENABLED: '1', LUAU_BIN: LUAU },
+      tmpDir: dir,
+      timeoutMs: 180000,
+    });
+    const written = await fs.promises.readFile(output, 'utf8');
+    assert.equal(written, DELIVERED_2_0_5);
+    assert.equal(Buffer.byteLength(written), 144);
+  } finally {
+    await fs.promises.rm(dir, { recursive: true, force: true });
+  }
 });
