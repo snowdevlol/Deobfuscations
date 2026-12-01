@@ -89,6 +89,25 @@ function listing(source, label) {
     }
     lines.push('');
   });
+  // What each opcode's operands look like, over every instruction decoded. It is
+  // the cheapest honest reading of an opcode that has no name yet: which
+  // descriptor slots it uses, and how often it appears.
+  const usage = new Map();
+  for (const entry of all) {
+    if (!usage.has(entry.opcode)) usage.set(entry.opcode, []);
+    usage.get(entry.opcode).push(entry.args ?? []);
+  }
+  lines.push('; slot usage per opcode: which descriptor positions are non-zero, and how often the opcode appears');
+  for (const [opcode, instances] of [...usage.entries()].sort((left, right) => right[1].length - left[1].length || left[0] - right[0])) {
+    const slots = new Set();
+    for (const instance of instances) {
+      instance.forEach((value, position) => {
+        if (value !== 0 && value !== '') slots.add(position);
+      });
+    }
+    const name = NAMES[opcode] ? ` ${NAMES[opcode]}` : '';
+    lines.push(`; ${String(opcode).padStart(4)}${name.padEnd(11)} n=${String(instances.length).padStart(3)}  slots ${[...slots].sort((left, right) => left - right).join(',') || '—'}`);
+  }
   return `${lines.join('\n').replace(/\n+$/, '')}\n`;
 }
 
