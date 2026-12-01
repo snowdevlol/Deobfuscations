@@ -1032,3 +1032,30 @@ beside the upload is what makes the difference checkable by anyone: the two file
 that a `.lua` delivery is *not* allowed to be confused with are both here, and
 `2.0.5-beta-d08ee75a.source.lua` sits next to them as the thing a real lift looks
 like.
+
+### Why naming opcodes was never going to be enough
+
+The measurement that changes the plan: the dispatcher is seen dispatching **23
+instructions**, and the chunk prints **16 lines**. Both are true, so the program
+is not the 23 instructions — execution continues along a path that never returns
+to the dispatcher again.
+
+| reading | value |
+| --- | --- |
+| instructions the dispatcher dispatched | 23 |
+| distinct opcodes among them | 10 |
+| times the decoder was read | 325 |
+| `load` / `loadstring` calls in the chunk | 0 (and `load` is nil in this Luau) |
+| lines the chunk prints | 16 |
+
+So the payload is not a second chunk handed to `load`, and it is not a second
+dispatcher (`machinesOf` finds one). It runs inside the chunk's own machinery,
+which the state-machine trace does not follow — the 325 decoder reads against 23
+dispatches are the visible edge of it.
+
+This is the honest answer to "why is 2.0.12 still refused": naming the ten
+opcodes, or even all twenty-five, would lift 23 instructions that print nothing,
+while the sixteen lines come from somewhere the trace never reaches. The next
+piece of work is that path — an interpreter inside the chunk — not another
+opcode table. `test/moonveil-profiles.test.js` pins these numbers so no later
+reading mistakes the 23 for the program.
