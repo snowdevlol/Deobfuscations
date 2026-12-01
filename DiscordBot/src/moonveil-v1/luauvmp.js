@@ -119,7 +119,12 @@ async function deliver(advised, outputPath, inputPath, source, external, error) 
       // `cause` says who answered first: `primary` is the normal path now, and a
       // refusal code means the old reader was tried and had nothing.
       cause: source === 'primary' ? 'primary' : error.code,
-      builtin: error ? { code: error.code, reason: error.reason ?? null, detail: error.detail ?? null } : null,
+      // What our own reader measured before it gave up: the tables, the
+      // instruction count and the opcodes it could not name. On a build the
+      // vendored tools also fail, those numbers are the only map of the gap.
+      builtin: error
+        ? { code: error.code, reason: error.reason ?? null, detail: error.detail ?? null, read: error.read ?? null }
+        : null,
     },
   };
 }
