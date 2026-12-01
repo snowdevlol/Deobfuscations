@@ -33,14 +33,20 @@ A MoonVeil build outside those families is refused rather than guessed at.
 axom's own samples span v1.0.5, v1.2.1, v1.2.2, v1.3.0, v1.4.3, v1.4.5,
 2.0.5-beta, 2.0.12-beta and 2.0.26.
 
-Two things the wiring refuses to blur:
+What a delivered file holds:
 
-* A **candidate** from axom is delivered behind a banner naming axom, its commit
-  and its own `recovery_complete` / `equivalence_proven` values. It is never
-  called source and never presented as this bot's reading.
-* A **pure analysis** (the 2.1.0 bundle: constants, VM layout, prototypes,
-  opcode handlers) is delivered as a comments-only file, so what arrives holds no
-  Lua at all. Its own report says `universal_decompiler: false`; so does the file.
+* A **candidate** travels as the program itself, under the single comment this bot
+  puts on every file it hands back, and under the name
+  `<name>.deobfuscated.lua`. The tool's own preamble — its banner, channel links
+  and per-file warnings — is stripped before delivery.
+* A **pure analysis** (the 2.1.0 bundle: constants, VM layout, prototypes, opcode
+  handlers) is delivered as a comments-only file, so what arrives holds no Lua at
+  all.
+
+Attribution for both projects lives where it is required and where it can be
+checked: their own `LICENSE` files, this README, and the pinned commits. It is not
+stamped into a user's output file. The reply still says which tool answered and
+what it reported, because that is a claim about the file the user is holding.
 
 When the vendored tools are disabled, have no interpreter, or no tool claims the
 build, our own reader answers as it did before; when it too has nothing, its
