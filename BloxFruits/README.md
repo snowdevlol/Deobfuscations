@@ -46,3 +46,15 @@ The script is **Quantum Onyx** by `flazhy`.
 * **497 of 650 prototypes named** (from the literals they use): `-- @AutoFindMirageIsland`
 
 Verified: parses as Lua 5.1 and gives the identical harness trace/failure point as the deobfuscated build.
+
+## Clean source (recommended)
+
+`BloxFruits.clean.lua` (2.18 MB, 99,996 lines) — same program, but the obfuscator is gone:
+
+* **no encrypted pool, no base85 decoder, no setfenv/newproxy/bit32 tricks** — the header is 40 lines of plain Lua (slot allocator + dispatcher)
+* every string constant is a literal
+* one function per prototype (`PROTO[id]`), one block per VM state, 2-space indented
+* 495 prototypes carry a name comment `-- @AutoFindMirageIsland`
+* globals and calls restored (`pcall`, `game`, `obj:Method(...)`)
+
+Verified: parses as Lua 5.1, runs, and reproduces the same behaviour/trace as the original in the stub harness.
