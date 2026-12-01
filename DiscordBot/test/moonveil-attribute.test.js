@@ -125,8 +125,24 @@ test('on 2.0.12 the same reader measures the build\'s per-opcode bias', { skip: 
     assert.equal(typeof entry.consistent, 'boolean');
     assert.equal(entry.meaning !== null, entry.consistent, `opcode ${entry.opcode}`);
   }
-  assert.equal(report.opcodes.filter(entry => entry.meaning).length, 7);
-  assert.equal(report.opcodes.length, 10);
+  // Sixteen, not seven. The extra nine arrived when the sandbox stopped denying
+  // `debug`: this chunk reads it at startup, so an environment without it is a
+  // different program, and a different program reaches different handlers.
+  assert.equal(report.opcodes.filter(entry => entry.meaning).length, 16);
+  assert.equal(report.opcodes.length, 22);
+
+  // The arithmetic family, measured on the corrected run. Each one writes a
+  // register from two operands and carries its own offset per position — the
+  // same slot letter is a different number for every opcode.
+  assert.equal(ops.get(82).meaning, 'R(m.A - 12) = R(m.B) + R(m.C - 14)');
+  assert.equal(ops.get(211).meaning, 'R(m.A - 7) = R(m.B - 15) - R(m.C - 60)');
+  assert.deepEqual(ops.get(82).biases, { A: 12, C: 14 }, 'ADD: B has no offset');
+  assert.deepEqual(ops.get(211).biases, { A: 7, B: 15, C: 60 }, 'SUB: all three');
+  // Comparisons write a boolean, and name their operands by local, not by slot.
+  assert.equal(ops.get(22).meaning, 'R(m.A - 3) = q<r');
+  assert.equal(ops.get(242).meaning, 'R(m.A - 13) = q~=r');
+  // A register cleared.
+  assert.equal(ops.get(193).meaning, 'R(m.A - 32) = nil');
 });
 
 test('the same reading comes out of a second run', { skip: !hasLuau || !fs.existsSync(build12) }, () => {
