@@ -952,3 +952,30 @@ each need their own reading before `.mnv2` can emit them.
 incomplete build, the 48-is-FORLOOP-there collision refused instead of emitted,
 banner-versus-shape detection, and the engine lifting 2.0.5 while refusing
 2.0.12 by name.
+
+### The instruction counter cannot group states (measured dead end)
+
+This build decodes a table and then runs states without coming back to the
+dispatcher, so its `P` line — one per dispatch — is printed once per *decode*,
+and the states of one instruction cannot be separated from the next by that line
+alone. The obvious fix is to print the instruction counter on every state line
+and group by it. It was tried, and it is wrong by one instruction:
+
+| opcode | grouped by the dispatcher's print | grouped by the instruction counter |
+| --- | --- | --- |
+| 62 | `R(m.A - 11) = R(m.B - 38)[m.E]` (GETTABLE) | GETGLOBAL's body |
+| 83 | `R(m.A - 17) = m.E` (a constant load) | GETTABLE's body |
+| 109 | `R(m.A - 42) = R(m.B - 25)` (MOVE) | the constant load's body |
+
+The counter is bumped at the *start of the next* dispatch, so every action is
+attributed to the instruction after the one that ran. The dispatcher's print is
+the boundary that works, and the check that says so is the operands: op 109's
+raw `[45, 26]` subtract the offsets 42 and 25 that the dispatcher grouping
+measures, and that is `R3 = R1` — the counter grouping would have called op 109 a
+constant load, whose operand list is a single number and a string.
+
+So the four dispatched opcodes that write no register (48, 73, 96, 216) still
+have no operands read: their bodies are calls, tests and closes, and the slots
+they read are set by leaves that the dispatcher grouping mixes with the rest of
+the program. Reading them needs a per-dispatch boundary this build does not
+print yet — not another grouping of the same lines.
