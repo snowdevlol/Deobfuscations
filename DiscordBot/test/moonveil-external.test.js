@@ -56,11 +56,10 @@ test('one adapter reaches the archive, and it loads nothing out of it', () => {
     .filter(file => file.endsWith('.js'))
     .filter(file => /MoonVeil\/external|moonveil-2\.1\.0|axom-moonveil/.test(fs.readFileSync(file, 'utf8')))
     .map(file => path.relative(bot, file).split(path.sep).join('/'));
-  // Three files may name the folder, and each one only in words or in a rendered
-  // sentence: `.mnv`'s header comment says where the reader lives, the reply text
-  // says where a delivered file came from, and the adapter resolves the path.
-  // None of them opens a file inside the tree.
-  assert.deepEqual(mentioned, ['i18n.js', 'moonveil-v1/luauvmp.js', 'moonveil-v2/external-analysis.js']);
+  // Two files may name the folder, and both only in words: `.mnv`'s header says
+  // where the reader lives, and the adapter resolves the path. Neither opens a
+  // file inside the tree, and nothing a user sees names it either.
+  assert.deepEqual(mentioned, ['moonveil-v1/luauvmp.js', 'moonveil-v2/external-analysis.js']);
 
   // Only the adapter may resolve the directory, and nothing anywhere may require
   // a file from inside the archive.
