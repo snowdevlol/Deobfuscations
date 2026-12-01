@@ -87,7 +87,7 @@ test('the lift still refuses source, and the command offers the machine instead'
     });
     assert.equal(result.partialAnalysis, true);
     assert.equal(result.partialKind, 'moonveil-machine');
-    assert.equal(result.refused.opcode, 83);
+    assert.equal(result.refused.opcode, 109);
     // It runs like the upload, which is the only claim it makes.
     const run = file => spawnSync(LUAU, [file], { encoding: 'utf8', timeout: 60000 });
     assert.equal(run(result.outputPath).stdout, run(input).stdout);

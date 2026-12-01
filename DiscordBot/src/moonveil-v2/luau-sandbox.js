@@ -36,13 +36,24 @@ const DENIED_GLOBALS = [
   'io',
   'dofile',
   'loadfile',
-  // the interpreter's own internals
-  'debug',
   // a chunk it loads runs against the real globals
   'loadstring',
 ];
 
 const DENIED_OS = ['execute', 'exit', 'remove', 'rename', 'tmpname', 'getenv', 'setlocale'];
+
+/**
+ * `debug` is kept, filtered to the two members a chunk legitimately reads.
+ *
+ * Luau's `debug` holds `info` and `traceback` and nothing else: no `sethook`, no
+ * `setupvalue`, nothing that rewrites what a run says about the chunk. Denying
+ * the whole library was stricter than the risk, and it changed what a chunk
+ * does: the 2.0.12 sample reads `debug` at startup, and with `debug` nil its own
+ * error path failed inside the probe with `attempt to index nil with
+ * 'traceback'`. An environment that diverges from the real one is not a safer
+ * sandbox, it is a different program.
+ */
+const KEPT_DEBUG_MEMBERS = ['info', 'traceback'];
 
 /**
  * Names that are answered instead of removed, as the Luau source of the answer.
@@ -72,6 +83,10 @@ function preamble() {
     '_env.os = _os',
     'local _G = _env',
     'local os = _os',
+    // The real library is read before the name is shadowed, then narrowed.
+    'local _debug_real = debug',
+    `_env.debug = _debug_real and { ${KEPT_DEBUG_MEMBERS.map(name => `${name} = _debug_real.${name}`).join(', ')} } or nil`,
+    'local debug = _env.debug',
     // The shadowing declaration: every name the copies dropped, as a local.
     `local ${DENIED_GLOBALS.join(', ')}`,
     // One line per replaced name, in its own `local` so it can name `_env`.

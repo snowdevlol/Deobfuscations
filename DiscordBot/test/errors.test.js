@@ -127,11 +127,11 @@ test('a 2.x chunk that could not be lifted is told which opcode stopped it', () 
   // is named and what is not, so the gap reads as naming work, not damage.
   const counted = userError(Object.assign(new Error('x'), {
     code: 'MNV_V2_NOT_LIFTED', detail: '2.0.12-beta', opcode: 83,
-    read: { held: 219, executed: 23, tables: 4, opcodes: 25, unnamed: 25, named: 10 },
+    read: { held: 254, executed: 228, tables: 5, opcodes: 30, unnamed: 30, named: 10 },
   }));
-  assert.match(counted, /219 instructions across 4 table/);
+  assert.match(counted, /254 instructions across 5 table/);
   assert.match(counted, /10 of them are named by measurement/);
-  assert.match(counted, /25 have no rule yet/);
+  assert.match(counted, /30 have no rule yet/);
 });
 
 test('a MoonVeil failure repeats the deobfuscator reason and points somewhere', () => {

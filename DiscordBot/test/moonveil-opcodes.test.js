@@ -2,7 +2,7 @@
 
 // A run only touches the instructions it dispatches; the machine holds all of
 // them, because the decoder builds a table before anything executes from it. On
-// 2.0.12-beta the two numbers are far apart (23 dispatched, 219 held), and the
+// 2.0.12-beta the two numbers are far apart (228 dispatched, 254 held), and the
 // second one is the size of the work that is left — so it is reported, and it is
 // reported from the tables rather than from the run.
 
@@ -24,10 +24,12 @@ const hasLuau = !spawnSync(LUAU, ['--version'], { encoding: 'utf8', timeout: 100
 test('the machine holds more than the run dispatched, in numbered tables', { skip: !hasLuau || !fs.existsSync(build12) }, () => {
   const report = inventory(fs.readFileSync(build12, 'utf8'));
   assert.equal(report.version, '2.0.12-beta');
-  assert.equal(report.held, 219, 'every instruction the machine holds');
-  assert.equal(report.executed, 23, 'and what one run dispatched');
-  assert.deepEqual(report.bodies.map(table => table.count), [201, 8, 5, 5], 'largest table first');
-  assert.deepEqual(report.bodies.map(table => table.label), ['table 1', 'table 2', 'table 3', 'table 4']);
+  assert.equal(report.held, 254, 'every instruction the machine holds');
+  assert.equal(report.executed, 228, 'and what one run dispatched');
+  // Five tables now, not four: the 35-instruction payload body was invisible
+  // while the sandbox denied `debug` and the chunk stopped before reaching it.
+  assert.deepEqual(report.bodies.map(table => table.count), [201, 35, 8, 5, 5], 'largest table first');
+  assert.deepEqual(report.bodies.map(table => table.label), ['table 1', 'table 2', 'table 3', 'table 4', 'table 5']);
   // A table's identity is a pointer; the report must not leak it into anything
   // a test or a reply compares.
   assert.ok(report.bodies.every(table => !String(table.label).includes('table: 0x')));
@@ -35,9 +37,9 @@ test('the machine holds more than the run dispatched, in numbered tables', { ski
 
 test('every opcode of this build comes with its shape and its count', { skip: !hasLuau || !fs.existsSync(build12) }, () => {
   const report = inventory(fs.readFileSync(build12, 'utf8'));
-  assert.equal(report.opcodes.length, 25);
+  assert.equal(report.opcodes.length, 30);
   const byOpcode = new Map(report.opcodes.map(entry => [entry.opcode, entry]));
-  assert.equal(byOpcode.get(83).count, 29);
+  assert.equal(byOpcode.get(83).count, 35);
   assert.deepEqual(byOpcode.get(83).shapes, [134]);
   assert.equal(byOpcode.get(70).shapes[0], 134);
   // The emitter's table is one build's numbering, and this build is not that
@@ -80,18 +82,18 @@ test('the refusal names the opcode and the size of what is missing', () => {
     code: 'MNV_V2_NOT_LIFTED',
     detail: '2.0.12-beta',
     opcode: 83,
-    read: { held: 219, executed: 23, tables: 4, opcodes: 25, unnamed: 25, named: 10 },
+    read: { held: 254, executed: 228, tables: 5, opcodes: 30, unnamed: 30, named: 10 },
   }));
   assert.match(sentence, /2\.0\.12-beta/);
   assert.match(sentence, /opcode 83 has no rule yet/);
-  assert.match(sentence, /25 opcodes in 219 instructions across 4 table\(s\): 10 of them are named by measurement, 25 have no rule yet/);
+  assert.match(sentence, /30 opcodes in 254 instructions across 5 table\(s\): 10 of them are named by measurement, 30 have no rule yet/);
   // An inventory without a naming count keeps the old shape rather than
   // reporting zero names as if that had been measured.
   const unnamedCount = userError(Object.assign(new Error('x'), {
     code: 'MNV_V2_NOT_LIFTED', detail: '2.0.12-beta', opcode: 83,
-    read: { held: 219, executed: 23, tables: 4, opcodes: 25, unnamed: 25 },
+    read: { held: 254, executed: 228, tables: 5, opcodes: 30, unnamed: 30 },
   }));
-  assert.match(unnamedCount, /4 table\(s\), and 25 of them have no rule/);
+  assert.match(unnamedCount, /5 table\(s\), and 30 of them have no rule/);
   assert.doesNotMatch(unnamedCount, /named by measurement/);
   // Without a measurement the sentence still has to read, and must not invent one.
   const bare = userError(Object.assign(new Error('x'), { code: 'MNV_V2_NOT_LIFTED', detail: '2.0.15-beta', opcode: 86 }));

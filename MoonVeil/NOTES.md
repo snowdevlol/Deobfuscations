@@ -1176,3 +1176,34 @@ Tested on the samples as well as on synthetic ones: all five `.lua` sample files
 come back byte for byte, because none of them still has an unrolled run in it. The
 proof is what makes that safe to say — the files that could be shortened are the
 ones whose folds still print the same sixteen lines.
+
+### The sandbox was the measurement error
+
+`debug` was denied to chunks run under `luau-sandbox`, on the grounds that it can
+rewrite a run. Luau's `debug` has exactly two members, `info` and `traceback`,
+and neither rewrites anything — `sethook` and `setupvalue` do not exist in it. The
+denial was stricter than the risk and it changed what the chunk does: the 2.0.12
+sample reads `debug` at startup, so under the sandbox it took an error path and
+the trace recorded a program that stops early.
+
+Measured before and after, same sample, same probe:
+
+| reading | `debug` denied | `debug` narrowed |
+| --- | --- | --- |
+| body tables | 4 | 5 |
+| instructions held | 219 | 254 |
+| dispatches in one run | 23 | 228 |
+| distinct opcodes | 25 | 30 |
+| opcodes with an attributed action | 7 | 16 |
+| the chunk's own output in the probe run | none | the 16 lines |
+
+The payload body of 35 instructions was invisible before. This is the failure the
+Luraph research notes name for their own harness — any divergence from the real
+environment gives a wrong key — and it cost this build a week of conclusions
+drawn from a program that was not running.
+
+What it did not fix: the fetch probe (`actions.visitedOf`) now completes 137
+instructions and still prints none of the program's output, so the boundary and
+attribution it feeds are being re-derived rather than trusted. The emitter rules
+are still unwritten, and the refusal now names `opcode 109` instead of `83`
+because the run reaches a different first unmapped instruction.

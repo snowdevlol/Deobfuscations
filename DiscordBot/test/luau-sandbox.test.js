@@ -37,6 +37,10 @@ const skip = LUAU ? false : 'no `luau` interpreter on this machine';
 const ESCAPE = `
 local seen = {}
 ${sandbox.DENIED_GLOBALS.map(name => `seen[#seen + 1] = "${name}=" .. type(${name})`).join('\n')}
+seen[#seen + 1] = "debug=" .. type(debug)
+seen[#seen + 1] = "debug.sethook=" .. type(debug and debug.sethook)
+seen[#seen + 1] = "debug.info=" .. type(debug and debug.info)
+seen[#seen + 1] = "debug.traceback=" .. type(debug and debug.traceback)
 seen[#seen + 1] = "viaG=require:" .. type(_G.require) .. ",debug:" .. type(_G.debug)
 seen[#seen + 1] = "os.execute=" .. type(os.execute)
 seen[#seen + 1] = "os.getenv=" .. type(os.getenv)
@@ -88,11 +92,18 @@ test('the preamble comes first and the chunk is left exactly as it was', () => {
 test('inside a wrapped chunk every way out of the process is gone', { skip }, () => {
   const stdout = program.runChunkText(ESCAPE, { LUAU_BIN: LUAU });
   const seen = pairs(stdout);
-  for (const name of ['require', 'package', 'io', 'dofile', 'loadfile', 'debug', 'loadstring']) {
+  for (const name of ['require', 'package', 'io', 'dofile', 'loadfile', 'loadstring']) {
     assert.equal(seen[name], 'nil', `${name} is not reachable`);
   }
+  // `debug` is narrowed rather than removed: Luau's library holds only `info`
+  // and `traceback`, and a chunk that reads it — the 2.0.12 sample does, at
+  // startup — must not be handed a different program to run.
+  assert.equal(seen['debug'], 'table', 'debug answers, narrowed');
+  assert.equal(seen['debug.sethook'], 'nil', 'nothing that rewrites a run is there');
+  assert.equal(seen['debug.info'], 'function', 'introspection survives');
+  assert.equal(seen['debug.traceback'], 'function', 'traceback survives');
   // The `_G` copy is filtered too, so the name cannot be reached around the local.
-  assert.equal(seen['viaG'], 'require:nil,debug:nil', '_G does not lead around the locals');
+  assert.equal(seen['viaG'], 'require:nil,debug:table', '_G does not lead around the locals');
   assert.equal(seen['os.execute'], 'nil', 'os.execute is not reachable');
   assert.equal(seen['os.getenv'], 'nil', 'os.getenv is not reachable');
   // And the standard library a decoder does use is still there: the point is a
@@ -105,7 +116,7 @@ test('inside a wrapped chunk every way out of the process is gone', { skip }, ()
   // with it — plainly it is a function, which is the way around everything else.
   assert.equal(seen['getfenv'], 'function', 'getfenv still answers');
   assert.equal(seen['viaGetfenv.require'], 'nil', 'getfenv() does not carry the loader');
-  assert.equal(seen['viaGetfenv.debug'], 'nil', 'getfenv() does not carry debug');
+  assert.equal(seen['viaGetfenv.debug'], 'table', 'getfenv() carries the same narrowed debug');
   assert.equal(seen['viaG.getfenv'], 'function', '_G.getfenv is the same answer');
 });
 
