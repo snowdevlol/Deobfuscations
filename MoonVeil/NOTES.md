@@ -1095,3 +1095,18 @@ to describe. What it shows plainly is the shape of the hole: the first body
 begins with `LOADK`, `GETGLOBAL game`, `GETGLOBAL Enum`, `GETGLOBAL debug`,
 `GETGLOBAL type`, `CALL type(...)`, `LOADK "userdata"` — real code, named, and
 next to it `193`, `242`, `106`, `86` and eleven more numbers with no name.
+
+### The slot map, and the inference it kills
+
+The listing ends with what every opcode's operands look like over all 219 decoded
+instructions: which descriptor positions are non-zero, and how often the opcode
+appears. Most opcodes take a destination and one or two operands (`58`, `81`,
+`106`, `86` all use slots 0 and 1); some take a destination alone (`71`, `193`,
+`48`).
+
+The tempting reading was slots 6 and 7. `96` is TEST — no register, no operand,
+the machine's own decision point — and `135` and `155` carry those same two extra
+slots, which looks like a branch family. Then `83`, which is LOADK, carries them
+as well. A LOADK does not branch, so the shape is not a signature, and the note
+records the dead end rather than the family: four opcodes share the shape and the
+test pins the four.

@@ -373,3 +373,30 @@ test('2.0.12: the committed listing is a regenerable reading of the sample', { s
   assert.equal(lines.length, 219, 'every instruction in every body table');
   assert.equal(lines.filter(line => !line.includes('  ?  ')).length, 146, 'the instructions a measured opcode names');
 });
+
+// The tempting reading of slots 6 and 7, and why it is wrong.
+//
+// 96 is TEST: it names no register, and it is how the machine decides where to
+// go next. Two opcodes carry the same two extra slots (6 and 7) — 135 and 155 —
+// which invites "the branch family". LOADK carries them too, and LOADK is not a
+// branch, so the inference is dead. Pinning the whole set keeps the next reading
+// from reviving it: the slots are a shape four opcodes share, not a signature.
+test('2.0.12: slots 6 and 7 are shared by 83, 96, 135 and 155 — not a branch signature', { skip: !hasLuau || !fs.existsSync(build12) }, () => {
+  const { dump } = require('../src/moonveil-v2/program');
+  const program = dump(fs.readFileSync(build12, 'utf8'));
+  const all = [...program.bodies.values()].flat();
+  const slotsOf = new Map();
+  for (const entry of all) {
+    if (!slotsOf.has(entry.opcode)) slotsOf.set(entry.opcode, new Set());
+    (entry.args ?? []).forEach((value, position) => {
+      if (value !== 0 && value !== '') slotsOf.get(entry.opcode).add(position);
+    });
+  }
+  const withBoth = [...slotsOf.entries()]
+    .filter(([, slots]) => slots.has(6) && slots.has(7))
+    .map(([opcode]) => opcode)
+    .sort((left, right) => left - right);
+  assert.deepEqual(withBoth, [83, 96, 135, 155]);
+  // 83 is LOADK, and a LOADK does not branch: the shape is not a signature.
+  assert.ok(withBoth.includes(83) && withBoth.includes(96));
+});
