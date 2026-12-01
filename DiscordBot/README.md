@@ -219,7 +219,12 @@ actually named.
 (`--check` fails when a card breaks the shell) and
 `node scripts/preview-case-card.js` prints the moderation cards as text;
 `test/card-shell.test.js` requires the heading, divider and brand line from
-every builder. `node scripts/moonveil-corpus-check.js <corpus-root> [N]` runs the
+every builder. `node scripts/dispatch-tree-read.js <chunk.lua>` reads a chunk
+whose control flow is one flat `while S do if S < N then …` tree: it decodes the
+string pool (rotation + base85), lists the states with the interval each one
+serves and the states it can jump to, and can write the chunk back with a comment
+after every pool lookup, with the pool decoded in place, or with every lookup
+replaced by its literal where the accessor is not shadowed. `node scripts/moonveil-corpus-check.js <corpus-root> [N]` runs the
 whole MoonVeil chain over a folder of `<version>/*.lua` samples (the two smallest
 per version unless `N` or `--all` is given) and prints one JSON line per sample
 plus a `SUMMARY` of the verdicts, so a change can be measured against the same
