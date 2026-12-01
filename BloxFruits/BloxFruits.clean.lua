@@ -1,16 +1,15 @@
 -- This File Deobfuscation With Arena Devs.
 --
 -- BloxFruits (Quantum Onyx) - clean deobfuscated source.
---   * string pool, base85 decoder, setfenv/newproxy/bit32 tricks: removed
+--   * no encrypted pool, no base85 decoder, no setfenv/newproxy/bit32 tricks
 --   * every string constant is inlined as a literal
---   * one function per prototype, one block per VM state, indented
---   * globals restored (pcall, game, ...), calls restored (obj:Method(...))
+--   * one function per prototype (495 of them carry a -- @Name comment)
+--   * one block per VM state, if/else + return, 2-space indent
+--   * globals restored (I.pcall -> pcall), calls restored (obj:Method(...))
+--   * unused registers dropped from every function's local list
 --
 -- Machine model kept for reference:
 --   H register slots, y() take a slot, X(slot) release a slot, K unpack
-
--- runtime: the obfuscator's own support code, rewritten in plain Lua.
--- (the encrypted pool, the base85 decoder, setfenv/newproxy/bit32 tricks are all gone)
 
 local PROTO = {}          -- prototype id -> function
 
@@ -59,7 +58,6 @@ PROTO[4023262] = function(G, x, z) -- @main -- x = G = arguments, z = caller con
   local TD = {}
   local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4022141] = function() -- state 4022141
@@ -2704,9 +2702,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5742963] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5742777] = function() -- state 5742777
@@ -2722,9 +2719,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12196624] = function(G, x, z) -- @CombatUtils -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12196289] = function() -- state 12196289
@@ -2748,9 +2744,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3072005] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3069772] = function() -- state 3069772
@@ -2766,9 +2761,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15945420] = function(G, x, z) -- @CombatUtils -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15944184] = function() -- state 15944184
@@ -2824,9 +2818,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15821939] = function(G, x, z) -- @JoinAPI -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15821883] = function() -- state 15821883
@@ -2847,9 +2840,8 @@ end
 -- ------------------------------------------------------------
 PROTO[705642] = function(G, x, z) -- @JoinAPI -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[697820] = function() -- state 697820
@@ -2870,9 +2862,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15823656] = function(G, x, z) -- @JoinAPI -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15822051] = function() -- state 15822051
@@ -2893,9 +2884,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3724296] = function(G, x, z) -- @JoinAPI -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3723121] = function() -- state 3723121
@@ -2916,9 +2906,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15774173] = function(G, x, z) -- @JoinAPI -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15774109] = function() -- state 15774109
@@ -2939,9 +2928,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16169655] = function(G, x, z) -- @JoinAPI -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16168391] = function() -- state 16168391
@@ -2962,9 +2950,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10554791] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10553114] = function() -- state 10553114
@@ -3003,9 +2990,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10220474] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10220283] = function() -- state 10220283
@@ -3055,9 +3041,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9477486] = function(G, x, z) -- @NoCheck -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9476788] = function() -- state 9476788
@@ -3199,9 +3184,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10065760] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10065679] = function() -- state 10065679
@@ -3217,9 +3201,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1817570] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1817478] = function() -- state 1817478
@@ -3235,9 +3218,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4278118] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4276464] = function() -- state 4276464
@@ -3253,9 +3235,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14275999] = function(G, x, z) -- @__ServerBrowser -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14274192] = function() -- state 14274192
@@ -3279,9 +3260,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6111062] = function(G, x, z) -- @PlayerGui -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6110739] = function() -- state 6110739
@@ -3306,9 +3286,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9558703] = function(G, x, z) -- @FindFirstChildOfClass -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9558096] = function() -- state 9558096
@@ -3528,9 +3507,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16058111] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16057739] = function() -- state 16057739
@@ -3546,9 +3524,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13552724] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13552659] = function() -- state 13552659
@@ -3566,9 +3543,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12709830] = function(G, x, z) -- @StatusServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12708409] = function() -- state 12708409
@@ -3614,9 +3590,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11320253] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11319000] = function() -- state 11319000
@@ -3632,9 +3607,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8472529] = function(G, x, z) -- @AssemblyLinearVelocity -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8471920] = function() -- state 8471920
@@ -3664,9 +3638,8 @@ end
 -- ------------------------------------------------------------
 PROTO[115019] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[114918] = function() -- state 114918
@@ -3686,9 +3659,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7743111] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7742833] = function() -- state 7742833
@@ -3707,9 +3679,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4577707] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4577392] = function() -- state 4577392
@@ -3824,9 +3795,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4737852] = function(G, x, z) -- @ActiveFunction -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4737463] = function() -- state 4737463
@@ -3859,9 +3829,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7572424] = function(G, x, z) -- @ActiveFunction -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7572199] = function() -- state 7572199
@@ -3917,9 +3886,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11523121] = function(G, x, z) -- @TempleClock -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11522978] = function() -- state 11522978
@@ -3947,9 +3915,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7681178] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7679836] = function() -- state 7679836
@@ -3970,9 +3937,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6626597] = function(G, x, z) -- @GetUnlockables -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6626414] = function() -- state 6626414
@@ -4015,9 +3981,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7760781] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7760599] = function() -- state 7760599
@@ -4039,9 +4004,8 @@ end
 -- ------------------------------------------------------------
 PROTO[662278] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[662266] = function() -- state 662266
@@ -4057,9 +4021,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9590069] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9589768] = function() -- state 9589768
@@ -4096,9 +4059,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3419372] = function(G, x, z) -- @AutoActiveRacenear -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3418770] = function() -- state 3418770
@@ -4169,9 +4131,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14973918] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14973711] = function() -- state 14973711
@@ -4231,9 +4192,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13097637] = function(G, x, z) -- @DungeonShared -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13097545] = function() -- state 13097545
@@ -4260,9 +4220,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6736059] = function(G, x, z) -- @UnlockDifficulty -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6735901] = function() -- state 6735901
@@ -4285,9 +4244,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12171126] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12171036] = function() -- state 12171036
@@ -4310,9 +4268,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16062506] = function(G, x, z) -- @RemoveTag -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16062048] = function() -- state 16062048
@@ -4334,9 +4291,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1167557] = function(G, x, z) -- @Sub2NoobMaster123 -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, JD, S, e, m, V, R, u, p, d, i, cD, U, A, E, Y, ID, W, L, q, D, C, o, N, h, Z, xD, M, f, B, KD, GD
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1167046] = function() -- state 1167046
@@ -4584,9 +4540,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9441751] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9441305] = function() -- state 9441305
@@ -4602,9 +4557,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16112727] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16109713] = function() -- state 16109713
@@ -4630,9 +4584,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16343743] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16343726] = function() -- state 16343726
@@ -4652,9 +4605,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5375103] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5373854] = function() -- state 5373854
@@ -4674,9 +4626,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9489307] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9487950] = function() -- state 9487950
@@ -4704,9 +4655,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12394368] = function(G, x, z) -- @FastMode -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12394358] = function() -- state 12394358
@@ -4777,9 +4727,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13617081] = function(G, x, z) -- @SendNotify -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13617048] = function() -- state 13617048
@@ -4828,9 +4777,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10779398] = function(G, x, z) -- @StopHop -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10779198] = function() -- state 10779198
@@ -4872,9 +4820,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3083723] = function(G, x, z) -- @_CancelHop -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, L, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3083353] = function() -- state 3083353
@@ -5085,9 +5032,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13376855] = function(G, x, z) -- @_CancelHop -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13375843] = function() -- state 13375843
@@ -5115,9 +5061,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8012116] = function(G, x, z) -- @_CancelHop -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8012023] = function() -- state 8012023
@@ -5199,9 +5144,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10222780] = function(G, x, z) -- @GhostShip -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, JD, S, e, m, V, R, u, p, d, i, cD, U, A, E, Y, ID, W, L, q, D, C, o, N, h, Z, xD, M, f, B, KD, GD
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10222695] = function() -- state 10222695
@@ -5939,7 +5883,6 @@ PROTO[16350865] = function(G, x, z) -- @LeftUpperArm -- x = G = arguments, z = c
   local TD = {}
   local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16350690] = function() -- state 16350690
@@ -6194,7 +6137,6 @@ PROTO[7467409] = function(G, x, z) -- @LastTick -- x = G = arguments, z = caller
   local TD = {}
   local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7467365] = function() -- state 7467365
@@ -6515,9 +6457,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9996707] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9996131] = function() -- state 9996131
@@ -6632,9 +6573,8 @@ end
 -- ------------------------------------------------------------
 PROTO[707512] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, d, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[707433] = function() -- state 707433
@@ -6735,9 +6675,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16159236] = function(G, x, z) -- @QuestData -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16157952] = function() -- state 16157952
@@ -7150,9 +7089,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5772483] = function(G, x, z) -- @HasActiveQuest -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5770790] = function() -- state 5770790
@@ -7595,9 +7533,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9256997] = function(G, x, z) -- @MarineQuest -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, u, i, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9256773] = function() -- state 9256773
@@ -7964,9 +7901,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12274791] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12274724] = function() -- state 12274724
@@ -8096,9 +8032,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9666210] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9665792] = function() -- state 9665792
@@ -8135,9 +8070,8 @@ end
 -- ------------------------------------------------------------
 PROTO[2223277] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, u, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[2223181] = function() -- state 2223181
@@ -9059,9 +8993,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5617645] = function(G, x, z) -- @CheckQuest -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5617607] = function() -- state 5617607
@@ -9432,9 +9365,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10416710] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10413319] = function() -- state 10413319
@@ -9547,9 +9479,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16373034] = function(G, x, z) -- @HalloweenEventActive -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16373009] = function() -- state 16373009
@@ -9912,9 +9843,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10772657] = function(G, x, z) -- @GetServerTimeNow -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, S, m, V, R, u, p, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, Z, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10771464] = function() -- state 10771464
@@ -10802,9 +10732,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5673735] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5672628] = function() -- state 5672628
@@ -11155,9 +11084,8 @@ end
 -- ------------------------------------------------------------
 PROTO[235631] = function(G, x, z) -- @FindFirstChildOfClass -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[235625] = function() -- state 235625
@@ -11225,9 +11153,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5357471] = function(G, x, z) -- @AutoSkills -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, S, e, m, V, R, u, p, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, Z, xD, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5357327] = function() -- state 5357327
@@ -11704,9 +11631,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14512062] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14511689] = function() -- state 14511689
@@ -11755,9 +11681,8 @@ end
 -- ------------------------------------------------------------
 PROTO[694922] = function(G, x, z) -- @CheckMon -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[694666] = function() -- state 694666
@@ -11810,9 +11735,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14106216] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14105973] = function() -- state 14105973
@@ -11850,9 +11774,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6807824] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, d, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6807410] = function() -- state 6807410
@@ -11904,9 +11827,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13517144] = function(G, x, z) -- @AutoFarmLevel -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13516333] = function() -- state 13516333
@@ -12036,9 +11958,8 @@ end
 -- ------------------------------------------------------------
 PROTO[999742] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[999711] = function() -- state 999711
@@ -12062,9 +11983,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7667939] = function(G, x, z) -- @HumanoidStateType -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7667876] = function() -- state 7667876
@@ -12116,9 +12036,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4737024] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4736915] = function() -- state 4736915
@@ -12135,9 +12054,8 @@ end
 -- ------------------------------------------------------------
 PROTO[2259008] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[2257831] = function() -- state 2257831
@@ -12161,9 +12079,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3131611] = function(G, x, z) -- @AccessoryInteract -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3131507] = function() -- state 3131507
@@ -12197,9 +12114,8 @@ end
 -- ------------------------------------------------------------
 PROTO[2902375] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[2901232] = function() -- state 2901232
@@ -12219,9 +12135,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3788351] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, d, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3784043] = function() -- state 3784043
@@ -12248,9 +12163,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14167488] = function(G, x, z) -- @ClearESP -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, S, e, m, V, R, u, p, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, Z, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14166797] = function() -- state 14166797
@@ -12751,9 +12665,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11812541] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11812428] = function() -- state 11812428
@@ -12783,9 +12696,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12925395] = function(G, x, z) -- @ESP_RealFruits -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12924403] = function() -- state 12924403
@@ -13124,9 +13036,8 @@ end
 -- ------------------------------------------------------------
 PROTO[950900] = function(G, x, z) -- @ESP_CursedSnowman -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[950513] = function() -- state 950513
@@ -13591,9 +13502,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11577984] = function(G, x, z) -- @ESPMyBoat -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11574871] = function() -- state 11574871
@@ -13874,9 +13784,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10742024] = function(G, x, z) -- @ClearESP -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10742007] = function() -- state 10742007
@@ -14302,9 +14211,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11393361] = function(G, x, z) -- @ESP_HalloweenBossesPortal -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, u, p, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11392284] = function() -- state 11392284
@@ -15071,9 +14979,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12787450] = function(G, x, z) -- @CursedSnowman -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12786379] = function() -- state 12786379
@@ -15170,9 +15077,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12093616] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12091326] = function() -- state 12091326
@@ -15358,9 +15264,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7581639] = function(G, x, z) -- @GetPvPTarget -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, S, e, m, V, R, u, p, d, i, U, A, E, Y, ID, W, L, q, D, C, o, N, h, Z, xD, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7581620] = function() -- state 7581620
@@ -15558,9 +15463,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8474991] = function(G, x, z) -- @NormalizeBoatName -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8474898] = function() -- state 8474898
@@ -15614,9 +15518,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11532664] = function(G, x, z) -- @AccessoryInteract -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11532204] = function() -- state 11532204
@@ -15644,9 +15547,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5307073] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5307048] = function() -- state 5307048
@@ -15662,9 +15564,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1656237] = function(G, x, z) -- @BuyAbility -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1654016] = function() -- state 1654016
@@ -15712,9 +15613,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11719364] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11719122] = function() -- state 11719122
@@ -15743,9 +15643,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15396624] = function(G, x, z) -- @AcceptReward -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15396297] = function() -- state 15396297
@@ -15766,9 +15665,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10538027] = function(G, x, z) -- @FireServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10537814] = function() -- state 10537814
@@ -15789,9 +15687,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10916415] = function(G, x, z) -- @SetFastMode -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10914415] = function() -- state 10914415
@@ -15823,9 +15720,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4775763] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4775461] = function() -- state 4775461
@@ -15848,9 +15744,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7926937] = function(G, x, z) -- @ClockTime -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7926825] = function() -- state 7926825
@@ -15893,9 +15788,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6509674] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6509674] = function() -- state 6509674
@@ -15916,9 +15810,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11398348] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, A, Y, C, N, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11396857] = function() -- state 11396857
@@ -15942,9 +15835,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12796530] = function(G, x, z) -- @GetParsedInventory -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, u, p, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12795938] = function() -- state 12795938
@@ -16261,9 +16153,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3308575] = function(G, x, z) -- @CraftPrehistoricItem -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3307015] = function() -- state 3307015
@@ -16284,9 +16175,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9687876] = function(G, x, z) -- @CraftPrehistoricItem -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9687515] = function() -- state 9687515
@@ -16307,9 +16197,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9467810] = function(G, x, z) -- @CraftPrehistoricItem -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9466737] = function() -- state 9466737
@@ -16330,9 +16219,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8469839] = function(G, x, z) -- @CraftPrehistoricItem -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8469789] = function() -- state 8469789
@@ -16353,9 +16241,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9261353] = function(G, x, z) -- @CraftPrehistoricItem -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9260773] = function() -- state 9260773
@@ -16376,9 +16263,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15674354] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15674179] = function() -- state 15674179
@@ -16435,9 +16321,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1052923] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1049464] = function() -- state 1049464
@@ -16512,9 +16397,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3386300] = function(G, x, z) -- @GetDescendants -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3382896] = function() -- state 3382896
@@ -16603,9 +16487,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1151034] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1150927] = function() -- state 1150927
@@ -16702,9 +16585,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11541674] = function(G, x, z) -- @_WorldOrigin -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11541464] = function() -- state 11541464
@@ -16908,9 +16790,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5368389] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, L, C, o, N, h, Z, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5368200] = function() -- state 5368200
@@ -17082,9 +16963,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9079943] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9079867] = function() -- state 9079867
@@ -17234,9 +17114,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5627447] = function(G, x, z) -- @BasePart -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5627054] = function() -- state 5627054
@@ -17343,9 +17222,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15439436] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, Z, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15437231] = function() -- state 15437231
@@ -17435,9 +17313,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16639976] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16639148] = function() -- state 16639148
@@ -17500,9 +17377,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11407241] = function(G, x, z) -- @HasTag -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, d, i, cD, MD, U, A, E, Y, XD, ID, W, L, q, D, C, o, N, yD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11406857] = function() -- state 11406857
@@ -18251,9 +18127,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4590127] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, u, p, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, Z, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4588778] = function() -- state 4588778
@@ -18421,9 +18296,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5601619] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, S, e, m, V, R, u, p, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, Z, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5598584] = function() -- state 5598584
@@ -20352,9 +20226,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3029819] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3029632] = function() -- state 3029632
@@ -20540,9 +20413,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3506956] = function(G, x, z) -- @GetChildren -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, L, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3504903] = function() -- state 3504903
@@ -20647,9 +20519,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4703742] = function(G, x, z) -- @SailTargetBoat -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, u, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4700120] = function() -- state 4700120
@@ -20929,9 +20800,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6307762] = function(G, x, z) -- @StopBoatFlag -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6305162] = function() -- state 6305162
@@ -20957,9 +20827,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12148162] = function(G, x, z) -- @ActiveBoatTween -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, L, C, o, N, h, Z, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12147829] = function() -- state 12147829
@@ -21210,9 +21079,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9984754] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9983652] = function() -- state 9983652
@@ -21250,9 +21118,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4674882] = function(G, x, z) -- @GetChildren -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, u, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4674696] = function() -- state 4674696
@@ -21614,9 +21481,8 @@ end
 -- ------------------------------------------------------------
 PROTO[813929] = function(G, x, z) -- @StopBoatFlag -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[812209] = function() -- state 812209
@@ -21874,9 +21740,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10499249] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10499179] = function() -- state 10499179
@@ -21931,9 +21796,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5065083] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5065070] = function() -- state 5065070
@@ -21953,9 +21817,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6122210] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6121874] = function() -- state 6121874
@@ -21973,9 +21836,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12089863] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12089333] = function() -- state 12089333
@@ -21991,9 +21853,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5623295] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5622701] = function() -- state 5622701
@@ -22016,9 +21877,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1966982] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1966637] = function() -- state 1966637
@@ -22049,9 +21909,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10976296] = function(G, x, z) -- @UpdateProgress -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10975069] = function() -- state 10975069
@@ -22145,9 +22004,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5518112] = function(G, x, z) -- @HopWhenAdmin -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, m, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5517940] = function() -- state 5517940
@@ -22284,9 +22142,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14713338] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14711924] = function() -- state 14711924
@@ -22419,9 +22276,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5622316] = function(G, x, z) -- @AutoLoadScriptonLoad -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5619809] = function() -- state 5619809
@@ -22482,9 +22338,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6202498] = function(G, x, z) -- @ClearESP -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6201955] = function() -- state 6201955
@@ -22551,9 +22406,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7060439] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, m, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7058816] = function() -- state 7058816
@@ -22655,9 +22509,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7515715] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7515644] = function() -- state 7515644
@@ -22680,9 +22533,8 @@ end
 -- ------------------------------------------------------------
 PROTO[859720] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[859511] = function() -- state 859511
@@ -22705,9 +22557,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3291802] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3291607] = function() -- state 3291607
@@ -22758,9 +22609,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3239795] = function(G, x, z) -- @HopWhenAdmin -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3239723] = function() -- state 3239723
@@ -22811,9 +22661,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13869725] = function(G, x, z) -- @AntiAFK -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13868979] = function() -- state 13868979
@@ -22864,9 +22713,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3645465] = function(G, x, z) -- @RemoveEffects -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3643191] = function() -- state 3643191
@@ -22896,9 +22744,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6882967] = function(G, x, z) -- @ESP_CursedSnowman -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6882701] = function() -- state 6882701
@@ -22965,9 +22812,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3908521] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3908469] = function() -- state 3908469
@@ -22989,9 +22835,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11608357] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11607983] = function() -- state 11607983
@@ -23068,9 +22913,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16431999] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, m, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16430760] = function() -- state 16430760
@@ -23176,9 +23020,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1589760] = function(G, x, z) -- @NormalizeBoatName -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1589338] = function() -- state 1589338
@@ -23219,9 +23062,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13690194] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13689702] = function() -- state 13689702
@@ -23241,9 +23083,8 @@ end
 -- ------------------------------------------------------------
 PROTO[658330] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, u, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[656102] = function() -- state 656102
@@ -23588,9 +23429,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9462255] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, S, e, m, V, R, u, p, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, Z, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9460861] = function() -- state 9460861
@@ -23788,9 +23628,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9131328] = function(G, x, z) -- @RaceTransformed -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, S, e, m, V, R, u, p, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, Z, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9128807] = function() -- state 9128807
@@ -23904,9 +23743,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7280692] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7280146] = function() -- state 7280146
@@ -23943,9 +23781,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13733521] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13733482] = function() -- state 13733482
@@ -23986,9 +23823,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15630316] = function(G, x, z) -- @GetChildren -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15629814] = function() -- state 15629814
@@ -24059,9 +23895,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13362461] = function(G, x, z) -- @CamLock -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13361904] = function() -- state 13361904
@@ -24114,9 +23949,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15422364] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15422272] = function() -- state 15422272
@@ -24136,9 +23970,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9787027] = function(G, x, z) -- @SpectatePlayer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9786978] = function() -- state 9786978
@@ -24169,9 +24002,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15470426] = function(G, x, z) -- @SpectatePlayer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15470238] = function() -- state 15470238
@@ -24206,9 +24038,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11094676] = function(G, x, z) -- @CheckMon -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, d, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11093133] = function() -- state 11093133
@@ -24300,9 +24131,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5930108] = function(G, x, z) -- @TeleporttoPlayer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5929027] = function() -- state 5929027
@@ -24337,9 +24167,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14890095] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14889277] = function() -- state 14889277
@@ -24368,9 +24197,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4072729] = function(G, x, z) -- @FantasySky -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4072714] = function() -- state 4072714
@@ -24423,9 +24251,8 @@ end
 -- ------------------------------------------------------------
 PROTO[2973486] = function(G, x, z) -- @GetAttribute -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, d, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[2970377] = function() -- state 2970377
@@ -24537,9 +24364,8 @@ end
 -- ------------------------------------------------------------
 PROTO[2437094] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[2436320] = function() -- state 2436320
@@ -24618,9 +24444,8 @@ end
 -- ------------------------------------------------------------
 PROTO[2003331] = function(G, x, z) -- @_fetchTick -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[2002216] = function() -- state 2002216
@@ -24903,9 +24728,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3814993] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3814613] = function() -- state 3814613
@@ -24924,9 +24748,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15192815] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15192410] = function() -- state 15192410
@@ -24945,9 +24768,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11168349] = function(G, x, z) -- @GetChildren -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11168007] = function() -- state 11168007
@@ -25446,9 +25268,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11987395] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11987145] = function() -- state 11987145
@@ -25481,9 +25302,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11655889] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11655367] = function() -- state 11655367
@@ -25694,9 +25514,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14303746] = function(G, x, z) -- @PurchasesLeft -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14303695] = function() -- state 14303695
@@ -25861,9 +25680,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7989927] = function(G, x, z) -- @RequirementsMet -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, d, i, U, A, E, Y, L, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7989751] = function() -- state 7989751
@@ -26343,9 +26161,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6426074] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6424142] = function() -- state 6424142
@@ -26373,9 +26190,8 @@ end
 -- ------------------------------------------------------------
 PROTO[523791] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[523543] = function() -- state 523543
@@ -26403,9 +26219,8 @@ end
 -- ------------------------------------------------------------
 PROTO[893493] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[892075] = function() -- state 892075
@@ -26433,9 +26248,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8575784] = function(G, x, z) -- @AutoUpgradeDragonTalon -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8574497] = function() -- state 8574497
@@ -26470,9 +26284,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3356112] = function(G, x, z) -- @ESP_HalloweenBossesPortal -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3355828] = function() -- state 3355828
@@ -26539,9 +26352,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9141986] = function(G, x, z) -- @WaitForChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9141932] = function() -- state 9141932
@@ -26570,9 +26382,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16747702] = function(G, x, z) -- @TeleportToDungeonHub -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16747584] = function() -- state 16747584
@@ -26596,9 +26407,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1584797] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1583410] = function() -- state 1583410
@@ -26621,9 +26431,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8156933] = function(G, x, z) -- @FruitShop -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8156574] = function() -- state 8156574
@@ -26652,9 +26461,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10719258] = function(G, x, z) -- @FruitShop -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10719185] = function() -- state 10719185
@@ -26684,9 +26492,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3706823] = function(G, x, z) -- @HumanoidRootPart -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, d, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3706511] = function() -- state 3706511
@@ -26906,9 +26713,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8164617] = function(G, x, z) -- @MysticIsland -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8163616] = function() -- state 8163616
@@ -27020,9 +26826,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5893057] = function(G, x, z) -- @SendNotify -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5892964] = function() -- state 5892964
@@ -27056,9 +26861,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12633959] = function(G, x, z) -- @AccessoryType -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12633186] = function() -- state 12633186
@@ -27220,9 +27024,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16551873] = function(G, x, z) -- @SendNotify -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16550252] = function() -- state 16550252
@@ -27288,9 +27091,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13288885] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13288616] = function() -- state 13288616
@@ -27310,9 +27112,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13585110] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13584300] = function() -- state 13584300
@@ -27332,9 +27133,8 @@ end
 -- ------------------------------------------------------------
 PROTO[854396] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[852353] = function() -- state 852353
@@ -27354,9 +27154,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14657191] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14654906] = function() -- state 14654906
@@ -27376,9 +27175,8 @@ end
 -- ------------------------------------------------------------
 PROTO[2177152] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[2176803] = function() -- state 2176803
@@ -27446,9 +27244,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14403539] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14403215] = function() -- state 14403215
@@ -27500,9 +27297,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1664806] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1663977] = function() -- state 1663977
@@ -27536,9 +27332,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14146866] = function(G, x, z) -- @__ServerBrowser -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14146469] = function() -- state 14146469
@@ -27582,9 +27377,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3252601] = function(G, x, z) -- @__ServerBrowser -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3252184] = function() -- state 3252184
@@ -27645,9 +27439,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7272547] = function(G, x, z) -- @__ServerBrowser -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7271444] = function() -- state 7271444
@@ -27677,9 +27470,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15107522] = function(G, x, z) -- @SelectBosstoHop -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15107298] = function() -- state 15107298
@@ -27787,9 +27579,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16700342] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16697675] = function() -- state 16697675
@@ -27969,9 +27760,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11242915] = function(G, x, z) -- @SelectFruitDealerFruit -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, L, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11241196] = function() -- state 11241196
@@ -28165,9 +27955,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3291480] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3291324] = function() -- state 3291324
@@ -28189,9 +27978,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9391990] = function(G, x, z) -- @ScrollCraftAmount -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9391890] = function() -- state 9391890
@@ -28271,9 +28059,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10924525] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10924193] = function() -- state 10924193
@@ -28293,9 +28080,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7278456] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7277912] = function() -- state 7277912
@@ -28315,9 +28101,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16046317] = function(G, x, z) -- @WalkSpeed -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16045465] = function() -- state 16045465
@@ -28405,9 +28190,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8103618] = function(G, x, z) -- @JumpPower -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8102745] = function() -- state 8102745
@@ -28482,9 +28266,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1148516] = function(G, x, z) -- @GetDescendants -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1148407] = function() -- state 1148407
@@ -28599,9 +28382,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14098549] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14098449] = function() -- state 14098449
@@ -28621,9 +28403,8 @@ end
 -- ------------------------------------------------------------
 PROTO[987911] = function(G, x, z) -- @CameraMaxZoomDistance -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[987902] = function() -- state 987902
@@ -28673,9 +28454,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12316640] = function(G, x, z) -- @Set3dRenderingEnabled -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12311621] = function() -- state 12311621
@@ -28702,9 +28482,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5158616] = function(G, x, z) -- @BlackScreen -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5158609] = function() -- state 5158609
@@ -28731,9 +28510,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1920350] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1919799] = function() -- state 1919799
@@ -28752,9 +28530,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15806993] = function(G, x, z) -- @FindFirstChildOfClass -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15805042] = function() -- state 15805042
@@ -29259,9 +29036,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8794725] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8794721] = function() -- state 8794721
@@ -29281,9 +29057,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13007977] = function(G, x, z) -- @CleanMemory -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13007310] = function() -- state 13007310
@@ -29321,9 +29096,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3102433] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3101211] = function() -- state 3101211
@@ -29345,9 +29119,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15640023] = function(G, x, z) -- @PostWebhook -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15639283] = function() -- state 15639283
@@ -29446,9 +29219,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10616339] = function(G, x, z) -- @SendDataLog -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10615425] = function() -- state 10615425
@@ -29488,9 +29260,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6483571] = function(G, x, z) -- @ClearESP -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6482002] = function() -- state 6482002
@@ -29607,9 +29378,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10427877] = function(G, x, z) -- @UpdateSecretTracker -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10427569] = function() -- state 10427569
@@ -29651,9 +29421,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1925376] = function(G, x, z) -- @bootstrap -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1924076] = function() -- state 1924076
@@ -29671,9 +29440,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13033648] = function(G, x, z) -- @YouAreLostTrap -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13032905] = function() -- state 13032905
@@ -29693,9 +29461,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6275505] = function(G, x, z) -- @RequestQuest -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6275365] = function() -- state 6275365
@@ -29722,9 +29489,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3629962] = function(G, x, z) -- @WaitForChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3627945] = function() -- state 3627945
@@ -29752,9 +29518,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10428185] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10427912] = function() -- state 10427912
@@ -29776,9 +29541,8 @@ end
 -- ------------------------------------------------------------
 PROTO[2380866] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[2377720] = function() -- state 2377720
@@ -29794,9 +29558,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4851772] = function(G, x, z) -- @DapperJackArenaEnter -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4849859] = function() -- state 4849859
@@ -29817,9 +29580,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15268924] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15267776] = function() -- state 15267776
@@ -29835,9 +29597,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11433960] = function(G, x, z) -- @InitiateTeleport -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11433086] = function() -- state 11433086
@@ -29859,9 +29620,8 @@ end
 -- ------------------------------------------------------------
 PROTO[2912875] = function(G, x, z) -- @RemoteFunction -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, L, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[2911068] = function() -- state 2911068
@@ -30192,9 +29952,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4539929] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4539155] = function() -- state 4539155
@@ -30223,9 +29982,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14071786] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, d, i, U, A, E, Y, L, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14071585] = function() -- state 14071585
@@ -30493,9 +30251,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15076130] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15075676] = function() -- state 15075676
@@ -30511,9 +30268,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16383529] = function(G, x, z) -- @RemoteFunction -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16383140] = function() -- state 16383140
@@ -30539,9 +30295,8 @@ end
 -- ------------------------------------------------------------
 PROTO[663097] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[663075] = function() -- state 663075
@@ -30616,9 +30371,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14804157] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14803343] = function() -- state 14803343
@@ -30634,9 +30388,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13637574] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13637551] = function() -- state 13637551
@@ -30652,9 +30405,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16196320] = function(G, x, z) -- @ItemChanged -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, S, m, V, R, u, p, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, Z, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16195944] = function() -- state 16195944
@@ -30836,9 +30588,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15266091] = function(G, x, z) -- @SendWebhookRolledFruit -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, m, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15264163] = function() -- state 15264163
@@ -30951,7 +30702,6 @@ PROTO[5871207] = function(G, x, z) -- @LoadLibrary_UI -- x = G = arguments, z = 
   local TD = {}
   local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5869965] = function() -- state 5869965
@@ -37265,9 +37015,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1839109] = function(G, x, z) -- @LoadLoops -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, JD, S, e, m, V, R, zD, u, p, d, i, cD, U, A, E, Y, ID, W, L, q, D, C, o, N, h, Z, xD, M, f, B, KD, GD
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1838806] = function() -- state 1838806
@@ -37920,9 +37669,8 @@ end
 -- ------------------------------------------------------------
 PROTO[297450] = function(G, x, z) -- @LoadFunctions -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[296128] = function() -- state 296128
@@ -37953,9 +37701,8 @@ end
 -- ------------------------------------------------------------
 PROTO[891364] = function(G, x, z) -- @CoreSetup -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[891332] = function() -- state 891332
@@ -37986,9 +37733,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4896052] = function(G, x, z) -- @CombatHooks -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4895075] = function() -- state 4895075
@@ -38019,9 +37765,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10914328] = function(G, x, z) -- @RuntimeServices -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10914209] = function() -- state 10914209
@@ -38074,9 +37819,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12476090] = function(G, x, z) -- @SendNotify -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12475836] = function() -- state 12475836
@@ -38122,9 +37866,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11059426] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11059358] = function() -- state 11059358
@@ -38145,9 +37888,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8335819] = function(G, x, z) -- @RemoteFunction -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8335812] = function() -- state 8335812
@@ -38171,9 +37913,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11332280] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11331406] = function() -- state 11331406
@@ -38193,9 +37934,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3125404] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3124841] = function() -- state 3124841
@@ -38211,9 +37951,8 @@ end
 -- ------------------------------------------------------------
 PROTO[2456083] = function(G, x, z) -- @PlayerGui -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[2455652] = function() -- state 2455652
@@ -38298,9 +38037,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8595048] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8594794] = function() -- state 8594794
@@ -38316,9 +38054,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12184948] = function(G, x, z) -- @PlayerHunter -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12184474] = function() -- state 12184474
@@ -38339,9 +38076,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15646762] = function(G, x, z) -- @RestockIn -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, d, i, U, A, E, Y, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15644564] = function() -- state 15644564
@@ -38658,9 +38394,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4782129] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4781866] = function() -- state 4781866
@@ -38676,9 +38411,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9410217] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, D, C, o, N, h, Z, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9409525] = function() -- state 9409525
@@ -38842,9 +38576,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15663956] = function(G, x, z) -- @GetExtentsSize -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, S, e, m, V, R, u, p, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, Z, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15663640] = function() -- state 15663640
@@ -39093,9 +38826,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14023956] = function(G, x, z) -- @WaitForChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14023385] = function() -- state 14023385
@@ -39133,9 +38865,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16380434] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16380270] = function() -- state 16380270
@@ -39169,9 +38900,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4433733] = function(G, x, z) -- @HumanoidRootPart -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, u, p, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4433128] = function() -- state 4433128
@@ -39420,9 +39150,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4318431] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4317701] = function() -- state 4317701
@@ -39605,9 +39334,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12701076] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12700493] = function() -- state 12700493
@@ -39629,9 +39357,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14019219] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14018479] = function() -- state 14018479
@@ -39748,9 +39475,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1038748] = function(G, x, z) -- @addDropdown -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1038336] = function() -- state 1038336
@@ -39831,9 +39557,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9696108] = function(G, x, z) -- @addSlider -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9696054] = function() -- state 9696054
@@ -39917,9 +39642,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7700856] = function(G, x, z) -- @confirmText -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7700719] = function() -- state 7700719
@@ -40003,9 +39727,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15678769] = function(G, x, z) -- @_RegisterAttack -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15678088] = function() -- state 15678088
@@ -40028,9 +39751,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16624760] = function(G, x, z) -- @AccessoryInteract -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, d, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16622421] = function() -- state 16622421
@@ -40055,9 +39777,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4780921] = function(G, x, z) -- @GetPivot -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4778625] = function() -- state 4778625
@@ -40096,9 +39817,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5331285] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5330920] = function() -- state 5330920
@@ -40120,9 +39840,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7136111] = function(G, x, z) -- @RaceV4Progress -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7135927] = function() -- state 7135927
@@ -40144,9 +39863,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6643279] = function(G, x, z) -- @CheckQuest -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6643241] = function() -- state 6643241
@@ -40220,9 +39938,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12719903] = function(G, x, z) -- @HumanoidRootPart -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, d, i, U, A, Y, L, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12719890] = function() -- state 12719890
@@ -40435,9 +40152,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7926030] = function(G, x, z) -- @SelectPlayer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7923437] = function() -- state 7923437
@@ -40625,9 +40341,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11481975] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11481015] = function() -- state 11481015
@@ -40649,9 +40364,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9266087] = function(G, x, z) -- @__ServerBrowser -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9265890] = function() -- state 9265890
@@ -40678,9 +40392,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6124971] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6124968] = function() -- state 6124968
@@ -40700,9 +40413,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10364002] = function(G, x, z) -- @RemoveTag -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10363334] = function() -- state 10363334
@@ -40723,9 +40435,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3114986] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, d, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3114921] = function() -- state 3114921
@@ -40767,9 +40478,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1132733] = function(G, x, z) -- @PreSimulation -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1130632] = function() -- state 1130632
@@ -40886,9 +40596,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6270310] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6269757] = function() -- state 6269757
@@ -40908,9 +40617,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1678964] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1678230] = function() -- state 1678230
@@ -40926,9 +40634,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3753324] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3752252] = function() -- state 3752252
@@ -40950,9 +40657,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10037267] = function(G, x, z) -- @AutoFindMirageIsland -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10037193] = function() -- state 10037193
@@ -41014,9 +40720,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1272137] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1271286] = function() -- state 1271286
@@ -41100,9 +40805,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1587103] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1585503] = function() -- state 1585503
@@ -41155,9 +40859,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11137275] = function(G, x, z) -- @AutoCompleteDracoTrial -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11136257] = function() -- state 11136257
@@ -41995,9 +41698,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1929934] = function(G, x, z) -- @PlayerGui -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1929701] = function() -- state 1929701
@@ -42196,9 +41898,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16768054] = function(G, x, z) -- @HadPoint -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, u, i, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16767880] = function() -- state 16767880
@@ -42385,9 +42086,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3522741] = function(G, x, z) -- @AutoRepairBoat -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3519339] = function() -- state 3519339
@@ -42407,9 +42107,8 @@ end
 -- ------------------------------------------------------------
 PROTO[195871] = function(G, x, z) -- @PrehistoricIsland -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[195862] = function() -- state 195862
@@ -42528,9 +42227,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5149274] = function(G, x, z) -- @SwordList -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5149079] = function() -- state 5149079
@@ -42829,7 +42527,6 @@ PROTO[11258658] = function(G, x, z) -- @SkippedDoors -- x = G = arguments, z = c
   local TD = {}
   local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11258622] = function() -- state 11258622
@@ -44525,9 +44222,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3013031] = function(G, x, z) -- @PrimaryPart -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3011329] = function() -- state 3011329
@@ -44727,9 +44423,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10936993] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10935621] = function() -- state 10935621
@@ -44782,9 +44477,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11548357] = function(G, x, z) -- @PlayerGui -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11547861] = function() -- state 11547861
@@ -44810,9 +44504,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10759206] = function(G, x, z) -- @C3nxdsIsi9D -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10758558] = function() -- state 10758558
@@ -44836,9 +44529,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13532921] = function(G, x, z) -- @LegendarySwordDealer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13532743] = function() -- state 13532743
@@ -44860,9 +44552,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7349868] = function(G, x, z) -- @GetPlayerList -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7349443] = function() -- state 7349443
@@ -44909,9 +44600,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5148908] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5148131] = function() -- state 5148131
@@ -44955,9 +44645,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6473806] = function(G, x, z) -- @AccessoryInteract -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6473275] = function() -- state 6473275
@@ -44985,9 +44674,8 @@ end
 -- ------------------------------------------------------------
 PROTO[371098] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, d, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[370286] = function() -- state 370286
@@ -45016,9 +44704,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12224359] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12223977] = function() -- state 12223977
@@ -45038,9 +44725,8 @@ end
 -- ------------------------------------------------------------
 PROTO[2220951] = function(G, x, z) -- @HasTag -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[2219937] = function() -- state 2219937
@@ -45129,9 +44815,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1047774] = function(G, x, z) -- @GetChildren -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, S, e, m, V, R, u, p, d, i, U, A, E, Y, ID, W, L, q, D, C, o, N, h, Z, xD, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1047288] = function() -- state 1047288
@@ -45626,9 +45311,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13279051] = function(G, x, z) -- @SelectWeapon -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13279045] = function() -- state 13279045
@@ -45757,9 +45441,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4996540] = function(G, x, z) -- @RawName -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, JD, S, e, m, V, R, u, p, d, i, cD, U, A, E, Y, ID, W, L, q, D, C, o, N, h, Z, xD, M, f, B, GD
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4995033] = function() -- state 4995033
@@ -46141,9 +45824,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3431736] = function(G, x, z) -- @GetConnectMon -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3431341] = function() -- state 3431341
@@ -46166,9 +45848,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9533552] = function(G, x, z) -- @GetConnectMon -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9533365] = function() -- state 9533365
@@ -46190,9 +45871,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12224467] = function(G, x, z) -- @BringMonster -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, JD, S, e, m, V, R, u, p, d, i, cD, U, A, E, Y, ID, W, L, q, D, C, o, N, h, Z, xD, M, f, B, KD, GD
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12224450] = function() -- state 12224450
@@ -46940,9 +46620,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8851862] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8851811] = function() -- state 8851811
@@ -46964,9 +46643,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13145196] = function(G, x, z) -- @NextSpawnCooldown -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, u, i, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13144660] = function() -- state 13144660
@@ -47217,9 +46895,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5534359] = function(G, x, z) -- @BypassGetQuest -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5533702] = function() -- state 5533702
@@ -47321,9 +46998,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11738943] = function(G, x, z) -- @ServerHop -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11736040] = function() -- state 11736040
@@ -47347,9 +47023,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14818452] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14818440] = function() -- state 14818440
@@ -47371,9 +47046,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12528136] = function(G, x, z) -- @DebugLabel -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, JD, S, e, m, V, R, u, p, d, i, cD, U, A, E, Y, ID, W, L, q, D, C, o, N, h, Z, xD, M, f, B, GD
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12527157] = function() -- state 12527157
@@ -48036,9 +47710,8 @@ end
 -- ------------------------------------------------------------
 PROTO[81277] = function(G, x, z) -- @DamageCounter -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[78707] = function() -- state 78707
@@ -48065,9 +47738,8 @@ end
 -- ------------------------------------------------------------
 PROTO[346913] = function(G, x, z) -- @HumanoidRootPart -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, u, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[346910] = function() -- state 346910
@@ -48290,9 +47962,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14935618] = function(G, x, z) -- @HumanoidRootPart -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, u, i, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14935252] = function() -- state 14935252
@@ -48575,9 +48246,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7911763] = function(G, x, z) -- @ChestFilterType -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7911197] = function() -- state 7911197
@@ -48772,9 +48442,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7285339] = function(G, x, z) -- @GetAttributeChangedSignal -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7285304] = function() -- state 7285304
@@ -48825,9 +48494,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1530573] = function(G, x, z) -- @CaptureController -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1530491] = function() -- state 1530491
@@ -48858,9 +48526,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13418162] = function(G, x, z) -- @AccessoryInteract -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, d, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13418003] = function() -- state 13418003
@@ -48885,9 +48552,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14248827] = function(G, x, z) -- @SendWebhookLevelUp -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14248823] = function() -- state 14248823
@@ -49117,9 +48783,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15975156] = function(G, x, z) -- @AutoClearDebris -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15974952] = function() -- state 15974952
@@ -49169,9 +48834,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8977962] = function(G, x, z) -- @RemoveObservationEffect -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8977473] = function() -- state 8977473
@@ -49200,9 +48864,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15713149] = function(G, x, z) -- @SendWebhookPrehistoric -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15713097] = function() -- state 15713097
@@ -49417,9 +49080,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8529942] = function(G, x, z) -- @_ServerInfo -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8526808] = function() -- state 8526808
@@ -49506,9 +49168,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9712383] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9712279] = function() -- state 9712279
@@ -49545,9 +49206,8 @@ end
 -- ------------------------------------------------------------
 PROTO[350944] = function(G, x, z) -- @WaitForChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Z, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[350808] = function() -- state 350808
@@ -49573,9 +49233,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15089502] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15089425] = function() -- state 15089425
@@ -49603,9 +49262,8 @@ end
 -- ------------------------------------------------------------
 PROTO[345016] = function(G, x, z) -- @AutoBuyFruitDealer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, BD, Q, JD, S, e, m, V, R, zD, u, p, d, i, cD, U, A, E, Y, ID, W, L, q, D, C, o, N, h, Z, xD, M, f, jD, B, KD, HD, VD, GD
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[344039] = function() -- state 344039
@@ -50035,9 +49693,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15222326] = function(G, x, z) -- @AutoCraftScrolls -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15222138] = function() -- state 15222138
@@ -50117,9 +49774,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14527918] = function(G, x, z) -- @CommE -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14526337] = function() -- state 14526337
@@ -50143,9 +49799,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14118036] = function(G, x, z) -- @WaitForChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14117972] = function() -- state 14117972
@@ -50171,9 +49826,8 @@ end
 -- ------------------------------------------------------------
 PROTO[876241] = function(G, x, z) -- @CommE -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[875852] = function() -- state 875852
@@ -50198,9 +49852,8 @@ end
 -- ------------------------------------------------------------
 PROTO[230629] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[229793] = function() -- state 229793
@@ -50311,9 +49964,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10307351] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10306269] = function() -- state 10306269
@@ -50503,9 +50155,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15170291] = function(G, x, z) -- @UpgradeRace -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15170201] = function() -- state 15170201
@@ -50527,9 +50178,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16743142] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16743044] = function() -- state 16743044
@@ -50557,9 +50207,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6983857] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6982043] = function() -- state 6982043
@@ -50581,9 +50230,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7409785] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7409264] = function() -- state 7409264
@@ -50611,9 +50259,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12971836] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, JD, S, e, m, V, R, zD, u, p, d, i, cD, U, A, E, Y, ID, W, L, q, D, C, o, N, h, Z, xD, M, f, B, KD, GD
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12971714] = function() -- state 12971714
@@ -50975,9 +50622,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12536183] = function(G, x, z) -- @CheckInventory -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12535125] = function() -- state 12535125
@@ -51025,9 +50671,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13884155] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13883648] = function() -- state 13883648
@@ -51065,9 +50710,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4840570] = function(G, x, z) -- @gravestoneEvent -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4840203] = function() -- state 4840203
@@ -51089,9 +50733,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3399612] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3398252] = function() -- state 3398252
@@ -51113,9 +50756,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12500023] = function(G, x, z) -- @AutoAttack -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12499512] = function() -- state 12499512
@@ -51174,9 +50816,8 @@ end
 -- ------------------------------------------------------------
 PROTO[430424] = function(G, x, z) -- @NoFog -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[430093] = function() -- state 430093
@@ -51337,9 +50978,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4115767] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4115210] = function() -- state 4115210
@@ -51361,9 +51001,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4571206] = function(G, x, z) -- @RemoteFunction -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4570586] = function() -- state 4570586
@@ -51412,9 +51051,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6574554] = function(G, x, z) -- @NoCheck -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6574085] = function() -- state 6574085
@@ -51549,9 +51187,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6048433] = function(G, x, z) -- @FastMode -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6048086] = function() -- state 6048086
@@ -51584,9 +51221,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11804639] = function(G, x, z) -- @QuantumAttack -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11804152] = function() -- state 11804152
@@ -51663,9 +51299,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4650416] = function(G, x, z) -- @PlayerGui -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4650283] = function() -- state 4650283
@@ -51788,9 +51423,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4386077] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4384974] = function() -- state 4384974
@@ -51810,9 +51444,8 @@ end
 -- ------------------------------------------------------------
 PROTO[783905] = function(G, x, z) -- @AbsolutePosition -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[780305] = function() -- state 780305
@@ -51891,9 +51524,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11731656] = function(G, x, z) -- @_CancelHop -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11728200] = function() -- state 11728200
@@ -51929,9 +51561,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8683422] = function(G, x, z) -- @PlayerGui -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8682495] = function() -- state 8682495
@@ -52123,9 +51754,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8734147] = function(G, x, z) -- @getNPCsByName -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8733389] = function() -- state 8733389
@@ -52152,9 +51782,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7702758] = function(G, x, z) -- @PivotTo -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, h, Z, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7702617] = function() -- state 7702617
@@ -52190,9 +51819,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10346923] = function(G, x, z) -- @HumanoidRootPart -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, m, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10346893] = function() -- state 10346893
@@ -52424,9 +52052,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6951933] = function(G, x, z) -- @GetPivot -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, u, p, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6951352] = function() -- state 6951352
@@ -52940,9 +52567,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4765443] = function(G, x, z) -- @BoatSelected -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4763660] = function() -- state 4763660
@@ -53240,9 +52866,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4828691] = function(G, x, z) -- @FindFirstChildOfClass -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4828662] = function() -- state 4828662
@@ -53679,9 +53304,8 @@ end
 -- ------------------------------------------------------------
 PROTO[97583] = function(G, x, z) -- @FindFirstChildOfClass -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, u, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[97453] = function() -- state 97453
@@ -54176,9 +53800,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8123110] = function(G, x, z) -- @TikiOutpost -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8122691] = function() -- state 8122691
@@ -54564,9 +54187,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11015756] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11015190] = function() -- state 11015190
@@ -54877,9 +54499,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4640241] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4637778] = function() -- state 4637778
@@ -54895,9 +54516,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7797013] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7796967] = function() -- state 7796967
@@ -54913,9 +54533,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5896388] = function(G, x, z) -- @StatusServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5896291] = function() -- state 5896291
@@ -54950,9 +54569,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12920350] = function(G, x, z) -- @HydraIslandClient -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12920003] = function() -- state 12920003
@@ -54977,9 +54595,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5489328] = function(G, x, z) -- @ItemId -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5486489] = function() -- state 5486489
@@ -55002,9 +54619,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14052571] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, S, e, m, V, R, u, p, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, Z, xD, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14052454] = function() -- state 14052454
@@ -55627,9 +55243,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13657428] = function(G, x, z) -- @SecretTrackerDropdown -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13656835] = function() -- state 13656835
@@ -55672,9 +55287,8 @@ end
 -- ------------------------------------------------------------
 PROTO[108679] = function(G, x, z) -- @_RegisterHit -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[106869] = function() -- state 106869
@@ -55708,9 +55322,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14181744] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14181144] = function() -- state 14181144
@@ -55730,9 +55343,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14571110] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14571007] = function() -- state 14571007
@@ -55748,9 +55360,8 @@ end
 -- ------------------------------------------------------------
 PROTO[77269] = function(G, x, z) -- @_ActiveESPs -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[76465] = function() -- state 76465
@@ -56465,9 +56076,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7214325] = function(G, x, z) -- @GetPivot -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7213850] = function() -- state 7213850
@@ -56530,9 +56140,8 @@ end
 -- ------------------------------------------------------------
 PROTO[2921813] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, d, i, U, A, Y, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[2921697] = function() -- state 2921697
@@ -56658,9 +56267,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10841216] = function(G, x, z) -- @ClearESP -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10840881] = function() -- state 10840881
@@ -56724,9 +56332,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12510747] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12509771] = function() -- state 12509771
@@ -56753,9 +56360,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11768101] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11767976] = function() -- state 11767976
@@ -56781,9 +56387,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8581644] = function(G, x, z) -- @RemoteEvent -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8580763] = function() -- state 8580763
@@ -56854,9 +56459,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15986835] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15986307] = function() -- state 15986307
@@ -56872,9 +56476,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15977294] = function(G, x, z) -- @GetAllItemValues -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15975682] = function() -- state 15975682
@@ -56898,9 +56501,8 @@ end
 -- ------------------------------------------------------------
 PROTO[778661] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[776785] = function() -- state 776785
@@ -56916,9 +56518,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7254867] = function(G, x, z) -- @ShootController -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, u, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7253740] = function() -- state 7253740
@@ -57316,9 +56917,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11234907] = function(G, x, z) -- @RemoveAnimationFast -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11234554] = function() -- state 11234554
@@ -57346,9 +56946,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14654434] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14654425] = function() -- state 14654425
@@ -57571,9 +57170,8 @@ end
 -- ------------------------------------------------------------
 PROTO[169472] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, S, e, m, V, R, u, p, d, i, U, A, E, Y, ID, W, L, q, D, C, o, N, h, Z, xD, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[168507] = function() -- state 168507
@@ -58353,9 +57951,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9572620] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, u, p, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9572151] = function() -- state 9572151
@@ -59299,9 +58896,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3553766] = function(G, x, z) -- @HumanoidRootPart -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, S, e, m, V, R, u, p, d, i, U, A, E, Y, ID, W, L, q, D, C, o, N, h, Z, xD, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3553440] = function() -- state 3553440
@@ -59997,9 +59593,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16407022] = function(G, x, z) -- @ShootType -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, L, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16406577] = function() -- state 16406577
@@ -60470,9 +60065,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7723630] = function(G, x, z) -- @FindFirstChildOfClass -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, S, e, m, V, R, u, p, d, i, cD, U, A, E, Y, ID, W, L, q, D, C, o, N, h, Z, xD, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7723288] = function() -- state 7723288
@@ -62004,9 +61598,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12809092] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12809041] = function() -- state 12809041
@@ -62601,9 +62194,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5607239] = function(G, x, z) -- @FastAttack -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, JD, S, e, m, V, R, u, p, d, i, cD, U, A, E, Y, ID, W, L, q, D, C, o, N, h, Z, xD, M, f, B, GD
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5606025] = function() -- state 5606025
@@ -63856,9 +63448,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10861686] = function(G, x, z) -- @PlayerGui -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10861432] = function() -- state 10861432
@@ -63888,9 +63479,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9739225] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, d, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9739220] = function() -- state 9739220
@@ -64024,9 +63614,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15843020] = function(G, x, z) -- @WaitForChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15840420] = function() -- state 15840420
@@ -64064,9 +63653,8 @@ end
 -- ------------------------------------------------------------
 PROTO[997187] = function(G, x, z) -- @AutoStats -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[996683] = function() -- state 996683
@@ -64193,9 +63781,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15188414] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15188298] = function() -- state 15188298
@@ -64216,9 +63803,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4756790] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4756681] = function() -- state 4756681
@@ -64239,9 +63825,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10429164] = function(G, x, z) -- @GetAttribute -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10429162] = function() -- state 10429162
@@ -64276,9 +63861,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16696953] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16696950] = function() -- state 16696950
@@ -64294,9 +63878,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13602019] = function(G, x, z) -- @ChangeQuest -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13601697] = function() -- state 13601697
@@ -64339,9 +63922,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15728245] = function(G, x, z) -- @PlayerESP -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15727012] = function() -- state 15727012
@@ -64520,9 +64102,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11823280] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11821468] = function() -- state 11821468
@@ -64542,9 +64123,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9196394] = function(G, x, z) -- @GetAllItemValues -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9196201] = function() -- state 9196201
@@ -64568,9 +64148,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12002157] = function(G, x, z) -- @PurchaseRawFruit -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12001382] = function() -- state 12001382
@@ -64595,9 +64174,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3761712] = function(G, x, z) -- @GetFruits -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3761604] = function() -- state 3761604
@@ -64618,9 +64196,8 @@ end
 -- ------------------------------------------------------------
 PROTO[2157582] = function(G, x, z) -- @IsDescendantOf -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, m, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[2156339] = function() -- state 2156339
@@ -65093,9 +64670,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1179287] = function(G, x, z) -- @GetPivot -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1179212] = function() -- state 1179212
@@ -65128,9 +64704,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11619704] = function(G, x, z) -- @DLCBoxData -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11619663] = function() -- state 11619663
@@ -65153,9 +64728,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8958282] = function(G, x, z) -- @LeftClickRemote -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8958129] = function() -- state 8958129
@@ -65187,9 +64761,8 @@ end
 -- ------------------------------------------------------------
 PROTO[836591] = function(G, x, z) -- @PlayerGui -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[836525] = function() -- state 836525
@@ -65215,9 +64788,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14628995] = function(G, x, z) -- @AccessoryInteract -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14628827] = function() -- state 14628827
@@ -65251,9 +64823,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10103754] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10097590] = function() -- state 10097590
@@ -65294,9 +64865,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13760714] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13759954] = function() -- state 13759954
@@ -65322,9 +64892,8 @@ end
 -- ------------------------------------------------------------
 PROTO[272566] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[272259] = function() -- state 272259
@@ -65346,9 +64915,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3871475] = function(G, x, z) -- @ClearError -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3871396] = function() -- state 3871396
@@ -65368,9 +64936,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11797891] = function(G, x, z) -- @StatusCode -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11797252] = function() -- state 11797252
@@ -65710,9 +65277,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8754712] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8754664] = function() -- state 8754664
@@ -65732,9 +65298,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11091008] = function(G, x, z) -- @PlayerStatus -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11086681] = function() -- state 11086681
@@ -65769,9 +65334,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3617123] = function(G, x, z) -- @GetFruitStock -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3616013] = function() -- state 3616013
@@ -65806,9 +65370,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1061130] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1059476] = function() -- state 1059476
@@ -65834,9 +65397,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14749085] = function(G, x, z) -- @CakePrinceSpawner -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14748897] = function() -- state 14748897
@@ -65857,9 +65419,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1188692] = function(G, x, z) -- @_CancelHop -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, u, i, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1188029] = function() -- state 1188029
@@ -66112,9 +65673,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5174860] = function(G, x, z) -- @RemoteEvent -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5174857] = function() -- state 5174857
@@ -66138,9 +65698,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5958126] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5957840] = function() -- state 5957840
@@ -66156,9 +65715,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7486414] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7486406] = function() -- state 7486406
@@ -66195,9 +65753,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11907105] = function(G, x, z) -- @JoinTime -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11906977] = function() -- state 11906977
@@ -66223,9 +65780,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12603192] = function(G, x, z) -- @DistributedGameTime -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, u, i, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12602966] = function() -- state 12602966
@@ -66446,9 +66002,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8083532] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8077279] = function() -- state 8077279
@@ -66464,9 +66019,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14820788] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14820761] = function() -- state 14820761
@@ -66497,9 +66051,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11787609] = function(G, x, z) -- @_IsJoiningActive -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11779345] = function() -- state 11779345
@@ -66523,9 +66076,8 @@ end
 -- ------------------------------------------------------------
 PROTO[472737] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[472567] = function() -- state 472567
@@ -66544,9 +66096,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5618518] = function(G, x, z) -- @GetUnlockables -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5618093] = function() -- state 5618093
@@ -66589,9 +66140,8 @@ end
 -- ------------------------------------------------------------
 PROTO[955107] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[955036] = function() -- state 955036
@@ -66653,9 +66203,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14758427] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, d, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14757809] = function() -- state 14757809
@@ -66697,9 +66246,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11024201] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11022674] = function() -- state 11022674
@@ -66716,9 +66264,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13504094] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13504013] = function() -- state 13504013
@@ -66738,9 +66285,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13809506] = function(G, x, z) -- @GetDescendants -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13809080] = function() -- state 13809080
@@ -66820,9 +66366,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6771910] = function(G, x, z) -- @GetFruits -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6770913] = function() -- state 6770913
@@ -66843,9 +66388,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11434991] = function(G, x, z) -- @GunValidator -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11434034] = function() -- state 11434034
@@ -66906,9 +66450,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8306743] = function(G, x, z) -- @RemoveTag -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8306399] = function() -- state 8306399
@@ -66929,9 +66472,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7174277] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7173909] = function() -- state 7173909
@@ -66951,9 +66493,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6602819] = function(G, x, z) -- @HoldDuration -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6602670] = function() -- state 6602670
@@ -66977,9 +66518,8 @@ end
 -- ------------------------------------------------------------
 PROTO[2578790] = function(G, x, z) -- @GetAllBoats -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[2578268] = function() -- state 2578268
@@ -67016,9 +66556,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12120628] = function(G, x, z) -- @RemoteFunction -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12119727] = function() -- state 12119727
@@ -67042,9 +66581,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1382695] = function(G, x, z) -- @CombatController -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1381843] = function() -- state 1381843
@@ -67074,9 +66612,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9093593] = function(G, x, z) -- @ServerStatsItem -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, d, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9093576] = function() -- state 9093576
@@ -67118,9 +66655,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11164172] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11163935] = function() -- state 11163935
@@ -67172,9 +66708,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7589181] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7588860] = function() -- state 7588860
@@ -67200,9 +66735,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10699857] = function(G, x, z) -- @AccessoryType -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10699014] = function() -- state 10699014
@@ -67391,9 +66925,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16679975] = function(G, x, z) -- @GetPlayerTrinketUIDs -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16679973] = function() -- state 16679973
@@ -67521,9 +67054,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10150638] = function(G, x, z) -- @PrehistoricIsland -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, S, e, m, V, R, u, p, d, i, U, A, E, Y, ID, W, L, q, D, C, o, N, h, Z, xD, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10147175] = function() -- state 10147175
@@ -68275,9 +67807,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12085807] = function(G, x, z) -- @DistanceFromCharacter -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12085267] = function() -- state 12085267
@@ -68390,9 +67921,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5561287] = function(G, x, z) -- @DistanceFromCharacter -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5560926] = function() -- state 5560926
@@ -68482,9 +68012,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3967776] = function(G, x, z) -- @PrehistoricIslandParticipant -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3967752] = function() -- state 3967752
@@ -68575,9 +68104,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16767839] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16765374] = function() -- state 16765374
@@ -69104,9 +68632,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3958780] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3957919] = function() -- state 3957919
@@ -69283,9 +68810,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8376222] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8376194] = function() -- state 8376194
@@ -69483,9 +69009,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12878935] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12876846] = function() -- state 12876846
@@ -69583,9 +69108,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7309535] = function(G, x, z) -- @CheckInventory -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7307776] = function() -- state 7307776
@@ -69754,9 +69278,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3534134] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3530762] = function() -- state 3530762
@@ -71131,9 +70654,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3007165] = function(G, x, z) -- @CheckMon -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3007165] = function() -- state 3007165
@@ -71319,9 +70841,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1857283] = function(G, x, z) -- @SelectMelee -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1856869] = function() -- state 1856869
@@ -71609,9 +71130,8 @@ end
 -- ------------------------------------------------------------
 PROTO[414269] = function(G, x, z) -- @PlayerGui -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[413754] = function() -- state 413754
@@ -71817,9 +71337,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14070971] = function(G, x, z) -- @SelectSwordMastery -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, S, m, V, R, u, p, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, Z, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14068194] = function() -- state 14068194
@@ -72257,9 +71776,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5986828] = function(G, x, z) -- @HornedQuest -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5984660] = function() -- state 5984660
@@ -72363,9 +71881,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15330251] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, m, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15330251] = function() -- state 15330251
@@ -72616,9 +72133,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13937160] = function(G, x, z) -- @CitizenQuestProgress -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, m, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13934246] = function() -- state 13934246
@@ -72994,9 +72510,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5086734] = function(G, x, z) -- @CheckToolName -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5086063] = function() -- state 5086063
@@ -73205,9 +72720,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5051418] = function(G, x, z) -- @CheckToolName -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5049737] = function() -- state 5049737
@@ -73363,9 +72877,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10946449] = function(G, x, z) -- @CheckToolName -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10945331] = function() -- state 10945331
@@ -73514,9 +73027,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7549136] = function(G, x, z) -- @GetChildren -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7547920] = function() -- state 7547920
@@ -73729,9 +73241,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6780819] = function(G, x, z) -- @GetTagged -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, S, e, m, V, R, u, p, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, Z, xD, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6779894] = function() -- state 6779894
@@ -74247,9 +73758,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10574112] = function(G, x, z) -- @FindFirstChildOfClass -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, S, e, m, V, R, u, p, d, i, U, A, E, Y, ID, W, L, q, D, C, o, N, h, Z, xD, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10573772] = function() -- state 10573772
@@ -75867,9 +75377,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14819769] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14819230] = function() -- state 14819230
@@ -75892,9 +75401,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3955233] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3955187] = function() -- state 3955187
@@ -75916,9 +75424,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11333906] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11333230] = function() -- state 11333230
@@ -75975,9 +75482,8 @@ end
 -- ------------------------------------------------------------
 PROTO[2839950] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[2839935] = function() -- state 2839935
@@ -75993,9 +75499,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6036226] = function(G, x, z) -- @GunValidator -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6036223] = function() -- state 6036223
@@ -76056,9 +75561,8 @@ end
 -- ------------------------------------------------------------
 PROTO[124709] = function(G, x, z) -- @HumanoidRootPart -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[124509] = function() -- state 124509
@@ -76180,9 +75684,8 @@ end
 -- ------------------------------------------------------------
 PROTO[2298314] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[2298300] = function() -- state 2298300
@@ -76265,9 +75768,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3055151] = function(G, x, z) -- @_ActiveESPs -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, m, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3051059] = function() -- state 3051059
@@ -76390,9 +75892,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14940483] = function(G, x, z) -- @GetPlayers -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, L, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14940432] = function() -- state 14940432
@@ -76714,9 +76215,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10664488] = function(G, x, z) -- @CharacterAdded -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10664479] = function() -- state 10664479
@@ -76742,9 +76242,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14542860] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14542776] = function() -- state 14542776
@@ -76765,9 +76264,8 @@ end
 -- ------------------------------------------------------------
 PROTO[2963119] = function(G, x, z) -- @WalkSpeed -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[2961943] = function() -- state 2961943
@@ -76793,9 +76291,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12672037] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12671698] = function() -- state 12671698
@@ -76815,9 +76312,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12035174] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12034924] = function() -- state 12034924
@@ -76837,9 +76333,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14979919] = function(G, x, z) -- @VerifyQuest -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14979531] = function() -- state 14979531
@@ -76912,9 +76407,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8500148] = function(G, x, z) -- @AutoFarmPirateRaid -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8500064] = function() -- state 8500064
@@ -77677,9 +77171,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14884381] = function(G, x, z) -- @_StopFlag -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14884054] = function() -- state 14884054
@@ -77908,9 +77401,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11584574] = function(G, x, z) -- @AcceptQuests -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11584401] = function() -- state 11584401
@@ -77989,9 +77481,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7714100] = function(G, x, z) -- @MobsNextSpawn -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7713926] = function() -- state 7713926
@@ -78352,9 +77843,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10374546] = function(G, x, z) -- @_ActiveIslands -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, N, h, Z, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10374397] = function() -- state 10374397
@@ -78459,9 +77949,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5440885] = function(G, x, z) -- @NpcTween -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5440486] = function() -- state 5440486
@@ -78500,9 +77989,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4635399] = function(G, x, z) -- @SelectPlayer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4634412] = function() -- state 4634412
@@ -78678,9 +78166,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5041680] = function(G, x, z) -- @CheckQuest -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, L, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5041383] = function() -- state 5041383
@@ -78996,9 +78483,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5595564] = function(G, x, z) -- @IgnoreCakePrince -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5594465] = function() -- state 5594465
@@ -79235,9 +78721,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5769373] = function(G, x, z) -- @AutoTeleportMirage -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5768940] = function() -- state 5768940
@@ -79327,9 +78812,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13464004] = function(G, x, z) -- @AutoTeleportPrehistoric -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13462353] = function() -- state 13462353
@@ -79419,9 +78903,8 @@ end
 -- ------------------------------------------------------------
 PROTO[2146491] = function(G, x, z) -- @AutoTeleportKitsune -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[2146389] = function() -- state 2146389
@@ -79511,9 +78994,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15799834] = function(G, x, z) -- @CheckMon -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15798778] = function() -- state 15798778
@@ -79855,9 +79337,8 @@ end
 -- ------------------------------------------------------------
 PROTO[639548] = function(G, x, z) -- @GetEnemies -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[637288] = function() -- state 637288
@@ -79945,9 +79426,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16404786] = function(G, x, z) -- @SelectMaterial -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16404580] = function() -- state 16404580
@@ -80045,9 +79525,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10634388] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10634315] = function() -- state 10634315
@@ -80224,9 +79703,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16736691] = function(G, x, z) -- @BartiloQuestProgress -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16736442] = function() -- state 16736442
@@ -80951,9 +80429,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16527511] = function(G, x, z) -- @CheckInventory -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16526357] = function() -- state 16526357
@@ -81254,9 +80731,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1269901] = function(G, x, z) -- @CheckInventory -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1269077] = function() -- state 1269077
@@ -81495,9 +80971,8 @@ end
 -- ------------------------------------------------------------
 PROTO[705998] = function(G, x, z) -- @CheckMon -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[705878] = function() -- state 705878
@@ -81671,9 +81146,8 @@ end
 -- ------------------------------------------------------------
 PROTO[2693946] = function(G, x, z) -- @BonusMomentsRemoteEvent -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[2690821] = function() -- state 2690821
@@ -81712,9 +81186,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6002743] = function(G, x, z) -- @BasePart -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6002555] = function() -- state 6002555
@@ -81832,9 +81305,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9913278] = function(G, x, z) -- @SecretTrackerLabel -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9906499] = function() -- state 9906499
@@ -81994,9 +81466,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7686163] = function(G, x, z) -- @UpdateSecretTracker -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7685625] = function() -- state 7685625
@@ -82044,9 +81515,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12701935] = function(G, x, z) -- @CoreLogic -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, p, d, i, cD, MD, U, A, E, Y, ID, W, L, q, D, C, o, N, yD, h, Z, xD, M, f, jD, B, KD, HD, VD, GD
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12701828] = function() -- state 12701828
@@ -85685,9 +85155,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16685585] = function(G, x, z) -- @CanCollide -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16685564] = function() -- state 16685564
@@ -86323,9 +85792,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12623309] = function(G, x, z) -- @BartiloQuestProgress -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12622865] = function() -- state 12622865
@@ -86669,9 +86137,8 @@ end
 -- ------------------------------------------------------------
 PROTO[913043] = function(G, x, z) -- @DetectChest -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[911922] = function() -- state 911922
@@ -87234,9 +86701,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4440102] = function(G, x, z) -- @CheckMon -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4439472] = function() -- state 4439472
@@ -87281,9 +86747,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11534303] = function(G, x, z) -- @GetChildren -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11533963] = function() -- state 11533963
@@ -87456,9 +86921,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6346490] = function(G, x, z) -- @GetEnemies -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6346020] = function() -- state 6346020
@@ -87517,9 +86981,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3501323] = function(G, x, z) -- @CheckMon -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3501216] = function() -- state 3501216
@@ -87591,9 +87054,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1335478] = function(G, x, z) -- @CheckMon -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1335149] = function() -- state 1335149
@@ -87638,9 +87100,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14674356] = function(G, x, z) -- @CheckMon -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14674136] = function() -- state 14674136
@@ -87721,9 +87182,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11998821] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11998676] = function() -- state 11998676
@@ -88229,9 +87689,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15526066] = function(G, x, z) -- @FragsCap -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15525974] = function() -- state 15525974
@@ -89047,9 +88506,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5713231] = function(G, x, z) -- @BuyAccessories -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5712797] = function() -- state 5712797
@@ -89097,9 +88555,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1401974] = function(G, x, z) -- @HumanoidRootPart -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, d, i, U, A, Y, C, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1401779] = function() -- state 1401779
@@ -89255,9 +88712,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13516061] = function(G, x, z) -- @PlayerGui -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13515981] = function() -- state 13515981
@@ -89288,9 +88744,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14004310] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14004134] = function() -- state 14004134
@@ -89315,9 +88770,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12639907] = function(G, x, z) -- @AssemblyLinearVelocity -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12639907] = function() -- state 12639907
@@ -89351,9 +88805,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9057276] = function(G, x, z) -- @getArcAim -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9055180] = function() -- state 9055180
@@ -89404,9 +88857,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11168681] = function(G, x, z) -- @PlayerScripts -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11168554] = function() -- state 11168554
@@ -89477,9 +88929,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4296950] = function(G, x, z) -- @getActiveDialogue -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, S, e, m, V, R, u, p, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, Z, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4296848] = function() -- state 4296848
@@ -89753,9 +89204,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8601036] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8600020] = function() -- state 8600020
@@ -89785,9 +89235,8 @@ end
 -- ------------------------------------------------------------
 PROTO[392136] = function(G, x, z) -- @DapperJackGateway -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[391885] = function() -- state 391885
@@ -89979,9 +89428,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1903632] = function(G, x, z) -- @PlayerGui -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1903167] = function() -- state 1903167
@@ -90184,9 +89632,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4348970] = function(G, x, z) -- @GetChildren -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4348952] = function() -- state 4348952
@@ -90333,9 +89780,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7545788] = function(G, x, z) -- @IsOpen -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, W, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7542269] = function() -- state 7542269
@@ -90916,9 +90362,8 @@ end
 -- ------------------------------------------------------------
 PROTO[597538] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[597005] = function() -- state 597005
@@ -91035,9 +90480,8 @@ end
 -- ------------------------------------------------------------
 PROTO[373574] = function(G, x, z) -- @GetAttribute -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[372915] = function() -- state 372915
@@ -91234,9 +90678,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10485851] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10485546] = function() -- state 10485546
@@ -91258,9 +90701,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3022927] = function(G, x, z) -- @NextSpawnCooldown -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3022906] = function() -- state 3022906
@@ -91282,9 +90724,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15794198] = function(G, x, z) -- @JobId -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15793827] = function() -- state 15793827
@@ -91310,9 +90751,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15246754] = function(G, x, z) -- @WaitForChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15246674] = function() -- state 15246674
@@ -91343,9 +90783,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12090717] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12090713] = function() -- state 12090713
@@ -91374,9 +90813,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8706972] = function(G, x, z) -- @ActiveFunction -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8706749] = function() -- state 8706749
@@ -91456,9 +90894,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4601914] = function(G, x, z) -- @PlayerGui -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4601350] = function() -- state 4601350
@@ -91484,9 +90921,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11228505] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11228313] = function() -- state 11228313
@@ -91502,9 +90938,8 @@ end
 -- ------------------------------------------------------------
 PROTO[2944733] = function(G, x, z) -- @BasePart -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[2944707] = function() -- state 2944707
@@ -91580,9 +91015,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16470431] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16468177] = function() -- state 16468177
@@ -91618,9 +91052,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4045473] = function(G, x, z) -- @HasTag -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4044963] = function() -- state 4044963
@@ -91813,9 +91246,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3388481] = function(G, x, z) -- @DiamondChest -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3388099] = function() -- state 3388099
@@ -92105,9 +91537,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5251270] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5250044] = function() -- state 5250044
@@ -92152,9 +91583,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15915840] = function(G, x, z) -- @HumanoidRootPart -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, S, e, m, V, R, u, p, d, i, cD, U, A, E, Y, ID, W, L, q, D, C, o, N, h, Z, xD, M, f, B, GD
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15915756] = function() -- state 15915756
@@ -92812,9 +92242,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8897854] = function(G, x, z) -- @WaitForChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, u, p, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, Z, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8897500] = function() -- state 8897500
@@ -92965,9 +92394,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10151857] = function(G, x, z) -- @GetRaidIslands -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, d, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10151744] = function() -- state 10151744
@@ -93019,9 +92447,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9098741] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9098419] = function() -- state 9098419
@@ -93121,9 +92548,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7638359] = function(G, x, z) -- @GetChildren -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, S, m, V, R, u, p, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, Z, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7638254] = function() -- state 7638254
@@ -93345,9 +92771,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9305889] = function(G, x, z) -- @CheckToolName -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9305606] = function() -- state 9305606
@@ -93481,9 +92906,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7038023] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, q, D, C, o, N, h, Z, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7036273] = function() -- state 7036273
@@ -93695,9 +93119,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16161980] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, S, e, m, V, R, u, p, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, Z, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16161436] = function() -- state 16161436
@@ -94162,9 +93585,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3888166] = function(G, x, z) -- @QuestHaze -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, S, e, m, V, R, u, p, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, Z, xD, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3887604] = function() -- state 3887604
@@ -94440,9 +93862,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1868455] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1866279] = function() -- state 1866279
@@ -94572,9 +93993,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9742330] = function(G, x, z) -- @GetChildren -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9741683] = function() -- state 9741683
@@ -94674,9 +94094,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4057768] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, u, p, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, Z, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4057089] = function() -- state 4057089
@@ -94964,9 +94383,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10902586] = function(G, x, z) -- @GetChildren -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10901484] = function() -- state 10901484
@@ -95091,9 +94509,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1945882] = function(G, x, z) -- @GetChildren -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, m, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1945651] = function() -- state 1945651
@@ -95196,9 +94613,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10208264] = function(G, x, z) -- @SeaEventTargets -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, m, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10207742] = function() -- state 10207742
@@ -95386,9 +94802,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10690324] = function(G, x, z) -- @TikiOutpost -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, C, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10690241] = function() -- state 10690241
@@ -95532,9 +94947,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12329835] = function(G, x, z) -- @SeaLevelSelected -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, q, D, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12329630] = function() -- state 12329630
@@ -95675,9 +95089,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10621199] = function(G, x, z) -- @GetTagged -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, E, Y, L, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10620409] = function() -- state 10620409
@@ -95870,9 +95283,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14153872] = function(G, x, z) -- @RemoteFunction -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14153185] = function() -- state 14153185
@@ -96034,9 +95446,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8043675] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8043493] = function() -- state 8043493
@@ -96064,9 +95475,8 @@ end
 -- ------------------------------------------------------------
 PROTO[158725] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[158315] = function() -- state 158315
@@ -96199,9 +95609,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14962987] = function(G, x, z) -- @FireServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14962963] = function() -- state 14962963
@@ -96227,9 +95636,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8127242] = function(G, x, z) -- @RemoteFunction -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8125956] = function() -- state 8125956
@@ -96253,9 +95661,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7152562] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7152526] = function() -- state 7152526
@@ -96271,9 +95678,8 @@ end
 -- ------------------------------------------------------------
 PROTO[4634103] = function(G, x, z) -- @ProximityPrompt -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[4633137] = function() -- state 4633137
@@ -96320,9 +95726,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9498576] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9498568] = function() -- state 9498568
@@ -96344,9 +95749,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11525187] = function(G, x, z) -- @SelectPlayer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11523679] = function() -- state 11523679
@@ -96567,9 +95971,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15343064] = function(G, x, z) -- @JoinAPI -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15342864] = function() -- state 15342864
@@ -96590,9 +95993,8 @@ end
 -- ------------------------------------------------------------
 PROTO[598303] = function(G, x, z) -- @JoinAPI -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[598296] = function() -- state 598296
@@ -96613,9 +96015,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10165008] = function(G, x, z) -- @ItemId -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10162217] = function() -- state 10162217
@@ -96638,9 +96039,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10659152] = function(G, x, z) -- @ReplicatedStorage -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10658859] = function() -- state 10658859
@@ -96670,9 +96070,8 @@ end
 -- ------------------------------------------------------------
 PROTO[12119204] = function(G, x, z) -- @UnlockDifficulty -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[12118072] = function() -- state 12118072
@@ -96695,9 +96094,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11042594] = function(G, x, z) -- @GetAttribute -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, m, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11040216] = function() -- state 11040216
@@ -96913,9 +96311,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9596241] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9596023] = function() -- state 9596023
@@ -96936,9 +96333,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10049597] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10049386] = function() -- state 10049386
@@ -96962,9 +96358,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5517010] = function(G, x, z) -- @MapStash -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5516286] = function() -- state 5516286
@@ -97022,9 +96417,8 @@ end
 -- ------------------------------------------------------------
 PROTO[434980] = function(G, x, z) -- @GetMomentProgress -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[434940] = function() -- state 434940
@@ -97116,9 +96510,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16488763] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16486426] = function() -- state 16486426
@@ -97134,9 +96527,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15419227] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, V, R, d, i, U, Y, C, h, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15418775] = function() -- state 15418775
@@ -97194,9 +96586,8 @@ end
 -- ------------------------------------------------------------
 PROTO[2409845] = function(G, x, z) -- @RemoteFunction -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[2409623] = function() -- state 2409623
@@ -97220,9 +96611,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3452841] = function(G, x, z) -- @ItemId -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3449867] = function() -- state 3449867
@@ -97245,9 +96635,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7863037] = function(G, x, z) -- @AutoUpgradeDragonTalon -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local P, S, m, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7862731] = function() -- state 7862731
@@ -97402,9 +96791,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9107681] = function(G, x, z) -- @CurrentCamera -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9107548] = function() -- state 9107548
@@ -97481,9 +96869,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3825639] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3825153] = function() -- state 3825153
@@ -97505,9 +96892,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10547079] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10546823] = function() -- state 10546823
@@ -97530,9 +96916,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8608539] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, L, C, o, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8608396] = function() -- state 8608396
@@ -97712,9 +97097,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1042772] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1042158] = function() -- state 1042158
@@ -97866,9 +97250,8 @@ end
 -- ------------------------------------------------------------
 PROTO[16679971] = function(G, x, z) -- @DevilFruitESP -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, i, U, A, Y, C, N, h, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[16678628] = function() -- state 16678628
@@ -98096,9 +97479,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13705613] = function(G, x, z) -- @FindFirstChild -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, Q, S, e, m, V, R, u, p, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, Z, xD, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13705216] = function() -- state 13705216
@@ -98339,9 +97721,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7181049] = function(G, x, z) -- @TPTrialArea -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7181025] = function() -- state 7181025
@@ -98362,9 +97743,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9323993] = function(G, x, z) -- @TPTrialArea -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9323846] = function() -- state 9323846
@@ -98385,9 +97765,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3091400] = function(G, x, z) -- @TPTrialArea -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3091221] = function() -- state 3091221
@@ -98408,9 +97787,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13362984] = function(G, x, z) -- @TPTrialArea -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13362550] = function() -- state 13362550
@@ -98431,9 +97809,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14492770] = function(G, x, z) -- @TPTrialArea -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14492587] = function() -- state 14492587
@@ -98454,9 +97831,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7775470] = function(G, x, z) -- @TPTrialArea -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7774569] = function() -- state 7774569
@@ -98477,9 +97853,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11811562] = function(G, x, z) -- @TPTrialArea -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11805964] = function() -- state 11805964
@@ -98500,9 +97875,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3248828] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3248167] = function() -- state 3248167
@@ -98523,9 +97897,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7152137] = function(G, x, z) -- @TravelDressrosa -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7152046] = function() -- state 7152046
@@ -98546,9 +97919,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13401344] = function(G, x, z) -- @TravelZou -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13400654] = function() -- state 13400654
@@ -98569,9 +97941,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15341727] = function(G, x, z) -- @GetFruits -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15335195] = function() -- state 15335195
@@ -98596,9 +97967,8 @@ end
 -- ------------------------------------------------------------
 PROTO[13652905] = function(G, x, z) -- @InvokeServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[13651945] = function() -- state 13651945
@@ -98619,9 +97989,8 @@ end
 -- ------------------------------------------------------------
 PROTO[11103778] = function(G, x, z) -- @_StatusServer -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[11103489] = function() -- state 11103489
@@ -98657,9 +98026,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14863921] = function(G, x, z) -- @ItemId -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14863675] = function() -- state 14863675
@@ -98682,9 +98050,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10001766] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10001577] = function() -- state 10001577
@@ -98741,9 +98108,8 @@ end
 -- ------------------------------------------------------------
 PROTO[2042570] = function(G, x, z) -- @GetPivot -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, R, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[2042296] = function() -- state 2042296
@@ -98806,9 +98172,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1791728] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1790882] = function() -- state 1790882
@@ -98830,9 +98195,8 @@ end
 -- ------------------------------------------------------------
 PROTO[14743680] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[14743500] = function() -- state 14743500
@@ -98848,9 +98212,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9218291] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9217119] = function() -- state 9217119
@@ -98870,9 +98233,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7612350] = function(G, x, z) -- @FindFirstChildOfClass -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local O, P, S, m, V, R, u, p, d, i, U, A, E, Y, W, L, q, D, C, o, N, h, Z, M, f, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7612309] = function() -- state 7612309
@@ -99188,9 +98550,8 @@ end
 -- ------------------------------------------------------------
 PROTO[9015992] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[9015270] = function() -- state 9015270
@@ -99222,9 +98583,8 @@ end
 -- ------------------------------------------------------------
 PROTO[127955] = function(G, x, z) -- @RequestNextRaidHint -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[125478] = function() -- state 125478
@@ -99266,9 +98626,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3437195] = function(G, x, z) -- @RecallDoorMobs -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3436893] = function() -- state 3436893
@@ -99290,9 +98649,8 @@ end
 -- ------------------------------------------------------------
 PROTO[15819238] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[15818556] = function() -- state 15818556
@@ -99323,9 +98681,8 @@ end
 -- ------------------------------------------------------------
 PROTO[1143079] = function(G, x, z) -- @AutoStats -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[1142097] = function() -- state 1142097
@@ -99368,9 +98725,8 @@ end
 -- ------------------------------------------------------------
 PROTO[10958824] = function(G, x, z) -- @GetFruitSpawnStatus -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[10958267] = function() -- state 10958267
@@ -99427,9 +98783,8 @@ end
 -- ------------------------------------------------------------
 PROTO[3026994] = function(G, x, z) -- @BuyItem -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[3025448] = function() -- state 3025448
@@ -99462,9 +98817,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8629647] = function(G, x, z) -- @BuyItem -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8629499] = function() -- state 8629499
@@ -99497,9 +98851,8 @@ end
 -- ------------------------------------------------------------
 PROTO[8040409] = function(G, x, z) -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[8038294] = function() -- state 8038294
@@ -99519,9 +98872,8 @@ end
 -- ------------------------------------------------------------
 PROTO[7253138] = function(G, x, z) -- @AntiAFK -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[7253122] = function() -- state 7253122
@@ -99575,9 +98927,8 @@ end
 -- ------------------------------------------------------------
 PROTO[2967419] = function(G, x, z) -- @ActiveFunction -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local S, V, i, U, Y, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[2966539] = function() -- state 2966539
@@ -99966,9 +99317,8 @@ end
 -- ------------------------------------------------------------
 PROTO[6419756] = function(G, x, z) -- @CamLock -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[6419462] = function() -- state 6419462
@@ -100012,9 +99362,8 @@ end
 -- ------------------------------------------------------------
 PROTO[5010111] = function(G, x, z) -- @TempleClock -- x = G = arguments, z = caller context
   local TD = {}
-  local O, P, BD, CD, Q, JD, S, e, m, V, R, zD, u, nD, sD, p, bD, d, i, cD, MD, U, A, E, Y, XD, ID, W, rD, L, q, D, C, o, N, yD, aD, h, Z, YD, xD, M, gD, f, jD, B, KD, HD, VD, GD
+  local V, i, C, M, B
   local J -- state number: scratch inside a block, the jump at its end
-  local ARG = function(i) return H[x[i]] end -- value of argument i
   local __S = {}
 
   __S[5008530] = function() -- state 5008530
