@@ -221,6 +221,23 @@ local Settings = {
 	AutoMasterySwords = false,
 	AutoFindKitsuneIsland = false,
 	AutoTeleportMirage = false,
+	AutoFarmPirateRaid = false,
+	AutoTaskEliteHunter = false,
+	AutoTrickOrTreat = false,
+	AutoCollectPumpkin = false,
+	AutoSoulReaper = false,
+	AutoBerrySafe = false,
+	BossesKilled = 0,
+	BuyBlackLeg = false,
+	BuyElectro = false,
+	BuyFishmanKarate = false,
+	BuyDeathStep = false,
+	BuySharkmanKarate = false,
+	BuyElectricClaw = false,
+	BuyDragonTalon = false,
+	BuySuperhuman = false,
+	BuyGodhuman = false,
+	BuySanguineArt = false,
 	SelectGunTyrant = "Skull Guitar",
 	SelectLegendarySword = "Dark Blade",
 	PointsSlider = 1,
@@ -1267,3 +1284,272 @@ _G.QuantumOnyx.travelTo = travelTo
 _G.QuantumOnyx.islands = ISLANDS
 _G.QuantumOnyx.getRaidIslands = getRaidIslands
 _G.QuantumOnyx.getDungeonIslands = getDungeonIslands
+
+local function notify(title, text, duration)
+	local container = LocalPlayer.PlayerGui:FindFirstChild("QuantumOnyx")
+	if not container then
+		return
+	end
+
+	local frame = Instance.new("Frame")
+	frame.Size = UDim2.fromOffset(260, 54)
+	frame.Position = UDim2.new(1, -280, 1, -80)
+	frame.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
+	frame.BorderSizePixel = 0
+	frame.Parent = container
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.Gotham
+	label.TextSize = 13
+	label.TextColor3 = Color3.fromRGB(235, 235, 235)
+	label.Text = tostring(title) .. "\n" .. tostring(text)
+	label.Parent = frame
+
+	task.delay(duration or 4, function()
+		if frame then
+			frame:Destroy()
+		end
+	end)
+end
+
+local SETTINGS_FILE = "QuantumOnyx.json"
+
+local function saveSettings()
+	local ok = pcall(function()
+		if writefile then
+			writefile(SETTINGS_FILE, HttpService:JSONEncode(Settings))
+		end
+	end)
+	return ok
+end
+
+local function loadSettings()
+	local ok, data = pcall(function()
+		if readfile and isfile and isfile(SETTINGS_FILE) then
+			return HttpService:JSONDecode(readfile(SETTINGS_FILE))
+		end
+	end)
+	if ok and type(data) == "table" then
+		for key, value in pairs(data) do
+			if Settings[key] ~= nil then
+				Settings[key] = value
+			end
+		end
+	end
+end
+
+local function hud()
+	local container = LocalPlayer.PlayerGui:FindFirstChild("QuantumOnyx")
+	if not container then
+		return
+	end
+
+	local label = container:FindFirstChild("HUD")
+	if not label then
+		label = Instance.new("TextLabel")
+		label.Name = "HUD"
+		label.Size = UDim2.fromOffset(280, 24)
+		label.Position = UDim2.fromOffset(12, 12)
+		label.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
+		label.BorderSizePixel = 0
+		label.Font = Enum.Font.Gotham
+		label.TextSize = 13
+		label.TextColor3 = Color3.fromRGB(235, 235, 235)
+		label.TextXAlignment = Enum.TextXAlignment.Left
+		label.Parent = container
+	end
+
+	label.Text = string.format(
+		"  Level %s   Beli %s   Frags %s   Chests %s   Bosses %s",
+		tostring(Level.Value),
+		tostring(Beli.Value),
+		tostring(Frags.Value),
+		tostring(chestsCollected),
+		tostring(Settings.BossesKilled or 0)
+	)
+end
+
+local BOSSES = {
+	"Cyborg",
+	"Rumble",
+	"Magma",
+	"Ice Admiral",
+	"Diamond",
+	"Gomu",
+	"Smoke Admiral",
+	"Saber Expert",
+	"Greybeard",
+	"Sea King",
+	"King of the Sea",
+	"The Saw",
+	"The Strongest",
+	"Bobby",
+	"Fajita",
+	"Wysper",
+	"Thunder God",
+	"Greybeard",
+	"Ancient Monk",
+	"Baking Staff",
+	"Blue Moon",
+	"Mad Scientist",
+	"Noob Pirate",
+	"Dr. Robotnik",
+}
+
+local function bossByName(name)
+	for _, enemy in ipairs(getEnemies()) do
+		if enemy.Name == name then
+			local enemyHumanoid = enemy:FindFirstChildOfClass("Humanoid")
+			if enemyHumanoid and enemyHumanoid.Health > 0 then
+				return enemy
+			end
+		end
+	end
+end
+
+local function farmBoss(name)
+	if not Settings.AutoFarmBoss and not Settings.AutoKillAllBosses then
+		return
+	end
+
+	local boss = bossByName(name)
+	if not boss then
+		return
+	end
+
+	local root = getRoot()
+	local bossRoot = boss:FindFirstChild("HumanoidRootPart")
+	if root and bossRoot then
+		if distance(root, bossRoot) > 15 then
+			root.CFrame = bossRoot.CFrame * CFrame.new(0, 5, 5)
+		else
+			fastAttack()
+			autoAttack()
+		end
+	end
+end
+
+local function bossLoop()
+	while task.wait(0.5) do
+		if isAlive() then
+			if Settings.AutoKillAllBosses then
+				for _, name in ipairs(BOSSES) do
+					farmBoss(name)
+				end
+			elseif Settings.AutoFarmBoss and Settings.BossList and Settings.BossList ~= "All" then
+				farmBoss(Settings.BossList)
+			end
+		end
+	end
+end
+
+local FIGHTING_STYLES = {
+	{ name = "Black Leg", key = "BuyBlackLeg", npc = "Sabi" },
+	{ name = "Electro", key = "BuyElectro", npc = "Mad Scientist" },
+	{ name = "Fishman Karate", key = "BuyFishmanKarate", npc = "Water Kung-fu Teacher" },
+	{ name = "Death Step", key = "BuyDeathStep", npc = "Dark Step Teacher" },
+	{ name = "Sharkman Karate", key = "BuySharkmanKarate", npc = "Previous Hero" },
+	{ name = "Electric Claw", key = "BuyElectricClaw", npc = "Previous Hero" },
+	{ name = "Dragon Talon", key = "BuyDragonTalon", npc = "Uzoth" },
+	{ name = "Superhuman", key = "BuySuperhuman", npc = "Martial Arts Master" },
+	{ name = "Godhuman", key = "BuyGodhuman", npc = "Ancient Monk" },
+	{ name = "Sanguine Art", key = "BuySanguineArt", npc = "Ancient Monk" },
+}
+
+local function buyFightingStyles()
+	for _, style in ipairs(FIGHTING_STYLES) do
+		if Settings[style.key] then
+			commF("Buy", style.name)
+			wait(0.5)
+		end
+	end
+end
+
+local function eliteHunterTask()
+	if not Settings.AutoTaskEliteHunter then
+		return
+	end
+	commF("RequestQuest", "EliteHunter")
+	wait(1)
+	commF("ClaimQuest", "EliteHunter")
+end
+
+local function pirateRaid()
+	if not Settings.AutoFarmPirateRaid then
+		return
+	end
+
+	local raidIslands = getRaidIslands()
+	for _, island in ipairs(raidIslands) do
+		local target = island.PrimaryPart or island
+		if target then
+			teleport(target.CFrame + Vector3.new(0, 10, 0))
+			wait(1)
+		end
+	end
+end
+
+local function halloween()
+	if Settings.AutoTrickOrTreat then
+		commF("TrickOrTreat")
+	end
+
+	if Settings.AutoCollectPumpkin then
+		for _, pumpkin in ipairs(Workspace:GetChildren()) do
+			if pumpkin.Name:find("Pumpkin") then
+				local target = pumpkin.PrimaryPart or pumpkin:FindFirstChild("Handle")
+				if target then
+					teleport(target.CFrame + Vector3.new(0, 3, 0))
+				end
+			end
+		end
+	end
+
+	if Settings.AutoSoulReaper then
+		commF("SoulReaper")
+	end
+
+	if Settings.AutoBerrySafe then
+		for _, berry in ipairs(Workspace:GetChildren()) do
+			if berry.Name:find("Berry") then
+				local target = berry.PrimaryPart or berry:FindFirstChild("Handle")
+				if target then
+					teleport(target.CFrame + Vector3.new(0, 3, 0))
+				end
+			end
+		end
+	end
+end
+
+local function taskLoop()
+	while task.wait(1) do
+		if isAlive() then
+			buyFightingStyles()
+			eliteHunterTask()
+			pirateRaid()
+			halloween()
+			hud()
+		end
+	end
+end
+
+task.spawn(bossLoop)
+task.spawn(taskLoop)
+
+loadSettings()
+
+task.spawn(function()
+	while task.wait(30) do
+		saveSettings()
+	end
+end)
+
+notify("Quantum Onyx", "Loaded and ready", 4)
+
+_G.QuantumOnyx.notify = notify
+_G.QuantumOnyx.saveSettings = saveSettings
+_G.QuantumOnyx.loadSettings = loadSettings
+_G.QuantumOnyx.bosses = BOSSES
+_G.QuantumOnyx.styles = FIGHTING_STYLES
