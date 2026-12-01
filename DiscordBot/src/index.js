@@ -504,8 +504,12 @@ function userError(error, lang) {
     // Three different stops, three different sentences: an opcode with no rule,
     // a lift that ran and was refused, and a lift whose candidate did not behave
     // like the upload. Saying "an unmapped opcode" for all three named nothing.
+    const read = error?.read;
+    const counted = read && read.opcodes
+      ? ` — this build uses ${read.opcodes} opcodes in ${read.held} instructions across ${read.tables} table(s), and ${read.unnamed} of them have no rule`
+      : '';
     const why = Number.isInteger(error?.opcode)
-      ? `opcode ${error.opcode} has no rule yet`
+      ? `opcode ${error.opcode} has no rule yet${counted}`
       : error?.pass
         ? `the lift stopped at ${error.reason || 'LIFT_FAILED'}: ${String(error.pass).replace(/[{}]/g, '').slice(0, 160)}`
         : `the lift refused (${error?.reason || 'no reason was given'})`;

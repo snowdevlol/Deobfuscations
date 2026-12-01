@@ -204,8 +204,9 @@ function tryLift(source, options = {}) {
   // reader for that build, while a program that was read and cannot be written
   // back is a missing opcode rule. The stage travels with the refusal.
   let stage = 'dump';
+  let program = null;
   try {
-    const program = options.program ?? require('./moonveil-v2/program').dump(source, {
+    program = options.program ?? require('./moonveil-v2/program').dump(source, {
       LUAU_BIN: options.luau,
       timeoutMs: options.timeoutMs,
       tmpDir: options.tmpDir,
@@ -217,6 +218,24 @@ function tryLift(source, options = {}) {
     // between "this engine cannot read your file" and "not yet" — and when the
     // stop was not an opcode, the reason has to travel too, or the reply says
     // "opcode an unmapped one" and names nothing at all.
+    // What was read travels with the refusal: "opcode 83 has no rule" is the
+    // work item, and "of 25 opcodes this build uses, 22 have none" is its size.
+    // Measured from the machine's own instruction tables, not from the run, so a
+    // build whose dispatcher the probe only partly reaches still reports the
+    // whole program it holds.
+    let read = null;
+    if (program) {
+      try {
+        const report = require('./moonveil-v2/opcodes').inventory(source, { program });
+        read = {
+          held: report.held,
+          executed: report.executed,
+          tables: report.bodies.length,
+          opcodes: report.opcodes.length,
+          unnamed: report.unknown.length,
+        };
+      } catch { read = null; }
+    }
     return {
       source: null,
       coverage: null,
@@ -225,6 +244,7 @@ function tryLift(source, options = {}) {
         opcode: error?.opcode ?? null,
         message: sanitizeCli(error?.message || ''),
         stage,
+        read,
       },
     };
   }
@@ -380,6 +400,7 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
         opcode: refused?.opcode ?? null,
         reason: refused?.code ?? 'LIFT_FAILED',
         pass: refused?.message ?? null,
+        read: refused?.read ?? null,
       });
     }
     if (proved) {

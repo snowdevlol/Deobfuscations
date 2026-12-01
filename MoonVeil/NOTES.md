@@ -722,3 +722,77 @@ action; what names it is the state the chain ends on, read against
 `decoder.slots`. Slot numbers are per build (`2.0.5-beta` writes `14676`,
 `2.0.12-beta` writes `0xcdd3`), so every comparison goes through the slot map
 after hex and binary are read as numbers — never through a constant.
+
+## 2.0.12-beta: what the machine holds, as opposed to what one run touches
+
+The second published sample in this repository is
+`MoonVeil/samples/2.0.12-beta-2b82cbb0937dffba.upload.lua` (the single
+`2.0.12-beta` file in `terrorlua/obfuscator-samples`, 84 KB on disk because the
+chunk is one line with a 1559-character base64 literal). Its payload decodes to
+1817 bytes — the same program size the earlier measurement of this build
+recorded — and its dispatcher is the collapsed one: every state computes its own
+successor with arithmetic (`b,n=b+0xb50e,m[0b111010111000001]`), so there is no
+literal jump chain to walk and `HANDLERS` reports `no routing chain`.
+
+Reading it with the instruction-table probe gives two numbers that are not the
+same thing and were being read as one:
+
+| | instructions |
+| --- | --- |
+| dispatched by one run | 23 |
+| held by the machine in its tables | 219 |
+
+The run only reaches the two small tables it enters first (8, 5 and 5
+instructions); the program's own body is a 201-instruction table the probe prints
+in full the first time the machine fetches it. `program.dump` already returned it
+(`bodies`); `DiscordBot/src/moonveil-v2/opcodes.js` is what now reports it:
+
+```
+$ node src/moonveil-v2/opcodes.js ../MoonVeil/samples/2.0.12-beta-2b82cbb0937dffba.upload.lua
+2.0.12-beta: 219 instructions in 4 table(s), 23 dispatched by the run
+  table 1: 201 instructions, 1..201
+  table 2: 8 instructions, 1..8
+  table 3: 5 instructions, 1..5
+  table 4: 5 instructions, 1..5
+  25 opcodes, 3 in the emitter's table, 22 not
+```
+
+25 opcodes across 219 instructions, and 22 of them are not in the emitter's
+table. That is the size of the remaining work, and it is why `.mnv2` refuses this
+build with `MNV_V2_NOT_LIFTED` at opcode 83 — the reply now carries the counts, so
+the refusal names the work item instead of only the instruction that hit it:
+
+> opcode 83 has no rule yet — this build uses 25 opcodes in 219 instructions
+> across 4 table(s), and 22 of them have no rule
+
+Three facts were measured while getting there, and they are what the naming step
+needs rather than more runs:
+
+- **The action states are readable.** They are states of the same map as
+  `2.0.5-beta`'s and their bodies classify with the same `classify()`: an action
+  reads its slots out of `m`, computes in temporaries and writes `d[…]` once.
+  The 201-instruction table uses 22 opcodes, so the vocabulary needed is the 26
+  action states that already cover 256 opcodes, not a new instruction set.
+- **The register numbers are biased in this build.** An action reads
+  `q,p=0x31,m[0xcdd3]` and then `o,q=p-q,{}` — the operand slot holds
+  `register + 0x31`, where `2.0.5-beta` writes `o, q = m[14676], {}` with the
+  register as it stands. An emitter rule for this build has to subtract the bias;
+  a table of opcode names copied across would produce a program that runs and
+  behaves differently.
+- **Shape cannot name an opcode.** Grouping both builds' opcodes by the operand
+  roles the decoder reads leaves ten groups, and only two of them hold a single
+  name (`A` → NEWTABLE/CLOSE is already two; `A,E` → LOADINT is one). The rest
+  hold two to four names each, so a name still has to come from the action, not
+  from the layout.
+
+Naming is therefore the next step, and it is a measurement: attribute each opcode
+to the action state it reaches. The routing in this build is a states graph
+written as arithmetic — `b=n<o and 0x39b8f9aa/b or 0x3439`, `b=u and 0xf74e or
+0x13e50-b`, `b=p>0 and 0xe22e or 0b10001110011011` — so a successor is a closed
+expression over the state's own number, the comparison result and a constant,
+and it can be evaluated rather than walked. Read the action state that evaluation
+lands on with the slot map the decoder gives, and match that reading against the
+vocabulary `what each opcode means` already established; nothing in that step has
+to know this build's opcode numbers in advance. Until that
+exists this build keeps the delivery it has had — the folded, flattened machine —
+and refuses the lift by name rather than by guess.
