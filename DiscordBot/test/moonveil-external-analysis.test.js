@@ -57,9 +57,9 @@ test('each tool is offered exactly the builds it was measured on', () => {
   assert.deepEqual(external.toolsFor('2.0.26'), ['axom']);
   assert.deepEqual(external.toolsFor('v1.0.5'), ['axom']);
   assert.deepEqual(external.toolsFor('v1.4.5'), ['axom']);
-  // Neither project is a Luraph tool, and neither guesses at a build it cannot
-  // name: an unbannered file reaches no tool at all.
-  assert.deepEqual(external.toolsFor('14.7'), []);
+  // Neither project guesses at a build it cannot name, and a family outside
+  // these two reaches no tool at all.
+  assert.deepEqual(external.toolsFor('3.0.0'), []);
   assert.deepEqual(external.toolsFor('2.x'), []);
   assert.deepEqual(external.toolsFor(null), []);
 });
@@ -68,8 +68,8 @@ test('the claimed build is read the way the tools read it', () => {
   assert.equal(external.claimedVersion('--[[ generated using MoonVeil 2.1.0 ]]'), '2.1.0');
   assert.equal(external.claimedVersion('-- Obfuscated using MoonVeil Obfuscator v1.4.5\nreturn'), 'v1.4.5');
   assert.equal(external.claimedVersion('-- MoonVeil 2.0.12-beta'), '2.0.12-beta');
-  // Luraph carries its own banner and is not a MoonVeil build.
-  assert.equal(external.claimedVersion('-- Luraph v14.7 protected'), null);
+  // A banner from some other obfuscator is not a MoonVeil build.
+  assert.equal(external.claimedVersion('-- protected by SomethingElse 3.1.0'), null);
   assert.equal(external.claimedVersion('return({}):H()'), null);
 });
 

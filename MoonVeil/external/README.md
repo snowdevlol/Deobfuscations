@@ -29,9 +29,9 @@ What each tool accepts, measured against the code that decides it:
 | `moonveil-2.1.0/` | **MoonVeil 2.1.0 only** | `extractor.py` refuses any head that is not exactly `MoonVeil 2.1.0` |
 | `axom-moonveil-deobfuscator/` | **MoonVeil `v1.x` and `2.x`** | `core.py` branches on the detected family: `v1.*` → v1 lifter, `2.*` → v2 lifter, anything else → `unsupported_family` |
 
-Neither is a Luraph tool: a Luraph 14.x file is not a MoonVeil build and both
-refuse it. axom's own samples span v1.0.5, v1.2.1, v1.2.2, v1.3.0, v1.4.3,
-v1.4.5, 2.0.5-beta, 2.0.12-beta and 2.0.26.
+A MoonVeil build outside those families is refused rather than guessed at.
+axom's own samples span v1.0.5, v1.2.1, v1.2.2, v1.3.0, v1.4.3, v1.4.5,
+2.0.5-beta, 2.0.12-beta and 2.0.26.
 
 Two things the wiring refuses to blur:
 

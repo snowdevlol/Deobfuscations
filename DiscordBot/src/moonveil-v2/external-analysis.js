@@ -30,9 +30,8 @@
 //     scratch directory. Nothing is imported from the vendored trees.
 //
 // Supported builds, measured rather than claimed — see `TOOLS[*].versions` and
-// the tables in test/moonveil-external-analysis.test.js. Neither project knows
-// anything about Luraph: a Luraph 14.x file is not a MoonVeil file and both are
-// refused for it.
+// the tables in test/moonveil-external-analysis.test.js. A MoonVeil build outside
+// their families is refused, not guessed at.
 
 const fs = require('node:fs');
 const os = require('node:os');
