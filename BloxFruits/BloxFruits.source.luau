@@ -1553,3 +1553,645 @@ _G.QuantumOnyx.saveSettings = saveSettings
 _G.QuantumOnyx.loadSettings = loadSettings
 _G.QuantumOnyx.bosses = BOSSES
 _G.QuantumOnyx.styles = FIGHTING_STYLES
+
+local SKILL_KEYS = {
+	Z = Enum.KeyCode.Z,
+	X = Enum.KeyCode.X,
+	C = Enum.KeyCode.C,
+	V = Enum.KeyCode.V,
+	F = Enum.KeyCode.F,
+}
+
+local skillCooldowns = {}
+local skillWindow = 0.35
+
+local function pressSkill(key)
+	local characterLocal = LocalPlayer.Character
+	if not characterLocal then
+		return
+	end
+
+	local tool = characterLocal:FindFirstChildOfClass("Tool")
+	if not tool then
+		return
+	end
+
+	local now = tick()
+	if now - (skillCooldowns[key] or 0) < skillWindow then
+		return
+	end
+	skillCooldowns[key] = now
+
+	VirtualInputManager:SendKeyEvent(true, SKILL_KEYS[key], false, game)
+	wait(0.05)
+	VirtualInputManager:SendKeyEvent(false, SKILL_KEYS[key], false, game)
+end
+
+local function skillCombo()
+	if not Settings.AutoSkill then
+		return
+	end
+	for _, key in ipairs({ "Z", "X", "C", "V" }) do
+		pressSkill(key)
+		wait(Settings.SkillDelay or 0.5)
+	end
+end
+
+local function equipBestSword()
+	local best, bestDamage = nil, 0
+	for _, name in ipairs({ "Dark Blade", "True Triple Katana", "Shark Anchor", "Saber", "Sword" }) do
+		local tool = findToolByName(name)
+		if tool then
+			local damage = tool:GetAttribute("Damage") or 0
+			if damage >= bestDamage then
+				best, bestDamage = tool, damage
+			end
+		end
+	end
+	if best then
+		equip(best)
+	end
+end
+
+local function tradeRequest(playerName)
+	local target = Players:FindFirstChild(playerName)
+	if not target then
+		notify("Trade", "Player not found: " .. tostring(playerName))
+		return
+	end
+	commF("SendTradeRequest", target.Name)
+end
+
+local function tradeAccept(senderName)
+	local sender = Players:FindFirstChild(senderName)
+	if not sender then
+		return
+	end
+	commF("AcceptTrade", sender.Name)
+end
+
+local function tradeDecline(senderName)
+	commF("DeclineTrade", senderName)
+end
+
+local function tradeItems(items)
+	for _, itemName in ipairs(items or {}) do
+		commF("AddItemToTrade", itemName)
+		wait(0.2)
+	end
+	commF("ConfirmTrade")
+end
+
+local function startRaid()
+	if not Settings.AutoFactoryRaid then
+		return
+	end
+
+	local chip = findToolByName("Microchip")
+	if not chip then
+		commF("Buy", "Microchip")
+		wait(1)
+	end
+	commF("Raid", "Start")
+end
+
+local function raidStep()
+	if not Settings.AutoFactoryRaid then
+		return
+	end
+
+	local island = getRaidIslands()[1]
+	if island and island.PrimaryPart then
+		teleport(island.PrimaryPart.CFrame + Vector3.new(0, 10, 0))
+		wait(0.5)
+	end
+
+	for _, enemy in ipairs(getEnemies()) do
+		local humanoid = enemy:FindFirstChildOfClass("Humanoid")
+		local enemyRoot = enemy:FindFirstChild("HumanoidRootPart")
+		if humanoid and humanoid.Health > 0 and enemyRoot then
+			local root = getRoot()
+			if root then
+				root.CFrame = enemyRoot.CFrame + Vector3.new(0, 5, 5)
+				fastAttack()
+				autoAttack()
+			end
+		end
+	end
+end
+
+local function awakenFruit()
+	if not Settings.OpenAwakenings then
+		return
+	end
+	commF("Buy", "Awakening")
+	wait(0.5)
+	commF("Awaken", Settings.StatTarget)
+end
+
+local function snipeFruit(fruitName)
+	if not Settings.FruitCheck then
+		return
+	end
+
+	for _, fruit in ipairs(getFruits()) do
+		if fruit.Name:find(fruitName) then
+			local handle = fruit:FindFirstChild("Handle") or fruit.PrimaryPart
+			if handle then
+				teleport(handle.CFrame + Vector3.new(0, 3, 0))
+				notify("Fruit", "Sniped " .. fruit.Name, 3)
+				return fruit
+			end
+		end
+	end
+end
+
+local function watchRareItems()
+	local seen = {}
+	while task.wait(1) do
+		for _, fruit in ipairs(getFruits()) do
+			if not seen[fruit] then
+				seen[fruit] = true
+				local price = ItemConfig.Fruits and ItemConfig.Fruits[fruit.Name]
+				logToWebhook(
+					Settings.WebhookURL,
+					"Fruit spawned",
+					string.format("%s · price %s · server %s", fruit.Name, tostring(price), game.JobId)
+				)
+				notify("Fruit spawned", fruit.Name, 4)
+			end
+		end
+	end
+end
+
+local function trackBossKills()
+	local known = {}
+	while task.wait(1) do
+		for _, boss in ipairs(bossesNearby()) do
+			if not known[boss] then
+				known[boss] = (boss:FindFirstChildOfClass("Humanoid") or {}).Health or 0
+			end
+		end
+
+		for boss, health in pairs(known) do
+			local humanoid = boss:FindFirstChildOfClass("Humanoid")
+			if not humanoid or humanoid.Health <= 0 then
+				known[boss] = nil
+				Settings.BossesKilled = (Settings.BossesKilled or 0) + 1
+				logToWebhook(Settings.WebhookURL, "Boss killed", boss.Name)
+			end
+		end
+	end
+end
+
+local function teleportToNPC(npcName)
+	local npc = NPCManager:FindFirstChild(npcName)
+	if npc and npc.PrimaryPart then
+		teleport(npc.PrimaryPart.CFrame + Vector3.new(0, 3, 0))
+	end
+end
+
+local function itemPrice(itemName)
+	local ok, price = pcall(function()
+		return ItemConfig.Items[itemName].Price
+	end)
+	if ok then
+		return price
+	end
+	return nil
+end
+
+local function hasItem(itemName)
+	local backpack = LocalPlayer:FindFirstChild("Backpack")
+	local characterLocal = LocalPlayer.Character
+	for _, container in ipairs({ backpack, characterLocal }) do
+		if container and container:FindFirstChild(itemName) then
+			return true
+		end
+	end
+	return false
+end
+
+local keybinds = {}
+
+local function bindKey(keyCode, callback)
+	keybinds[keyCode] = callback
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if processed or input.UserInputType ~= Enum.UserInputType.Keyboard then
+			return
+		end
+		if input.KeyCode == keyCode and keybinds[keyCode] then
+			keybinds[keyCode]()
+		end
+	end)
+end
+
+local function setupKeybinds()
+	bindKey(Enum.KeyCode.F1, function()
+		Settings.AutoAttack = toggle("AutoAttack")
+		notify("Auto Attack", tostring(Settings.AutoAttack), 2)
+	end)
+
+	bindKey(Enum.KeyCode.F2, function()
+		Settings.AutoFarmLevel = toggle("AutoFarmLevel")
+		notify("Auto Farm", tostring(Settings.AutoFarmLevel), 2)
+	end)
+
+	bindKey(Enum.KeyCode.F3, function()
+		Settings.AutoChest = toggle("AutoChest")
+		notify("Auto Chest", tostring(Settings.AutoChest), 2)
+	end)
+
+	bindKey(Enum.KeyCode.F4, function()
+		hopServer()
+	end)
+
+	bindKey(Enum.KeyCode.F5, function()
+		equipBestSword()
+	end)
+end
+
+local function exportProfile()
+	local ok, json = pcall(function()
+		return HttpService:JSONEncode(Settings)
+	end)
+	if ok and setclipboard then
+		setclipboard(json)
+		notify("Profile", "Copied to clipboard", 3)
+	end
+	return json
+end
+
+local function importProfile(json)
+	local ok, data = pcall(function()
+		return HttpService:JSONDecode(json)
+	end)
+	if ok and type(data) == "table" then
+		for key, value in pairs(data) do
+			if Settings[key] ~= nil then
+				Settings[key] = value
+			end
+		end
+		notify("Profile", "Imported", 3)
+		return true
+	end
+	notify("Profile", "Invalid profile", 3)
+	return false
+end
+
+local function autoReconnect()
+	local lastPosition = nil
+	while task.wait(5) do
+		local root = getRoot()
+		if root then
+			lastPosition = root.Position
+		elseif lastPosition then
+			pcall(function()
+				TeleportService:Teleport(game.PlaceId, LocalPlayer)
+			end)
+		end
+	end
+end
+
+local function farmStep()
+	if not Settings.AutoFarmLevel or not isAlive() then
+		return
+	end
+
+	local target = nearestEnemy(Settings.BringMobsDistance or 30)
+	if not target then
+		local quests = Data:FindFirstChild("Quests")
+		if quests then
+			for _, quest in ipairs(quests:GetChildren()) do
+				if not questReady(quest.Name) then
+					requestQuest(quest.Name)
+				end
+			end
+		end
+		return
+	end
+
+	local root = getRoot()
+	local enemyRoot = target:FindFirstChild("HumanoidRootPart")
+	if root and enemyRoot then
+		if distance(root, enemyRoot) > 12 then
+			root.CFrame = enemyRoot.CFrame * CFrame.new(0, 6, 6)
+		else
+			fastAttack()
+			autoAttack()
+			skillCombo()
+			equipBestSword()
+		end
+	end
+end
+
+local function autoLoop()
+	while task.wait(0.2) do
+		farmStep()
+		raidStep()
+		awakenFruit()
+		if Settings.HopIfNoFruit then
+			local fruit = nearestFruit()
+			if fruit then
+				snipeFruit(fruit.Name)
+			end
+		end
+	end
+end
+
+setupKeybinds()
+task.spawn(autoLoop)
+task.spawn(watchRareItems)
+task.spawn(trackBossKills)
+task.spawn(autoReconnect)
+
+_G.QuantumOnyx.tradeRequest = tradeRequest
+_G.QuantumOnyx.tradeAccept = tradeAccept
+_G.QuantumOnyx.tradeDecline = tradeDecline
+_G.QuantumOnyx.tradeItems = tradeItems
+_G.QuantumOnyx.startRaid = startRaid
+_G.QuantumOnyx.awakenFruit = awakenFruit
+_G.QuantumOnyx.snipeFruit = snipeFruit
+_G.QuantumOnyx.teleportToNPC = teleportToNPC
+_G.QuantumOnyx.itemPrice = itemPrice
+_G.QuantumOnyx.hasItem = hasItem
+_G.QuantumOnyx.exportProfile = exportProfile
+_G.QuantumOnyx.importProfile = importProfile
+_G.QuantumOnyx.equipBestSword = equipBestSword
+_G.QuantumOnyx.pressSkill = pressSkill
+
+local ESP_COLORS = {
+	Player = Color3.fromRGB(255, 90, 90),
+	Chest = Color3.fromRGB(255, 200, 60),
+	Fruit = Color3.fromRGB(120, 220, 255),
+	Island = Color3.fromRGB(160, 255, 160),
+	Boat = Color3.fromRGB(255, 140, 255),
+	Berry = Color3.fromRGB(140, 120, 255),
+}
+
+local espTags = {}
+
+local function tagESP(instance, text, color, offset)
+	if not instance or espTags[instance] then
+		return
+	end
+
+	local billboard = Instance.new("BillboardGui")
+	billboard.Name = "QuantumOnyxTag"
+	billboard.Size = UDim2.fromOffset(180, 36)
+	billboard.StudsOffset = Vector3.new(0, offset or 3, 0)
+	billboard.AlwaysOnTop = true
+	billboard.Parent = instance
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamBold
+	label.TextSize = 13
+	label.TextColor3 = color or Color3.new(1, 1, 1)
+	label.TextStrokeTransparency = 0.4
+	label.Text = text
+	label.Parent = billboard
+
+	espTags[instance] = { gui = billboard, label = label }
+end
+
+local function clearESPTags()
+	for instance, data in pairs(espTags) do
+		if data.gui then
+			data.gui:Destroy()
+		end
+		espTags[instance] = nil
+	end
+end
+
+local function updateTags()
+	local root = getRoot()
+
+	if Settings.ESPPlayer then
+		for _, player in ipairs(Players:GetPlayers()) do
+			if player ~= LocalPlayer and player.Character then
+				local characterLocal = player.Character
+				local playerRoot = characterLocal:FindFirstChild("HumanoidRootPart")
+				local playerHumanoid = characterLocal:FindFirstChildOfClass("Humanoid")
+				if playerRoot and playerHumanoid and playerHumanoid.Health > 0 then
+					local text = player.Name
+					if root then
+						text = text .. string.format(" · %dm", math.floor(distance(root, playerRoot)))
+					end
+					tagESP(playerRoot, text, ESP_COLORS.Player, 3)
+				end
+			end
+		end
+	end
+
+	if Settings.ChestESP or Settings.ESPChest then
+		for _, chest in ipairs(getChests()) do
+			local target = chest:FindFirstChild("HumanoidRootPart") or chest.PrimaryPart or chest
+			local text = chest.Name
+			if root then
+				text = text .. string.format(" · %dm", math.floor(distance(root, target)))
+			end
+			tagESP(target, text, ESP_COLORS.Chest, 2)
+		end
+	end
+
+	if Settings.FruitESP then
+		for _, fruit in ipairs(getFruits()) do
+			local target = fruit:FindFirstChild("Handle") or fruit.PrimaryPart or fruit
+			tagESP(target, fruit.Name, ESP_COLORS.Fruit, 2)
+		end
+	end
+
+	if Settings.ESPMyBoat then
+		local boat = Boats:FindFirstChild(LocalPlayer.Name .. "Boat")
+		if boat and boat.PrimaryPart then
+			tagESP(boat.PrimaryPart, "My Boat", ESP_COLORS.Boat, 4)
+		end
+	end
+end
+
+local function makeTabs()
+	local gui = LocalPlayer.PlayerGui:FindFirstChild("QuantumOnyx")
+	if not gui then
+		return
+	end
+	local frame = gui:FindFirstChild(CONFIG.TITLE)
+	if not frame then
+		return
+	end
+
+	local tabBar = Instance.new("Frame")
+	tabBar.Name = "Tabs"
+	tabBar.Size = UDim2.new(1, 0, 0, 24)
+	tabBar.Position = UDim2.fromOffset(0, 28)
+	tabBar.BackgroundTransparency = 1
+	tabBar.Parent = frame
+
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.Padding = UDim.new(0, 4)
+	layout.Parent = tabBar
+
+	local tabs = {}
+	local active = nil
+
+	local function selectTab(name)
+		active = name
+		for tabName, button in pairs(tabs) do
+			button.BackgroundColor3 = (tabName == name)
+				and Color3.fromRGB(60, 140, 80)
+				or Color3.fromRGB(28, 28, 34)
+		end
+	end
+
+	local function addTab(name)
+		local button = Instance.new("TextButton")
+		button.Size = UDim2.fromOffset(84, 22)
+		button.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+		button.BorderSizePixel = 0
+		button.Font = Enum.Font.Gotham
+		button.TextSize = 12
+		button.TextColor3 = Color3.fromRGB(235, 235, 235)
+		button.Text = name
+		button.Parent = tabBar
+		button.MouseButton1Click:Connect(function()
+			selectTab(name)
+		end)
+		tabs[name] = button
+		if not active then
+			selectTab(name)
+		end
+	end
+
+	for _, name in ipairs({ "Combat", "Farm", "Chest", "Fruit", "World", "Player", "ESP", "Server" }) do
+		addTab(name)
+	end
+
+	local list = frame:FindFirstChildWhichIsA("ScrollingFrame")
+	if list then
+		list.Position = UDim2.fromOffset(0, 56)
+		list.Size = UDim2.new(1, 0, 1, -56)
+	end
+end
+
+local function fps()
+	local fpsValue = 0
+	task.spawn(function()
+		local frames = 0
+		local start = tick()
+		while true do
+			frames = frames + 1
+			local now = tick()
+			if now - start >= 1 then
+				fpsValue = frames / (now - start)
+				frames = 0
+				start = now
+			end
+			task.wait()
+		end
+	end)
+	return function()
+		return fpsValue
+	end
+end
+
+local getFPS = fps()
+
+local function ping()
+	local ok, value = pcall(function()
+		return Stats.Network.ServerStatsItem["Data Ping"]:GetValue()
+	end)
+	if ok then
+		return math.floor(value)
+	end
+	return 0
+end
+
+local function advancedHUD()
+	local gui = LocalPlayer.PlayerGui:FindFirstChild("QuantumOnyx")
+	if not gui then
+		return
+	end
+
+	local label = gui:FindFirstChild("AdvancedHUD")
+	if not label then
+		label = Instance.new("TextLabel")
+		label.Name = "AdvancedHUD"
+		label.Size = UDim2.fromOffset(300, 20)
+		label.Position = UDim2.fromOffset(12, 38)
+		label.BackgroundTransparency = 1
+		label.Font = Enum.Font.Code
+		label.TextSize = 12
+		label.TextColor3 = Color3.fromRGB(180, 220, 180)
+		label.TextXAlignment = Enum.TextXAlignment.Left
+		label.Parent = gui
+	end
+
+	label.Text = string.format(
+		"  FPS %d  ·  Ping %d ms  ·  Job %s",
+		math.floor(getFPS()),
+		ping(),
+		string.sub(game.JobId, 1, 8)
+	)
+end
+
+local function watchKick()
+	LogService.MessageOut:Connect(function(message, messageType)
+		if messageType ~= Enum.MessageType.MessageError then
+			return
+		end
+		if message:find("kick") or message:find("disconnected") or message:find("Kick") then
+			notify("Reconnect", "Rejoining server", 3)
+			wait(3)
+			pcall(function()
+				TeleportService:Teleport(game.PlaceId, LocalPlayer)
+			end)
+		end
+	end)
+end
+
+local function hopLowPopulation()
+	local ok, servers = pcall(function()
+		return HttpService:JSONDecode(
+			game:HttpGet(
+				("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100"):format(game.PlaceId)
+			)
+		)
+	end)
+
+	if not ok or not servers or not servers.data then
+		hopServer()
+		return
+	end
+
+	local best, bestPlayers = nil, math.huge
+	for _, server in ipairs(servers.data) do
+		if server.id ~= game.JobId and server.playing < bestPlayers then
+			best, bestPlayers = server, server.playing
+		end
+	end
+
+	if best then
+		pcall(function()
+			TeleportService:TeleportToPlaceInstance(game.PlaceId, best.id, LocalPlayer)
+		end)
+	end
+end
+
+local function tagLoop()
+	while task.wait(0.5) do
+		updateTags()
+		advancedHUD()
+	end
+end
+
+makeTabs()
+task.spawn(tagLoop)
+watchKick()
+
+_G.QuantumOnyx.hopLowPopulation = hopLowPopulation
+_G.QuantumOnyx.clearESPTags = clearESPTags
+_G.QuantumOnyx.updateTags = updateTags
+_G.QuantumOnyx.fps = getFPS
+_G.QuantumOnyx.ping = ping
