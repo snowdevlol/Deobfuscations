@@ -36,7 +36,9 @@ local function show(value)
 end
 local _getfenv = getfenv
 getfenv = function(f)
-  local real = _getfenv(f or 1)
+  -- Level 1 would be this probe itself, whose environment holds none of the
+  -- names the chunk asks for; the chunk's own environment is one frame up.
+  local real = _getfenv(f or 2)
   return setmetatable({}, {__index = function(_, name)
     local value = real[name]
     if type(value) ~= "function" then
@@ -54,7 +56,21 @@ getfenv = function(f)
 end
 `;
 
-function instrument(source) {
+/**
+ * Instrument the chunk so every dispatched instruction records its index.
+ *
+ * 2.0.5-beta marks a literal line; 2.0.12-beta computes its state, so the mark
+ * has to be placed by the reader that already knows where the fetch is. `marker`
+ * carries that: the exact text to insert after, and the expression that names
+ * the instruction. Without one, the 2.0.5 line is used, because that is the
+ * build this spy was written against.
+ */
+function instrument(source, marker = null) {
+  if (marker) {
+    if (!source.includes(marker.after)) throw new Error('could not find the instruction fetch to mark');
+    const at = source.indexOf(marker.after) + marker.after.length;
+    return PROBE + `${source.slice(0, at)}\n  ${marker.pc}\n${source.slice(at)}`;
+  }
   const line = `      elseif b == 53427 then\n        ${PC_MARK}`;
   const marked = source.includes(line)
     ? source.replace(line, `      elseif b == 53427 then\n        __PC = c[3][3]\n        ${PC_MARK}`)
@@ -68,7 +84,7 @@ function spy(file, options = {}) {
   const source = fs.readFileSync(file, 'utf8');
   const probe = path.join(os.tmpdir(), `moonveil-vmspy-${process.pid}.lua`);
   // The chunk is the member's: it runs behind `luau-sandbox`.
-  fs.writeFileSync(probe, sandbox.wrap(instrument(source)), { mode: 0o600 });
+  fs.writeFileSync(probe, sandbox.wrap(instrument(source, options.marker)), { mode: 0o600 });
   try {
     const binary = options.luau || process.env.LUAU_BIN || 'luau';
     const run = spawnSync(binary, [probe], { encoding: 'utf8', timeout: options.timeoutMs || 180000, maxBuffer: 64 * 1024 * 1024 });
@@ -98,4 +114,4 @@ if (require.main === module) {
   for (const call of calls) console.log(`call  ${String(call.pc).padStart(5)}  ${call.text}`);
 }
 
-module.exports = { spy, instrument };
+module.exports = { spy, instrument, PROBE };
