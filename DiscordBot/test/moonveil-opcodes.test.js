@@ -80,11 +80,19 @@ test('the refusal names the opcode and the size of what is missing', () => {
     code: 'MNV_V2_NOT_LIFTED',
     detail: '2.0.12-beta',
     opcode: 83,
-    read: { held: 219, executed: 23, tables: 4, opcodes: 25, unnamed: 25 },
+    read: { held: 219, executed: 23, tables: 4, opcodes: 25, unnamed: 25, named: 10 },
   }));
   assert.match(sentence, /2\.0\.12-beta/);
   assert.match(sentence, /opcode 83 has no rule yet/);
-  assert.match(sentence, /25 opcodes in 219 instructions across 4 table\(s\), and 25 of them have no rule/);
+  assert.match(sentence, /25 opcodes in 219 instructions across 4 table\(s\): 10 of them are named by measurement, 25 have no rule yet/);
+  // An inventory without a naming count keeps the old shape rather than
+  // reporting zero names as if that had been measured.
+  const unnamedCount = userError(Object.assign(new Error('x'), {
+    code: 'MNV_V2_NOT_LIFTED', detail: '2.0.12-beta', opcode: 83,
+    read: { held: 219, executed: 23, tables: 4, opcodes: 25, unnamed: 25 },
+  }));
+  assert.match(unnamedCount, /4 table\(s\), and 25 of them have no rule/);
+  assert.doesNotMatch(unnamedCount, /named by measurement/);
   // Without a measurement the sentence still has to read, and must not invent one.
   const bare = userError(Object.assign(new Error('x'), { code: 'MNV_V2_NOT_LIFTED', detail: '2.0.15-beta', opcode: 86 }));
   assert.match(bare, /opcode 86 has no rule yet/);
