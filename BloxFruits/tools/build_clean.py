@@ -38,6 +38,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
 DEFAULT_IN = HERE.parent / "BloxFruits.restored.lua"
 DEFAULT_OUT = HERE.parent / "BloxFruits.clean.lua"
 
@@ -244,7 +245,16 @@ def main() -> int:
     print("registers  : %d declaration lines dropped (%d -> %d lines)" % (before - after, before, after))
 
     program = PRELUDE + "\n" + "\n".join("\n".join(b) for b in out_blocks) + "\n" + ENTRY
+
     program = strip_comments(program)
+
+    # structural pass: rebuild control flow out of the per-state closures where it
+    # can be proved, leaving every other prototype exactly as it is
+    import reloop
+
+    program, stats = reloop.process(program)
+    print("structure  : %d / %d prototypes rebuilt, %d left as a state machine"
+          % (stats["converted"], stats["total"], len(stats["failed"])))
     if not program.endswith("\n"):
         program += "\n"
     out_path.write_text(program, encoding="utf-8", errors="surrogateescape")

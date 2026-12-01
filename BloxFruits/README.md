@@ -70,6 +70,13 @@ python3 BloxFruits/tools/build_clean.py
 
 Steps: drop the pool/sandbox header (34 lines) · inject the 27-line plain-Lua
 runtime · replace the sandbox entry call with a direct entry call · trim every
-prototype's register list to the registers it uses (1,332 lines) · collapse
-identical `if/else` arms · strip all comments with a lexer-aware scanner.
-Result: 1,739,884 bytes, 96,084 lines, 650 prototypes, compiles with Luau.
+prototype's register list to the registers it uses (1,332 lines) · strip all
+comments with a lexer-aware scanner · run the structural pass (`tools/reloop.py`)
+which rebuilds control flow from the per-state closures: chains inlined,
+branches as if/else, back edges as while + break/continue, shared tails
+duplicated. 604 of 650 prototypes are rebuilt; anything unproved is left exactly
+as it was, so behaviour never changes.
+
+Result: 1,572,974 bytes, 80,846 lines, 650 prototypes, 14,372 -> 5,379 state
+closures. Verified with the Luau compiler and with the harness (identical
+behaviour: You Are Lost! at the same program point).

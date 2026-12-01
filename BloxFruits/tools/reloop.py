@@ -435,10 +435,9 @@ def structure_proto(decls, states, entry):
     return body
 
 
-def main():
-    src = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_IN
-    dst = Path(sys.argv[2]) if len(sys.argv) > 2 else DEFAULT_OUT
-    lines = src.read_text(encoding="utf-8", errors="surrogateescape").split("\n")
+def process(text, limit=0):
+    """Run the structural pass over a whole file and return (text, stats)."""
+    lines = text.split("\n")
 
     first = next(i for i, l in enumerate(lines) if l.startswith("PROTO["))
     prelude = lines[:first]
@@ -456,7 +455,6 @@ def main():
         if line == "end":
             cur = None
 
-    limit = int(os.environ.get("RELOOP_LIMIT", "0"))
     out = list(prelude)
     ok, failed = 0, {}
     for block in protos:
@@ -479,10 +477,18 @@ def main():
             out.extend(block)
 
     out.extend(tail)
-    dst.write_text("\n".join(out), encoding="utf-8", errors="surrogateescape")
-    print("converted : %d / %d prototypes" % (ok, len(protos)))
-    print("untouched : %d" % len(failed))
-    for pid, why in list(failed.items())[:12]:
+    return "\n".join(out), {"converted": ok, "total": len(protos), "failed": failed}
+
+
+def main():
+    src = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_IN
+    dst = Path(sys.argv[2]) if len(sys.argv) > 2 else DEFAULT_OUT
+    limit = int(os.environ.get("RELOOP_LIMIT", "0"))
+    text, stats = process(src.read_text(encoding="utf-8", errors="surrogateescape"), limit)
+    dst.write_text(text, encoding="utf-8", errors="surrogateescape")
+    print("converted : %d / %d prototypes" % (stats["converted"], stats["total"]))
+    print("untouched : %d" % len(stats["failed"]))
+    for pid, why in list(stats["failed"].items())[:12]:
         print("   %-9s %s" % (pid, why))
     print("output    : %s" % dst)
 
