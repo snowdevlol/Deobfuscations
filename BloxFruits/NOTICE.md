@@ -49,5 +49,6 @@ not as a supported product, and the authors accept no liability for its use.
 | `QuantumOnyx.lua` — generated bundle | MooNard Dev / Arena Team | MIT for our code; original terms for what it reconstructs |
 | `tools/*.py`, `tools/smoke/*` | MooNard Dev / Arena Team | MIT |
 | `*.md` reports and docs | MooNard Dev / Arena Team | MIT, attribution appreciated |
+| `BloxFruits.original.lua` — the protected build as received | flazhy (build), container by its obfuscator | kept for reproducibility: it is the exact input of every derived file here |
 | `original/*` | flazhy | published with the author's permission per the statement above |
 | `BloxFruits.*.lua` deobfuscated dumps | derived from a Luraph build of flazhy's script | same as above |

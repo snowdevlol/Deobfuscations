@@ -4,6 +4,7 @@
 > Tooling and documentation are MIT ([`../LICENSE`](../LICENSE)).
 > The reconstructed script, **Quantum Onyx**, is by *flazhy*; publication basis is
 > recorded in [`NOTICE.md`](NOTICE.md). Credits: [`CREDITS.md`](CREDITS.md).
+> Obfuscator research + plan (Prometheus family): [`../Prometheus/PLAN.md`](../Prometheus/PLAN.md).
 > Full tab map: [`TABS.md`](TABS.md).
 > Review of the publishable build: [`REVIEW.md`](REVIEW.md).
 
