@@ -31,10 +31,18 @@ const MAX_LISTED_STATEMENTS = 4000;
 // The same wrapper ships several such loops (some are decoys that ran), and their
 // small state numbers collide, so a step is only ever resolved against the loop
 // that produced it.
-const DISPATCH_FETCH = /local x\s*=\s*J\s*\/\/\s*(\d+)\s*;\s*local h\s*=\s*J\s*%\s*(\d+)\s*;\s*local s\s*=\s*\(\s*x\s*\/\/\s*(\d+)\s*\+\s*(\d+)\s*\)\s*%\s*(\d+)\s*;/;
+// A fetch may be written `while true do …` or `repeat …`, and the state group is
+// sometimes computed behind an extra gate (`if E then local s = …`). Both shapes
+// are the same dispatch, so both are matched — one source string, shared with the
+// worker, so the two can never drift apart.
+const DISPATCH_FETCH_SOURCE = 'local x\\s*=\\s*J\\s*\\/\\/\\s*(\\d+)\\s*;'
+  + '\\s*local h\\s*=\\s*J\\s*%\\s*(\\d+)\\s*;'
+  + '(?:\\s*if\\s+[A-Za-z_]\\w*\\s+then)?'
+  + '\\s*local s\\s*=\\s*\\(\\s*x\\s*\\/\\/\\s*(\\d+)\\s*\\+\\s*(\\d+)\\s*\\)\\s*%\\s*(\\d+)\\s*;';
+const DISPATCH_FETCH = new RegExp(DISPATCH_FETCH_SOURCE);
 
 function fetchSignature(text) {
-  const match = DISPATCH_FETCH.exec(text);
+  const match = new RegExp(DISPATCH_FETCH_SOURCE).exec(text);
   return match ? match.slice(1).map(Number).join(':') : null;
 }
 
@@ -215,16 +223,20 @@ function walk(node, env, out) {
   out.push({ text: foldStatement(node, env), unresolved: false });
 }
 
-// Every dispatch loop in the file, keyed by the signature of its own fetch.
-function dispatchLoops(root) {
-  const loops = new Map();
-  (function scan(node) {
-    if (node.type === 'while_statement' && /local J\s*=\s*m\(/.test(node.text.slice(0, 220))) {
-      const signature = fetchSignature(node.text.slice(0, 300));
-      if (signature && !loops.has(signature)) loops.set(signature, node);
-    }
-    for (const child of node.namedChildren) scan(child);
-  })(root);
+// Every dispatch loop in the file, in document order — the same order the traced
+// fetches were rewritten in, so a step's site index names exactly one loop. A
+// wrapper repeats one fetch inside generated functions; the constants alone
+// cannot tell those copies apart, which is why the index exists.
+function dispatchLoops(source, root) {
+  const loops = [];
+  const all = new RegExp(DISPATCH_FETCH_SOURCE, 'g');
+  let match;
+  while ((match = all.exec(source))) {
+    let node = root.descendantForIndex(match.index);
+    while (node && node.type !== 'while_statement') node = node.parent;
+    if (!node) continue;
+    loops.push({ index: loops.length, node, signature: match.slice(1).map(Number).join(':') });
+  }
   return loops;
 }
 
@@ -237,18 +249,20 @@ function dispatchLoops(root) {
  */
 function liftDispatchPath(source, steps) {
   const tree = getParser().parse(source);
-  const loops = dispatchLoops(tree.rootNode);
-  if (!loops.size) {
-    return { path: '', steps: steps.length, resolved: 0, unresolved: steps.length, states: 0, loops: 0 };
+  const loops = dispatchLoops(source, tree.rootNode);
+  if (!loops.length) {
+    return { path: '', steps: steps.length, resolved: 0, unresolved: steps.length, states: 0, sites: 0 };
   }
+  const byIndex = new Map(loops.map(loop => [loop.index, loop]));
+
   // `s == N` may be the head of a chain or its fourth elseif, so links are
-  // collected by their value rather than by where they sit — per loop.
+  // collected by their value rather than by where they sit — per site.
   const branchCache = new Map();
-  function branchesFor(signature) {
-    if (branchCache.has(signature)) return branchCache.get(signature);
+  function branchesFor(site) {
+    if (branchCache.has(site)) return branchCache.get(site);
     const branches = new Map();
-    const root = loops.get(signature);
-    if (root) {
+    const loop = byIndex.get(site);
+    if (loop) {
       (function scan(node) {
         if (node.type === 'if_statement' || node.type === 'elseif_statement') {
           const condition = node.childForFieldName('condition') || node.namedChildren[0];
@@ -261,9 +275,9 @@ function liftDispatchPath(source, steps) {
           }
         }
         for (const child of node.namedChildren) scan(child);
-      })(root);
+      })(loop.node);
     }
-    branchCache.set(signature, branches);
+    branchCache.set(site, branches);
     return branches;
   }
 
@@ -271,12 +285,16 @@ function liftDispatchPath(source, steps) {
   const seen = new Set();
   let resolved = 0;
   let unresolved = 0;
+  let noOp = 0;
   let states = 0;
+  const unresolvedSteps = [];
   for (const step of steps) {
-    const { s, x, h, signature } = step;
-    const branches = branchesFor(signature);
+    const { s, x, h } = step;
+    // A step is resolved only against the loop that ran it.
+    const site = Number.isInteger(step.site) ? step.site : guessSite(step, loops);
+    const branches = branchesFor(site);
     const candidates = branches.get(s) || [];
-    if (candidates.length) states = Math.max(states, branches.size);
+    states = Math.max(states, branches.size);
     const env = new Map([['s', s], ['x', x], ['h', h]]);
     const collected = [];
     let fallback = null;
@@ -291,7 +309,13 @@ function liftDispatchPath(source, steps) {
       if (!fallback) fallback = local;
     }
     if (!collected.length && fallback) collected.push(...fallback);
-    if (!collected.length) { unresolved += 1; continue; }
+    if (!collected.length) {
+      // No branch of this state matched the step: the generator advanced and no
+      // statement ran. That is a fact about the wrapper, not a failure of the
+      // pass, so it is counted separately from an unresolved condition.
+      noOp += 1;
+      continue;
+    }
     for (const item of collected) {
       const text = item.text.trim();
       if (!text || text === ';') continue;
@@ -305,7 +329,15 @@ function liftDispatchPath(source, steps) {
     }
     if (lines.length >= MAX_LISTED_STATEMENTS) break;
   }
-  return { path: lines.join('\n'), steps: steps.length, resolved, unresolved, states, loops: loops.size };
+  return { path: lines.join('\n'), steps: steps.length, resolved, unresolved, noOp, states, sites: loops.length, unresolvedSteps };
 }
 
-module.exports = { liftDispatchPath, evaluate, foldExpression, dispatchLoops, fetchSignature };
+// A step that arrived without a site index (an older trace) is matched to the
+// first loop whose fetch constants agree with it.
+function guessSite(step, loops) {
+  if (!step.signature) return loops[0] ? loops[0].index : 0;
+  const found = loops.find(loop => loop.signature === step.signature);
+  return found ? found.index : loops[0] ? loops[0].index : 0;
+}
+
+module.exports = { liftDispatchPath, evaluate, foldExpression, dispatchLoops, fetchSignature, DISPATCH_FETCH_SOURCE };

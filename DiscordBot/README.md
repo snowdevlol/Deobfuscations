@@ -481,9 +481,16 @@ W[1] = 102;                        -- (125+256-23)-((125+256-23)//256)*256
 
 Beside the code the file keeps the evidence: engine and confidence, the stop
 reason and step count, the licence gate (`notice`, `id:key`, digest), every
-literal the wrapper decoded, and the wrapper anatomy. A branch that depends on
-state the trace does not carry is counted as unresolved and omitted — never
-printed as if it had run.
+literal the wrapper decoded, and the wrapper anatomy.
+
+The dispatch line separates three outcomes, because they are three different
+facts: a step whose branch **lifted** a statement, a step whose state selected
+**no branch** (the generator moved on and nothing ran), and a step whose branch
+**depended on state the pass does not model**. Only the first is code; the other
+two are counts, never invented statements.
+
+`.flc --deep` raises the loop budget from 200,000 steps to 1,000,000 and the wall
+clock to 45 seconds for a file whose path needs longer to settle.
 
 ## One input, wherever the user put it
 

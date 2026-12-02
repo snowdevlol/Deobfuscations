@@ -1953,7 +1953,7 @@ async function handleMessage(message) {
       luaDelivery: toolKey === 'eat',
       tmpDir: tempDir,
       timeoutMs: parsed.command === '.dump' ? Math.min(config.processTimeoutMs, config.dumpTimeoutMs)
-        : toolKey === 'flc' ? Math.min(config.processTimeoutMs, 25000)
+        : toolKey === 'flc' ? Math.min(config.processTimeoutMs, parsed.flcDeep === true ? 45000 : 25000)
         : config.processTimeoutMs,
       sourceFilename: input.name,
       // One Lua file per request: optionally ask for the unmodified reconstruction.
@@ -1964,6 +1964,7 @@ async function handleMessage(message) {
       snowveilClean: parsed.command === '.snv' && parsed.trace !== true && parsed.snvBehavior === true,
       wynClean: parsed.command === '.wyn' ? parsed.wynReport !== true : undefined,
       luraphStatic: parsed.command === '.lph' && parsed.luraphStatic === true,
+      budgetSteps: parsed.command === '.flc' && parsed.flcDeep === true ? 1000000 : undefined,
       staticTamperFallback: parsed.command === '.dump' && parsed.trace !== true,
       exploreEvents: ['dump', 'exfenv'].includes(toolKey) && parsed.exploreEvents === true,
       compat: (toolKey === 'exfenv' && parsed.exfEnvCompat === true) || (toolKey === 'dump' && parsed.dumpCompat === true),
