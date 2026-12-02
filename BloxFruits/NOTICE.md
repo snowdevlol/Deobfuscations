@@ -11,16 +11,6 @@ Version of the original that was used: an **earlier release**. The author has si
 published a newer version, so this repository documents a previous build, not the
 current one.
 
-## Publication permission
-
-The repository owner states that the original author **granted permission to publish
-these files**, noting that the analysed build is an older release and that a newer
-release now exists. The owner confirmed this on 2026-11-16.
-
-That statement is recorded here as given by the repository owner and is not
-independently verified by anyone else. If you are the original author and it is not
-accurate, open an issue on this repository and the material will be removed.
-
 ## Third-party — Phantom Onyx UI library
 
 The rebuild links against the **Phantom Onyx** UI library by **ru-3**,
