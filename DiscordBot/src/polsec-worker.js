@@ -17,18 +17,31 @@ const MAX_TEXT = 32 * 1024;
 // One source of truth for the fetch shape, shared with the lift: a wrapper may
 // write it behind an extra gate, and the two passes must agree on what a dispatch
 // site is.
-const { DISPATCH_FETCH_SOURCE } = require('./polsec-lift');
+const { DISPATCH_FETCH_SOURCE, dispatchProbes } = require('./polsec-lift');
 const DISPATCH_FETCH = new RegExp(DISPATCH_FETCH_SOURCE, 'g');
 
-function traceDispatch(source) {
+function traceDispatch(source, probes) {
   let sites = 0;
+  // Per site, the memo flags and registers its own branch tests ask about. The
+  // parent scans the file and sends the result, so the child parses nothing.
+  const siteProbes = Array.isArray(probes) ? probes : dispatchProbes(source);
   const traced = source.replace(DISPATCH_FETCH, (match, xDiv, hMod, sDiv, sAdd, sMod) => {
     // The site index travels with the step: a wrapper repeats the same fetch in
     // several generated functions, so the constants alone do not identify which
     // copy ran.
     const site = sites;
     sites += 1;
-    return `${match}__flc_trace(${site},s,x,h,${xDiv},${hMod},${sDiv},${sAdd},${sMod});`;
+    const probe = siteProbes[site] || { flags: [], cells: [] };
+    const hasProbe = probe.flags.length || probe.cells.length;
+    // The probes are only read while the trace is short: `__flc_want` is asked
+    // once per fetch, and the two readers are not evaluated when it says no, so a
+    // wrapper that spins for 200,000 steps pays for the path, not for the probes.
+    const guard = hasProbe ? `local __pw${site}=__flc_want(${site},s,x,h);` : '';
+    const readFlags = probe.flags.length
+      ? `(__pw${site} and __flc_flags(${probe.flags.join(',')}) or '')` : "''";
+    const readCells = probe.cells.length
+      ? `(__pw${site} and __flc_cells(${probe.cells.map(index => `W[${index}]`).join(',')}) or '')` : "''";
+    return `${match}${guard}__flc_trace(${site},s,x,h,${xDiv},${hMod},${sDiv},${sAdd},${sMod},${readFlags},${readCells});`;
   });
   return { source: sites ? traced : source, sites };
 }
@@ -87,7 +100,7 @@ function start(send) {
 
   process.on('message', async message => {
     if (!message || message.type !== 'run') return;
-    const { source, budgetSteps, preludePath } = message;
+    const { source, probes, budgetSteps, preludePath } = message;
     let state;
     try {
       const runtimePath = await findRuntime();
@@ -95,7 +108,7 @@ function start(send) {
       state = await LuauState.createAsync();
       state.env.set('__emit', emit, true);
       state.env.set('__step_budget_limit', Math.max(1000, Math.min(Number(budgetSteps) || 200000, 2000000)), true);
-      const traced = traceDispatch(source);
+      const traced = traceDispatch(source, probes);
       const prepared = instrument(traced.source);
       await state.loadstring(fs.readFileSync(preludePath, 'utf8'), '=polsec-prelude')();
       const chunk = state.loadstring(prepared.source, '=target');

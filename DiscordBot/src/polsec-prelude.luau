@@ -172,8 +172,57 @@ delay = function() emit('task', 'delay') return nil end
 -- dispatch tracing ----------------------------------------------------
 -- The parent patches each dispatch fetch with a call here, so the sequence of
 -- (state group, opcode, operand) triples can be read back and lifted.
-__flc_trace = function(site, group, opcode, operand, xDiv, hMod, sDiv, sAdd, sMod)
-  emit('dispatch', realTable.concat({ site, group, opcode, operand, xDiv, hMod, sDiv, sAdd, sMod }, ':'))
+-- Two questions the step's own numbers cannot answer — "is this memo flag still
+-- nil?" and "what does this register hold?" — are read where they are still in
+-- scope: at the fetch. The readers are passed as closures so nothing is computed
+-- once the trace has enough steps to cover the path.
+__flc_flags = function(...)
+  local out = {}
+  for index = 1, select('#', ...) do
+    out[index] = (select(index, ...) == nil) and '1' or '0'
+  end
+  return realTable.concat(out)
+end
+
+__flc_cells = function(...)
+  local out = {}
+  for index = 1, select('#', ...) do
+    local value = select(index, ...)
+    local kind = type(value)
+    if value == nil then out[index] = 'n'
+    elseif kind == 'number' then out[index] = tostring(value)
+    elseif kind == 'boolean' then out[index] = value and 'b' or 'f'
+    elseif kind == 'string' then out[index] = 's'
+    else out[index] = 't' end
+  end
+  return realTable.concat(out, ',')
+end
+
+-- Probes are only read while the trace is still short. Every statement the lift
+-- can list is produced by one of the first few hundred steps, so reading past
+-- that would cost time without adding an answer.
+local probeLimit = __flc_probe_limit or 4000
+local probed = 0
+local probedTriple = {}
+__flc_want = function(site, group, opcode, operand)
+  if probed < probeLimit then
+    probed = probed + 1
+    probedTriple[site .. ':' .. group .. ':' .. opcode .. ':' .. operand] = true
+    return true
+  end
+  -- Past the limit only a step this run has never taken before is worth reading:
+  -- a repeated step selects the branch its first reading already covered.
+  local key = site .. ':' .. group .. ':' .. opcode .. ':' .. operand
+  if probedTriple[key] then return false end
+  probedTriple[key] = true
+  return true
+end
+
+__flc_trace = function(site, group, opcode, operand, xDiv, hMod, sDiv, sAdd, sMod, flags, cells)
+  emit('dispatch', realTable.concat({
+    site, group, opcode, operand, xDiv, hMod, sDiv, sAdd, sMod,
+    flags or '', cells or '',
+  }, ':'))
 end
 
 -- stop conditions ------------------------------------------------------

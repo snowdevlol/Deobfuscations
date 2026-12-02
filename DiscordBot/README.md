@@ -490,8 +490,14 @@ Every step is labelled with the `(s, x, h)` that selected it and with the word
 `J` the generator produced. The fetch is `x = J // D; h = J % D`, so
 `J = x * D + h` is exact — the word is restored from the trace rather than left
 as an unknown name, and constants built from it fold to the numbers that were
-really used. A conditional the trace cannot answer keeps both of its sides under
-one `-- unresolved:` comment; it is never resolved by guessing. The printer adds
+really used.
+
+The branch tests also ask two things a step's numbers do not carry: whether a
+memo flag is still `nil`, and what a register holds. Both are read at the fetch —
+where those names are still in scope — and travel with the step, so the answer
+comes from the trace and not from a guess. A write the pass walks overrides a
+stale probe. A conditional with no evidence keeps both of its sides under one
+`-- unresolved:` comment; it is never resolved by guessing. The printer adds
 whitespace only: one statement per line, indented blocks, and a test asserts the
 token sequence is unchanged.
 

@@ -17,7 +17,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { fork } = require('node:child_process');
-const { liftDispatchPath } = require('./polsec-lift');
+const { liftDispatchPath, dispatchProbes } = require('./polsec-lift');
 
 const MAX_INPUT_BYTES = 4 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
@@ -44,8 +44,11 @@ const HEADER = [
   '-- J = x * divisor + h the generator produced, so every line can be checked',
   '-- against the trace. VM registers (W[...]) keep their names — they are the',
   '-- wrapper\'s state, not the original program\'s variables.',
-  '-- A conditional the trace cannot answer is printed with both its sides, under',
-  '-- one comment saying so: it is never resolved by guessing.',
+  '-- The branch tests also ask whether a memo flag is still nil and what a',
+  '-- register holds; both are read at the fetch and travel with the step, so those',
+  '-- questions are answered from the trace. A conditional the trace cannot answer',
+  '-- is printed with both its sides, under one comment saying so: it is never',
+  '-- resolved by guessing.',
   '-- This is not the original source: the file does not contain one.',
 ].join('\n');
 
@@ -141,9 +144,21 @@ function dispatchTriples(events) {
   for (const [kind, text] of events) {
     if (kind !== 'dispatch' || text === previous) continue;
     previous = text;
-    const parts = text.split(':').map(Number);
-    // site, group, opcode, operand, then the five fetch constants of the loop.
-    if (parts.length === 9 && parts.every(Number.isFinite)) {
+    const fields = text.split(':');
+    const parts = fields.map(Number);
+    // site, group, opcode, operand, the five fetch constants of the loop, and the
+    // two probe records read at the fetch (memo flags, register values).
+    if (fields.length === 11 && parts.slice(0, 9).every(Number.isFinite)) {
+      steps.push({
+        site: parts[0],
+        s: parts[1],
+        x: parts[2],
+        h: parts[3],
+        signature: parts.slice(4, 9).join(':'),
+        flags: fields[9],
+        cells: fields[10],
+      });
+    } else if (parts.length === 9 && parts.every(Number.isFinite)) {
       steps.push({ site: parts[0], s: parts[1], x: parts[2], h: parts[3], signature: parts.slice(4).join(':') });
     } else if (parts.length === 3 && parts.every(Number.isFinite)) {
       steps.push({ s: parts[0], x: parts[1], h: parts[2], signature: null });
@@ -221,10 +236,13 @@ function renderReport(report, analysis) {
     + `(budget ${report.stop.budgetSteps}, wall ${report.stop.wallMs} ms, `
     + `${report.stop.loopsInstrumented} loops instrumented, ${report.stop.dispatchSites} dispatch sites traced)`
     + (report.stop.detail ? ` — ${report.stop.detail}` : '')));
+  const undecided = report.lift.unresolved
+    ? `${report.lift.unresolved} steps depended on state this pass does not model`
+    : 'every step was decided from the trace';
   lines.push(commentLine('dispatch', `${report.steps} distinct steps after collapsing repeats; `
     + `${report.lift.sites} fetch sites; ${report.lift.states} state groups; `
     + `${report.lift.resolved} statements lifted; ${report.lift.noOp} steps selected no branch; `
-    + `${report.lift.unresolved} steps depended on state this pass does not model`));
+    + undecided));
   lines.push(commentLine('literals', `${report.strings.length} decoded by the wrapper`));
   if (report.subscription) lines.push(commentLine('gate.subscription', report.subscription));
   if (report.digest) lines.push(commentLine('gate.digest', report.digest));
@@ -255,7 +273,7 @@ function renderReport(report, analysis) {
 
 // One child process per input. The wall clock belongs to the parent, so a target
 // that ignores its loop budget is killed rather than trusted to stop.
-function runChild(source, options) {
+function runChild(source, probes, options) {
   const wallMs = Math.max(1000, Math.min(Number(options.timeoutMs) || DEFAULT_WALL_MS, MAX_WALL_MS));
   const budgetSteps = Math.max(1000, Math.min(Number(options.budgetSteps) || DEFAULT_BUDGET_STEPS, MAX_BUDGET_STEPS));
   return new Promise((resolve, reject) => {
@@ -296,7 +314,7 @@ function runChild(source, options) {
         if (!settled) finish({ ok: false, error: `POLSEC_WORKER_EXIT:${signal || code}`, steps: 0, events });
       }, 150);
     });
-    child.send({ type: 'run', source, budgetSteps, preludePath: PRELUDE }, error => {
+    child.send({ type: 'run', source, probes, budgetSteps, preludePath: PRELUDE }, error => {
       if (error) finish(null, fail('POLSEC_FAILED', 'Recovery worker could not start'));
     });
   });
@@ -319,7 +337,11 @@ async function runPolsec(inputPath, outputPath, options = {}) {
 
   const budgetSteps = Math.max(1000, Math.min(Number(options.budgetSteps) || DEFAULT_BUDGET_STEPS, MAX_BUDGET_STEPS));
   const wallMs = Math.max(1000, Math.min(Number(options.timeoutMs) || DEFAULT_WALL_MS, MAX_WALL_MS));
-  const run = await runChild(source, options);
+  // The probe scan is the same parse the lift needs, so it is done once here and
+  // sent to the worker; the child then instruments without parsing anything.
+  let probes = [];
+  try { probes = dispatchProbes(source); } catch { probes = []; }
+  const run = await runChild(source, probes, options);
   const events = run.events || [];
   const triples = dispatchTriples(events);
   let lift = { path: '', steps: 0, resolved: 0, unresolved: 0, states: 0 };

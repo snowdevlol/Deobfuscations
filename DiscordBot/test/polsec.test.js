@@ -8,11 +8,12 @@ const path = require('node:path');
 const luaparse = require('luaparse');
 
 const { runPolsec, analyzeSource } = require('../src/polsec');
-const { liftDispatchPath, evaluate, formatLua, respace } = require('../src/polsec-lift');
+const { liftDispatchPath, evaluate, formatLua, respace, dispatchProbes } = require('../src/polsec-lift');
 const { TOOLS, parseCommand } = require('../src/commands');
 
 const DISPATCH = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-sample.lua');
 const WORD = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-word.lua');
+const PROBE = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-probe.lua');
 const PLAIN = path.join(__dirname, 'fixtures', 'polsec', 'plain.lua');
 
 function tempDir() {
@@ -187,4 +188,60 @@ test('the printer moves whitespace and nothing else', () => {
   assert.match(printed, /if bt == bl\(1236, bc\) then/);
   // A string keeps its own spaces: they are content, not layout.
   assert.equal(respace("k='a b';"), "k = 'a b';");
+});
+
+test('the branch tests that need state are read at the fetch, per site', () => {
+  const source = fs.readFileSync(PROBE, 'utf8');
+  // `fl == nil` is a memo test; `W[7] == 3` is a register read. Both belong to the
+  // site whose loop holds them, in document order.
+  assert.deepEqual(dispatchProbes(source), [{ flags: ['fl'], cells: [7] }]);
+  assert.deepEqual(dispatchProbes(fs.readFileSync(WORD, 'utf8')), [{ flags: [], cells: [7] }]);
+});
+
+test('a probed step is decided by the record, and a stale probe is not trusted', () => {
+  const source = fs.readFileSync(PROBE, 'utf8');
+  // At the fetch the flag is still nil and the register still nil: the memo block
+  // ran, and `W[7] == 3` was false because W[7] is written later in the branch.
+  const fresh = liftDispatchPath(source, [{ s: 5, x: 0x1234, h: 2, site: 0, flags: '1', cells: 'n' }]);
+  assert.equal(fresh.unresolved, 0);
+  assert.match(fresh.path, /fl = 'set';/);
+  assert.match(fresh.path, /W\[10\] = 'other';/);
+  assert.doesNotMatch(fresh.path, /-- unresolved:/);
+
+  // A step where the flag is already set and the register already holds 3 takes the
+  // other side of both tests.
+  const later = liftDispatchPath(source, [{ s: 5, x: 0x1234, h: 2, site: 0, flags: '0', cells: '3' }]);
+  assert.equal(later.unresolved, 0);
+  assert.doesNotMatch(later.path, /W\[9\] = 'first';/);
+  assert.match(later.path, /W\[10\] = 'three';/);
+
+  // A trace that carries no probes keeps the honest form: both sides, one comment.
+  const blind = liftDispatchPath(source, [{ s: 5, x: 0x1234, h: 2, site: 0 }]);
+  assert.equal(blind.unresolved, 2);
+  assert.match(blind.path, /-- unresolved: `fl == nil` is not decidable from this step/);
+});
+
+test('an unknown value is never taken for non-nil', () => {
+  const Parser = require('tree-sitter');
+  const Luau = require('tree-sitter-luau');
+  const parser = new Parser();
+  parser.setLanguage(Luau);
+  const condition = text => parser.parse(`if ${text} then end`).rootNode
+    .namedChildren[0].childForFieldName('condition');
+  // Nothing is known about `fl`, so `fl == nil` cannot be answered either way.
+  assert.equal(evaluate(condition('fl == nil'), new Map()), null);
+  assert.equal(evaluate(condition('fl ~= nil'), new Map()), null);
+});
+
+test('a run records the probes, so the lifted path needs no guess', async () => {
+  const dir = tempDir();
+  const output = path.join(dir, 'probe.flc.path.lua');
+  const result = await runPolsec(PROBE, output, { timeoutMs: 15000, budgetSteps: 20000 });
+  assert.equal(result.status, 'budget');
+  assert.equal(result.unresolved, 0, 'a probed fixture must lift without an open branch');
+  const source = fs.readFileSync(output, 'utf8');
+  assert.doesNotMatch(source, /-- unresolved:/);
+  assert.match(source, /-- dispatch: .*every step was decided from the trace/);
+  assert.match(source, /W\[9\] = 'first';/);
+  fs.rmSync(dir, { recursive: true, force: true });
 });
