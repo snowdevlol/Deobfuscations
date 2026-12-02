@@ -1,33 +1,29 @@
 local Services = require(script.Parent.services)
+local Data = require(script.Parent.data)
 
 local Bosses = {}
 Bosses.__index = Bosses
 
-local SPAWNS = {
-	{ Name = "Saber Expert", Island = "Jungle", Timer = 45, Priority = 1 },
-	{ Name = "The Gorilla King", Island = "Jungle", Timer = 60, Priority = 2 },
-	{ Name = "Bobby", Island = "Jungle", Timer = 60, Priority = 2 },
-	{ Name = "The Saw", Island = "Pirate Village", Timer = 90, Priority = 2 },
-	{ Name = "Yeti", Island = "Snow Island", Timer = 120, Priority = 3 },
-	{ Name = "Mob Leader", Island = "Prison", Timer = 180, Priority = 3 },
-	{ Name = "Vice Admiral", Island = "Marine Ford", Timer = 180, Priority = 3 },
-	{ Name = "Warden", Island = "Prison", Timer = 240, Priority = 4 },
-	{ Name = "Chief Warden", Island = "Prison", Timer = 300, Priority = 4 },
-	{ Name = "Swan", Island = "Kingdom of Rose", Timer = 300, Priority = 4 },
-	{ Name = "Magma Admiral", Island = "Hot and Cold", Timer = 360, Priority = 5 },
-	{ Name = "Fishman Lord", Island = "Underwater City", Timer = 360, Priority = 5 },
-	{ Name = "Wysper", Island = "Sky Island", Timer = 300, Priority = 4 },
-	{ Name = "Thunder God", Island = "Sky Island", Timer = 420, Priority = 5 },
-	{ Name = "Cursed Captain", Island = "Cursed Ship", Timer = 480, Priority = 5 },
-	{ Name = "Darkbeard", Island = "Graveyard", Timer = 600, Priority = 6 },
-	{ Name = "Order", Island = "Haunted Castle", Timer = 600, Priority = 6 },
-	{ Name = "Tide Keeper", Island = "Forgotten Island", Timer = 660, Priority = 6 },
-	{ Name = "Kitsune", Island = "Kitsune Island", Timer = 900, Priority = 7 },
-	{ Name = "Dough King", Island = "Sea of Treats", Timer = 900, Priority = 7 },
-	{ Name = "Rip Indra", Island = "Great Tree", Timer = 900, Priority = 7 },
-	{ Name = "Longma", Island = "Hydra Island", Timer = 720, Priority = 6 },
-	{ Name = "Soul Reaper", Island = "Haunted Castle", Timer = 720, Priority = 6 },
-}
+local SPAWNS = {}
+
+for seaName, list in pairs(Data.BossList) do
+	for _, row in ipairs(list) do
+		SPAWNS[#SPAWNS + 1] = {
+			Level = row[1],
+			Name = row[2],
+			Quest = row[3],
+			Part = row[4],
+			Position = row[5] and row[5].Position or nil,
+			Timer = 300,
+			Priority = math.clamp(math.floor(row[1] / 150) + 1, 1, 7),
+			Sea = seaName,
+		}
+	end
+end
+
+table.sort(SPAWNS, function(a, b)
+	return a.Level < b.Level
+end)
 
 function Bosses.new(state, remotes, movement, combat)
 	local self = setmetatable({}, Bosses)
@@ -78,7 +74,9 @@ function Bosses:hunt(entry)
 		return false
 	end
 	if Services.distanceTo(origin) > 400 then
-		self.remotes:invoke("CommF", "teleport", entry.spawn.Island)
+		if entry.spawn.Quest then
+			self.remotes:startQuest(entry.spawn.Quest, entry.spawn.Part)
+		end
 		return true
 	end
 	self.combat:fight(entry.boss, 120)
@@ -123,12 +121,31 @@ end
 
 function Bosses:priorityList()
 	local names = {}
-	for _, spawn in ipairs(SPAWNS) do
-		if spawn.Priority >= 6 then
+	for index = #SPAWNS, 1, -1 do
+		local spawn = SPAWNS[index]
+		if spawn.Priority >= 5 then
 			names[#names + 1] = spawn.Name
+			if #names >= 10 then
+				break
+			end
 		end
 	end
 	return table.concat(names, ", ")
+end
+
+function Bosses:forLevel()
+	local level = Services.level()
+	local list = {}
+	for _, spawn in ipairs(SPAWNS) do
+		if spawn.Level >= level - 50 and spawn.Level <= level + 100 then
+			list[#list + 1] = spawn.Name
+		end
+	end
+	return table.concat(list, ", ")
+end
+
+function Bosses:count()
+	return #SPAWNS
 end
 
 return Bosses

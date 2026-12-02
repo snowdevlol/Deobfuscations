@@ -9,6 +9,7 @@ subsystem, no machine registers.
 | file | lines | what it does |
 |---|---:|---|
 | `init.luau` | 240 | entry point, wires every module, binds the scheduler, exposes `_G.QuantumOnyx` |
+| `data.luau` | 667 | the real `Data.lua` from the original repo: 27 tables, 93 quest rows, 24 bosses, 81 island CFrames |
 | `config.luau` | 131 | identity strings, settings defaults, stat order, islands, bosses, secret quests |
 | `services.luau` | 188 | services, character/humanoid/root access, distance helpers, enemies, server hop |
 | `remotes.luau` | 158 | remote registry for `RF/` and `RE/` paths, throttled invoke/fire, named actions |
