@@ -517,7 +517,10 @@ facts: a step whose branch **lifted** a statement, a step whose state selected
 two are counts, never invented statements.
 
 `.flc --deep` raises the loop budget from 200,000 steps to 1,000,000 and the wall
-clock to 45 seconds for a file whose path needs longer to settle.
+clock to 45 seconds for a file whose path needs longer to settle. `.flc --all`
+appends the wrapper's whole dispatch table to the same file: every state block of
+every fetch site, written as the file writes it, with the conditions inside left
+as code — the executed path is what ran, the table is what else is there.
 
 ## One input, wherever the user put it
 

@@ -9,7 +9,7 @@ const luaparse = require('luaparse');
 
 const { runPolsec, analyzeSource } = require('../src/polsec');
 const { liftDispatchPath, evaluate, formatLua, respace, dispatchProbes, fetchSignature,
-  dispatchLoops } = require('../src/polsec-lift');
+  dispatchLoops, stateTable, renderStateTable } = require('../src/polsec-lift');
 const { TOOLS, parseCommand } = require('../src/commands');
 
 const DISPATCH = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-sample.lua');
@@ -151,6 +151,12 @@ test('a dispatch fetch written behind an extra gate is traced and lifted too', a
 test('.flc --deep is the only option, and it is accepted once', () => {
   assert.equal(parseCommand('.flc --deep').flcDeep, true);
   assert.equal(parseCommand('.flc').flcDeep, undefined);
+  assert.equal(parseCommand('.flc').flcAll, undefined);
+  assert.equal(parseCommand('.flc --all').flcAll, true);
+  const both = parseCommand('.flc --deep --all');
+  assert.equal(both.flcDeep, true);
+  assert.equal(both.flcAll, true);
+  assert.equal(parseCommand('.flc --all --all').kind, 'invalid');
   assert.equal(parseCommand('.flc --deep --deep').kind, 'invalid');
   assert.equal(parseCommand('.flc --slow').kind, 'invalid');
 });
@@ -326,4 +332,31 @@ test('a fetch written inside repeat is still its own site', () => {
     + ' local t = (y + 7) % 5; if t == 3 then U = 2 end until done end';
   const both = dispatchLoops(nested, parser.parse(nested).rootNode);
   assert.deepEqual(both.map(loop => loop.node.type), ['while_statement', 'repeat_statement']);
+});
+
+test('the static table lists every state of a site, and decides nothing', () => {
+  const table = stateTable(fs.readFileSync(DISPATCH, 'utf8'));
+  assert.equal(table.sites.length, 1);
+  assert.deepEqual(table.sites[0].blocks.map(block => block.state), [5]);
+  const body = table.sites[0].blocks[0].lines.join('\n');
+  // The conditions are the file's own, and the arithmetic is unresolved: this
+  // table says what the file has, not what a run did with it.
+  assert.match(body, /if 0x1234 == x then/);
+  assert.match(body, /W\[1\] = \(\(125 \+ 256 - 23\)/);
+  const rendered = renderStateTable(table);
+  assert.match(rendered, /-- site 0: J = x \* 256 \+ h, s = \(x \/\/ 6 \+ 416392\) % 17, 1 states/);
+  assert.match(rendered, /-- \[s=5\]/);
+  assert.match(rendered, /static, not a path/);
+});
+
+test('--all appends the dispatch table below the executed path', async () => {
+  const dir = tempDir();
+  const output = path.join(dir, 'all.flc.path.lua');
+  const result = await runPolsec(RENAMED, output, { timeoutMs: 15000, budgetSteps: 20000, allStates: true });
+  assert.equal(result.stateBlocks, 1);
+  const text = fs.readFileSync(output, 'utf8');
+  assert.ok(text.indexOf('==== end of path ====') < text.indexOf('==== every state block'),
+    'the table is appended, the path stays on top');
+  assert.match(text, /-- site 0: word = low \* 256 \+ high, state = \(low \/\/ 6 \+ 416392\) % 17/);
+  fs.rmSync(dir, { recursive: true, force: true });
 });

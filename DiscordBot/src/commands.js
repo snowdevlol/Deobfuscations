@@ -118,7 +118,8 @@ function parseCommand(content) {
     };
   }
   if (LABELS[command]) remainder = remainder.replace(LABELS[command], '').trim();
-  let runtime, exploreEvents = false, trace = false, profile, scheduler, explicitLegacy = false, rawGoofy = false, dumpCompat = false, snvClean = false, snvBehavior = false, wynReport = false, luraphStatic = false, flcDeep = false;
+  let runtime, exploreEvents = false, trace = false, profile, scheduler, explicitLegacy = false, rawGoofy = false, dumpCompat = false, snvClean = false, snvBehavior = false, wynReport = false, luraphStatic = false, flcDeep = false,
+    flcAll = false;
   let eatSeed, eatLayout, eatProfile, eatSeedScan;
   if (command === '.eat') {
     while (remainder.startsWith('--')) {
@@ -186,10 +187,17 @@ function parseCommand(content) {
   if (command === '.flc') {
     // --deep spends more time in the wrapper: a bigger loop budget and a longer
     // wall clock, for a file that needs more steps before its path settles.
+    // --all appends the wrapper's whole dispatch table — every state block of
+    // every fetch site — to the same file.
     while (remainder.startsWith('--')) {
       const token = /^(--[^\s]+)(?:\s+|$)/.exec(remainder);
-      if (!token || flcDeep || token[1] !== '--deep') return { kind: 'invalid', message: 'Invalid or repeated Polsec option. Only --deep is accepted.' };
-      flcDeep = true;
+      const flag = token && token[1];
+      if (!token || (flag !== '--deep' && flag !== '--all')
+        || (flag === '--deep' && flcDeep) || (flag === '--all' && flcAll)) {
+        return { kind: 'invalid', message: 'Invalid or repeated Polsec option. Only --deep and --all are accepted.' };
+      }
+      if (flag === '--deep') flcDeep = true;
+      else flcAll = true;
       remainder = remainder.slice(token[0].length).trim();
     }
   }
@@ -237,7 +245,7 @@ function parseCommand(content) {
     if ((trace || profile || scheduler || dumpCompat) && explicitLegacy) return {kind: 'invalid', message: 'trace, profile, scheduler, and compat options require the Luau runtime; remove --legacy'};
     if (trace || profile || scheduler || dumpCompat) runtime = 'luau';
   }
-  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(luraphStatic ? {luraphStatic:true} : {}), ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(eatProfile ? {eatProfile} : {}), ...(eatSeedScan ? {eatSeedScan} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(exfEnv ? {exfEnv:true} : {}), ...(exfEnvCompat ? {exfEnvCompat:true} : {}), ...(dumpCompat ? {dumpCompat:true} : {}), ...(snvClean ? {snvClean:true} : {}), ...(snvBehavior ? {snvBehavior:true} : {}), ...(wynReport ? {wynReport:true} : {}), ...(flcDeep ? {flcDeep:true} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
+  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(luraphStatic ? {luraphStatic:true} : {}), ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(eatProfile ? {eatProfile} : {}), ...(eatSeedScan ? {eatSeedScan} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(exfEnv ? {exfEnv:true} : {}), ...(exfEnvCompat ? {exfEnvCompat:true} : {}), ...(dumpCompat ? {dumpCompat:true} : {}), ...(snvClean ? {snvClean:true} : {}), ...(snvBehavior ? {snvBehavior:true} : {}), ...(wynReport ? {wynReport:true} : {}), ...(flcDeep ? {flcDeep:true} : {}), ...(flcAll ? {flcAll:true} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
 }
 
 function extractHttpsUrls(text) {

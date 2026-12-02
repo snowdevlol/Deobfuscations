@@ -2,13 +2,14 @@
  "id": "polsec-path-lift",
  "title": "Polsec / Fulcrum Path Lift: the Branches the Wrapper Ran, Written Back as Lua",
  "new": [
-  "`.flc` lifts instead of describing: each dispatch step is resolved back to its branch, and the branches are printed in execution order with arithmetic folded.",
-  "Each step carries its fetch site, so loops whose state numbers collide are never confused, and a fetch behind an extra gate is traced like any other.",
-  "`.flc --deep` spends 1,000,000 steps instead of 200,000 when a path needs longer to settle.",
-  "A step is reported as lifted, as selecting no branch, or as depending on unmodelled state \u2014 \"nothing ran\" is never confused with \"could not read\".",
+  "`.flc` lifts instead of describing: each dispatch step is resolved to its branch and printed in execution order, arithmetic folded.",
+  "Each step carries its fetch site, so loops whose state numbers collide are never confused; a gated fetch is traced like any other.",
+  "`.flc --deep` spends a million steps instead of 200k.",
+  "A step is lifted, selects no branch, or depends on unmodelled state \u2014 \"nothing ran\" is never \"could not read\".",
   "Its word is restored from either split (`x = J // D` or `x = J % D`), so the constants are the wrapper's; a state with no division (`(x + A) % M`) is the same dispatch, and a loop is a site only if it tests that state.",
-  "Branch tests that ask whether a memo flag is nil, or what a register holds, are answered at the fetch.",
-  "The fetch's own names are read, not assumed: a wrapper that calls its word or state something else traces and lifts the same way."
+  "Tests that ask whether a memo flag is nil or what a register holds are answered at the fetch.",
+  "The fetch's own names are read, not assumed: a wrapper that calls its word or state something else traces and lifts the same way.",
+  "`.flc --all` appends every state block of every fetch site, written as the file has it and resolved nowhere."
  ],
  "fixed": [
   "An unresolved branch keeps both of its sides, folded, under one comment, instead of being printed as if it had run.",
