@@ -21,6 +21,7 @@ local CursedShip = require(script.cursedship)
 local Humanize = require(script.humanize)
 local Pvp = require(script.pvp)
 local Bosses = require(script.bosses)
+local Islands = require(script.islands)
 local Ui = require(script.ui)
 
 local App = {}
@@ -56,6 +57,7 @@ function App.new()
 	self.humanize = Humanize.new(self.state, self.movement, self.remotes)
 	self.pvp = Pvp.new(self.state, self.remotes, self.combat, self.movement, self.abilities)
 	self.bosses = Bosses.new(self.state, self.remotes, self.movement, self.combat)
+	self.islands = Islands.new(self.state, self.remotes, self.movement, self.esp)
 	self.ui = Ui.new(self.state, Config)
 	self.antiafk = nil
 	instance = self
@@ -80,6 +82,7 @@ function App:bindTasks()
 	local humanize = self.humanize
 	local pvp = self.pvp
 	local bosses = self.bosses
+	local islands = self.islands
 
 	scheduler:every("level", 0.2, function()
 		farm:levelLoop()
@@ -122,6 +125,16 @@ function App:bindTasks()
 
 	scheduler:every("secret", 4, function()
 		farm:secretQuestLoop()
+	end)
+
+	scheduler:every("islands", 3, function()
+		islands:loop()
+	end)
+
+	scheduler:every("boat", 4, function()
+		if state:enabled("BoatProtect") or state:enabled("AutoBuyNewBoatWhendies") then
+			shop:protectBoat()
+		end
 	end)
 
 	scheduler:every("autobuy", 2.5, function()
@@ -289,6 +302,7 @@ function App:report()
 		"bosses: " .. self.bosses:timers(),
 		"haunts: " .. self.cursedShip:status(),
 		"humanize: " .. self.humanize:profile(),
+		"islands: " .. self.islands:report(),
 		self.scheduler:report(),
 	}, "\n")
 end

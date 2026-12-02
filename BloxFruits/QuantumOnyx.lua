@@ -1376,6 +1376,10 @@ function Esp:update()
 	end
 	self:players()
 	self:parts("Chests", "ChestESP", COLORS.chest, "Chest ", 34)
+	self:parts("Chests", "ESPChest", COLORS.chest, "Chest ", 34)
+	self:parts("Pumpkins", "ESP_Pumpkins", Color3.fromRGB(255, 140, 40), "Pumpkin ", 30)
+	self:parts("HalloweenPumpkin", "ESP_Pumpkins", Color3.fromRGB(255, 140, 40), "Pumpkin ", 30)
+	self:parts("HalloweenBossPortal", "ESP_HalloweenBossesPortal", Color3.fromRGB(200, 60, 255), "Portal ", 60)
 	self:parts("Fruits", "FruitESP", COLORS.fruit, "Fruit ", 40)
 	self:parts("_Fruits", "ESP_RealFruits", COLORS.fruit, "Fruit ", 40)
 	self:parts("Berries", "ESP_Berries", COLORS.berry, "Berry ", 30)
@@ -1618,12 +1622,27 @@ function Farm:chests()
 	return list
 end
 
+function Farm:chestAllowed(chest)
+	local filters = { self.state:get("ChestFilterType"), self.state:get("ChestType"), self.state:get("Chest") }
+	local name = string.lower(chest.Name)
+	local checked = false
+	for _, filter in ipairs(filters) do
+		if type(filter) == "string" and filter ~= "All" then
+			checked = true
+			if string.find(name, string.lower(filter), 1, true) then
+				return true
+			end
+		end
+	end
+	return not checked
+end
+
 function Farm:nearestChest()
 	local best, bestDistance = nil, math.huge
 	local blacklist = self.state.config.chestBlacklist
 	for _, chest in ipairs(self:chests()) do
 		local origin = Services.originOf(chest)
-		if origin and not (blacklist and blacklist[chest.Name]) then
+		if origin and not (blacklist and blacklist[chest.Name]) and self:chestAllowed(chest) then
 			local distance = Services.distanceTo(origin)
 			if distance < bestDistance then
 				best, bestDistance = chest, distance
@@ -1642,15 +1661,18 @@ function Farm:collectChest(chest)
 		return false
 	end
 	self.state.flags.chest = true
+	self.chestStarted = self.chestStarted or os.clock()
 	self.movement:tweenTo(origin, 300)
 	local started = os.clock()
-	while os.clock() - started < 3 do
+	local limit = self.state:get("ChestNearTime") or 3
+	while os.clock() - started < limit do
 		if not chest.Parent then
 			break
 		end
 		task.wait(0.1)
 	end
 	self.state.flags.chest = false
+	self.chestStarted = nil
 	if not chest.Parent then
 		self.state:increment("chests")
 		return true
@@ -1662,6 +1684,20 @@ end
 function Farm:chestLoop()
 	if not self.state:enabled("AutoChest") then
 		return false
+	end
+	if self.chestStarted then
+		local target = self.state:get("ChestTargetTime") or 12
+		if os.clock() - self.chestStarted > target then
+			self.chestStarted = nil
+			if self.state:enabled("AutoHopChest") then
+				local delay = self.state:get("HopDelay") or 6
+				if os.clock() - (self.lastHop or 0) > delay then
+					self.lastHop = os.clock()
+					self.movement:hopServer()
+				end
+			end
+			return true
+		end
 	end
 	local chest, distance = self:nearestChest()
 	if not chest then
@@ -1681,6 +1717,36 @@ function Farm:chestLoop()
 		self:collectChest(chest)
 	end
 	return true
+end
+
+function Farm:seaIslands()
+	local islands = self.state.config.islands
+	local list = {}
+	if self.state:enabled("Sea1") then
+		for _, name in ipairs(islands.Sea1) do
+			list[#list + 1] = name
+		end
+	end
+	if self.state:enabled("Sea2") then
+		for _, name in ipairs(islands.Sea2) do
+			list[#list + 1] = name
+		end
+	end
+	if self.state:enabled("Sea3") then
+		for _, name in ipairs(islands.Sea3) do
+			list[#list + 1] = name
+		end
+	end
+	return list
+end
+
+function Farm:roamSea()
+	local list = self:seaIslands()
+	if #list == 0 then
+		return false
+	end
+	self.seaIndex = (self.seaIndex or 0) % #list + 1
+	return self.remotes:invoke("CommF", "teleport", list[self.seaIndex]) ~= nil
 end
 
 function Farm:questFolder()
@@ -1731,6 +1797,9 @@ function Farm:levelLoop()
 	end
 	if not self.questName then
 		self:startLevelQuest()
+	end
+	if self:roamSea() then
+		return true
 	end
 	local npc = Services.Workspace:FindFirstChild("NPCs")
 	if npc then
@@ -1784,7 +1853,34 @@ function Farm:nearbyFruit(radius)
 	return nil
 end
 
+function Farm:berriesNearby()
+	local folder = Services.Workspace:FindFirstChild("Berries")
+	if not folder then
+		return 0
+	end
+	local count = 0
+	for _, berry in ipairs(folder:GetChildren()) do
+		local origin = Services.originOf(berry) or (berry:IsA("BasePart") and berry.Position)
+		if origin and Services.distanceTo(origin) <= 400 then
+			count = count + 1
+		end
+	end
+	return count
+end
+
+function Farm:firstChest()
+	return self:nearestChest()
+end
+
 function Farm:fruitLoop()
+	if self.state:enabled("HopIfNoBerries") and self:berriesNearby() == 0 then
+		local delay = self.state:get("HopDelay") or 6
+		if os.clock() - (self.lastBerryHop or 0) > delay then
+			self.lastBerryHop = os.clock()
+			self.movement:hopServer()
+		end
+		return true
+	end
 	local fruit = self:nearbyFruit(400)
 	if not fruit then
 		if self.state:enabled("HopIfNoFruit") then
@@ -2293,6 +2389,13 @@ function Inventory:storeFruit(fruitTool)
 	if not fruitTool then
 		return false
 	end
+	local check = self.state:get("FruitCheck")
+	if type(check) == "string" and check ~= "All" then
+		local rarity = self:rarityOf(fruitTool.Name)
+		if string.lower(rarity) ~= string.lower(check) then
+			return false
+		end
+	end
 	local ok = self.remotes:invoke("CommF", "StoreFruit", fruitTool.Name)
 	if ok then
 		self.state:record("stored fruit " .. fruitTool.Name)
@@ -2367,7 +2470,8 @@ function Inventory:statsLoop()
 	local order = self.state.config.statOrder
 	local target = self.state:get("StatTarget") or order[1]
 	local amount = 1
-	while self:statPoints() > 0 and amount <= 100 do
+	local cap = self.state:get("PointsSlider") or 100
+	while self:statPoints() > 0 and amount <= cap do
 		if not self:spendStat(target, amount) then
 			break
 		end
@@ -2411,6 +2515,198 @@ function Inventory:report()
 end
 
 return Inventory
+end
+
+__modules["islands"] = function()
+local Services = __require("services")
+
+local Islands = {}
+Islands.__index = Islands
+
+local MIRAGE_MODEL = "MysticIsland"
+local MIRAGE_ALIASES = { "Mirage Island", "MirageIsland", "MysticIsland" }
+local KITSUNE_ALIASES = { "Kitsune Island", "Kitsune-Kitsune", "KitsuneIsland" }
+local RARE_ISLANDS = {
+	{ Name = "Prehistoric Island", Aliases = { "Prehistoric Island", "PrehistoricIsland" }, Setting = "AutoFindPrehistoricIsland" },
+	{ Name = "Indra Island", Aliases = { "IndraIsland", "Indra Island" }, Setting = "AutoFindPrehistoricIsland" },
+}
+
+function Islands.new(state, remotes, movement, esp)
+	local self = setmetatable({}, Islands)
+	self.state = state
+	self.remotes = remotes
+	self.movement = movement
+	self.esp = esp
+	self.found = {}
+	self.lastScan = 0
+	self.lastPing = 0
+	self.scan = { mirage = false, kitsune = false, rare = nil }
+	return self
+end
+
+function Islands:holders()
+	return {
+		Services.Workspace,
+		Services.Workspace:FindFirstChild("Map"),
+		Services.Workspace:FindFirstChild("Map") and Services.Workspace.Map:FindFirstChild("ActiveIslands"),
+		Services.Workspace:FindFirstChild("ActiveIslands"),
+		Services.Workspace:FindFirstChild("IslandChunks"),
+	}
+end
+
+function Islands:search(aliases)
+	for _, holder in ipairs(self:holders()) do
+		if holder then
+			for _, alias in ipairs(aliases) do
+				local match = holder:FindFirstChild(alias)
+				if match then
+					return match
+				end
+			end
+			for _, child in ipairs(holder:GetChildren()) do
+				for _, alias in ipairs(aliases) do
+					if string.find(child.Name, alias, 1, true) then
+						return child
+					end
+				end
+			end
+		end
+	end
+	return nil
+end
+
+function Islands:originOf(instance)
+	return Services.originOf(instance) or (instance:IsA("BasePart") and instance.Position) or nil
+end
+
+function Islands:scanOnce()
+	self.scan.mirage = self:search(MIRAGE_ALIASES) or self:search({ MIRAGE_MODEL })
+	self.scan.kitsune = self:search(KITSUNE_ALIASES)
+	self.scan.rare = nil
+	for _, entry in ipairs(RARE_ISLANDS) do
+		local found = self:search(entry.Aliases)
+		if found then
+			self.scan.rare = { entry = entry, instance = found }
+			break
+		end
+	end
+	self.lastScan = os.clock()
+	return self.scan
+end
+
+function Islands:ping(kind, position)
+	if os.clock() - self.lastPing < 20 then
+		return false
+	end
+	self.lastPing = os.clock()
+	local message = string.format("%s spawned at %s", kind, tostring(position))
+	self.state:record(message)
+	Services.notify(kind .. " spawned", 8)
+	if self.state:enabled("LogToWebhook") then
+		self.state:enqueueWebhook(message)
+	end
+	return true
+end
+
+function Islands:travel(instance)
+	local origin = self:originOf(instance)
+	if not origin then
+		return false
+	end
+	if Services.distanceTo(origin) > 500 then
+		return self.movement:tweenTo(origin, 340)
+	end
+	self.movement:dashTo(origin)
+	return true
+end
+
+function Islands:mirageLoop()
+	if not self.state:enabled("AutoFindMirageIsland") then
+		return false
+	end
+	local mirage = self.scan.mirage or self:scanOnce().mirage
+	if not mirage then
+		if self.state:enabled("AutoTeleportMirage") and self.state:enabled("HopIfNoFruit") then
+			self.movement:hopServer()
+		end
+		return false
+	end
+	self.found.mirage = os.clock()
+	if self.state:enabled("AutoTeleportMirage") then
+		self:ping("Mirage Island", self:originOf(mirage))
+		return self:travel(mirage)
+	end
+	self:ping("Mirage Island", self:originOf(mirage))
+	return true
+end
+
+function Islands:kitsuneLoop()
+	if not self.state:enabled("AutoFindKitsuneIsland") then
+		return false
+	end
+	local kitsune = self.scan.kitsune or self:scanOnce().kitsune
+	if not kitsune then
+		return false
+	end
+	self.found.kitsune = os.clock()
+	self:ping("Kitsune Island", self:originOf(kitsune))
+	if self.state:enabled("AutoTeleportKitsune") then
+		return self:travel(kitsune)
+	end
+	return true
+end
+
+function Islands:rareLoop()
+	local rare = self.scan.rare or self:scanOnce().rare
+	if not rare then
+		return false
+	end
+	self:ping(rare.entry.Name, self:originOf(rare.instance))
+	return self:travel(rare.instance)
+end
+
+function Islands:hopFor(kind)
+	local started = os.clock()
+	while os.clock() - started < 30 do
+		local scan = self:scanOnce()
+		local target = kind == "mirage" and scan.mirage or scan.kitsune
+		if target then
+			return target
+		end
+		if not self.movement:hopServer() then
+			break
+		end
+		task.wait(6)
+	end
+	return nil
+end
+
+function Islands:loop()
+	if os.clock() - self.lastScan > 3 then
+		self:scanOnce()
+	end
+	if self:mirageLoop() then
+		return true
+	end
+	if self:kitsuneLoop() then
+		return true
+	end
+	return self:rareLoop()
+end
+
+function Islands:report()
+	local parts = {}
+	for _, kind in ipairs({ "mirage", "kitsune" }) do
+		local seen = self.found[kind]
+		parts[#parts + 1] = string.format("%s:%s", kind, seen and string.format("%ds ago", math.floor(os.clock() - seen)) or "not seen")
+	end
+	if self.scan.rare then
+		parts[#parts + 1] = "rare:" .. self.scan.rare.entry.Name
+	end
+	return table.concat(parts, " ")
+end
+
+return Islands
 end
 
 __modules["movement"] = function()
@@ -3742,7 +4038,8 @@ function Shop:loop()
 		return false
 	end
 	for _, entry in ipairs(MELEE) do
-		if self.state:enabled(entry.Setting) and not self.ownedStyles[entry.Name] then
+		local wanted = self.state:enabled(entry.Setting) or self.state:enabled("AutoBuyMelee")
+		if wanted and not self.ownedStyles[entry.Name] then
 			self.lastPurchase = os.clock()
 			if self:buyMelee(entry) then
 				return true
@@ -3782,6 +4079,23 @@ function Shop:buySpawnPoint()
 		self.state:record("spawn point set")
 	end
 	return ok
+end
+
+function Shop:protectBoat()
+	local character = Services.character()
+	local boat = character and (character:FindFirstChild("Boat") or Services.Workspace:FindFirstChild("Boat"))
+	if not boat then
+		if self.state:enabled("AutoBuyNewBoatWhendies") and Services.alive() then
+			return self:buyBoat()
+		end
+		return false
+	end
+	local origin = Services.originOf(boat)
+	if origin and Services.distanceTo(origin) > 60 then
+		self.movement:teleportToModel(boat)
+		return true
+	end
+	return false
 end
 
 function Shop:available()
@@ -4546,6 +4860,14 @@ function Ui:wireTabs()
 		{ "SelectLegendarySword", "Legendary Sword" },
 		{ "HopWhenAdmin", "Hop on Admin" },
 		{ "HopIfNoFruit", "Hop if No Fruit" },
+		{ "AutoFindMirageIsland", "Find Mirage Island" },
+		{ "AutoTeleportMirage", "Teleport to Mirage" },
+		{ "AutoTeleportKitsune", "Teleport to Kitsune" },
+		{ "BoatProtect", "Boat Protect" },
+		{ "AutoBuyNewBoatWhendies", "Buy Boat on Death" },
+		{ "AutoBuyMelee", "Buy Any Melee" },
+		{ "ESP_Pumpkins", "Pumpkin ESP" },
+		{ "ESP_HalloweenBossesPortal", "Portal ESP" },
 	}) do
 		self:toggleRow(extra, entry[1], entry[2])
 	end
@@ -4595,6 +4917,7 @@ local CursedShip = __require("cursedship")
 local Humanize = __require("humanize")
 local Pvp = __require("pvp")
 local Bosses = __require("bosses")
+local Islands = __require("islands")
 local Ui = __require("ui")
 
 local App = {}
@@ -4630,6 +4953,7 @@ function App.new()
 	self.humanize = Humanize.new(self.state, self.movement, self.remotes)
 	self.pvp = Pvp.new(self.state, self.remotes, self.combat, self.movement, self.abilities)
 	self.bosses = Bosses.new(self.state, self.remotes, self.movement, self.combat)
+	self.islands = Islands.new(self.state, self.remotes, self.movement, self.esp)
 	self.ui = Ui.new(self.state, Config)
 	self.antiafk = nil
 	instance = self
@@ -4654,6 +4978,7 @@ function App:bindTasks()
 	local humanize = self.humanize
 	local pvp = self.pvp
 	local bosses = self.bosses
+	local islands = self.islands
 
 	scheduler:every("level", 0.2, function()
 		farm:levelLoop()
@@ -4696,6 +5021,16 @@ function App:bindTasks()
 
 	scheduler:every("secret", 4, function()
 		farm:secretQuestLoop()
+	end)
+
+	scheduler:every("islands", 3, function()
+		islands:loop()
+	end)
+
+	scheduler:every("boat", 4, function()
+		if state:enabled("BoatProtect") or state:enabled("AutoBuyNewBoatWhendies") then
+			shop:protectBoat()
+		end
 	end)
 
 	scheduler:every("autobuy", 2.5, function()
@@ -4863,6 +5198,7 @@ function App:report()
 		"bosses: " .. self.bosses:timers(),
 		"haunts: " .. self.cursedShip:status(),
 		"humanize: " .. self.humanize:profile(),
+		"islands: " .. self.islands:report(),
 		self.scheduler:report(),
 	}, "\n")
 end

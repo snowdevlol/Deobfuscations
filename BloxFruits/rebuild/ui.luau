@@ -417,6 +417,14 @@ function Ui:wireTabs()
 		{ "SelectLegendarySword", "Legendary Sword" },
 		{ "HopWhenAdmin", "Hop on Admin" },
 		{ "HopIfNoFruit", "Hop if No Fruit" },
+		{ "AutoFindMirageIsland", "Find Mirage Island" },
+		{ "AutoTeleportMirage", "Teleport to Mirage" },
+		{ "AutoTeleportKitsune", "Teleport to Kitsune" },
+		{ "BoatProtect", "Boat Protect" },
+		{ "AutoBuyNewBoatWhendies", "Buy Boat on Death" },
+		{ "AutoBuyMelee", "Buy Any Melee" },
+		{ "ESP_Pumpkins", "Pumpkin ESP" },
+		{ "ESP_HalloweenBossesPortal", "Portal ESP" },
 	}) do
 		self:toggleRow(extra, entry[1], entry[2])
 	end
