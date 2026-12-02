@@ -1,6 +1,7 @@
 MIT License
 
-Copyright (c) 2026 Arena Devs contributors and the z-7z/Deobfuscations contributors
+Copyright (c) 2026 MooNard Dev — Arena Team (https://dsc.gg/arenateam)
+Deobfuscation, readable rebuild, tooling and documentation.
 
 Scope
 -----
@@ -9,9 +10,10 @@ tooling (BloxFruits/tools/, bundle rebuilders, audits, smoke and behaviour
 harnesses), the documentation, and the reconstruction work (rebuild/ modules,
 bundle assembly, analysis and reports).
 
-It does NOT cover third-party material that this repository studies, quotes or
-reconstructs. That material keeps its own terms. Read NOTICE.md and
-BloxFruits/NOTICE.md before you redistribute anything from this repository.
+It does NOT cover the original script this repository studies and reconstructs:
+**Quantum Onyx by flazhy** (https://github.com/flazhy/QuantumOnyx) keeps its own
+terms, and that material is included here on the basis described in
+BloxFruits/NOTICE.md.
 Where the two documents disagree about a file, the third-party notice wins.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

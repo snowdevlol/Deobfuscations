@@ -125,11 +125,16 @@ task totals: 95 runs, 0 errors
 
 ## Licence, credits and publishing
 
+**Deobfuscated and rebuilt by MooNard Dev — Arena Team** (https://dsc.gg/arenateam).
+Original script: **Quantum Onyx by flazhy** (https://github.com/flazhy/QuantumOnyx),
+earlier release. Publication permission per the statement in [`NOTICE.md`](NOTICE.md).
+
 * **Our code** (tools, harnesses, rebuild modules, docs) is MIT — see
   [`../LICENSE`](../LICENSE).
 * **Quantum Onyx** is by **flazhy** (<https://github.com/flazhy/QuantumOnyx>).
-  That repository publishes **no licence**, so no right to redistribute it has
-  been granted — see [`NOTICE.md`](NOTICE.md) before you publish anything.
+  Published here on the basis recorded in [`NOTICE.md`](NOTICE.md): the repository
+  owner states the original author granted permission to publish these files
+  (earlier release).
 * Two API keys hard-coded in the upstream script were **removed** from
   `rebuild/config.luau`; they are not used anywhere in the rebuild and must not
   be re-added.
@@ -141,9 +146,8 @@ task totals: 95 runs, 0 errors
 
 ### Before you make the repository public
 
-1. Get permission from flazhy, **or** publish only `tools/`, `tools/smoke/`,
-   `*.md` and `LICENSE` and keep `rebuild/`, `original/`, `QuantumOnyx.lua` and
-   the deobfuscated dumps private.
+1. Keep the attribution files (`NOTICE.md`, `CREDITS.md`, `LICENSE`) with any copy
+   you publish, and keep the original author credited.
 2. Re-run the three checks (`audit.py`, `tools/smoke/run.lua`,
    `tools/smoke/scenarios.lua`) on the exact commit you publish.
 3. First live run on a real Blox Fruits server is the only test that matters for

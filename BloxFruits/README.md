@@ -1,9 +1,9 @@
 # BloxFruits.lua — deobfuscation
 
-> **Licensing:** our tooling and documentation are MIT ([`../LICENSE`](../LICENSE)).
-> The script being reconstructed, **Quantum Onyx**, is by *flazhy* and is
-> published upstream **without a licence** — read [`NOTICE.md`](NOTICE.md) before
-> redistributing anything in this folder. Credits: [`CREDITS.md`](CREDITS.md).
+> **Deobfuscated by MooNard Dev — Arena Team** (https://dsc.gg/arenateam).
+> Tooling and documentation are MIT ([`../LICENSE`](../LICENSE)).
+> The reconstructed script, **Quantum Onyx**, is by *flazhy*; publication basis is
+> recorded in [`NOTICE.md`](NOTICE.md). Credits: [`CREDITS.md`](CREDITS.md).
 > Full tab map: [`TABS.md`](TABS.md).
 > Review of the publishable build: [`REVIEW.md`](REVIEW.md).
 
