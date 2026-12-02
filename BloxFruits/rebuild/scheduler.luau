@@ -38,6 +38,14 @@ function Scheduler:every(name, interval, callback, always)
 	return self.tasks[name]
 end
 
+function Scheduler:count()
+	local total = 0
+	for _ in pairs(self.tasks) do
+		total = total + 1
+	end
+	return total
+end
+
 function Scheduler:cancel(name)
 	self.tasks[name] = nil
 end

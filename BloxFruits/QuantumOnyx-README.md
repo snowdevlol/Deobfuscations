@@ -2,7 +2,7 @@
 
 Two things:
 
-1. **`QuantumOnyx.lua`** — one single file, 9,949 lines. Paste it into a
+1. **`QuantumOnyx.lua`** — one single file, 10,064 lines. Paste it into a
    `LocalScript` in `StarterPlayerScripts` and it runs. This is the file to
    publish on your server.
 2. **`rebuild/`** — the same code as 34 readable modules you can edit.
@@ -27,6 +27,12 @@ If the script runs but you see a black screen, the UI is hidden behind the
 library's intro splash: the adapter disables the intro (`Intro = false`) and
 `_G.QuantumOnyx.unstickUI()` resurrects the window; **RightShift** toggles it.
 
+`Console → Run Diagnostics` prints (and copies) a full health report: library
+source, armed state, character/humanoid/root, backpack tools, enemies, whether
+`Remotes` and `Modules/Net` exist, which remotes resolve, attack/hit remotes,
+per-task runs/errors/skips and the last log lines. `_G.QuantumOnyx.diagnose()`
+returns the same text and `_G.QuantumOnyx.boot` records whether boot succeeded.
+
 Fast attack now follows the original flow the author confirmed he uses:
 `Modules.Net._RegisterAttack:FireServer(0)` plus
 `_RegisterHit:FireServer(target, {nil, target})`, with `RE/RegisterAttack` and
@@ -49,7 +55,7 @@ so the two never drift: edit a module, run the bundler, the single file is rebui
 | every key the original `UI_Tabs.lua` uses exists in config | **265 / 265** |
 | features with a real handler | **143**, 0 pending |
 | smoke test: load + ticks + all toggles on | load OK, 0 task errors, 0 handler failures, 143/143 features |
-| behaviour scenarios | **45 / 45 passing** |
+| behaviour scenarios | **48 / 48 passing** |
 
 ## Not verified here
 

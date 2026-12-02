@@ -321,7 +321,87 @@ function App:start()
 end
 
 function App:armed()
-	return self.state:enabled("ScriptArmed")
+	if self.state:enabled("ScriptArmed") then
+		return true
+	end
+	local passive = {
+		Sea1 = true, Sea2 = true, Sea3 = true,
+		ScriptArmed = true, UseVirtualClicks = true,
+	}
+	for key, value in pairs(self.state.values) do
+		if value == true and not passive[key] then
+			return true
+		end
+	end
+	return false
+end
+
+function App:diagnose()
+	local lines = {}
+	local function add(format, ...)
+		lines[#lines + 1] = string.format(format, ...)
+	end
+	add("version: %s", tostring(self.config.identity.Version))
+	add("library: %s", tostring(self.ui and self.ui.librarySource))
+	add("armed: %s | started: %s", tostring(self:armed()), tostring(self.started))
+	add("tabs built: %s | enabled toggles: %d", tostring(self.ui and self.ui.tabsBuilt), self.state:enabledCount())
+	local character = Services.character()
+	add("character: %s", character and character.Name or "missing")
+	add("humanoid: %s | root: %s", tostring(Services.humanoid() ~= nil), tostring(Services.rootPart() ~= nil))
+	local backpack = Services.LocalPlayer and Services.LocalPlayer:FindFirstChild("Backpack")
+	local tools = {}
+	if backpack then
+		for _, item in ipairs(backpack:GetChildren()) do
+			if item:IsA("Tool") then
+				tools[#tools + 1] = item.Name
+			end
+		end
+	end
+	add("backpack tools: %d (%s)", #tools, table.concat(tools, ", ", 1, math.min(#tools, 6)))
+	add("enemies: %d | bosses: %d", #Services.enemies(), self.bosses:count())
+	local replicated = Services.ReplicatedStorage
+	local remotes = replicated and replicated:FindFirstChild("Remotes")
+	local modules = replicated and replicated:FindFirstChild("Modules")
+	local net = modules and modules:FindFirstChild("Net")
+	add("Remotes folder: %s | Modules/Net: %s", tostring(remotes ~= nil), tostring(net ~= nil))
+	local unresolved = {}
+	for key in pairs({ RegisterAttack = true, RegisterHit = true, CommF = true, CommE = true, Validator = true, Craft = true, Kitsune = true }) do
+		local instance = self.remotes:resolve(key)
+		if instance then
+			local name = instance.Name
+			if type(instance.GetFullName) == "function" then
+				local ok, full = pcall(instance.GetFullName, instance)
+				if ok and full then
+					name = full
+				end
+			end
+			add("remote %s: %s", key, tostring(name))
+		else
+			unresolved[#unresolved + 1] = key
+		end
+	end
+	add("unresolved remotes: %s", #unresolved > 0 and table.concat(unresolved, ", ") or "none")
+	local attack, hit = self.combat:registerRemotes()
+	add("attack remote: %s | hit remote: %s", tostring(attack ~= nil), tostring(hit ~= nil))
+	local runs, errors, skipped = 0, 0, 0
+	local failing = {}
+	for name, task in pairs(self.scheduler.tasks) do
+		runs = runs + task.runs
+		errors = errors + task.errors
+		skipped = skipped + (task.skipped or 0)
+		if task.errors > 0 then
+			failing[#failing + 1] = string.format("%s(%d)", name, task.errors)
+		end
+	end
+	add("tasks: %d | runs: %d | errors: %d | skipped: %d", self.scheduler:count(), runs, errors, skipped)
+	add("failing tasks: %s", #failing > 0 and table.concat(failing, ", ") or "none")
+	add("remotes: %s", self.remotes:report())
+	local recent = {}
+	for index = math.max(1, #self.state.log - 4), #self.state.log do
+		recent[#recent + 1] = self.state.log[index]
+	end
+	add("log: %s", table.concat(recent, " | "))
+	return table.concat(lines, "\n")
 end
 
 function App:stop()
@@ -382,7 +462,15 @@ function App:report()
 end
 
 local app = App.new()
-app:start()
+local bootOk, bootError = pcall(function()
+	return app:start()
+end)
+if not bootOk then
+	pcall(function()
+		app.state:record("boot failed: " .. tostring(bootError))
+	end)
+	print("Quantum Onyx boot failed: " .. tostring(bootError))
+end
 
 _G.QuantumOnyx = {
 	App = app,
@@ -403,6 +491,10 @@ _G.QuantumOnyx = {
 	unstickUI = function()
 		return app.ui:unstick()
 	end,
+	diagnose = function()
+		return app:diagnose()
+	end,
+	boot = { ok = bootOk, error = bootError },
 	start = function()
 		return app:start()
 	end,

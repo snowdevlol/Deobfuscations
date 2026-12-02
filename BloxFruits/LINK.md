@@ -15,7 +15,7 @@ falls back to the built-in shim and keeps working.
 | `rebuild/init.luau` | exports the adapter as `_G.QuantumOnyx.Library` and `_G.QuantumOnyx.librarySource()` |
 | `rebuild/config.luau` | two new identity keys: `UseExternalLibrary`, `LibraryUrl` |
 | `rebuild/library.luau` | untouched — still the fallback renderer |
-| `QuantumOnyx.lua` | regenerated from the modules (single file, 34 modules, 9,949 lines) |
+| `QuantumOnyx.lua` | regenerated from the modules (single file, 34 modules, 10,064 lines) |
 
 ## How the link works
 
@@ -88,6 +88,16 @@ On top of that, the adapter keeps handles to every `ScreenGui` the library creat
 
 The built-in fallback uses the same calls, so they work whichever library is active.
 
+## Diagnostics
+
+`Console → Run Diagnostics` (or `_G.QuantumOnyx.diagnose()`) returns a report with:
+version, UI library source, armed/started, tabs built, enabled toggle count,
+character/humanoid/root presence, backpack tools, enemy count, boss count,
+`Remotes` folder and `Modules/Net` presence, resolved remote names, attack/hit
+remote handles, task runs/errors/skips, failing tasks, `remotes:report()` and the
+last log lines. The same report is filled into the `Diagnostics` label at boot, and
+`_G.QuantumOnyx.boot` (`{ ok, error }`) records whether the boot sequence threw.
+
 ## Fast attack — the original remote flow
 
 The author confirmed the `VirtualUser` button sequence is **not** part of fast
@@ -144,10 +154,10 @@ without network access.
 | check | result |
 |---|---|
 | `luau-compile --text` on every module | 34/34 exit 0 |
-| bundle rebuild | 0 leftover `script.Parent`, 9,949 lines |
+| bundle rebuild | 0 leftover `script.Parent`, 10,064 lines |
 | `audit.py` | 0 missing setting keys, 0 unwired data tables, 0 unimplemented actions, 0 missing module fields |
 | smoke `run.lua` | load OK, 143/143 features, 95 runs, 0 errors, 0 handler failures |
-| smoke `scenarios.lua` | **45 passed, 0 failed** |
+| smoke `scenarios.lua` | **48 passed, 0 failed** |
 | external-library scenarios | source compiles, `CreateWindow` validated, `Intro = false` forwarded, tabs + icons + toggles + sliders + dropdowns + buttons reach the library, gui collected and enabled, show/hide/toggle, `unstick`, `destroy` forwarded |
 | fallback scenario | no `HttpGet` in the sandbox → `librarySource == "builtin"` |
 
