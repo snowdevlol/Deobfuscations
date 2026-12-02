@@ -71,6 +71,14 @@ test('a reachable secret flips the verdict and stays masked', async t => {
   assert.match(text, /verdict: this environment gave the script real secret material/);
 });
 
+test('environment probes are built once and deduplicated', () => {
+  assert.match(probe, /local list, seen = \{\}, \{\}/);
+  assert.match(probe, /if seen\[name\] then return end/);
+  assert.match(probe, /for _, name in ipairs\(environmentNames\(\)\) do/);
+  assert.equal((probe.match(/"DISCORD_TOKEN",/g) || []).length, 1);
+  assert.match(probe, /%-13s %4d probe\(s\) \| %d secret\(s\) \| %d blocked/);
+});
+
 test('TokenTest never opens a network call', () => {
   for (const banned of ['HttpGet(', 'HttpGetAsync(', 'syn.request(', 'fetch(', 'http_request(']) {
     const index = probe.indexOf(banned);

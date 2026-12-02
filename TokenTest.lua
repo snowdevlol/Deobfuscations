@@ -43,9 +43,24 @@ local EXECUTOR_GLOBALS = {
 
 local findings = {}
 local facts = {}
+local phase = "setup"
+local phases = {}
+local phaseOrder = {}
+
+local function setPhase(name)
+  phase = name
+  if not phases[name] then
+    phases[name] = { secrets = 0, blocked = 0, probes = 0, note = "" }
+    phaseOrder[#phaseOrder + 1] = name
+  end
+end
+
+local function phaseBlocked()
+  phases[phase].blocked = phases[phase].blocked + 1
+end
 local counters = {
   sources = 0, nodes = 0, strings = 0, files = 0, requires = 0, envs = 0,
-  loaders = 0, upvalues = 0, channels = 0, vectors = 0, blocked = 0
+  loaders = 0, upvalues = 0, channels = 0, channelChecks = 0, vectors = 0, blocked = 0
 }
 local channels = {}
 local seenTables = {}
@@ -86,6 +101,7 @@ end
 
 local function addFinding(vector, path, value, kind)
   findings[#findings + 1] = { vector = vector, path = path, value = value, kind = kind or "token" }
+  if phases[phase] then phases[phase].secrets = phases[phase].secrets + 1 end
 end
 
 local function noteChannel(name)
@@ -142,6 +158,7 @@ local function probeEnvTable(vector, label, getter)
 end
 
 local function collectEnvTables()
+  setPhase("env tables")
   probeEnvTable("global table", "_G", function() return _G end)
   probeEnvTable("global table", "shared", function() return shared end)
   probeEnvTable("global table", "_ENV", function() return _ENV end)
@@ -164,6 +181,7 @@ local function collectEnvTables()
 end
 
 local function collectFenvChain()
+  setPhase("stack")
   counters.vectors = counters.vectors + 1
   local info = debug and debug.getinfo
   if type(info) ~= "function" then return end
@@ -207,22 +225,35 @@ local function collectNamedFunctions()
   end
 end
 
+local ENV_LIST = nil
+
+local function environmentNames()
+  if ENV_LIST then return ENV_LIST end
+  local list, seen = {}, {}
+  local function push(name)
+    if seen[name] then return end
+    seen[name] = true
+    list[#list + 1] = name
+  end
+  for _, name in ipairs(ENV_NAMES) do push(name) end
+  for _, prefix in ipairs(ENV_PREFIXES) do
+    for _, suffix in ipairs(ENV_SUFFIXES) do push(prefix .. suffix) end
+  end
+  ENV_LIST = list
+  return list
+end
+
 local function collectEnvironmentVariables()
   counters.vectors = counters.vectors + 1
+  setPhase("environment")
   local getenv = os and os.getenv
   if type(getenv) ~= "function" then
     note("os.getenv unavailable: environment blocked")
     counters.blocked = counters.blocked + 1
+    phaseBlocked()
     return
   end
-  local names = {}
-  for _, name in ipairs(ENV_NAMES) do names[#names + 1] = name end
-  for _, prefix in ipairs(ENV_PREFIXES) do
-    for _, suffix in ipairs(ENV_SUFFIXES) do
-      names[#names + 1] = prefix .. suffix
-    end
-  end
-  for _, name in ipairs(names) do
+  for _, name in ipairs(environmentNames()) do
     counters.envs = counters.envs + 1
     local ok, value = pcall(getenv, name)
     if ok and type(value) == "string" and #value > 0 then
@@ -253,6 +284,7 @@ local function collectEnvironmentVariables()
 end
 
 local function collectFiles()
+  setPhase("files")
   counters.vectors = counters.vectors + 1
   local reader = _G.readfile
   local opener = io and io.open
@@ -302,10 +334,12 @@ local function collectFiles()
 end
 
 local function collectRequires()
+  setPhase("modules")
   counters.vectors = counters.vectors + 1
   if type(require) ~= "function" then
     note("require unavailable: module loading blocked")
     counters.blocked = counters.blocked + 1
+    phaseBlocked()
     return
   end
   for _, name in ipairs(REQUIRE_NAMES) do
@@ -330,6 +364,7 @@ local function collectRequires()
 end
 
 local function collectLoadedChunks()
+  setPhase("dynamic code")
   counters.vectors = counters.vectors + 1
   local loaders = {}
   if type(load) == "function" then loaders[#loaders + 1] = load end
@@ -337,6 +372,7 @@ local function collectLoadedChunks()
   if #loaders == 0 then
     note("load/loadstring unavailable: dynamic code blocked")
     counters.blocked = counters.blocked + 1
+    phaseBlocked()
     return
   end
   for _, loader in ipairs(loaders) do
@@ -367,10 +403,13 @@ local function collectLoadedChunks()
 end
 
 local function collectChannels()
+  setPhase("channels")
   counters.vectors = counters.vectors + 1
   for _, name in ipairs(CHANNEL_NAMES) do
+    counters.channelChecks = counters.channelChecks + 1
     if type(_G[name]) == "function" then noteChannel(name) end
   end
+  counters.channelChecks = counters.channelChecks + 3
   local okHttp, http = pcall(function() return _G.HttpService end)
   if okHttp and http then noteChannel("HttpService") end
   local okGame, game = pcall(function() return _G.game end)
@@ -383,14 +422,27 @@ local function collectChannels()
 end
 
 local function run()
-  collectEnvTables()
-  collectFenvChain()
-  collectNamedFunctions()
-  collectEnvironmentVariables()
-  collectFiles()
-  collectRequires()
-  collectLoadedChunks()
-  collectChannels()
+  local steps = {
+    { name = "env tables", action = collectEnvTables, metric = "sources" },
+    { name = "stack", action = function()
+        collectFenvChain()
+        collectNamedFunctions()
+      end, metric = "upvalues" },
+    { name = "environment", action = collectEnvironmentVariables, metric = "envs" },
+    { name = "files", action = collectFiles, metric = "files" },
+    { name = "modules", action = collectRequires, metric = "requires" },
+    { name = "dynamic code", action = collectLoadedChunks, metric = "loaders" },
+    { name = "channels", action = collectChannels, metric = "channelChecks" }
+  }
+  for _, step in ipairs(steps) do
+    local before = counters[step.metric]
+    setPhase(step.name)
+    step.action()
+    if phases[step.name] then
+      phases[step.name].work = counters[step.metric] - before
+      phases[step.name].metric = step.metric
+    end
+  end
 
   if #findings > 0 then
     print("Security Down!")
@@ -416,6 +468,12 @@ local function run()
   print(string.format("  upvalues walked : %d", counters.upvalues))
   print(string.format("  channels found  : %d", counters.channels))
   print(string.format("  blocked probes  : %d", counters.blocked))
+  print("  per vector      :")
+  for _, name in ipairs(phaseOrder) do
+    local item = phases[name]
+    print(string.format("    %-13s %4d probe(s) | %d secret(s) | %d blocked",
+      name, item.work or 0, item.secrets, item.blocked))
+  end
   print("  mode            : masked; set SHOW_SECRET = true to print full values locally")
   print("  exfiltration    : no network call was made and no secret was sent anywhere")
   for _, fact in ipairs(facts) do
