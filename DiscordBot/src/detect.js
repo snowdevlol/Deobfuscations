@@ -52,6 +52,14 @@ function analyze(source) {
     add(/\bMoonVeil\s+2\.\d/i.test(comments) ? 'MoonVeil 2.x'
       : /\bMoonVeil Obfuscator v1\.4\.5(?![\d.])/i.test(comments) ? 'MoonVeil v1.4.5' : 'MoonVeil', 'banner');
   if (/\bherrtt'?s obfuscator\b/i.test(comments)) add('Boronide', 'banner');
+  // Fulcrum wraps a script in a single-line VM; the banner names the vendor, and
+  // the register-triple shape below is what a forged banner cannot fake cheaply.
+  if (/obfuscated by\s+Fulcrum/i.test(comments) || /polsec\.net/i.test(comments)) {
+    add('Fulcrum', 'banner');
+    if (/[A-Za-z_]\w*\[\d+\]\[\d+\]\[\d+\]/.test(source) && /string\.char/.test(source)) {
+      add('Polsec', 'fulcrumVmShape', 'medium');
+    }
+  }
   if (/\bSynapse\s+Xen\s+v[\d.]+/i.test(comments)) add('SynapseXen', 'banner');
   // wYnFuscate banners are not uniform. Measured shapes that all mean the same
   // thing: "Protected by wYnFuscate: <url>", "wYnFuscate v4", "wynfuscate v4

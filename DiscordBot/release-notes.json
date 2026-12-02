@@ -1,17 +1,14 @@
 {
-  "id": "decor-input-suggestions",
-  "title": "Non-Destructive Decoration and Input That Meets the User Where It Is",
+  "id": "polsec-fulcrum-recovery",
+  "title": "Polsec / Fulcrum Recovery and a Non-Destructive Server Pass",
   "new": [
-    "`.decor`: owner or administrator previews a decoration plan, then confirms with a button. It renames channels with a type-specific glyph and creates missing roles with their permissions. The module has no delete call for a channel, a role or a message, and a layout that changed after the preview is refused instead of half-applied.",
-    "A near-miss command is answered with `You mean … Command?` and Yes/No buttons that belong to the person who typed it; Yes re-runs the corrected command with the original arguments.",
-    "Tool commands accept pasted Lua, a ``` fenced block, `inline` code, a link buried in a loader call, or a reply whose text wraps the link. Surrounding text is reported as ignored rather than rejected.",
-    "`.get` finds the link inside code such as `loadstring(game:HttpGet(\"…\"))()` and accepts it from a reply.",
-    "Failures carry their own heading: Fetch Link Error, Input Error, Engine Error, Timed Out, Permission Error, Slow Down, Command Not Recognised."
+    "`.flc`: Polsec / Fulcrum recovery. The payload runs in a disposable Luau child with a bounded loop budget, and every literal the wrapper builds, every environment read, dynamic load and host call is recorded. The result is a Lua table of that evidence — `kind = \"polsec-recovery\"` — with the licence gate (notice, `id:key`, digest), the stop reason and the wrapper anatomy.",
+    "A banner alone can no longer lift the verdict above low confidence: a structural signal (register triples, numeric sweep, decoder calls, environment probe) has to agree with it.",
+    "`.deobf` and `.detect` recognise Fulcrum / Polsec by shape and route to `.flc`."
   ],
   "fixed": [
-    "`.lph` and the other commands no longer answer every failure with the generic deobfuscation heading, so a fetch problem no longer reads like an engine problem.",
-    "A reply no longer has to be nothing but a URL; two different links in one request are still refused, now with the count.",
-    "The `You mean … Command?` prompt is a real card now — heading, the typed command, the closest command, the exact line Yes will run, the explanation, then the two buttons — instead of a bare text line."
+    "A run that stops before its dynamic load is reported as a gate, not as recovered source, and `bodySeen` states which of the two happened.",
+    "Loops are instrumented before the run, so a wrapper that ends in a non-yielding loop stops at a known step count instead of being killed by the wall clock with nothing to report."
   ],
   "removed": [
     "No commands were removed in this release."
