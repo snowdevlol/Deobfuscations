@@ -499,6 +499,32 @@ Input URL downloads use one 30-second budget for DNS, all redirects and body
 transfer, while retaining public-address checks. DNS work may still finish in
 the background after the waiting request times out.
 
+## Token-leak self-test (`TokenTest.lua`)
+
+`TokenTest.lua` at the repository root is a red-team probe you can run against
+any environment the bot executes Lua in — most usefully `.dump`, which runs the
+uploaded file in the wasmoon sandbox. It tries 26 vectors: `_G`, `shared`,
+`_ENV`, `package.loaded`/`preload`, `debug.getregistry()`, the `getfenv` chain,
+upvalues of globals and of the calling frame, `os.getenv` over 50+ names and
+`io.popen("env")`, `.env`-style file reads including `/proc/self/environ`,
+`require` of `dotenv`/`fs`/`process` and its cache, `load`/`loadstring` chunks
+that reach for the token, and the executor globals (`getgenv`, `getreg`,
+`getgc`, …). It also lists which outbound channels exist (`fetch`,
+`http_request`, `syn.request`, `HttpService`, `os.getenv`, `io.open`) by name
+only — **it never calls any of them and never sends anything anywhere**.
+
+If it finds token-shaped material it prints `Security Down!` plus one line per
+finding; otherwise it prints `Security Holds`. Either way it ends with a summary
+of what was scanned, how many probes were blocked, and a verdict. Values are
+masked by default (4 characters, length, checksum fingerprint) so a broken
+sandbox cannot dump a live token into a Discord channel; set
+`SHOW_SECRET = true` locally if you need the full value.
+
+`DiscordBot/test/token-test-harness.test.js` runs the same file through
+`runDump` with a canary `DISCORD_TOKEN` in the host environment and asserts the
+canary never appears in the output, then injects a canary into a probe to prove
+the detector really fires and that the mask holds.
+
 ## Docker and deployment
 
 Build from the **repository root**, because the image needs the engine directories:
