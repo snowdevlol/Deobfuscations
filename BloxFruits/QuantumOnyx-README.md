@@ -2,16 +2,17 @@
 
 Two things:
 
-1. **`QuantumOnyx.lua`** — one single file, 9,378 lines. Paste it into a
+1. **`QuantumOnyx.lua`** — one single file, 9,558 lines. Paste it into a
    `LocalScript` in `StarterPlayerScripts` and it runs. This is the file to
    publish on your server.
-2. **`rebuild/`** — the same code as 33 readable modules you can edit.
-3. **`TABS.md`** — every tab, section and control (toggle / dropdown / slider / textbox / button / label) with its settings key.
-4. **`BloxFruits.original.lua`** — the protected build exactly as received (1.1 MB, single line). Every other file in this folder is derived from it.
-5. **`original/`** — the readable modules you recovered: `Data.lua`, `UI_Tabs.lua`, `Funcs.lua`, `helper.lua`, `bypass.lua`, `HookMeta.lua`. Libraries and the Luraph build are not vendored.
+2. **`rebuild/`** — the same code as 34 readable modules you can edit.
+3. **`LINK.md`** — how the UI binds to the Phantom Onyx library, with the control mapping.
+4. **`TABS.md`** — every tab, section and control (toggle / dropdown / slider / textbox / button / label) with its settings key.
+5. **`BloxFruits.original.lua`** — the protected build exactly as received (1.1 MB, single line). Every other file in this folder is derived from it.
+6. **`original/`** — the readable modules you recovered: `Data.lua`, `UI_Tabs.lua`, `Funcs.lua`, `helper.lua`, `bypass.lua`, `HookMeta.lua`. Libraries and the Luraph build are not vendored.
 
 A ready-to-download copy of this whole folder is committed as
-[`../BloxFruits-source.zip`](../BloxFruits-source.zip) — 75 files, 1.8 MB,
+[`../BloxFruits-source.zip`](../BloxFruits-source.zip) — 89 entries, 2.3 MB,
 deflated. It is a **snapshot** of this folder as of the commit that added it; if
 you edit `rebuild/`, rebuild the bundle and re-zip so the two stay in step.
 
@@ -22,7 +23,7 @@ so the two never drift: edit a module, run the bundler, the single file is rebui
 
 | check | result |
 |---|---|
-| every module parses | `luau-compile --text` exit 0 (33/33) |
+| every module parses | `luau-compile --text` exit 0 (34/34) |
 | bundled file parses | `luau-compile --text QuantumOnyx.lua` exit 0 |
 | static analysis | `luau-analyze`: 0 real errors (only known Roblox globals + 5 unused params in the vendored original) |
 | no leftover `script.Parent` after bundling | 0 |
@@ -30,7 +31,7 @@ so the two never drift: edit a module, run the bundler, the single file is rebui
 | every key the original `UI_Tabs.lua` uses exists in config | **265 / 265** |
 | features with a real handler | **143**, 0 pending |
 | smoke test: load + ticks + all toggles on | load OK, 0 task errors, 0 handler failures, 143/143 features |
-| behaviour scenarios | **21 / 21 passing** |
+| behaviour scenarios | **29 / 29 passing** |
 
 ## Not verified here
 
@@ -116,7 +117,7 @@ luau BloxFruits/tools/smoke/run.lua        # load + run every path in a stub
 | Data tables not used by any module | **0** (27 tables, all wired) |
 | UI actions with no implementation | **0** (72 referenced, 74 available) |
 | Module fields referenced by the UI but missing | **0** |
-| modules / lines | 33 / 8,6xx |
+| modules / lines | 34 / 9,4xx |
 | feature handlers | 143 (90 closures + 53 data-driven targets) |
 
 Smoke test output:

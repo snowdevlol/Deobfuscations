@@ -1,0 +1,106 @@
+# Linked UI library — Quantum Onyx on Phantom Onyx
+
+`QuantumOnyx.lua` no longer depends on its own hand-written UI shim alone. At boot
+it now loads the **Phantom Onyx** UI library from
+[`ru-3/PhantomOnyx`](https://github.com/ru-3/PhantomOnyx) and builds every tab and
+control on top of it. If the library cannot be fetched or executed, the script
+falls back to the built-in shim and keeps working.
+
+## What was changed
+
+| file | change |
+|---|---|
+| `rebuild/onyxlib.luau` | **new** — library adapter: fetch, compile, validate, wrap, fallback |
+| `rebuild/ui.luau` | builds the window through the adapter instead of `library.luau` directly |
+| `rebuild/init.luau` | exports the adapter as `_G.QuantumOnyx.Library` and `_G.QuantumOnyx.librarySource()` |
+| `rebuild/config.luau` | two new identity keys: `UseExternalLibrary`, `LibraryUrl` |
+| `rebuild/library.luau` | untouched — still the fallback renderer |
+| `QuantumOnyx.lua` | regenerated from the modules (single file, 34 modules, 9,558 lines) |
+
+## How the link works
+
+```
+init.luau
+  └─ ui.luau
+       └─ onyxlib.create(config)
+            1. identity.UseExternalLibrary is true  ─────────────┐
+            2. OnyxLib.fetch(identity.LibraryUrl)                │
+                 game:HttpGet(url)                               │
+            3. OnyxLib.loadSource(source)                        │
+                 loadstring → chunk()                            │
+                 require table with CreateWindow                 │
+            4. library:CreateWindow{ Title, Subtitle, Version,  │
+                                    Theme, SaveFile, Credits }   │
+            5. wrap: addTab / notify / destroy                   │
+            on any failure ──────────────────────────────────────┘
+                 → built-in shim (library.luau), source = "builtin"
+```
+
+The URL that ships in the config:
+
+```
+https://raw.githubusercontent.com/ru-3/PhantomOnyx/refs/heads/main/modules/lib/PhantomOnyx.lua
+```
+
+`modules/lib/PhantomOnyx.lua` is the readable library in that repository; the two
+sibling files (`library.lua`, `ui.lua`) are still obfuscated and are **not** used.
+
+## Control mapping
+
+Both libraries descend from the same Quantum Onyx UI, so the calls the rebuild
+already makes are valid on Phantom Onyx objects without translation:
+
+| what `ui_tabs.luau` calls | Phantom Onyx method |
+|---|---|
+| `Window:addTab(name)` | `Window:AddTab(name, icon)` — icon injected by `OnyxLib.iconFor` |
+| `Tab:addSection()` | `Tab:addSection(name)` |
+| `Section:addMenu(title)` | `Section:addMenu(title)` |
+| `Menu:addToggle(text, default, cb, locked)` | `Menu:addToggle(text, default, callback, flag)` |
+| `Menu:addSlider(text, min, max, default, cb)` | `Menu:addSlider(text, min, max, default, callback, flag)` |
+| `Menu:addDropdown(text, default, opts, cb)` | `Menu:addDropdown(text, default, opts, callback, flag)` |
+| `Menu:addTextbox(text, cb)` | `Menu:addTextbox(text, callback)` |
+| `Menu:addButton(text, cb)` | `Menu:addButton(text, callback)` |
+| `Menu:addLabel(text, value)` | `Menu:addLabel(text, value)` |
+| `Menu:addButtonGrid(text, list)` | `Menu:addButtonGrid(text, list)` |
+| `Dropdown:Refresh(list)` | `Dropdown:Refresh(list)` |
+| `Services.notify(title, text)` | `Library.Notification:Notify({Title, Description}, {Time})` |
+
+Tab icons: `Home`/`Raid`/`Travel`/`Shop` → `home-phantom`, `Player` → `user-phantom`,
+`SeaEvents` → `visual-phantom`, everything else → `misc-phantom`.
+
+## Turning it on or off
+
+```lua
+local api = _G.QuantumOnyx
+api.Config.identity.UseExternalLibrary = false   -- before start()
+api.Config.identity.LibraryUrl = "https://your.mirror/PhantomOnyx.lua"
+```
+
+`_G.QuantumOnyx.librarySource()` returns `"phantom-onyx"` or `"builtin"` after the
+window is built; `api.Library.create(api.Config, { library = someTable })` accepts
+an already-loaded library table, which is how the smoke harness tests the link
+without network access.
+
+## Verified
+
+| check | result |
+|---|---|
+| `luau-compile --text` on every module | 34/34 exit 0 |
+| bundle rebuild | 0 leftover `script.Parent`, 9,558 lines |
+| `audit.py` | 0 missing setting keys, 0 unwired data tables, 0 unimplemented actions, 0 missing module fields |
+| smoke `run.lua` | load OK, 143/143 features, 95 runs, 0 errors, 0 handler failures |
+| smoke `scenarios.lua` | **29 passed, 0 failed** |
+| external-library scenarios | source compiles, `CreateWindow` validated, window options forwarded, tabs + icons + toggles + sliders + dropdowns + buttons reach the library, `destroy` forwarded |
+| fallback scenario | no `HttpGet` in the sandbox → `librarySource == "builtin"` |
+
+Not verified here: the real `game:HttpGet` call and the live Roblox render of
+Phantom Onyx — the sandbox has neither an executor nor a Roblox client.
+
+## Links
+
+* library: <https://github.com/ru-3/PhantomOnyx>
+* library folder: <https://github.com/ru-3/PhantomOnyx/tree/main/modules>
+* linked source file: <https://github.com/ru-3/PhantomOnyx/blob/main/modules/lib/PhantomOnyx.lua>
+* example usage in that repository: <https://github.com/ru-3/PhantomOnyx/blob/main/modules/example/test.lua>
+* adapter in this repository: <https://github.com/z-7z/Deobfuscations/blob/main/BloxFruits/rebuild/onyxlib.luau>
+* bundle: <https://github.com/z-7z/Deobfuscations/blob/main/BloxFruits/QuantumOnyx.lua>

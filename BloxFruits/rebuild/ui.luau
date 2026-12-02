@@ -1,6 +1,6 @@
 local Services = require(script.Parent.services)
 local Data = require(script.Parent.data)
-local Library = require(script.Parent.library)
+local OnyxLib = require(script.Parent.onyxlib)
 local FuncsModule = require(script.Parent.funcs)
 local UITabs = require(script.Parent.ui_tabs)
 local Module = require(script.Parent.module)
@@ -119,7 +119,17 @@ function Ui:build()
 	if self.window then
 		return self.window
 	end
-	self.window = Library.new(self.config.identity.Name, self.config.identity.Version)
+	self.library = OnyxLib.create(self.config, {
+		saveFile = "QuantumOnyx",
+		subtitle = "Blox Fruits",
+		useExternal = self.config.identity.UseExternalLibrary,
+		url = self.config.identity.LibraryUrl,
+	})
+	self.librarySource = self.library.source
+	self.window = self.library
+	if self.state then
+		self.state:record("ui library: " .. tostring(self.librarySource))
+	end
 
 	for _, name in ipairs(TAB_ORDER) do
 		self.tabs[name] = self.window:addTab(name)
