@@ -8,13 +8,15 @@ const path = require('node:path');
 const luaparse = require('luaparse');
 
 const { runPolsec, analyzeSource } = require('../src/polsec');
-const { liftDispatchPath, evaluate, formatLua, respace, dispatchProbes, fetchSignature } = require('../src/polsec-lift');
+const { liftDispatchPath, evaluate, formatLua, respace, dispatchProbes, fetchSignature,
+  dispatchLoops } = require('../src/polsec-lift');
 const { TOOLS, parseCommand } = require('../src/commands');
 
 const DISPATCH = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-sample.lua');
 const WORD = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-word.lua');
 const PROBE = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-probe.lua');
 const RENAMED = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-renamed.lua');
+const SWAPPED = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-swapped.lua');
 const PLAIN = path.join(__dirname, 'fixtures', 'polsec', 'plain.lua');
 
 function tempDir() {
@@ -72,13 +74,13 @@ test('a file with no Polsec evidence is refused instead of guessed at', async ()
 test('lifting resolves only the branch a step selects, and folds what is constant', () => {
   const source = fs.readFileSync(DISPATCH, 'utf8');
   // s = (0x1234 // 6 + 416392) % 17 = 5, x = 0x1234, h = 2.
-  const lifted = liftDispatchPath(source, [{ s: 5, x: 0x1234, h: 2, signature: '256:256:6:416392:17' }]);
+  const lifted = liftDispatchPath(source, [{ s: 5, x: 0x1234, h: 2, signature: 'div:256:6:416392:17' }]);
   assert.ok(lifted.resolved >= 4, 'the executed branch must resolve');
   assert.match(lifted.path, /W\[1\] = 102;/);
   assert.doesNotMatch(lifted.path, /if s == 5/, 'a resolved branch is not copied whole');
   // A step whose state selects no branch is counted as a no-op, not as a
   // statement and not as an unresolved condition.
-  const miss = liftDispatchPath(source, [{ s: 12, x: 1, h: 1, signature: '256:256:6:416392:17' }]);
+  const miss = liftDispatchPath(source, [{ s: 12, x: 1, h: 1, signature: 'div:256:6:416392:17' }]);
   assert.equal(miss.resolved, 0);
   assert.equal(miss.noOp, 1);
   assert.equal(miss.unresolved, 0);
@@ -251,7 +253,7 @@ test('the names in a fetch are read, not assumed', () => {
   const source = fs.readFileSync(RENAMED, 'utf8');
   // Nothing here is called J/x/h/s, but the shape is the same dispatch.
   assert.equal(fetchSignature('local word = gen(U, g); local low = word // 256; local high = word % 256;'
-    + ' local state = (low // 6 + 416392) % 17;'), '256:256:6:416392:17');
+    + ' local state = (low // 6 + 416392) % 17;'), 'div:256:6:416392:17');
   // Three statements that do not agree are not a fetch.
   assert.equal(fetchSignature('local low = word // 256; local high = other % 256;'
     + ' local state = (low // 6 + 416392) % 17;'), null);
@@ -275,4 +277,33 @@ test('a renamed wrapper is traced through the run, not just the lift', async () 
   assert.match(source, /-- step 1: state=5 low=4660 high=2 word=1192962/);
   assert.match(source, /t = 1192962;/);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a split written the other way round still gives the word back', () => {
+  const source = fs.readFileSync(SWAPPED, 'utf8');
+  // low = word % 8192, high = word // 8192  =>  word = high * 8192 + low.
+  const lifted = liftDispatchPath(source, [{ s: 2, x: 4660, h: 7, site: 0 }]);
+  assert.match(lifted.path, /-- step 1: state=2 low=4660 high=7 word=62004/);
+  assert.match(lifted.path, /t = 62004;/);
+  assert.match(lifted.path, /W\[5\] = 'swapped';/);
+  assert.equal(lifted.unresolved, 0);
+  // The state formula has no division in it here, and that is the same shape.
+  assert.equal(fetchSignature('local a = W // 4; local b = W % 4; local s = (a + 9) % 3;'), 'div:4:1:9:3');
+  assert.equal(fetchSignature('local a = W % 4; local b = W // 4; local s = (a + 9) % 3;'), 'mod:4:1:9:3');
+  // Two statements that disagree about the split are not a fetch.
+  assert.equal(fetchSignature('local a = W // 4; local b = W // 4; local s = (a + 1) % 3;'), null);
+  assert.equal(fetchSignature('local a = W // 4; local b = W % 8; local s = (a + 1) % 3;'), null);
+});
+
+test('a loop that never tests its state is not treated as a dispatch site', () => {
+  const Parser = require('tree-sitter');
+  const Luau = require('tree-sitter-luau');
+  const parser = new Parser();
+  parser.setLanguage(Luau);
+  const withTest = 'while true do local w = m(U, g); local x = w // 512; local h = w % 512;'
+    + ' local s = (x + 7) % 5; if s == 2 then U = 1 end end';
+  const withoutTest = 'while true do local w = m(U, g); local x = w // 512; local h = w % 512;'
+    + ' local s = (x + 7) % 5; if x == 2 then U = 1 end end';
+  assert.equal(dispatchLoops(withTest, parser.parse(withTest).rootNode).length, 1);
+  assert.equal(dispatchLoops(withoutTest, parser.parse(withoutTest).rootNode).length, 0);
 });

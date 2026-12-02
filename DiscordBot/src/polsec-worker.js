@@ -28,11 +28,11 @@ function traceDispatch(source, probes) {
   const traced = source.replace(DISPATCH_FETCH, (match, ...rest) => {
     // `replace` hands the capture groups without the whole match, and `parseFetch`
     // reads them 1-based, so the match is put back in front.
-    const groups = [match, ...rest.slice(0, 11)];
+    const groups = [match, ...rest.slice(0, 13)];
     const parsed = parseFetch(groups);
     if (!parsed) return match;
     const { word, x, h, state } = parsed.names;
-    const [, , xDiv, , , hMod, , , sDiv, sAdd, sMod] = groups;
+    const wire = parsed.wire.join(',');
     // The site index travels with the step: a wrapper repeats the same fetch in
     // several generated functions, so the constants alone do not identify which
     // copy ran.
@@ -48,7 +48,7 @@ function traceDispatch(source, probes) {
       ? `(__pw${site} and __flc_flags(${probe.flags.join(',')}) or '')` : "''";
     const readCells = probe.cells.length
       ? `(__pw${site} and __flc_cells(${probe.cells.map(index => `W[${index}]`).join(',')}) or '')` : "''";
-    return `${match}${guard}__flc_trace(${site},${state},${x},${h},${xDiv},${hMod},${sDiv},${sAdd},${sMod},${readFlags},${readCells});`;
+    return `${match}${guard}__flc_trace(${site},${state},${x},${h},${wire},${readFlags},${readCells});`;
   });
   return { source: sites ? traced : source, sites };
 }

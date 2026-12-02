@@ -41,36 +41,59 @@ const MAX_LISTED_STATEMENTS = 4000;
 // sometimes computed behind an extra gate (`if E then local s = …`). Both shapes
 // are the same dispatch, so both are matched — one source string, shared with the
 // worker, so the two can never drift apart.
-const DISPATCH_FETCH_SOURCE = 'local\\s+([A-Za-z_]\\w*)\\s*=\\s*([A-Za-z_]\\w*)\\s*\\/\\/\\s*(\\d+)\\s*;'
-  + '\\s*local\\s+([A-Za-z_]\\w*)\\s*=\\s*([A-Za-z_]\\w*)\\s*%\\s*(\\d+)\\s*;'
+const DISPATCH_FETCH_SOURCE = 'local\\s+([A-Za-z_]\\w*)\\s*=\\s*([A-Za-z_]\\w*)\\s*(\\/\\/|%)\\s*(\\d+)\\s*;'
+  + '\\s*local\\s+([A-Za-z_]\\w*)\\s*=\\s*([A-Za-z_]\\w*)\\s*(\\/\\/|%)\\s*(\\d+)\\s*;'
   + '(?:\\s*if\\s+[A-Za-z_]\\w*\\s+then)?'
-  + '\\s*local\\s+([A-Za-z_]\\w*)\\s*=\\s*\\(\\s*([A-Za-z_]\\w*)\\s*\\/\\/\\s*(\\d+)\\s*\\+\\s*(\\d+)\\s*\\)\\s*%\\s*(\\d+)\\s*;';
+  + '\\s*local\\s+([A-Za-z_]\\w*)\\s*=\\s*\\(\\s*([A-Za-z_]\\w*)\\s*'
+  + '(?:\\/\\/\\s*(\\d+)\\s*)?\\+\\s*(\\d+)\\s*\\)\\s*%\\s*(\\d+)\\s*;';
 const DISPATCH_FETCH = new RegExp(DISPATCH_FETCH_SOURCE, 'g');
 
 // What a fetch says, or null when the text only looks like one. The names are the
 // wrapper's own choice — a variant may call the word `q` and the state `st` — so
 // they are read out of the fetch instead of assumed. The three statements must
-// agree: one word, the split taken from it, the state taken from the split.
+// agree: one word, a split of that word into two halves, the state taken from one
+// of the halves.
+//
+// Two shapes occur. `x = J // D; h = J % D` keeps the high part in x, and
+// `x = J % D; h = J // D` keeps the low part there; either way the word is
+// `x * D + h` or `h * D + x` exactly. The state is either `(x // S + A) % M` or
+// `(x + A) % M`, which is the same formula with S = 1.
 function parseFetch(match) {
   if (!match) return null;
   const xName = match[1];
   const word = match[2];
-  const xDiv = Number(match[3]);
-  const hName = match[4];
-  const wordForH = match[5];
-  const hMod = Number(match[6]);
-  const stateName = match[7];
-  const xForState = match[8];
-  const sDiv = Number(match[9]);
-  const sAdd = Number(match[10]);
-  const sMod = Number(match[11]);
+  const xOp = match[3];
+  const xDiv = Number(match[4]);
+  const hName = match[5];
+  const wordForH = match[6];
+  const hOp = match[7];
+  const hMod = Number(match[8]);
+  const stateName = match[9];
+  const xForState = match[10];
+  const sDiv = match[11] === undefined ? 1 : Number(match[11]);
+  const sAdd = Number(match[12]);
+  const sMod = Number(match[13]);
   if (word !== wordForH || xForState !== xName) return null;
-  if (![xDiv, hMod, sDiv, sAdd, sMod].every(Number.isFinite) || !sMod) return null;
+  if (xOp === hOp || xDiv !== hMod) return null;
+  if (![xDiv, sDiv, sAdd, sMod].every(Number.isFinite) || !sMod) return null;
+  // `x = J // D` means the word is x * D + h; `x = J % D` means it is h * D + x.
+  const swapped = xOp === '%';
   return {
     names: { word, x: xName, h: hName, state: stateName },
-    constants: [xDiv, hMod, sDiv, sAdd, sMod],
-    signature: [xDiv, hMod, sDiv, sAdd, sMod].join(':'),
+    divisor: xDiv,
+    swapped,
+    constants: [xDiv, sDiv, sAdd, sMod],
+    // The five numbers the trace carries: the split orientation, then the
+    // divisor, the state's divisor, its addend and its modulus.
+    wire: [swapped ? 1 : 0, xDiv, sDiv, sAdd, sMod],
+    signature: [swapped ? 'mod' : 'div', xDiv, sDiv, sAdd, sMod].join(':'),
   };
+}
+
+// `h * D + x` when the split is written the other way round.
+function wordOf(loop, x, h) {
+  const divisor = loop ? loop.divisor : 256;
+  return loop && loop.swapped ? h * divisor + x : x * divisor + h;
 }
 
 function fetchSignature(text) {
@@ -504,22 +527,40 @@ function respace(source) {
 // both. Names are collected per site, because only that site's own names are in
 // scope at its fetch — reading any other name there would look like a global read
 // to the wrapper's environment proxy and pollute the report.
+const FUNCTION_NODES = new Set(['function_definition', 'function_declaration', 'local_function', 'function_statement']);
+
+// The function a node lives in. A test only shares the fetch's locals when it is
+// in the same function: a test inside a nested function names its own variables,
+// and reading those names at the fetch would answer for a different one.
+function scopeIdOf(node) {
+  let current = node.parent;
+  while (current) {
+    if (FUNCTION_NODES.has(current.type)) return current.id;
+    current = current.parent;
+  }
+  return 0;
+}
+
 function dispatchProbes(source, tree) {
   const root = tree || parseSource(source);
   const loops = dispatchLoops(source, root.rootNode);
   // Every conditional in the file, collected by the parser in one pass: walking
   // the 450 KB of branch bodies node by node from JavaScript costs seconds, this
   // costs milliseconds.
-  const statements = root.rootNode.descendantsOfType(['if_statement', 'elseif_statement']);
+  const statements = root.rootNode.descendantsOfType(['if_statement', 'elseif_statement'])
+    .map(node => ({ node, scope: scopeIdOf(node) }));
   return loops.map(loop => {
+    const scope = scopeIdOf(loop.node);
     const flags = [];
     const cells = [];
     const seenFlag = new Set();
     const seenCell = new Set();
     const from = loop.node.startIndex;
     const to = loop.node.endIndex;
-    for (const node of statements) {
+    for (const entry of statements) {
+      const node = entry.node;
       if (node.startIndex < from || node.endIndex > to) continue;
+      if (entry.scope !== scope) continue;
       const condition = node.childForFieldName('condition') || node.namedChildren[0];
       if (!condition) continue;
       const text = condition.text;
@@ -648,6 +689,10 @@ function walk(node, env, out) {
 function dispatchLoops(source, root) {
   const loops = [];
   const all = new RegExp(DISPATCH_FETCH_SOURCE, 'g');
+  // A loop is a dispatch loop only if its own body tests the state it computes:
+  // `if s == 4 then …`. Without that test the state selects nothing, so tracing
+  // the loop would only add events, never a statement.
+  const statements = root.descendantsOfType(['if_statement', 'elseif_statement']);
   let match;
   while ((match = all.exec(source))) {
     const parsed = parseFetch(match);
@@ -655,13 +700,23 @@ function dispatchLoops(source, root) {
     let node = root.descendantForIndex(match.index);
     while (node && node.type !== 'while_statement') node = node.parent;
     if (!node) continue;
-    // `x = J // D` and `h = J % D`, so the word itself is exactly
-    // `J = x * D + h` — the divisor is all a reader needs to get it back.
+    const stateTest = new RegExp(`^${parsed.names.state.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`
+      + '\\s*==\\s*\\d+$');
+    const testsState = statements.some(statement => {
+      if (statement.startIndex < node.startIndex || statement.endIndex > node.endIndex) return false;
+      const condition = statement.childForFieldName('condition') || statement.namedChildren[0];
+      return Boolean(condition) && stateTest.test(condition.text.trim());
+    });
+    if (!testsState) continue;
+    // The split is exact arithmetic either way round, so the word itself is
+    // `x * D + h` or `h * D + x` — the divisor and the orientation are all a
+    // reader needs to get it back.
     loops.push({
       index: loops.length,
       node,
       names: parsed.names,
-      divisor: parsed.constants[0],
+      divisor: parsed.divisor,
+      swapped: parsed.swapped,
       signature: parsed.signature,
     });
   }
@@ -738,11 +793,11 @@ function liftDispatchPath(source, steps) {
     // it is restored as a number instead of left as an unknown name: every
     // expression built from it folds to the value the wrapper really used.
     const loop = byIndex.get(site);
-    const divisor = loop ? loop.divisor : 256;
     // The names are the wrapper's, not ours: a variant may call the word `q`.
     const names = loop ? loop.names : { word: 'J', x: 'x', h: 'h', state: 's' };
+    const word = wordOf(loop, x, h);
     const env = new Map([
-      [names.state, s], [names.x, x], [names.h, h], [names.word, x * divisor + h],
+      [names.state, s], [names.x, x], [names.h, h], [names.word, word],
     ]);
     // Probe records travel with the step (they were read at the fetch, in the
     // same scope as the branch tests), so a memo test or a register read can be
@@ -798,7 +853,7 @@ function liftDispatchPath(source, steps) {
     // the trace rather than taken on trust.
     // The label uses the wrapper's own names for the triple and the word.
     lines.push(`-- step ${stepIndex + 1}: ${names.state}=${s} ${names.x}=${x} ${names.h}=${h} `
-      + `${names.word}=${x * divisor + h}`);
+      + `${names.word}=${word}`);
     for (const { item, text } of fresh) {
       if (item.unresolved) unresolved += 1; else resolved += 1;
       lines.push(...layOut(formatLua(text)).map(line => respace(line)));
