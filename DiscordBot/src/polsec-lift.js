@@ -151,9 +151,47 @@ function foldExpression(node, env) {
       }
       return `${text}else ${foldExpression(parts[parts.length - 1], env)}`;
     }
+    case 'field': {
+      const parts = node.namedChildren;
+      if (parts.length > 1) return `${foldExpression(parts[0], env)} = ${foldExpression(parts[1], env)}`;
+      return foldExpression(parts[0], env);
+    }
+    case 'table_constructor': {
+      // A byte table is data, and a reader wants the bytes: fold every entry.
+      // Long tables are laid out one entry per line by `layOut` afterwards.
+      return `{${node.namedChildren.map(item => foldExpression(item, env)).join(',')}}`;
+    }
+    case 'expression_list':
+    case 'variable_list':
+    case 'arguments':
+    case 'function_call':
+    case 'index_expression':
+      return foldChildren(node, env);
     default:
+      // Anything else — a function body, a name, a string — is reported exactly
+      // as the file writes it.
       return node.text;
   }
+}
+
+// Anything else — calls, indexes, arguments — is rebuilt from its own children
+// so that the numbers inside it are folded too.
+function foldChildren(node, env) {
+  let out = '';
+  for (const child of node.children) {
+    if (child.isNamed) {
+      const piece = foldExpression(child, env);
+      if (out && /[A-Za-z0-9_]$/.test(out) && /^[A-Za-z0-9_]/.test(piece)) out += ' ';
+      out += piece;
+      continue;
+    }
+    if (BINARY.has(child.text)) {
+      out = `${out.replace(/\s+$/, '')} ${child.text} `;
+      continue;
+    }
+    out += child.text;
+  }
+  return out;
 }
 
 function foldStatement(node, env) {
@@ -161,6 +199,7 @@ function foldStatement(node, env) {
     case 'assignment_statement': {
       const variables = node.childForFieldName('variables') || node.namedChildren[0];
       const values = node.childForFieldName('values') || node.namedChildren[1];
+      if (values && values.namedChildren.some(item => item.type === 'function_definition')) return node.text;
       return `${variables.text} = ${values ? values.namedChildren.map(item => foldExpression(item, env)).join(', ') : ''}`;
     }
     case 'return_statement': {
@@ -176,6 +215,206 @@ function foldStatement(node, env) {
     default:
       return node.text;
   }
+}
+
+// The wrapper writes every statement on one line, and a decoder is a single
+// 3 KB line. Printing the lifted statements back out is mechanical — statements
+// on their own lines, blocks indented — and it never touches expression text,
+// which is already folded. Nothing is reordered and nothing is added.
+const NO_SEMICOLON = new Set(['if_statement', 'while_statement', 'for_statement', 'repeat_statement',
+  'do_statement', 'function_declaration', 'function_definition', 'local_function', 'comment',
+  'empty_statement', 'elseif_statement', 'else_statement']);
+
+function indentOf(depth) {
+  return '  '.repeat(depth);
+}
+
+function blockOf(node) {
+  return node.namedChildren.find(child => child.type === 'block') || null;
+}
+
+function printBlock(node, depth, out) {
+  if (!node) return;
+  for (const child of node.namedChildren) printStatement(child, depth, out);
+}
+
+function printIf(node, depth, out) {
+  let current = node;
+  let keyword = 'if';
+  while (current && (current.type === 'if_statement' || current.type === 'elseif_statement')) {
+    const condition = current.childForFieldName('condition') || current.namedChildren[0];
+    const block = current.childForFieldName('consequence') || blockOf(current);
+    out.push(`${indentOf(depth)}${keyword} ${condition ? condition.text.trim() : ''} then`);
+    printBlock(block, depth + 1, out);
+    const alternative = current.childForFieldName('alternative')
+      || current.namedChildren.find(child => child.type === 'elseif_statement' || child.type === 'else_statement');
+    if (!alternative) break;
+    if (alternative.type === 'else_statement') {
+      out.push(`${indentOf(depth)}else`);
+      printBlock(alternative.childForFieldName('body') || blockOf(alternative), depth + 1, out);
+      current = null;
+      break;
+    }
+    current = alternative;
+    keyword = 'elseif';
+  }
+  out.push(`${indentOf(depth)}end`);
+}
+
+function printStatement(node, depth, out) {
+  const pad = indentOf(depth);
+  switch (node.type) {
+    case 'if_statement':
+      printIf(node, depth, out);
+      return;
+    case 'while_statement':
+    case 'do_statement':
+    case 'function_declaration':
+    case 'function_definition':
+    case 'local_function': {
+      const block = blockOf(node);
+      const header = block ? node.text.slice(0, block.startIndex - node.startIndex).trim() : node.text.trim();
+      out.push(`${pad}${header}`);
+      printBlock(block, depth + 1, out);
+      out.push(`${pad}end`);
+      return;
+    }
+    case 'for_statement': {
+      const block = blockOf(node);
+      const header = block ? node.text.slice(0, block.startIndex - node.startIndex).trim() : node.text.trim();
+      out.push(`${pad}${header}`);
+      printBlock(block, depth + 1, out);
+      out.push(`${pad}end`);
+      return;
+    }
+    case 'repeat_statement': {
+      const block = blockOf(node);
+      out.push(`${pad}repeat`);
+      printBlock(block, depth + 1, out);
+      const tail = block ? node.text.slice(block.endIndex - node.startIndex).trim() : 'until true';
+      out.push(`${pad}${tail}`);
+      return;
+    }
+    case 'elseif_statement':
+    case 'else_statement':
+      return;
+    default: {
+      if (node.type === 'empty_statement') return;
+      // A decoder is an assignment whose value is a whole function; it is laid
+      // out like one instead of staying a 3 KB line.
+      let last = node.namedChildren[node.namedChildren.length - 1];
+      if (last && last.type === 'expression_list' && last.namedChildren.length === 1) last = last.namedChildren[0];
+      const block = last && last.type === 'function_definition' && last.endIndex === node.endIndex
+        ? blockOf(last) : null;
+      if (block) {
+        out.push(`${pad}${node.text.slice(0, block.startIndex - node.startIndex).trim()}`);
+        printBlock(block, depth + 1, out);
+        out.push(`${pad}end`);
+        return;
+      }
+      const text = node.text.trim();
+      if (!text) return;
+      if (NO_SEMICOLON.has(node.type) || text.startsWith('--')) { out.push(`${pad}${text}`); return; }
+      out.push(`${pad}${text.endsWith(';') ? text : `${text};`}`);
+    }
+  }
+}
+
+/**
+ * Re-print Lua text with one statement per line and indented blocks.
+ * @param {string} text Lua source of one or more statements
+ * @returns {string[]} lines, or `[text]` when it cannot be parsed
+ */
+function formatLua(text) {
+  const lines = [];
+  try {
+    const root = getParser().parse(text).rootNode;
+    if (root.hasError) return [text];
+    printBlock(root, 0, lines);
+  } catch (error) {
+    return [text];
+  }
+  return lines.length ? lines : [text];
+}
+
+// A folded byte table is one long line. Laying it out one entry per line keeps
+// the data readable and changes nothing but whitespace.
+function layOut(lines) {
+  const out = [];
+  for (const line of lines) {
+    const depth = Math.floor((/^ */.exec(line) || [''])[0].length / 2);
+    const match = /\{([^{}]*)\}/.exec(line);
+    if (!match) { out.push(line); continue; }
+    const body = match[1];
+    if ((body.match(/,/g) || []).length < 12) { out.push(line); continue; }
+    const entries = body.split(',');
+    out.push(`${line.slice(0, match.index)}{`);
+    entries.forEach((entry, index) => {
+      out.push(`${'  '.repeat(depth + 1)}${entry.trim()}${index === entries.length - 1 ? '' : ','}`);
+    });
+    out.push(`${'  '.repeat(depth)}}${line.slice(match.index + match[0].length)}`);
+  }
+  return out;
+}
+
+// The wrapper writes `if aW==0 then` and `local bl=bit32.bxor` with no spaces at
+// all. Reprinting the same tokens with normal spacing makes the lifted code
+// readable; the token sequence is untouched, and a test checks that.
+const TIGHT_BEFORE = new Set([',', ';', ')', ']', '}', '.', ':', '[']);
+const LUA_KEYWORDS = new Set(['and', 'break', 'do', 'else', 'elseif', 'end', 'false', 'for',
+  'function', 'if', 'in', 'local', 'nil', 'not', 'or', 'repeat', 'return', 'then', 'true',
+  'until', 'while', 'continue']);
+const TIGHT_AFTER = new Set(['(', '[', '{', '.', ':']);
+const UNARY_CONTEXT = new Set(['(', '[', '{', ',', ';', '=', '+', '-', '*', '/', '//',
+  '%', '^', '..', '<', '<=', '>', '>=', '==', '~=', 'and', 'or', 'not', 'return',
+  'then', 'else', 'do', 'in', 'until', 'local']);
+
+function tokenize(source) {
+  const tokens = [];
+  (function collect(node) {
+    // A string is one token: its spaces are content, not layout.
+    if (!node.childCount || node.type === 'string' || node.type === 'comment') {
+      tokens.push({ text: node.text, start: node.startIndex, end: node.endIndex });
+      return;
+    }
+    for (let index = 0; index < node.childCount; index += 1) collect(node.child(index));
+  })(getParser().parse(source).rootNode);
+  return tokens;
+}
+
+function respace(source) {
+  const lead = /^[ \t]*/.exec(source)[0];
+  const text = source.trim();
+  if (!text || text.startsWith('--')) return source;
+  const tokenNodes = tokenize(text);
+  if (!tokenNodes.length) return source;
+  // The tokens must cover the text with nothing but whitespace between them;
+  // if they do not, the source is returned exactly as it was.
+  let cursor = 0;
+  for (const token of tokenNodes) {
+    if (token.start < cursor || /\S/.test(text.slice(cursor, token.start))) return source;
+    cursor = token.end;
+  }
+  if (/\S/.test(text.slice(cursor))) return source;
+  const tokens = tokenNodes.map(token => token.text);
+  let out = '';
+  let previous = null;
+  let previousUnary = false;
+  for (const token of tokens) {
+    if (previous === null) {
+      out = token;
+    } else {
+      const callOrIndex = token === '(' && (previous === 'function'
+        || (!LUA_KEYWORDS.has(previous)
+          && (/^[A-Za-z_][A-Za-z0-9_]*$/.test(previous) || /^[)\]}]$/.test(previous) || /^['"]/.test(previous))));
+      const tight = TIGHT_BEFORE.has(token) || callOrIndex || TIGHT_AFTER.has(previous) || previousUnary;
+      out += `${tight ? '' : ' '}${token}`;
+    }
+    previousUnary = (token === '-' || token === '#')
+      && (previous === null || UNARY_CONTEXT.has(previous));
+    previous = token;
+  }
+  return lead + out;
 }
 
 function chainLinks(node) {
@@ -196,6 +435,26 @@ function chainLinks(node) {
   return links;
 }
 
+// A conditional this pass cannot decide is kept as the file writes it — every
+// link, both sides, folded — under one comment that says why. No side is picked.
+function foldConditional(node, env) {
+  const lines = [];
+  for (const link of chainLinks(node)) {
+    if (!link.condition) {
+      lines.push('else');
+    } else {
+      lines.push(`${lines.length ? 'elseif' : 'if'} ${foldExpression(link.condition, env)} then`);
+    }
+    for (const statement of link.block.namedChildren) {
+      const inner = [];
+      walk(statement, env, inner);
+      for (const item of inner) lines.push(item.text);
+    }
+  }
+  lines.push('end');
+  return lines.join('\n');
+}
+
 function walk(node, env, out) {
   if (!node) return;
   if (node.type === 'block') {
@@ -207,9 +466,14 @@ function walk(node, env, out) {
       if (!link.condition) { walk(link.block, env, out); return; }
       const value = evaluate(link.condition, env);
       if (value === null) {
-        // The branch depends on wrapper state that this pass does not model.
-        // One line, stated as unresolved, instead of a guessed statement.
-        out.push({ text: foldStatement(node, env), unresolved: true });
+        // The branch depends on wrapper state that this pass does not model, so
+        // the condition is not answered here. The file's own statement is kept
+        // (with its numbers folded) and labelled; nothing is guessed.
+        const condition = foldExpression(link.condition, env);
+        out.push({
+          text: `-- unresolved: \`${condition}\` is not decidable from this step; both sides are kept as written\n${foldConditional(node, env)}`,
+          unresolved: true,
+        });
         return;
       }
       if (truthy(value)) { walk(link.block, env, out); return; }
@@ -235,7 +499,15 @@ function dispatchLoops(source, root) {
     let node = root.descendantForIndex(match.index);
     while (node && node.type !== 'while_statement') node = node.parent;
     if (!node) continue;
-    loops.push({ index: loops.length, node, signature: match.slice(1).map(Number).join(':') });
+    // `x = J // D` and `h = J % D`, so the word itself is exactly
+    // `J = x * D + h` — the divisor is all a reader needs to get it back.
+    const constants = match.slice(1).map(Number);
+    loops.push({
+      index: loops.length,
+      node,
+      divisor: constants[0],
+      signature: constants.join(':'),
+    });
   }
   return loops;
 }
@@ -288,14 +560,18 @@ function liftDispatchPath(source, steps) {
   let noOp = 0;
   let states = 0;
   const unresolvedSteps = [];
-  for (const step of steps) {
+  for (const [stepIndex, step] of steps.entries()) {
     const { s, x, h } = step;
     // A step is resolved only against the loop that ran it.
     const site = Number.isInteger(step.site) ? step.site : guessSite(step, loops);
     const branches = branchesFor(site);
     const candidates = branches.get(s) || [];
     states = Math.max(states, branches.size);
-    const env = new Map([['s', s], ['x', x], ['h', h]]);
+    // The dispatch word the generator produced is `J = x * D + h` exactly, so
+    // it is restored as a number instead of left as an unknown name: every
+    // expression built from it folds to the value the wrapper really used.
+    const divisor = byIndex.get(site) ? byIndex.get(site).divisor : 256;
+    const env = new Map([['s', s], ['x', x], ['h', h], ['J', x * divisor + h]]);
     const collected = [];
     let fallback = null;
     for (const block of candidates) {
@@ -316,6 +592,7 @@ function liftDispatchPath(source, steps) {
       noOp += 1;
       continue;
     }
+    const fresh = [];
     for (const item of collected) {
       const text = item.text.trim();
       if (!text || text === ';') continue;
@@ -323,8 +600,16 @@ function liftDispatchPath(source, steps) {
       // its caller in a loop; the listing keeps the first occurrence.
       if (seen.has(text)) continue;
       seen.add(text);
+      fresh.push({ item, text });
+    }
+    if (!fresh.length) continue;
+    // Each step is labelled with the triple that selected it and with the word
+    // the generator produced, so a line of lifted code can be checked against
+    // the trace rather than taken on trust.
+    lines.push(`-- step ${stepIndex + 1}: s=${s} x=${x} h=${h} J=${x * divisor + h}`);
+    for (const { item, text } of fresh) {
       if (item.unresolved) unresolved += 1; else resolved += 1;
-      lines.push(text.endsWith(';') || text.startsWith('--') ? text : `${text};`);
+      lines.push(...layOut(formatLua(text)).map(line => respace(line)));
       if (lines.length >= MAX_LISTED_STATEMENTS) break;
     }
     if (lines.length >= MAX_LISTED_STATEMENTS) break;
@@ -340,4 +625,4 @@ function guessSite(step, loops) {
   return found ? found.index : loops[0] ? loops[0].index : 0;
 }
 
-module.exports = { liftDispatchPath, evaluate, foldExpression, dispatchLoops, fetchSignature, DISPATCH_FETCH_SOURCE };
+module.exports = { liftDispatchPath, evaluate, foldExpression, formatLua, respace, dispatchLoops, fetchSignature, DISPATCH_FETCH_SOURCE };

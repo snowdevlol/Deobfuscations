@@ -6,10 +6,11 @@
     "Each step carries its fetch site, so the wrapper's several dispatch loops are never confused even though their state numbers collide.",
     "A fetch written behind an extra gate (`if E then local s = …`) is traced and lifted like any other site.",
     "`.flc --deep` spends 1,000,000 steps instead of 200,000 for a file whose path needs longer to settle.",
-    "A step is reported as a lifted statement, a state that selected no branch, or a branch that depends on unmodelled state — \"nothing ran\" is never confused with \"could not read\"."
+    "A step is reported as a lifted statement, a state that selected no branch, or a branch that depends on unmodelled state — \"nothing ran\" is never confused with \"could not read\".",
+    "Every lifted step is printed one statement per line and labelled with the word it came from, and `J = x * D + h` is restored from the trace so constants built from it fold to real numbers."
   ],
   "fixed": [
-    "An unresolved branch is counted and omitted, never printed as if it had run.",
+    "An unresolved branch keeps both of its sides, folded, under one comment, instead of being printed as if it had run.",
     "The worker replies over IPC before disconnecting, so a finished run is no longer reported as a lost one.",
     "A banner alone can no longer lift the verdict above low confidence."
   ],

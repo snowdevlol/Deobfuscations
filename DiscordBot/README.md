@@ -473,11 +473,27 @@ the branch that produced it:
 
 ```
 -- ==== executed path ====
+-- step 1: s=6 x=769663 h=4 J=197033732
 W[107] = getfenv();
-ad = function(ag,bs,A) … end;      -- the wrapper's own string decoder
+ad = function(ag, bs, A)           -- the wrapper's own string decoder,
+  local aW = #bs;                  -- printed one statement per line
+  if aW == 0 then
+    return '';
+  end
+  …
+end
 W[1] = 102;                        -- (125+256-23)-((125+256-23)//256)*256
 -- ==== end of path ====
 ```
+
+Every step is labelled with the `(s, x, h)` that selected it and with the word
+`J` the generator produced. The fetch is `x = J // D; h = J % D`, so
+`J = x * D + h` is exact — the word is restored from the trace rather than left
+as an unknown name, and constants built from it fold to the numbers that were
+really used. A conditional the trace cannot answer keeps both of its sides under
+one `-- unresolved:` comment; it is never resolved by guessing. The printer adds
+whitespace only: one statement per line, indented blocks, and a test asserts the
+token sequence is unchanged.
 
 Beside the code the file keeps the evidence: engine and confidence, the stop
 reason and step count, the licence gate (`notice`, `id:key`, digest), every
