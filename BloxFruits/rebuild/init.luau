@@ -16,6 +16,11 @@ local Inventory = require(script.inventory)
 local Quests = require(script.quests)
 local Awakenings = require(script.awakenings)
 local Abilities = require(script.abilities)
+local AutoBuy = require(script.autobuy)
+local CursedShip = require(script.cursedship)
+local Humanize = require(script.humanize)
+local Pvp = require(script.pvp)
+local Bosses = require(script.bosses)
 local Ui = require(script.ui)
 
 local App = {}
@@ -46,6 +51,11 @@ function App.new()
 	self.quests = Quests.new(self.state, self.remotes, self.movement, self.combat)
 	self.awakenings = Awakenings.new(self.state, self.remotes, self.movement)
 	self.abilities = Abilities.new(self.state, self.remotes, self.combat, self.movement)
+	self.autobuy = AutoBuy.new(self.state, self.remotes, self.movement, self.inventory)
+	self.cursedShip = CursedShip.new(self.state, self.remotes, self.movement, self.combat)
+	self.humanize = Humanize.new(self.state, self.movement, self.remotes)
+	self.pvp = Pvp.new(self.state, self.remotes, self.combat, self.movement, self.abilities)
+	self.bosses = Bosses.new(self.state, self.remotes, self.movement, self.combat)
 	self.ui = Ui.new(self.state, Config)
 	self.antiafk = nil
 	instance = self
@@ -65,6 +75,11 @@ function App:bindTasks()
 	local quests = self.quests
 	local awakenings = self.awakenings
 	local abilities = self.abilities
+	local autobuy = self.autobuy
+	local cursedShip = self.cursedShip
+	local humanize = self.humanize
+	local pvp = self.pvp
+	local bosses = self.bosses
 
 	scheduler:every("level", 0.2, function()
 		farm:levelLoop()
@@ -107,6 +122,30 @@ function App:bindTasks()
 
 	scheduler:every("secret", 4, function()
 		farm:secretQuestLoop()
+	end)
+
+	scheduler:every("autobuy", 2.5, function()
+		autobuy:loop()
+	end)
+
+	scheduler:every("cursedShip", 1.5, function()
+		cursedShip:loop()
+	end)
+
+	scheduler:every("humanize", 0.5, function()
+		humanize:loop()
+	end)
+
+	scheduler:every("safety", 5, function()
+		humanize:safetyLoop()
+	end)
+
+	scheduler:every("pvp", 0.35, function()
+		pvp:loop()
+	end)
+
+	scheduler:every("bosses", 1.2, function()
+		bosses:loop()
 	end)
 
 	scheduler:every("quests", 1.5, function()
@@ -246,6 +285,10 @@ function App:report()
 		"quest: " .. self.quests:status(),
 		"awakening: " .. self.awakenings:progress(),
 		"skills: " .. self.abilities:remaining(),
+		self.pvp:report(),
+		"bosses: " .. self.bosses:timers(),
+		"haunts: " .. self.cursedShip:status(),
+		"humanize: " .. self.humanize:profile(),
 		self.scheduler:report(),
 	}, "\n")
 end
