@@ -49,6 +49,7 @@ Config.defaults = {
 	AutoSellFish = false,
 	AutoAttack = false,
 	AutoAttackGun = false,
+	AutoHaki = false,
 	AutoSkill = false,
 	FastAttack = false,
 	BringMobs = false,

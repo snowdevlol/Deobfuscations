@@ -407,6 +407,11 @@ function Ui:wireTabs()
 		{ "AutoMasterySwords", "Sword Mastery" },
 		{ "BuyGodhuman", "Buy Godhuman" },
 		{ "BuySanguineArt", "Buy Sanguine Art" },
+		{ "OpenAwakenings", "Open Awakenings" },
+		{ "AutoHaki", "Auto Haki" },
+		{ "AutoAttackGun", "Auto Gun" },
+		{ "AutoSoulReaper", "Soul Reaper" },
+		{ "AutoBoatSail", "Zipline / Boat" },
 	}) do
 		self:toggleRow(extra, entry[1], entry[2])
 	end

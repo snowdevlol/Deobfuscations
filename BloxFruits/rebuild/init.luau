@@ -13,6 +13,9 @@ local Raids = require(script.raids)
 local Events = require(script.events)
 local Shop = require(script.shop)
 local Inventory = require(script.inventory)
+local Quests = require(script.quests)
+local Awakenings = require(script.awakenings)
+local Abilities = require(script.abilities)
 local Ui = require(script.ui)
 
 local App = {}
@@ -40,6 +43,9 @@ function App.new()
 	self.events = Events.new(self.state, self.remotes, self.movement, self.combat)
 	self.shop = Shop.new(self.state, self.remotes, self.movement)
 	self.inventory = Inventory.new(self.state, self.remotes, self.movement, self.combat)
+	self.quests = Quests.new(self.state, self.remotes, self.movement, self.combat)
+	self.awakenings = Awakenings.new(self.state, self.remotes, self.movement)
+	self.abilities = Abilities.new(self.state, self.remotes, self.combat, self.movement)
 	self.ui = Ui.new(self.state, Config)
 	self.antiafk = nil
 	instance = self
@@ -56,6 +62,9 @@ function App:bindTasks()
 	local events = self.events
 	local shop = self.shop
 	local inventory = self.inventory
+	local quests = self.quests
+	local awakenings = self.awakenings
+	local abilities = self.abilities
 
 	scheduler:every("level", 0.2, function()
 		farm:levelLoop()
@@ -98,6 +107,27 @@ function App:bindTasks()
 
 	scheduler:every("secret", 4, function()
 		farm:secretQuestLoop()
+	end)
+
+	scheduler:every("quests", 1.5, function()
+		quests:loop()
+	end)
+
+	scheduler:every("awakenings", 2, function()
+		awakenings:loop()
+	end)
+
+	scheduler:every("abilities", 0.2, function()
+		local target = combat:nearestTarget(200)
+		abilities:rotation(target)
+	end)
+
+	scheduler:every("gun", 0.3, function()
+		abilities:gunLoop()
+	end)
+
+	scheduler:every("haki", 1, function()
+		abilities:hakiLoop()
 	end)
 
 	scheduler:every("fishing", 1.5, function()
@@ -213,6 +243,9 @@ function App:report()
 		self.inventory:report(),
 		self.events:summary(),
 		"raid stage: " .. self.raids:remaining(),
+		"quest: " .. self.quests:status(),
+		"awakening: " .. self.awakenings:progress(),
+		"skills: " .. self.abilities:remaining(),
 		self.scheduler:report(),
 	}, "\n")
 end
