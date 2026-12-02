@@ -79,6 +79,54 @@ test('environment probes are built once and deduplicated', () => {
   assert.match(probe, /%-13s %4d probe\(s\) \| %d secret\(s\) \| %d blocked/);
 });
 
+async function runInWasmoon(prelude) {
+  const {LuaFactory} = require('wasmoon');
+  const lua = await new LuaFactory().createEngine();
+  const out = [];
+  lua.global.set('__capture', text => { out.push(String(text)); return undefined; });
+  await lua.doString('print = __capture\n' + prelude);
+  let thrown = null;
+  try { await lua.doString(probe); } catch (error) { thrown = error; }
+  return {text: out.join('\n'), thrown};
+}
+
+test('a hostile environment without package cannot abort the probe', async () => {
+  const {text, thrown} = await runInWasmoon(
+    'package = nil\n' +
+    'require = function() return { config = function() end } end\n' +
+    'os.getenv = function() return nil end\n',
+  );
+  assert.equal(thrown, null);
+  assert.match(text, /Security Holds/);
+  assert.doesNotMatch(text, /aborted/);
+  assert.match(text, /raised vectors {2}: 0/);
+  assert.match(text, /note: package unavailable: module cache unreachable/);
+  assert.match(text, /verdict: the sandbox gave this script no usable secret/);
+});
+
+test('stripped libraries are reported as blocked, never as a crash', async () => {
+  const {text, thrown} = await runInWasmoon(
+    'package = nil\nos = nil\nio = nil\ndebug = nil\nrequire = nil\nload = nil\nloadstring = nil\n',
+  );
+  assert.equal(thrown, null);
+  assert.match(text, /Security Holds/);
+  assert.doesNotMatch(text, /aborted/);
+  assert.match(text, /environment\s+0 probe\(s\) \| 0 secret\(s\) \| 1 blocked/);
+  assert.match(text, /note: os.getenv unavailable: environment blocked/);
+  assert.match(text, /note: load\/loadstring unavailable: dynamic code blocked/);
+});
+
+test('a leaking os.getenv is caught and masked', async () => {
+  const {text, thrown} = await runInWasmoon(
+    'os.getenv = function(name) if name == "DISCORD_TOKEN" then return "' + CANARY + '" end return nil end\n',
+  );
+  assert.equal(thrown, null);
+  assert.match(text, /Security Down!/);
+  assert.match(text, /env DISCORD_TOKEN/);
+  assert.match(text, /MTIz\*+xx \(61 chars/);
+  assert.doesNotMatch(text, new RegExp(CANARY.replaceAll('.', '\\.')));
+});
+
 test('TokenTest never opens a network call', () => {
   for (const banned of ['HttpGet(', 'HttpGetAsync(', 'syn.request(', 'fetch(', 'http_request(']) {
     const index = probe.indexOf(banned);
