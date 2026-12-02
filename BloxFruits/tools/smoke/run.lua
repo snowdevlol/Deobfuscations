@@ -1,0 +1,83 @@
+local stub = require("./stub")
+local source = require("./bundlesrc")
+Vector3 = stub.Vector3
+CFrame = stub.CFrame
+Color3 = stub.Color3
+UDim = stub.UDim
+UDim2 = stub.UDim2
+source = string.gsub(source, "math%.clamp%(", "clamp(")
+SANDBOX_G = {}
+noopgenv = nil
+source = string.gsub(source, "_G%.", "SANDBOX_G.")
+source = string.gsub(source, "%f[%a]getgenv%f[%A]", "noopgenv")
+game = stub.game
+task = stub.task
+Enum = stub.Enum
+typeof = stub.typeof
+clamp = stub.clamp
+Instance = stub.Instance
+fireproximityprompt = function() end
+fireclickdetector = function() end
+setclipboard = function() end
+Drawing = nil
+local chunk, err = loadstring(source, "bundle")
+if not chunk then
+	print("COMPILE FAIL: " .. tostring(err))
+	error("compile failed")
+end
+local ok, runErr = pcall(chunk)
+print("load: " .. (ok and "OK" or ("FAIL " .. tostring(runErr))))
+local steps = 0
+while #stub.waitQueue > 0 and steps < 200 do
+	steps = steps + 1
+	local entry = table.remove(stub.waitQueue, 1)
+	if coroutine.status(entry.thread) == "suspended" then
+		local resumeOk, resumeErr = coroutine.resume(entry.thread, table.unpack(entry.args, 1, entry.args.n))
+		if not resumeOk then
+			print("tick error: " .. tostring(resumeErr))
+			break
+		end
+		if coroutine.status(entry.thread) == "suspended" then
+			table.insert(stub.waitQueue, entry)
+		end
+	end
+end
+local app = SANDBOX_G.QuantumOnyx
+print("api: " .. (app and "registered" or "missing"))
+if app and app.App then
+	local a = app.App
+	print("wired: farm=" .. tostring(a.farm ~= nil) .. " combat=" .. tostring(a.combat ~= nil) .. " islands=" .. tostring(a.islands ~= nil) .. " ui=" .. tostring(a.ui ~= nil) .. " bosses=" .. tostring(a.bosses ~= nil))
+	local n = 0
+	for _ in pairs(a.scheduler.tasks) do n = n + 1 end
+	print("tasks: " .. n)
+	local reportOk, report = pcall(app.report)
+	print("report: " .. (reportOk and "OK" or "FAIL " .. tostring(report)))
+	if reportOk then print((string.sub(tostring(report), 1, 200))) end
+end
+for key, value in pairs(app.App.state.values) do
+	if type(value) == "boolean" then
+		app.App.state:set(key, true)
+	end
+end
+local more = 0
+while #stub.waitQueue > 0 and more < 600 do
+	more = more + 1
+	local entry = table.remove(stub.waitQueue, 1)
+	if coroutine.status(entry.thread) == "suspended" then
+		local ok2, err2 = coroutine.resume(entry.thread, table.unpack(entry.args, 1, entry.args.n))
+		if not ok2 then
+			print("loop error: " .. tostring(err2))
+			break
+		end
+		if coroutine.status(entry.thread) == "suspended" then
+			table.insert(stub.waitQueue, entry)
+		end
+	end
+end
+print("ticks: " .. steps .. " (+" .. more .. " with everything enabled)")
+local iOk, iErr = pcall(function() return app.App.islands:loop() end)
+print("islands call: " .. (iOk and "OK" or ("FAIL " .. tostring(iErr))))
+local aOk, aErr = pcall(function() return app.App.bosses:loop() end)
+print("bosses call: " .. (aOk and "OK" or ("FAIL " .. tostring(aErr))))
+local ok3, detail = pcall(function() return app.App.scheduler:report() end)
+print(ok3 and detail or ("scheduler report failed: " .. tostring(detail)))

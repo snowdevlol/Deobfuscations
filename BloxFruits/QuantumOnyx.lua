@@ -3585,13 +3585,22 @@ function Islands.new(state, remotes, movement, esp)
 end
 
 function Islands:holders()
-	return {
-		Services.Workspace,
-		Services.Workspace:FindFirstChild("Map"),
-		Services.Workspace:FindFirstChild("Map") and Services.Workspace.Map:FindFirstChild("ActiveIslands"),
-		Services.Workspace:FindFirstChild("ActiveIslands"),
-		Services.Workspace:FindFirstChild("IslandChunks"),
-	}
+	local holders = { Services.Workspace }
+	local map = Services.Workspace:FindFirstChild("Map")
+	if map then
+		table.insert(holders, map)
+		local active = map:FindFirstChild("ActiveIslands")
+		if active then
+			table.insert(holders, active)
+		end
+	end
+	for _, name in ipairs({ "ActiveIslands", "IslandChunks" }) do
+		local folder = Services.Workspace:FindFirstChild(name)
+		if folder then
+			table.insert(holders, folder)
+		end
+	end
+	return holders
 end
 
 function Islands:search(aliases)
@@ -7404,10 +7413,16 @@ function App:bindTasks()
 			self.antiafk:Disconnect()
 		end
 		local virtualUser = Services.VirtualUser
-		self.antiafk = Services.LocalPlayer.Idled:Connect(function()
-			virtualUser:CaptureController()
-			virtualUser:ClickButton2(Vector2.new(0, 0))
-		end)
+		local player = Services.LocalPlayer
+		local idled = player and player.Idled
+		if idled then
+			self.antiafk = idled:Connect(function()
+				pcall(function()
+					virtualUser:CaptureController()
+					virtualUser:ClickButton2(Vector2.new(0, 0))
+				end)
+			end)
+		end
 	end)
 end
 

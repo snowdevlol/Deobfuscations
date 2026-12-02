@@ -270,10 +270,16 @@ function App:bindTasks()
 			self.antiafk:Disconnect()
 		end
 		local virtualUser = Services.VirtualUser
-		self.antiafk = Services.LocalPlayer.Idled:Connect(function()
-			virtualUser:CaptureController()
-			virtualUser:ClickButton2(Vector2.new(0, 0))
-		end)
+		local player = Services.LocalPlayer
+		local idled = player and player.Idled
+		if idled then
+			self.antiafk = idled:Connect(function()
+				pcall(function()
+					virtualUser:CaptureController()
+					virtualUser:ClickButton2(Vector2.new(0, 0))
+				end)
+			end)
+		end
 	end)
 end
 
