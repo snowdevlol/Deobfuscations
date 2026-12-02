@@ -546,6 +546,47 @@ function buildLanguageConfirmationContainer(lang, t, newLanguage) {
   })];
 }
 
+// A mistyped command is a question, not a failure: the card names the typo, the
+// command it resembles, and what each button does. The icons still come from the
+// pack, so the heading matches every other reply.
+function buildSuggestionContainer(suggestion, lang, t, token) {
+  const code = (value) => '`' + String(value || '').replace(/[`\n\r]/g, '').slice(0, 60) + '`';
+  const rows = [new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`dym:${token}:yes`)
+      .setLabel(t('suggest_yes', lang)).setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(`dym:${token}:no`)
+      .setLabel(t('suggest_no', lang)).setStyle(ButtonStyle.Secondary),
+  )];
+  return [card({
+    title: t('suggest_title', lang),
+    tone: 'warn',
+    lead: `**${escapeMarkdown(suggestion.question)}**`,
+    facts: [
+      row(t('suggest_typed', lang), code(suggestion.typed)),
+      row(t('suggest_target', lang), code(suggestion.command) + ' · ' + escapeMarkdown(suggestion.label)),
+      row(t('suggest_command', lang), code(suggestion.corrected.length > 60
+        ? suggestion.corrected.slice(0, 57) + '…' : suggestion.corrected)),
+    ],
+    blocks: [block(t('suggest_block', lang), t('suggest_body', lang, {
+      typed: String(suggestion.typed || '').replace(/[`\n\r]/g, ''),
+      command: suggestion.command,
+    }))],
+    rows,
+  })];
+}
+
+// The answer to that card: one line, one heading, and no buttons left behind.
+function buildSuggestionOutcomeContainer(kind, lang, t, command = '') {
+  const running = kind === 'running';
+  return [card({
+    title: running ? t('suggest_running_title', lang) : t('suggest_cancelled_title', lang),
+    tone: running ? 'busy' : 'done',
+    blocks: [block(t('card_block_detail', lang),
+      running ? t('suggest_running', lang, { command: String(command || '').replace(/[`\n\r]/g, '') })
+        : t('suggest_cancelled', lang))],
+  })];
+}
+
 function buildLanguageInvalidContainer(lang, t) {
   return [card({
     title: t('lang_invalid', lang),
@@ -584,6 +625,8 @@ module.exports = {
   buildStatusContainer,
   buildLanguageConfirmationContainer,
   buildLanguageInvalidContainer,
+  buildSuggestionContainer,
+  buildSuggestionOutcomeContainer,
   // kept so callers that only cut text use the same limit and helper
   bound,
   chunks,

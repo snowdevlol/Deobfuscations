@@ -60,6 +60,8 @@ const {
   buildResultContainer,
   buildEmojiContainer,
   buildErrorContainer,
+  buildSuggestionContainer,
+  buildSuggestionOutcomeContainer,
   buildDetectionContainer,
   buildObfuscatorSelectionContainer,
   buildMethodContainer,
@@ -988,15 +990,16 @@ async function sendResult(channelOrMessage, result, lang, attachment) {
  */
 async function offerSuggestion(message, suggestion) {
   const token = randomBytes(8).toString('hex');
-  const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`dym:${token}:yes`).setLabel('Yes').setStyle(ButtonStyle.Success),
-    new ButtonBuilder().setCustomId(`dym:${token}:no`).setLabel('No').setStyle(ButtonStyle.Secondary));
-  const reply = await safeReply(message, textMessage(
-    `${suggestion.question}\n\`${suggestion.typed}\` is not a command.`, {rows: [row]}));
+  const lang = getUserLanguage(message.author.id);
+  const containers = buildSuggestionContainer(suggestion, lang, t, token);
+  const reply = await safeReply(message, {
+    components: containers.map((container) => container.toJSON()),
+    allowedMentions: { parse: [] },
+  }, suggestion.question);
   const timer = setTimeout(() => pendingSuggestions.delete(token), SUGGESTION_TTL_MS);
   timer.unref?.();
   pendingSuggestions.set(token, {
-    userId: message.author.id, messageId: reply?.id, channelId: message.channelId,
+    userId: message.author.id, messageId: reply?.id, channelId: message.channelId, lang,
     corrected: suggestion.corrected, message, expiresAt: Date.now() + SUGGESTION_TTL_MS, timer,
   });
 }
@@ -1008,14 +1011,20 @@ async function handleSuggestion(interaction) {
   const item = parts.length === 3 ? pendingSuggestions.get(parts[1]) : null;
   if (!item || Date.now() >= item.expiresAt || !['yes', 'no'].includes(parts[2]) ||
       interaction.user?.id !== item.userId || (item.messageId && interaction.message?.id !== item.messageId)) {
-    await interaction.reply(textMessage('This suggestion expired, or it belongs to someone else.', {ephemeral: true}));
+    const expiredLang = getUserLanguage(interaction.user?.id);
+    await interaction.reply(textMessage(t('suggest_expired', expiredLang), {ephemeral: true}));
     return true;
   }
   pendingSuggestions.delete(parts[1]);
   clearTimeout(item.timer);
-  if (parts[2] === 'no') { await interaction.update(textMessage('Cancelled. Nothing was run.')); return true; }
+  const lang = item.lang || getUserLanguage(item.userId);
+  const outcome = (kind, command = '') => {
+    const containers = buildSuggestionOutcomeContainer(kind, lang, t, command);
+    return { components: containers.map((container) => container.toJSON()), allowedMentions: { parse: [] } };
+  };
+  if (parts[2] === 'no') { await interaction.update(outcome('cancelled')); return true; }
   const command = item.corrected.split(/\s+/)[0];
-  await interaction.update(textMessage(`Running \`${command}\`.`));
+  await interaction.update(outcome('running', command));
   const source = item.message;
   const shim = Object.create(Object.getPrototypeOf(source));
   Object.assign(shim, source, {

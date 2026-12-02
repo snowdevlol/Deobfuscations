@@ -46,9 +46,14 @@ test('a mistyped command offers the command it resembles and runs it only after 
   const {message, replies, userId, statusId} = harness('.ggt https://example.org/a.lua');
   await handleMessage(message);
   const shown = text(replies);
+  assert.match(shown, /Did You Mean\?/);
   assert.match(shown, /You mean Get Command\?/);
-  assert.match(shown, /"label":"Yes"/);
+  assert.match(shown, /\*\*You typed\*\* `\.ggt`/);
+  assert.match(shown, /\*\*Closest command\*\* `\.get` · Get/);
+  assert.match(shown, /"label":"Yes, run it"/);
   assert.match(shown, /"label":"No"/);
+  assert.match(shown, /"style":3/);
+  assert.match(shown, /"style":2/);
   const token = /dym:([0-9a-f]{16}):yes/.exec(shown)[1];
 
   const updates = [], followUps = [];
@@ -59,7 +64,8 @@ test('a mistyped command offers the command it resembles and runs it only after 
     reply: async () => {},
   };
   assert.equal(await handleSuggestion(interaction), true);
-  assert.match(text(updates), /Running `\.get`\./);
+  assert.match(text(updates), /Running the corrected command/);
+  assert.match(text(updates), /`\.get` is now running with the arguments you typed/);
   assert.ok(fetched.includes('https://example.org/a.lua'), 'the corrected command ran with the original link');
 });
 
@@ -73,7 +79,8 @@ test('No cancels the suggestion and runs nothing', async () => {
     update: async (payload) => { updates.push(payload); }, followUp: async () => {}, reply: async () => {},
   };
   await handleSuggestion(interaction);
-  assert.match(text(updates), /Cancelled/);
+  assert.match(text(updates), /Suggestion dismissed/);
+  assert.match(text(updates), /Nothing was run/);
 });
 
 test('a suggestion belongs to the person who typed the typo', async () => {

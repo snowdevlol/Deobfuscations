@@ -10,7 +10,8 @@
   ],
   "fixed": [
     "`.lph` and the other commands no longer answer every failure with the generic deobfuscation heading, so a fetch problem no longer reads like an engine problem.",
-    "A reply no longer has to be nothing but a URL; two different links in one request are still refused, now with the count."
+    "A reply no longer has to be nothing but a URL; two different links in one request are still refused, now with the count.",
+    "The `You mean … Command?` prompt is a real card now — heading, the typed command, the closest command, the exact line Yes will run, the explanation, then the two buttons — instead of a bare text line."
   ],
   "removed": [
     "No commands were removed in this release."
