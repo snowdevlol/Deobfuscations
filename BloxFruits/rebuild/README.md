@@ -24,9 +24,12 @@ subsystem, no machine registers.
 | `events.luau` | 182 | Kitsune, Castle Raid, Prehistoric, Factory, Blue Moon, Halloween, Dapper Jack |
 | `shop.luau` | 181 | melee styles, gear, boats, spawn point, price and beli checks |
 | `inventory.luau` | 193 | fruit store/unstore, rarity, roll, stat points, sword mastery |
-| `ui.luau` | 432 | window, 7 tabs, toggle rows, sliders, status page |
+| `quests.luau` | 232 | 12 quest chains (Bartilo, Elite Hunter, Blaze, Soul Reaper, Citizen, Zipline, Alcatraz, Race, Dressrosa, Zou, Cake Prince, Blackbeard) |
+| `awakenings.luau` | 145 | Awakener NPC, 5 fruit pieces, unlockables, challenge difficulty |
+| `abilities.luau` | 176 | skill rotation with cooldowns, Haki, race ability, gun fire |
+| `ui.luau` | 434 | window, 7 tabs, toggle rows, sliders, status page |
 
-Total: **3,368 lines**, all of it compiles (`luau-compile` exit 0).
+Total: **3,950 lines** (20 modules), all of it compiles (`luau-compile` exit 0).
 
 ## How it maps onto the decompiled build
 
@@ -49,6 +52,9 @@ their line numbers and recovered names. The modules above reproduce these:
 | `events.luau` | `HalloweenPumpkin`, `PumpkinPatch`, `DapperJackGateway`, `HalloweenBossPortal` |
 | `shop.luau` | `BuyItem`, fighting style dealers, boat dealer |
 | `inventory.luau` | `CheckInventory`, `StoreFruit`, `SpendPoint`, mastery loop |
+| `quests.luau` | `BartiloQuestProgress`, `ZQuestProgress`, `CitizenQuestProgress`, `DressrosaQuestProgress`, `EliteHunter`, `CakePrinceSpawner`, `BlackbeardReward`, `Zipline Repair`, `UpgradeRace`, `Escape from Alcatraz`, `Rescue Hasan` |
+| `awakenings.luau` | `Awakener`, `GetUnlockables`, `TryUnlockDifficulty`, `UnlockNext`, `TempleClock` |
+| `abilities.luau` | `ShootGun`, `EquipWeapon`, `LeftClickRemote`, `AutoHaki` |
 | `state.luau` | settings persistence, `Webhook` queue, uptime reporter |
 | `scheduler.luau` | loop manager behind `LoadLoops` |
 
