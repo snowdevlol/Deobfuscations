@@ -53,7 +53,7 @@ W[1] = 102;                             -- was (125+256-23)-((125+256-23)//256)*
 | header | engine, confidence and the signals behind it |
 | `-- status` | `complete`, `budget`, `timeout` or `error`, plus whether a body was decoded |
 | `-- stop` | step count, budget, wall clock, loops instrumented, dispatch sites traced |
-| `-- dispatch` | distinct steps after collapsing repeats, state groups, statements resolved/unresolved |
+| `-- dispatch` | distinct steps after collapsing repeats, fetch sites, state groups, statements lifted, steps that selected no branch |
 | `-- gate.*` | the licence gate when there is one: notice text, `id:key`, digest |
 | `-- literal (…)` | every literal the wrapper decoded, in order |
 | `-- ==== executed path ====` | the lifted statements, one per line, each step labelled `s`, `x`, `h`, `J` |
@@ -63,9 +63,11 @@ Rules the code enforces:
 1. **A banner is not proof.** Banner plus vendor URL alone stops at `low`
    confidence; a structural signal (register triples, numeric sweep, decoder
    calls, environment probe) has to agree with it.
-2. **A branch is emitted, not invented.** A branch that depends on wrapper state
-   the trace does not carry keeps the file's own conditional — both sides, folded
-   — under one `-- unresolved:` comment. No condition is answered by guessing.
+2. **A branch is emitted, not invented.** A condition is answered only from
+   evidence: the step's numbers, a probe, or an assignment the pass walked. One
+   that has none of those keeps the file's own conditional — both sides, folded —
+   under one `-- unresolved:` comment. No condition is answered by guessing.
+   For this sample there are no such conditions left.
 3. **A gate is not a body.** A run that stops before a dynamic load or a host
    request is reported as the gate it ran.
 4. **One loop per step.** Several dispatch loops exist in this file and their
@@ -74,11 +76,17 @@ Rules the code enforces:
 5. **Three outcomes, never two.** A step either lifted a statement, selected no
    branch (the generator moved on and nothing ran), or depended on state this
    pass does not model. The last two are counts in the header, not code.
-6. **The dispatch word is arithmetic, not a secret.** The fetch is
+6. **State is read where it is still in scope.** The branch tests ask two things
+   the step's numbers do not carry: whether a memo flag is still `nil`, and what a
+   register holds. Both are read at the fetch, in the same scope as the tests, and
+   travel with the step. Names are collected per site, so no probe can read a
+   name that is not a local there and turn into a fake environment read. A write
+   the pass walks overrides a stale probe with the value it just wrote.
+7. **The dispatch word is arithmetic, not a secret.** The fetch is
    `x = J // D; h = J % D`, so `J = x * D + h` is exact; the word is restored
    from the trace and every number built from it is folded. A listing therefore
    shows the constants the wrapper really used, not `J` as an unknown name.
-7. **Whitespace is the only thing the printer adds.** One statement per line,
+8. **Whitespace is the only thing the printer adds.** One statement per line,
    blocks indented, tokens re-spaced; a test asserts the token sequence is
    unchanged.
 
@@ -112,14 +120,14 @@ Input: `response (19).txt`, 454,643 bytes — one 61-byte banner line and one
 |---|---|
 | family | Fulcrum (polsec.net), confidence **high** |
 | shape | 222 register cells, 273 loops, 4,752 branch tests, 35 `string.char` sites, 4,047 long numeric constants |
-| dispatch | 8 fetch sites traced; 32 distinct steps; 19 state groups |
-| lifted | **40 statements** (four string decoders, the notice, register writes); 16 steps selected no branch; 14 depended on unmodelled state |
+| dispatch | 8 fetch sites traced; 33 distinct steps; 19 state groups |
+| lifted | **82 statements** (four string decoders, the notice, register writes, the tables they are called with); 16 steps selected no branch; 0 depended on unmodelled state |
 | decoded literals | **14**, including the vendor notice, `1877729079e77f27:dced58f1da1e6b93`, `1cda2d6e…78cc25e` |
 | host calls | `game:GetService("Players")` only |
 | dynamic loads / network | none |
 | stop | loop budget at 200,001 steps; no new dispatch state after the first pass |
-| rerun | `--deep` (1,000,000 steps, 45 s) found the same 32 states: the wrapper stops decoding after its first pass |
-| output | 960 lines, 19,517 bytes; the path parses as Luau with no error node |
+| rerun | `--deep` (1,000,000 steps, 45 s) found the same states: the wrapper stops decoding after its first pass |
+| output | 912 lines, 16,670 bytes; the path parses as Luau with no error node |
 | `bodySeen` | **false** |
 
 The reading is that this file is the **licence gate**. It builds its own notice

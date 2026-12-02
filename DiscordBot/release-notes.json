@@ -7,7 +7,8 @@
     "A fetch written behind an extra gate (`if E then local s = …`) is traced and lifted like any other site.",
     "`.flc --deep` spends 1,000,000 steps instead of 200,000 for a file whose path needs longer to settle.",
     "A step is reported as a lifted statement, a state that selected no branch, or a branch that depends on unmodelled state — \"nothing ran\" is never confused with \"could not read\".",
-    "Every lifted step is printed one statement per line and labelled with the word it came from, and `J = x * D + h` is restored from the trace so constants built from it fold to real numbers."
+    "Every lifted step is printed one statement per line and labelled with the word it came from, and `J = x * D + h` is restored from the trace so constants built from it fold to real numbers.",
+    "A branch test that asks whether a memo flag is nil, or what a register holds, is answered from the fetch."
   ],
   "fixed": [
     "An unresolved branch keeps both of its sides, folded, under one comment, instead of being printed as if it had run.",

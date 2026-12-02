@@ -23,6 +23,12 @@
 const Parser = require('tree-sitter');
 const Luau = require('tree-sitter-luau');
 
+// Two sentinels for evidence the trace does carry but that is not a number:
+// `NIL` is a name the trace saw hold nil, `NOT_NIL` a name it saw hold something.
+// Neither is ever printed as a value; they only answer `== nil` and `~= nil`.
+const NIL = Symbol('nil');
+const NOT_NIL = Symbol('not-nil');
+
 const BINARY = new Set(['+', '-', '*', '/', '//', '%', '^', '==', '~=', '<', '<=', '>', '>=', 'and', 'or', '..']);
 const MAX_LISTED_STATEMENTS = 4000;
 
@@ -47,6 +53,16 @@ function fetchSignature(text) {
 }
 
 let parser = null;
+// Parsing a 450 KB payload costs seconds, so the tree is kept for the file it
+// came from: the probe scan and the lift are the same parse, not two.
+let parsed = { source: null, tree: null };
+function parseSource(source) {
+  if (parsed.source === source && parsed.tree) return parsed.tree;
+  const tree = getParser().parse(source);
+  parsed = { source, tree };
+  return tree;
+}
+
 function getParser() {
   if (!parser) {
     parser = new Parser();
@@ -56,7 +72,15 @@ function getParser() {
 }
 
 function truthy(value) {
-  return !(value === false || value === null || value === undefined || value === 0);
+  return !(value === false || value === null || value === undefined || value === 0
+    || value === NIL || value === NOT_NIL);
+}
+
+// `X == nil` / `X ~= nil` where X's nil-ness came from the trace.
+function nilnessOf(value) {
+  if (value === NIL) return true;
+  if (value === NOT_NIL) return false;
+  return undefined;
 }
 
 function operatorOf(node) {
@@ -78,6 +102,12 @@ function evaluate(node, env) {
     }
     case 'identifier':
       return env.has(node.text) ? env.get(node.text) : null;
+    case 'nil':
+      return NIL;
+    // A register the trace probed is keyed by its written form: `W[202]`.
+    case 'bracket_index_expression':
+    case 'index_expression':
+      return env.has(node.text) ? env.get(node.text) : null;
     case 'parenthesized_expression':
       return evaluate(node.namedChildren[0], env);
     case 'unary_expression': {
@@ -95,6 +125,23 @@ function evaluate(node, env) {
       if (op === 'and') return a === null ? null : truthy(a) ? evaluate(right, env) : a;
       if (op === 'or') return a === null ? null : truthy(a) ? a : evaluate(right, env);
       const b = evaluate(right, env);
+      if (op === '==' || op === '~=') {
+        const na = nilnessOf(a);
+        const nb = nilnessOf(b);
+        if (na !== undefined || nb !== undefined) {
+          let answer;
+          if (na !== undefined && nb !== undefined) answer = na === nb;
+          else {
+            // One side is evidence, the other may be a value this pass does not
+            // know. Unknown is never treated as non-nil.
+            const other = na !== undefined ? b : a;
+            if (other === null) return null;
+            answer = (na !== undefined ? na : nb) === true ? false : null;
+          }
+          if (answer === null) return null;
+          return op === '==' ? answer : !answer;
+        }
+      }
       if (a === null || b === null) return null;
       switch (op) {
         case '+': return a + b;
@@ -132,6 +179,8 @@ function evaluate(node, env) {
 function foldExpression(node, env) {
   if (!node) return '';
   const value = evaluate(node, env);
+  if (value === NIL) return 'nil';
+  if (value === NOT_NIL) return node.text;
   if (value !== null) return typeof value === 'string' ? JSON.stringify(value) : String(value);
   switch (node.type) {
     case 'parenthesized_expression':
@@ -165,6 +214,7 @@ function foldExpression(node, env) {
     case 'variable_list':
     case 'arguments':
     case 'function_call':
+    case 'bracket_index_expression':
     case 'index_expression':
       return foldChildren(node, env);
     default:
@@ -417,6 +467,63 @@ function respace(source) {
   return lead + out;
 }
 
+// The branch tests inside a dispatch loop ask two kinds of question about state
+// the step itself does not carry: whether a memo flag is still nil, and what a
+// register holds. Both can be read at the fetch, so the worker records them with
+// each distinct step and this pass answers the question from that record instead
+// of leaving it unresolved.
+//
+// The scan is the single source of truth for the order: the worker and the lift
+// both call this function on the same file, so probe index i is the same name in
+// both. Names are collected per site, because only that site's own names are in
+// scope at its fetch — reading any other name there would look like a global read
+// to the wrapper's environment proxy and pollute the report.
+function dispatchProbes(source, tree) {
+  const root = tree || parseSource(source);
+  const loops = dispatchLoops(source, root.rootNode);
+  // Every conditional in the file, collected by the parser in one pass: walking
+  // the 450 KB of branch bodies node by node from JavaScript costs seconds, this
+  // costs milliseconds.
+  const statements = root.rootNode.descendantsOfType(['if_statement', 'elseif_statement']);
+  return loops.map(loop => {
+    const flags = [];
+    const cells = [];
+    const seenFlag = new Set();
+    const seenCell = new Set();
+    const from = loop.node.startIndex;
+    const to = loop.node.endIndex;
+    for (const node of statements) {
+      if (node.startIndex < from || node.endIndex > to) continue;
+      const condition = node.childForFieldName('condition') || node.namedChildren[0];
+      if (!condition) continue;
+      const text = condition.text;
+      if (text.indexOf('nil') >= 0) {
+        for (const match of text.matchAll(/([A-Za-z_]\w*)\s*(?:==|~=)\s*nil\b/g)) {
+          if (!seenFlag.has(match[1])) { seenFlag.add(match[1]); flags.push(match[1]); }
+        }
+      }
+      if (text.indexOf('W[') >= 0) {
+        for (const match of text.matchAll(/\bW\[(\d+)\]/g)) {
+          const index = Number(match[1]);
+          if (!seenCell.has(index)) { seenCell.add(index); cells.push(index); }
+        }
+      }
+    }
+    return { flags, cells };
+  });
+}
+
+function cellValue(text) {
+  if (text === undefined) return null;
+  if (text === 'n') return NIL;
+  if (text === 't') return NOT_NIL;
+  if (text === 's') return NOT_NIL;
+  if (text === 'b') return true;
+  if (text === 'f') return false;
+  const value = Number(text);
+  return Number.isFinite(value) ? value : NOT_NIL;
+}
+
 function chainLinks(node) {
   const links = [];
   let current = node;
@@ -455,6 +562,25 @@ function foldConditional(node, env) {
   return lines.join('\n');
 }
 
+// A probe is read at the fetch, but a branch may write the same name before it
+// reads it. Every assignment this pass walks therefore updates what it knows:
+// a constant is folded in, anything else becomes "known to be set, value
+// unknown", which stops a stale probe from answering a later test.
+function noteAssignment(node, env) {
+  if (node.type !== 'assignment_statement') return;
+  const variables = node.childForFieldName('variables') || node.namedChildren[0];
+  const values = node.childForFieldName('values') || node.namedChildren[1];
+  if (!variables) return;
+  const targets = variables.namedChildren;
+  const sources = values ? values.namedChildren : [];
+  targets.forEach((target, index) => {
+    const key = target.text;
+    if (!env.has(key)) return;
+    const value = sources[index] ? evaluate(sources[index], env) : null;
+    env.set(key, value === null || value === NIL ? NOT_NIL : value);
+  });
+}
+
 function walk(node, env, out) {
   if (!node) return;
   if (node.type === 'block') {
@@ -484,7 +610,9 @@ function walk(node, env, out) {
     out.push({ text: `-- [${node.type} inside a branch was not entered by this pass]`, unresolved: true });
     return;
   }
-  out.push({ text: foldStatement(node, env), unresolved: false });
+  const text = foldStatement(node, env);
+  noteAssignment(node, env);
+  out.push({ text, unresolved: false });
 }
 
 // Every dispatch loop in the file, in document order — the same order the traced
@@ -520,12 +648,13 @@ function dispatchLoops(source, root) {
  * @returns {{path: string, steps: number, resolved: number, unresolved: number, states: number, loops: number}}
  */
 function liftDispatchPath(source, steps) {
-  const tree = getParser().parse(source);
+  const tree = parseSource(source);
   const loops = dispatchLoops(source, tree.rootNode);
   if (!loops.length) {
     return { path: '', steps: steps.length, resolved: 0, unresolved: steps.length, states: 0, sites: 0 };
   }
   const byIndex = new Map(loops.map(loop => [loop.index, loop]));
+  const probes = dispatchProbes(source, tree);
 
   // `s == N` may be the head of a chain or its fourth elseif, so links are
   // collected by their value rather than by where they sit — per site.
@@ -560,8 +689,17 @@ function liftDispatchPath(source, steps) {
   let noOp = 0;
   let states = 0;
   const unresolvedSteps = [];
+  const probedTriples = new Set();
   for (const [stepIndex, step] of steps.entries()) {
     const { s, x, h } = step;
+    // The tracer stops reading probes once it has covered the path, and a step it
+    // has already seen then arrives without them. Such a step selects the branch
+    // its earlier, probed copy already lifted, so it is a repeat, not a new
+    // question — skipping it adds no statement that was not already listed.
+    const triple = `${step.site}:${s}:${x}:${h}`;
+    const hasProbe = Boolean(step.flags || step.cells);
+    if (!hasProbe && probedTriples.has(triple)) continue;
+    if (hasProbe) probedTriples.add(triple);
     // A step is resolved only against the loop that ran it.
     const site = Number.isInteger(step.site) ? step.site : guessSite(step, loops);
     const branches = branchesFor(site);
@@ -572,6 +710,24 @@ function liftDispatchPath(source, steps) {
     // expression built from it folds to the value the wrapper really used.
     const divisor = byIndex.get(site) ? byIndex.get(site).divisor : 256;
     const env = new Map([['s', s], ['x', x], ['h', h], ['J', x * divisor + h]]);
+    // Probe records travel with the step (they were read at the fetch, in the
+    // same scope as the branch tests), so a memo test or a register read can be
+    // answered instead of guessed. A trace without them keeps the old behaviour.
+    const siteProbes = probes[site] || { flags: [], cells: [] };
+    if (typeof step.flags === 'string' && step.flags.length) {
+      siteProbes.flags.forEach((name, position) => {
+        const bit = step.flags[position];
+        if (bit === '1') env.set(name, NIL);
+        else if (bit === '0') env.set(name, NOT_NIL);
+      });
+    }
+    if (typeof step.cells === 'string' && step.cells.length) {
+      const values = step.cells.split(',');
+      siteProbes.cells.forEach((index, position) => {
+        const value = cellValue(values[position]);
+        if (value !== null) env.set(`W[${index}]`, value);
+      });
+    }
     const collected = [];
     let fallback = null;
     for (const block of candidates) {
@@ -625,4 +781,4 @@ function guessSite(step, loops) {
   return found ? found.index : loops[0] ? loops[0].index : 0;
 }
 
-module.exports = { liftDispatchPath, evaluate, foldExpression, formatLua, respace, dispatchLoops, fetchSignature, DISPATCH_FETCH_SOURCE };
+module.exports = { liftDispatchPath, evaluate, foldExpression, formatLua, respace, dispatchProbes, dispatchLoops, fetchSignature, DISPATCH_FETCH_SOURCE };
