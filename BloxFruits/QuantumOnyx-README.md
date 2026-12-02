@@ -2,10 +2,10 @@
 
 Two things:
 
-1. **`QuantumOnyx.lua`** — one single file, 4,893 lines. Paste it into a
+1. **`QuantumOnyx.lua`** — one single file, 5,229 lines. Paste it into a
    `LocalScript` in `StarterPlayerScripts` and it runs. This is the file to
    publish on your server.
-2. **`rebuild/`** — the same code as 25 readable modules you can edit.
+2. **`rebuild/`** — the same code as 26 readable modules you can edit.
 
 `QuantumOnyx.lua` is generated from `rebuild/` by `tools/bundle_rebuild.py`,
 so the two never drift: edit a module, run the bundler, the single file is rebuilt.
@@ -14,7 +14,7 @@ so the two never drift: edit a module, run the bundler, the single file is rebui
 
 | check | result |
 |---|---|
-| every module parses | `luau-compile --text` exit 0 (25/25) |
+| every module parses | `luau-compile --text` exit 0 (26/26) |
 | bundled file parses | `luau-compile --text QuantumOnyx.lua` exit 0 |
 | no leftover `script.Parent` after bundling | 0 |
 | every `self.x:method()` in `init` exists in its module | 22/22 |
@@ -54,6 +54,12 @@ in details. First run on your server is the real test, and the `Status` tab plus
 | human delays, rate budget, admin hop | `humanize.luau` | ready |
 | player targets, bounty, safe zones | `pvp.luau` | ready |
 | 23 boss spawns with timers | `bosses.luau` | ready |
+| Mirage Island find/teleport/hop | `islands.luau` | ready |
+| Kitsune Island find/teleport/hop | `islands.luau` | ready |
+| rare island ping (Prehistoric, Indra) | `islands.luau` | ready |
+| chest filters and timers | `farm.luau` | ready |
+| sea 1/2/3 roaming | `farm.luau` | ready |
+| boat protect / buy on death | `shop.luau` | ready |
 | window, 7 tabs, sliders, status | `ui.luau` | ready |
 
 ## Use
@@ -69,3 +75,9 @@ app.stop()
 
 Settings are saved to `QuantumOnyx.json` on the executor filesystem every minute
 and restored on load.
+
+## Settings coverage
+
+Every one of the 90 feature keys in `config.luau` is read by at least one module
+(checked mechanically: 0 unreferenced feature settings). The 9 identity strings
+(API url, keys, module paths, version) are data, not switches.

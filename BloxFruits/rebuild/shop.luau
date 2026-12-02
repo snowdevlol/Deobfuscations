@@ -126,7 +126,8 @@ function Shop:loop()
 		return false
 	end
 	for _, entry in ipairs(MELEE) do
-		if self.state:enabled(entry.Setting) and not self.ownedStyles[entry.Name] then
+		local wanted = self.state:enabled(entry.Setting) or self.state:enabled("AutoBuyMelee")
+		if wanted and not self.ownedStyles[entry.Name] then
 			self.lastPurchase = os.clock()
 			if self:buyMelee(entry) then
 				return true
@@ -166,6 +167,23 @@ function Shop:buySpawnPoint()
 		self.state:record("spawn point set")
 	end
 	return ok
+end
+
+function Shop:protectBoat()
+	local character = Services.character()
+	local boat = character and (character:FindFirstChild("Boat") or Services.Workspace:FindFirstChild("Boat"))
+	if not boat then
+		if self.state:enabled("AutoBuyNewBoatWhendies") and Services.alive() then
+			return self:buyBoat()
+		end
+		return false
+	end
+	local origin = Services.originOf(boat)
+	if origin and Services.distanceTo(origin) > 60 then
+		self.movement:teleportToModel(boat)
+		return true
+	end
+	return false
 end
 
 function Shop:available()

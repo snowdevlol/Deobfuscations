@@ -73,6 +73,13 @@ function Inventory:storeFruit(fruitTool)
 	if not fruitTool then
 		return false
 	end
+	local check = self.state:get("FruitCheck")
+	if type(check) == "string" and check ~= "All" then
+		local rarity = self:rarityOf(fruitTool.Name)
+		if string.lower(rarity) ~= string.lower(check) then
+			return false
+		end
+	end
 	local ok = self.remotes:invoke("CommF", "StoreFruit", fruitTool.Name)
 	if ok then
 		self.state:record("stored fruit " .. fruitTool.Name)
@@ -147,7 +154,8 @@ function Inventory:statsLoop()
 	local order = self.state.config.statOrder
 	local target = self.state:get("StatTarget") or order[1]
 	local amount = 1
-	while self:statPoints() > 0 and amount <= 100 do
+	local cap = self.state:get("PointsSlider") or 100
+	while self:statPoints() > 0 and amount <= cap do
 		if not self:spendStat(target, amount) then
 			break
 		end

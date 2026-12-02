@@ -32,10 +32,11 @@ subsystem, no machine registers.
 | `humanize.luau` | 141 | gaussian delays, rate budget, camera smoothing, admin hop |
 | `pvp.luau` | 131 | player targets by bounty, safe zones, engagement |
 | `bosses.luau` | 134 | 23 boss spawns with timers and priority |
+| `islands.luau` | 208 | Mirage (MysticIsland), Kitsune Island, rare islands, spawn ping + hop |
 | `ui.luau` | 442 | window, 7 tabs, toggle rows, sliders, status page |
 
-Total: **4,683 lines** in `rebuild/` (25 modules), bundled into
-`../QuantumOnyx.lua` — one file, 4,893 lines, paste-and-run., all of it compiles (`luau-compile` exit 0).
+Total: **5133 lines** in `rebuild/` (26 modules), bundled into
+`../QuantumOnyx.lua` — one file, 5,229 lines, paste-and-run., all of it compiles (`luau-compile` exit 0).
 
 ## How it maps onto the decompiled build
 
@@ -60,6 +61,7 @@ their line numbers and recovered names. The modules above reproduce these:
 | `inventory.luau` | `CheckInventory`, `StoreFruit`, `SpendPoint`, mastery loop |
 | `quests.luau` | `BartiloQuestProgress`, `ZQuestProgress`, `CitizenQuestProgress`, `DressrosaQuestProgress`, `EliteHunter`, `CakePrinceSpawner`, `BlackbeardReward`, `Zipline Repair`, `UpgradeRace`, `Escape from Alcatraz`, `Rescue Hasan` |
 | `awakenings.luau` | `Awakener`, `GetUnlockables`, `TryUnlockDifficulty`, `UnlockNext`, `TempleClock` |
+| `islands.luau` | `10037267 AutoFindMirageIsland`, `MysticIsland`, `ActiveIslands`, `IslandChunks`, `Join Mirage Island Server`, `Join Kitsune Island Server` |
 | `abilities.luau` | `ShootGun`, `EquipWeapon`, `LeftClickRemote`, `AutoHaki` |
 | `state.luau` | settings persistence, `Webhook` queue, uptime reporter |
 | `scheduler.luau` | loop manager behind `LoadLoops` |

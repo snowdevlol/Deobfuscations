@@ -38,12 +38,27 @@ function Farm:chests()
 	return list
 end
 
+function Farm:chestAllowed(chest)
+	local filters = { self.state:get("ChestFilterType"), self.state:get("ChestType"), self.state:get("Chest") }
+	local name = string.lower(chest.Name)
+	local checked = false
+	for _, filter in ipairs(filters) do
+		if type(filter) == "string" and filter ~= "All" then
+			checked = true
+			if string.find(name, string.lower(filter), 1, true) then
+				return true
+			end
+		end
+	end
+	return not checked
+end
+
 function Farm:nearestChest()
 	local best, bestDistance = nil, math.huge
 	local blacklist = self.state.config.chestBlacklist
 	for _, chest in ipairs(self:chests()) do
 		local origin = Services.originOf(chest)
-		if origin and not (blacklist and blacklist[chest.Name]) then
+		if origin and not (blacklist and blacklist[chest.Name]) and self:chestAllowed(chest) then
 			local distance = Services.distanceTo(origin)
 			if distance < bestDistance then
 				best, bestDistance = chest, distance
@@ -62,15 +77,18 @@ function Farm:collectChest(chest)
 		return false
 	end
 	self.state.flags.chest = true
+	self.chestStarted = self.chestStarted or os.clock()
 	self.movement:tweenTo(origin, 300)
 	local started = os.clock()
-	while os.clock() - started < 3 do
+	local limit = self.state:get("ChestNearTime") or 3
+	while os.clock() - started < limit do
 		if not chest.Parent then
 			break
 		end
 		task.wait(0.1)
 	end
 	self.state.flags.chest = false
+	self.chestStarted = nil
 	if not chest.Parent then
 		self.state:increment("chests")
 		return true
@@ -82,6 +100,20 @@ end
 function Farm:chestLoop()
 	if not self.state:enabled("AutoChest") then
 		return false
+	end
+	if self.chestStarted then
+		local target = self.state:get("ChestTargetTime") or 12
+		if os.clock() - self.chestStarted > target then
+			self.chestStarted = nil
+			if self.state:enabled("AutoHopChest") then
+				local delay = self.state:get("HopDelay") or 6
+				if os.clock() - (self.lastHop or 0) > delay then
+					self.lastHop = os.clock()
+					self.movement:hopServer()
+				end
+			end
+			return true
+		end
 	end
 	local chest, distance = self:nearestChest()
 	if not chest then
@@ -101,6 +133,36 @@ function Farm:chestLoop()
 		self:collectChest(chest)
 	end
 	return true
+end
+
+function Farm:seaIslands()
+	local islands = self.state.config.islands
+	local list = {}
+	if self.state:enabled("Sea1") then
+		for _, name in ipairs(islands.Sea1) do
+			list[#list + 1] = name
+		end
+	end
+	if self.state:enabled("Sea2") then
+		for _, name in ipairs(islands.Sea2) do
+			list[#list + 1] = name
+		end
+	end
+	if self.state:enabled("Sea3") then
+		for _, name in ipairs(islands.Sea3) do
+			list[#list + 1] = name
+		end
+	end
+	return list
+end
+
+function Farm:roamSea()
+	local list = self:seaIslands()
+	if #list == 0 then
+		return false
+	end
+	self.seaIndex = (self.seaIndex or 0) % #list + 1
+	return self.remotes:invoke("CommF", "teleport", list[self.seaIndex]) ~= nil
 end
 
 function Farm:questFolder()
@@ -151,6 +213,9 @@ function Farm:levelLoop()
 	end
 	if not self.questName then
 		self:startLevelQuest()
+	end
+	if self:roamSea() then
+		return true
 	end
 	local npc = Services.Workspace:FindFirstChild("NPCs")
 	if npc then
@@ -204,7 +269,34 @@ function Farm:nearbyFruit(radius)
 	return nil
 end
 
+function Farm:berriesNearby()
+	local folder = Services.Workspace:FindFirstChild("Berries")
+	if not folder then
+		return 0
+	end
+	local count = 0
+	for _, berry in ipairs(folder:GetChildren()) do
+		local origin = Services.originOf(berry) or (berry:IsA("BasePart") and berry.Position)
+		if origin and Services.distanceTo(origin) <= 400 then
+			count = count + 1
+		end
+	end
+	return count
+end
+
+function Farm:firstChest()
+	return self:nearestChest()
+end
+
 function Farm:fruitLoop()
+	if self.state:enabled("HopIfNoBerries") and self:berriesNearby() == 0 then
+		local delay = self.state:get("HopDelay") or 6
+		if os.clock() - (self.lastBerryHop or 0) > delay then
+			self.lastBerryHop = os.clock()
+			self.movement:hopServer()
+		end
+		return true
+	end
 	local fruit = self:nearbyFruit(400)
 	if not fruit then
 		if self.state:enabled("HopIfNoFruit") then
