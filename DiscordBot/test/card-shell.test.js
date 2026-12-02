@@ -19,6 +19,8 @@ const {
   buildErrorContainer,
   buildDetectionContainer,
   buildObfuscatorSelectionContainer,
+  buildMethodContainer,
+  buildDumperContainer,
   buildEmojiContainer,
   buildHelpContainer,
   buildSupportContainer,
@@ -36,6 +38,10 @@ const builders = {
   error: () => buildErrorContainer('engine refused the input', 'en', t)[0],
   detection: () => buildDetectionContainer({ status: 'identified', candidates: [{ family: 'Hercules', confidence: 'medium', evidence: ['banner'] }] }, 'en', t)[0],
   selection: () => buildObfuscatorSelectionContainer({ status: 'unknown', candidates: [] }, 'en', t, 'token')[0],
+  // The two panels the picker leads into: they were the only cards no shell
+  // test walked, so a layout change there went unmeasured.
+  method: () => buildMethodContainer({ lang: 'en', t, token: 'token', engineKey: 'luraph', family: 'Luraph' })[0],
+  dumper: () => buildDumperContainer({ lang: 'en', t, token: 'token', engineKey: 'luraph' })[0],
   emojis: () => buildEmojiContainer({ action: 'list', scope: 'application', emojis: [{ name: 'check' }] }, 'en', t)[0],
   help: () => buildHelpContainer('en', t, 0)[0],
   support: () => buildSupportContainer('en', t)[0],
