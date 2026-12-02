@@ -111,13 +111,21 @@ async function runLuraph(inputPath, outputPath, options = {}) {
   const work = await fs.promises.mkdtemp(path.join(options.tmpDir || os.tmpdir(), 'luraph-'));
   let created = false;
   try {
-    let output = data, mode = 'unchanged';
+    let output = data, mode = 'unchanged', staticReport;
     const formatter = formatterPath(options);
+    // --static reads the wrapper: no archive engine, no formatter, no execution.
+    // It answers on every platform, including ones with no capture backend.
+    if (options.luraphStatic === true) {
+      const {analyseLuraph, renderStaticReport} = require('./luraph-static');
+      staticReport = analyseLuraph(source, {sampleName: options.sourceFilename});
+      output = Buffer.from(renderStaticReport(staticReport), 'utf8');
+      mode = 'static_inspection';
+    }
     const versionMatch = /^\s*--\s*This file was protected using Luraph Obfuscator v(14\.(?:3|7))(?:\s|\[)/i.exec(source.slice(0, 8192));
     const eligible = !!versionMatch && process.platform === 'linux' && fs.existsSync('/usr/bin/prlimit');
     // The capture backend executes untrusted Luau, so it can run only inside
     // the fail-closed sandbox. Any failure retains the existing safe fallback.
-    if (eligible && data.length >= 1024 && (versionMatch[1] === '14.3' || source.includes('LPH'))) {
+    if (eligible && mode === 'unchanged' && data.length >= 1024 && (versionMatch[1] === '14.3' || source.includes('LPH'))) {
       try {
         const backend = versionMatch[1] === '14.7' ? 'tryArchive147' : 'tryArchive143';
         let candidate = await (options[backend] || require('./luraph-archive')[backend])(data, work, options);
@@ -166,7 +174,8 @@ async function runLuraph(inputPath, outputPath, options = {}) {
     const file = await fs.promises.open(outputPath, 'wx', 0o600); created = true;
     try { await file.writeFile(output); } finally { await file.close(); }
     return {outputPath, size:output.length, provider:'local', inspectionOnly:true, reviewWarning:true, luraphMode:mode,
-      luraphVersion:versionMatch ? versionMatch[1] : null};
+      luraphVersion:staticReport ? staticReport.version : versionMatch ? versionMatch[1] : null,
+      ...(staticReport ? {luraphStaticReport:staticReport} : {})};
   } catch (error) {
     if (created) await fs.promises.rm(outputPath, {force:true}).catch(()=>{});
     throw error;

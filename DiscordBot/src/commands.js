@@ -12,7 +12,7 @@ const TOOLS = Object.freeze({
   '.mnv': { key: 'mnv', label: 'MoonVeil v1.4.4 / 1.4.5 (experimental)', outputExtension: '.luau', outputNote: 'MoonVeil 1.x only. Reads the VM program by dumping it under a luau hook; output can be incomplete.' },
   '.mnv2': { key: 'mnv2', label: 'MoonVeil v2.x', outputExtension: '.lua', outputNote: 'MoonVeil 2.x only. Reads the instruction stream and writes the program back out as Lua source, proved by running it.' },
   '.eat': { key: 'eat', label: 'Eatfuscator (experimental)', outputExtension: '.txt', outputNote: 'Static unverified analysis or candidate; not complete source recovery.' },
-  '.lph': { key: 'luraph', label: 'Luraph 14.3 / 14.7 (experimental)', outputExtension: '.luau', outputNote: 'Experimental candidate or partial behavior trace, or formatted/unchanged protected wrapper; results unverified.' },
+  '.lph': { key: 'luraph', label: 'Luraph 14.3 / 14.7 (experimental)', outputExtension: '.luau', outputNote: 'Experimental candidate or partial behavior trace, or formatted/unchanged protected wrapper; results unverified. `--static` returns a static anatomy report only: payload counts, dispatcher and prototype layout, no execution.' },
   '.xh': { key: 'xhider', label: 'XHider (experimental)', outputExtension: '.txt', outputNote: 'Unverified candidate or unchanged input; behavior not guaranteed.' },
   '.exf': { key: 'exfuscator', label: 'ExFuscator (partial)', outputExtension: '.lua', outputNote: 'Experimental partial static ExVM lift; Lua 5.2, not Luau' },
   '.exfenv': { key: 'exfenv', label: 'ExFuscator Env', outputExtension: '.luau', outputNote: 'Executes input in an isolated simulated environment; partial behavioral trace, not original source' },
@@ -112,7 +112,7 @@ function parseCommand(content) {
     };
   }
   if (LABELS[command]) remainder = remainder.replace(LABELS[command], '').trim();
-  let runtime, exploreEvents = false, trace = false, profile, scheduler, explicitLegacy = false, rawGoofy = false, dumpCompat = false, snvClean = false, snvBehavior = false, wynReport = false;
+  let runtime, exploreEvents = false, trace = false, profile, scheduler, explicitLegacy = false, rawGoofy = false, dumpCompat = false, snvClean = false, snvBehavior = false, wynReport = false, luraphStatic = false;
   let eatSeed, eatLayout, eatProfile, eatSeedScan;
   if (command === '.eat') {
     while (remainder.startsWith('--')) {
@@ -168,6 +168,15 @@ function parseCommand(content) {
       remainder = remainder.slice(token[0].length).trim();
     }
   }
+  if (command === '.lph') {
+    // --static reads the wrapper instead of running a capture backend.
+    while (remainder.startsWith('--')) {
+      const token = /^(--[^\s]+)(?:\s+|$)/.exec(remainder);
+      if (!token || luraphStatic || token[1] !== '--static') return { kind: 'invalid', message: 'Invalid or repeated Luraph option. Only --static is accepted.' };
+      luraphStatic = true;
+      remainder = remainder.slice(token[0].length).trim();
+    }
+  }
   if (command === '.wyn') {
     // Default output is recovered data as Lua. --report asks for the annotated
     // prose form instead.
@@ -212,7 +221,7 @@ function parseCommand(content) {
     if ((trace || profile || scheduler || dumpCompat) && explicitLegacy) return {kind: 'invalid', message: 'trace, profile, scheduler, and compat options require the Luau runtime; remove --legacy'};
     if (trace || profile || scheduler || dumpCompat) runtime = 'luau';
   }
-  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(eatProfile ? {eatProfile} : {}), ...(eatSeedScan ? {eatSeedScan} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(exfEnv ? {exfEnv:true} : {}), ...(exfEnvCompat ? {exfEnvCompat:true} : {}), ...(dumpCompat ? {dumpCompat:true} : {}), ...(snvClean ? {snvClean:true} : {}), ...(snvBehavior ? {snvBehavior:true} : {}), ...(wynReport ? {wynReport:true} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
+  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(luraphStatic ? {luraphStatic:true} : {}), ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(eatProfile ? {eatProfile} : {}), ...(eatSeedScan ? {eatSeedScan} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(exfEnv ? {exfEnv:true} : {}), ...(exfEnvCompat ? {exfEnvCompat:true} : {}), ...(dumpCompat ? {dumpCompat:true} : {}), ...(snvClean ? {snvClean:true} : {}), ...(snvBehavior ? {snvBehavior:true} : {}), ...(wynReport ? {wynReport:true} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
 }
 
 function extractHttpsUrls(text) {
