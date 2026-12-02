@@ -145,6 +145,7 @@ local function countLatched()
 	return n
 end
 
+check("boot completed without errors", api.boot ~= nil and api.boot.ok == true, api.boot and tostring(api.boot.error) or "no boot record")
 check("script boots disarmed", app:armed() == false, tostring(app:armed()))
 check("no action toggle is latched at boot", countLatched() == 0, "on=" .. tostring(countLatched()))
 local levelTask = app.scheduler.tasks.level
@@ -287,6 +288,15 @@ __mock = { tabs = {}, menus = 0, toggles = 0, buttons = 0, sliders = 0, dropdown
 
 check("builtin library used without HttpGet", app.ui.librarySource == "builtin", tostring(app.ui.librarySource))
 check("builtin gui is tracked and visible", #app.ui.library.guis == 1 and app.ui.library.guis[1].Enabled ~= false, tostring(#app.ui.library.guis))
+state:set("ScriptArmed", false)
+state:set("AutoFarmLevel", true)
+check("an enabled toggle arms the script on its own", app:armed() == true, tostring(app:armed()))
+state:set("AutoFarmLevel", false)
+local diagOk, diag = pcall(function()
+	return app:diagnose()
+end)
+check("diagnose returns a full report", diagOk and type(diag) == "string" and string.find(diag, "armed:", 1, true) ~= nil and string.find(diag, "enemies:", 1, true) ~= nil and string.find(diag, "tasks:", 1, true) ~= nil and string.find(diag, "attack remote:", 1, true) ~= nil, diagOk and string.sub(tostring(diag), 1, 60) or tostring(diag))
+
 state:set("ScriptArmed", false)
 state:set("AutoFarmLevel", false)
 local fakeSection = {}

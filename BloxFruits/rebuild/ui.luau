@@ -185,6 +185,17 @@ function Ui:build()
 	local settingsTab = self.window:addTab("Console")
 	local consoleSection = settingsTab:addSection()
 	local consoleMenu = consoleSection:addMenu("Control")
+	consoleMenu:addButton("Run Diagnostics", function()
+		local report = self.app:diagnose()
+		if self.diagnostics then
+			self.diagnostics:RefreshDesc(report)
+		end
+		self.state:record("diagnostics requested")
+		print(report)
+		if setclipboard then
+			pcall(setclipboard, report)
+		end
+	end)
 	consoleMenu:addButton("Save Settings", function()
 		self.state:save()
 		Services.notify("settings saved")
@@ -202,6 +213,10 @@ function Ui:build()
 		self.app:stop()
 	end)
 	self.log = consoleMenu:addLabel("Log", "ready")
+	self.diagnostics = consoleMenu:addLabel("Diagnostics", "collecting")
+	pcall(function()
+		self.diagnostics:RefreshDesc(self.app:diagnose())
+	end)
 	self.extraTabs.Console = settingsTab
 
 	self.library:show()
