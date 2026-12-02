@@ -250,8 +250,15 @@ function buildObfuscatorSelectionContainer(report, lang, t, token, recommendedTo
   const conflict = report?.status === 'conflict' ? `\n${t('detect_conflict', lang)}` : '';
 
   // A 24-button grid is unreadable without headings, and a disabled button is a
-  // poor heading, so each group is a small label above its rows. The card is
-  // closed with the same divider and brand line as every other card.
+  // poor heading, so the group names are one small label above the grid. They
+  // used to be three: Discord counts every nested component against a hard cap
+  // of 40 per message, and three labels put this card over it, so the send was
+  // rejected outright and the user saw "could not display engine selection".
+  // The names stay in group order, matching the order of the buttons below.
+  const groupTitles = ENGINE_GROUPS
+    .filter((group) => group.keys.some((key) => ENGINE_LABELS.has(key)))
+    .map((group) => group.title)
+    .join(' \u00b7 ');
   const container = new ContainerBuilder().addTextDisplayComponents(
     new TextDisplayBuilder().setContent(bound([
       heading(t('detect_select_title', lang), 'pick'),
@@ -266,10 +273,10 @@ function buildObfuscatorSelectionContainer(report, lang, t, token, recommendedTo
     new ButtonBuilder().setCustomId(`deobf-select:${token}:auto`).setLabel(t('detect_select_auto', lang))
       .setStyle(ButtonStyle.Primary).setDisabled(!recommendedTool)
   ));
+  if (groupTitles) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(small(groupTitles)));
   for (const group of ENGINE_GROUPS) {
     const known = group.keys.filter((key) => ENGINE_LABELS.has(key));
     if (!known.length) continue;
-    container.addTextDisplayComponents(new TextDisplayBuilder().setContent(small(group.title)));
     for (let index = 0; index < known.length; index += 5) {
       container.addActionRowComponents(new ActionRowBuilder().addComponents(
         ...known.slice(index, index + 5).map((key) => new ButtonBuilder()

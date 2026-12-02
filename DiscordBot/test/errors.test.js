@@ -200,3 +200,53 @@ test('an empty or non-text body is explained, not escalated', () => {
   assert.match(userError(Object.assign(new Error('The downloaded file is empty.'), { code: 'GET_EMPTY' })), /empty body/);
   assert.match(userError(Object.assign(new Error('x'), { code: 'GET_NOT_TEXT' })), /did not return Lua text/);
 });
+
+// The picker used to fail with one message for every cause: "check the bot's
+// channel permissions". When the payload itself was rejected the permissions
+// were fine, so the reason now decides what the user is told.
+test('a selection that does not fit is not blamed on channel permissions', () => {
+  const delivery = Object.assign(new Error('selection delivery failed'), {
+    code: 'SELECTION_DELIVERY_FAILED', reason: 'delivery',
+  });
+  const oversized = Object.assign(new Error('selection delivery failed'), {
+    code: 'SELECTION_DELIVERY_FAILED', reason: 'payload',
+  });
+  assert.match(userError(delivery), /permissions/);
+  const message = userError(oversized);
+  assert.doesNotMatch(message, /permissions/);
+  assert.match(message, /did not fit/);
+});
+
+// Every Components V2 message goes through the same guard, so the limits are
+// enforced once: a big card loses decoration, a hopeless one never reaches the
+// API where the 400 carries no reason.
+test('the V2 guard trims what it can and refuses what it cannot', () => {
+  const { withComponentsV2Flag } = require('../src/index');
+  const row = (count) => ({
+    type: 1,
+    components: Array.from({ length: count }, (_, index) => ({ type: 2, label: 'b', custom_id: `c${index}` })),
+  });
+  const big = {
+    components: [{
+      type: 17,
+      components: [
+        { type: 10, content: '## Card' },
+        { type: 10, content: '-# label' },
+        ...Array.from({ length: 6 }, () => row(5)),
+        { type: 14, divider: true },
+        { type: 10, content: '-# brand' },
+      ],
+    }],
+  };
+  const fitted = withComponentsV2Flag(big);
+  assert.ok(fitted.flags & 32768, 'the Components V2 flag is set');
+  assert.equal(fitted.components[0].components.some(component => component.content === '-# label'), false, 'the label went');
+
+  const hopeless = {
+    components: [{
+      type: 17,
+      components: [{ type: 10, content: '## Card' }, ...Array.from({ length: 8 }, () => row(5)), { type: 10, content: '-# brand' }],
+    }],
+  };
+  assert.throws(() => withComponentsV2Flag(hopeless), error => error.code === 'COMPONENTS_TOO_LARGE');
+});

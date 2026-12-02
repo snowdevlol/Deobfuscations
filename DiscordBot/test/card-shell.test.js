@@ -28,7 +28,7 @@ const {
   buildStatusContainer,
 } = require('../src/components');
 const { buildCaseCard } = require('../src/case-card');
-const { setCardBrand, cardBrand } = require('../src/card');
+const { setCardBrand, cardBrand, V2_LIMITS, measureV2, fitV2 } = require('../src/card');
 
 const builders = {
   processing: () => buildProcessingContainer('Clyde V2', 'script.lua', 'en', t)[0],
@@ -111,4 +111,61 @@ test('the brand line is the bot name once it is known', () => {
   const json = builders.ping().toJSON();
   assert.equal(displays(json).at(-1).content, '-# Lunaris');
   setCardBrand(before === 'Deobfuscations' ? null : before);
+});
+
+// Discord counts every nested component against 40 per message and every text
+// display against 4000 characters, and answers anything over either with a bare
+// "Invalid Form Body" 400. That is how an oversized picker turned into "could
+// not display engine selection buttons": the card was 41 components. Every card
+// is measured here, so a builder that grows past the budget fails in the suite
+// instead of at send time.
+test('every card fits in the Components V2 budget', () => {
+  for (const [name, build] of Object.entries(builders)) {
+    const json = build().toJSON();
+    const measured = measureV2([json]);
+    assert.ok(measured.nodes <= V2_LIMITS.components, `${name}: ${measured.nodes} components`);
+    assert.ok(measured.text <= V2_LIMITS.text, `${name}: ${measured.text} characters`);
+  }
+});
+
+// The picker is the card closest to the cap, with one button per engine, so its
+// headroom is asserted on its own: a new engine must not push it over silently.
+test('the engine picker keeps a component of headroom for a new engine', () => {
+  for (const recommended of [null, 'hercules']) {
+    const json = buildObfuscatorSelectionContainer({ status: 'unknown', candidates: [] }, 'en', t, 'token', recommended)[0].toJSON();
+    const measured = measureV2([json]);
+    assert.ok(measured.nodes < V2_LIMITS.components, `${measured.nodes} components with ${recommended || 'no'} suggestion`);
+  }
+});
+
+test('fitV2 takes a decorative label, then a divider, and only then gives up', () => {
+  const card = (rows, width) => ({
+    type: 17,
+    components: [
+      { type: 10, content: '## Card' },
+      { type: 10, content: '-# group label' },
+      ...Array.from({ length: rows }, () => ({
+        type: 1,
+        components: Array.from({ length: width }, () => ({ type: 2, label: 'b', custom_id: 'c' })),
+      })),
+      { type: 14, divider: true },
+      { type: 10, content: '-# brand' },
+    ],
+  });
+
+  // Five rows of five buttons plus the shell is 35 components: inside the cap,
+  // so nothing is taken away.
+  const kept = fitV2([card(5, 5)]);
+  assert.deepEqual(kept.trimmed, []);
+  assert.equal(kept.measured.nodes, 35);
+
+  // One more row is 41, one over. The label goes, because it is the only part a
+  // reader can do without, and the card lands on exactly 40.
+  const fitted = fitV2([card(6, 5)]);
+  assert.deepEqual(fitted.trimmed, ['label']);
+  assert.equal(fitted.measured.nodes, V2_LIMITS.components);
+
+  // Buttons and rows are never removed: a payload that is still too big after
+  // the decoration is gone is refused rather than sent half-working.
+  assert.equal(fitV2([{ type: 17, components: [card(8, 5)] }]), null);
 });

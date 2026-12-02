@@ -601,6 +601,7 @@ const translations = {
 
     // --- Misc ---
     selection_delivery_failed: 'Could not display engine selection buttons. Check the bot’s channel permissions and try again.',
+    selection_too_large: 'The engine selection did not fit in one Discord message, so nothing was sent. Please report this; the picker has to be trimmed.',
     setup_busy: 'Server setup is in progress. Please try again after it finishes.',
     job_active: 'You already have a request running or queued.',
     job_queued: 'Your request is queued; processing will start when a worker is free.',
