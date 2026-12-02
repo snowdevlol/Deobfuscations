@@ -2,11 +2,12 @@
 
 Two things:
 
-1. **`QuantumOnyx.lua`** — one single file, 9,351 lines. Paste it into a
+1. **`QuantumOnyx.lua`** — one single file, 9,378 lines. Paste it into a
    `LocalScript` in `StarterPlayerScripts` and it runs. This is the file to
    publish on your server.
 2. **`rebuild/`** — the same code as 33 readable modules you can edit.
-3. **`original/`** — the readable modules you recovered: `Data.lua`, `UI_Tabs.lua`, `Funcs.lua`, `helper.lua`, `bypass.lua`, `HookMeta.lua`. Libraries and the Luraph build are not vendored.
+3. **`TABS.md`** — every tab, section and control (toggle / dropdown / slider / textbox / button / label) with its settings key.
+4. **`original/`** — the readable modules you recovered: `Data.lua`, `UI_Tabs.lua`, `Funcs.lua`, `helper.lua`, `bypass.lua`, `HookMeta.lua`. Libraries and the Luraph build are not vendored.
 
 `QuantumOnyx.lua` is generated from `rebuild/` by `tools/bundle_rebuild.py`,
 so the two never drift: edit a module, run the bundler, the single file is rebuilt.
@@ -21,8 +22,8 @@ so the two never drift: edit a module, run the bundler, the single file is rebui
 | no leftover `script.Parent` after bundling | 0 |
 | every `self.x:method()` in `init` exists in its module | 23/23 |
 | every key the original `UI_Tabs.lua` uses exists in config | **265 / 265** |
-| features with a real handler | **142**, 0 pending |
-| smoke test: load + ticks + all toggles on | load OK, 0 task errors, 0 handler failures, 142/142 features |
+| features with a real handler | **143**, 0 pending |
+| smoke test: load + ticks + all toggles on | load OK, 0 task errors, 0 handler failures, 143/143 features |
 | behaviour scenarios | **21 / 21 passing** |
 
 ## Not verified here
@@ -110,14 +111,14 @@ luau BloxFruits/tools/smoke/run.lua        # load + run every path in a stub
 | UI actions with no implementation | **0** (72 referenced, 74 available) |
 | Module fields referenced by the UI but missing | **0** |
 | modules / lines | 33 / 8,6xx |
-| feature handlers | 142 (89 closures + 53 data-driven targets) |
+| feature handlers | 143 (90 closures + 53 data-driven targets) |
 
 Smoke test output:
 
 ```
 load: OK
 actions called: 74 | failures: 0
-features: 142 implemented, none pending
+features: 143 implemented, none pending
 handler failures: no handler failures
 task totals: 95 runs, 0 errors
 ```

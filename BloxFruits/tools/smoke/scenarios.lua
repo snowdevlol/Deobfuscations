@@ -193,6 +193,25 @@ check("level farm starts a quest", claimed and questStarted ~= nil, tostring(que
 check("humanize profile", type(app.humanize:profile()) == "string", app.humanize:profile())
 check("features report has no pending", string.find(app.features:report(), "none pending", 1, true) ~= nil, app.features:report())
 
+local TAB_NAMES = { "Home", "Sub", "SeaEvents", "Player", "Dragon", "Raid", "Trial", "Travel", "Shop", "Misc", "Web" }
+local emptyTabs, sectionTotal = 0, 0
+for _, tabName in ipairs(TAB_NAMES) do
+	local tab = app.ui.tabs[tabName]
+	local sections = 0
+	if tab and tab.sections then
+		sections = #tab.sections
+	end
+	sectionTotal = sectionTotal + sections
+	if sections == 0 then
+		emptyTabs = emptyTabs + 1
+	end
+end
+check(
+	"every tab is populated",
+	app.ui.tabsBuilt == true and emptyTabs == 0,
+	"sections=" .. sectionTotal .. " empty=" .. emptyTabs
+)
+
 local uiError = nil
 local toggleOk, toggleValue = false, nil
 local builtOk, buildMsg = pcall(function()

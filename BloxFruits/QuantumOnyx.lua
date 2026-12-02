@@ -4001,6 +4001,9 @@ local SELF_HANDLERS = {
 		self.app.remotes:invoke("CommF", "HakiColors", "Open")
 		self:record("haki colours opened")
 	end,
+	FruitCheck = function(self)
+		self:checkFruitSpawns()
+	end,
 	AutoPurpleBelt = function(self)
 		self.app.remotes:invoke("CommF", "BuyItem", "Purple Belt")
 	end,
@@ -4107,6 +4110,30 @@ function Features.new(app)
 	self.unhandled = {}
 	self.runs = 0
 	return self
+end
+
+function Features:checkFruitSpawns()
+	local folder = Services.Workspace:FindFirstChild("Fruits") or Services.Workspace:FindFirstChild("_Fruits")
+	if not folder then
+		return false
+	end
+	local current = {}
+	local fresh = {}
+	for _, child in ipairs(folder:GetChildren()) do
+		local position = child.Position
+		local key = child.Name .. "@" .. tostring(math.floor(position and position.X or 0))
+		current[key] = true
+		if not (self.seenFruits and self.seenFruits[key]) then
+			fresh[#fresh + 1] = child.Name
+		end
+	end
+	self.seenFruits = current
+	if #fresh == 0 then
+		return false
+	end
+	Services.notify("fruit spawned: " .. table.concat(fresh, ", "))
+	self:record("fruit spawned: " .. table.concat(fresh, ", "))
+	return true
 end
 
 function Features:buyRandomMaterial()
@@ -4951,13 +4978,6 @@ end
 function Inventory:storeFruit(fruitTool)
 	if not fruitTool then
 		return false
-	end
-	local check = self.state:get("FruitCheck")
-	if type(check) == "string" and check ~= "All" then
-		local rarity = tostring(self:rarityOf(fruitTool.Name))
-		if string.lower(rarity) ~= string.lower(tostring(check)) then
-			return false
-		end
 	end
 	local ok = self.remotes:invoke("CommF", "StoreFruit", fruitTool.Name)
 	if ok then
@@ -8057,6 +8077,8 @@ Ui.__index = Ui
 
 local TAB_ORDER = { "Home", "Sub", "SeaEvents", "Player", "Dragon", "Raid", "Trial", "Travel", "Shop", "Misc", "Web" }
 
+local TAB_ALIASES = { Sevent = "SeaEvents" }
+
 local ACTION_NAMES = {
 	"AutoStats",
 	"BribeLeviathan",
@@ -8168,6 +8190,9 @@ function Ui:build()
 	for _, name in ipairs(TAB_ORDER) do
 		self.tabs[name] = self.window:addTab(name)
 	end
+	for alias, target in pairs(TAB_ALIASES) do
+		self.tabs[alias] = self.tabs[target]
+	end
 
 	local actions = self:bindActions()
 	local funcs = FuncsModule.Init({
@@ -8186,7 +8211,9 @@ function Ui:build()
 	self.ctx = ctx
 
 	local ok, err = pcall(UITabs.BuildAll, self.tabs, ctx)
+	self.tabsBuilt = ok
 	if not ok then
+		self.state:record("UI tabs failed: " .. tostring(err))
 		Services.notify("UI tabs failed: " .. tostring(err))
 	end
 
