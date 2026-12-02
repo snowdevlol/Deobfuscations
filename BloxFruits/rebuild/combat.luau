@@ -106,27 +106,31 @@ function Combat:net()
 		return self.netTable
 	end
 	self.netTable = false
-	local modules = Services.ReplicatedStorage and Services.ReplicatedStorage:FindFirstChild("Modules")
-	local net = modules and modules:FindFirstChild("Net")
-	if net then
-		local ok, value = pcall(function()
-			if net:IsA("ModuleScript") then
-				return require(net)
-			end
-			return net
-		end)
-		if ok and type(value) == "table" then
-			self.netTable = value
-		end
+	local net = Services.netModule()
+	if type(net) == "table" then
+		self.netTable = net
 	end
 	return self.netTable
+end
+
+function Combat:pickRemote(net, keys)
+	if type(net) ~= "table" then
+		return nil
+	end
+	for _, key in ipairs(keys) do
+		local candidate = net[key]
+		if Services.isRemote(candidate) then
+			return candidate
+		end
+	end
+	return nil
 end
 
 function Combat:registerRemotes()
 	local net = self:net()
 	if net then
-		self.attackRemote = net._RegisterAttack or net.RegisterAttack
-		self.hitRemote = net._RegisterHit or net.RegisterHit
+		self.attackRemote = self:pickRemote(net, { "_RegisterAttack", "RegisterAttack", "RE/RegisterAttack", "RegisterAttack_", "attack" })
+		self.hitRemote = self:pickRemote(net, { "_RegisterHit", "RegisterHit", "RE/RegisterHit", "RegisterHit_", "hit" })
 	end
 	if not self.attackRemote then
 		self.attackRemote = self.remotes:resolve("RegisterAttack")

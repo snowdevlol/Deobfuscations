@@ -82,7 +82,11 @@ function Movement:dashTo(position, speed)
 		return true
 	end
 	direction = direction.Unit
-	humanoid:ChangeState(Enum.HumanoidStateType.Physics)
+	if type(humanoid.ChangeState) == "function" then
+		pcall(function()
+			humanoid:ChangeState(Enum.HumanoidStateType.Physics)
+		end)
+	end
 	local started = os.clock()
 	while Services.distanceTo(position) > 4 and os.clock() - started < 0.8 do
 		if not Services.alive() then
@@ -91,8 +95,12 @@ function Movement:dashTo(position, speed)
 		root.AssemblyLinearVelocity = direction * (speed or 320)
 		task.wait(0.05)
 	end
-	root.AssemblyLinearVelocity = Vector3.zero
-	humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+	root.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+	if type(humanoid.ChangeState) == "function" then
+		pcall(function()
+			humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end)
+	end
 	return true
 end
 

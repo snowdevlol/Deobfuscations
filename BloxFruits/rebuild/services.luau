@@ -165,6 +165,34 @@ function Services.fromReplicated(path)
 	return nil
 end
 
+function Services.netModule()
+	local modules = ReplicatedStorage and ReplicatedStorage:FindFirstChild("Modules")
+	local net = modules and modules:FindFirstChild("Net")
+	if not net then
+		return nil, nil
+	end
+	if net:IsA("ModuleScript") then
+		local ok, value = pcall(function()
+			return require(net)
+		end)
+		if ok and type(value) == "table" then
+			return value, net
+		end
+		return nil, net
+	end
+	return net, net
+end
+
+function Services.isRemote(instance)
+	if not instance then
+		return false
+	end
+	local ok, answer = pcall(function()
+		return instance:IsA("RemoteEvent") or instance:IsA("RemoteFunction") or instance:IsA("UnreliableRemoteEvent") or instance:IsA("BindableEvent") or instance:IsA("BindableFunction")
+	end)
+	return ok and answer
+end
+
 function Services.enemies()
 	local folder = Workspace:FindFirstChild("Enemies")
 	local list = {}

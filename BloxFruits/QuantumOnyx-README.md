@@ -2,7 +2,7 @@
 
 Two things:
 
-1. **`QuantumOnyx.lua`** — one single file, 10,179 lines. Paste it into a
+1. **`QuantumOnyx.lua`** — one single file, 10,332 lines. Paste it into a
    `LocalScript` in `StarterPlayerScripts` and it runs. This is the file to
    publish on your server.
 2. **`rebuild/`** — the same code as 34 readable modules you can edit.
@@ -43,6 +43,10 @@ never ran:
 If the library creates no gui, a small always-on badge appears with the version,
 library source, armed state and two buttons (`Show UI`, `Diagnose`).
 
+`_G.QuantumOnyx.test("attack")` / `test("move")` / `test("farm")` runs one step of
+that action and prints what happened (target, distance, remote handles, tool,
+activate result, movement before/after), so a dead feature points at the exact step.
+
 `Console → Run Diagnostics` prints (and copies) a full health report: library
 source, armed state, character/humanoid/root, backpack tools, enemies, whether
 `Remotes` and `Modules/Net` exist, which remotes resolve, attack/hit remotes,
@@ -71,7 +75,7 @@ so the two never drift: edit a module, run the bundler, the single file is rebui
 | every key the original `UI_Tabs.lua` uses exists in config | **265 / 265** |
 | features with a real handler | **143**, 0 pending |
 | smoke test: load + ticks + all toggles on | load OK, 0 task errors, 0 handler failures, 143/143 features |
-| behaviour scenarios | **49 / 49 passing** |
+| behaviour scenarios | **51 / 51 passing** |
 
 ## Not verified here
 
