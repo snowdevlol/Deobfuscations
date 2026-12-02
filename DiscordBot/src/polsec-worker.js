@@ -17,40 +17,62 @@ const MAX_TEXT = 32 * 1024;
 // One source of truth for the fetch shape, shared with the lift: a wrapper may
 // write it behind an extra gate, and the two passes must agree on what a dispatch
 // site is.
-const { DISPATCH_FETCH_SOURCE, dispatchProbes, parseFetch } = require('./polsec-lift');
-const DISPATCH_FETCH = new RegExp(DISPATCH_FETCH_SOURCE, 'g');
+const { DISPATCH_FETCH_SOURCE, RANGE_FETCH_SOURCE, RANGE_SITE_BASE, dispatchProbes,
+  parseFetch, parseRangeFetch } = require('./polsec-lift');
+
+// The trace call for one fetch: the site index, the step's numbers, the five
+// numbers that identify the loop, and the probe record read at the fetch. A loop
+// with no state sends -1, because its branch is a range, not a number.
+function traceCall(site, parsed, probe) {
+  const { x, h } = parsed.names;
+  const state = parsed.names.state || '-1';
+  const record = probe || { flags: [], cells: [] };
+  const hasProbe = record.flags.length || record.cells.length;
+  const guard = hasProbe ? `local __pw${site}=__flc_want(${site},${state},${x},${h});` : '';
+  const readFlags = record.flags.length
+    ? `(__pw${site} and __flc_flags(${record.flags.join(',')}) or '')` : "''";
+  const readCells = record.cells.length
+    ? `(__pw${site} and __flc_cells(${record.cells.map(index => `W[${index}]`).join(',')}) or '')` : "''";
+  return `${guard}__flc_trace(${site},${state},${x},${h},${parsed.wire.join(',')},${readFlags},${readCells});`;
+}
 
 function traceDispatch(source, probes) {
-  let sites = 0;
   // Per site, the memo flags and registers its own branch tests ask about. The
   // parent scans the file and sends the result, so the child parses nothing.
   const siteProbes = Array.isArray(probes) ? probes : dispatchProbes(source);
-  const traced = source.replace(DISPATCH_FETCH, (match, ...rest) => {
-    // `replace` hands the capture groups without the whole match, and `parseFetch`
-    // reads them 1-based, so the match is put back in front.
-    const groups = [match, ...rest.slice(0, 13)];
+  const edits = [];
+  const taken = new Set();
+  let sites = 0;
+  let ranges = 0;
+  const state = new RegExp(DISPATCH_FETCH_SOURCE, 'g');
+  let match;
+  while ((match = state.exec(source))) {
+    // `exec` hands back the capture groups alone, and `parseFetch` reads them
+    // 1-based, so the match is put back in front.
+    const groups = [match[0], ...match.slice(1, 14)];
     const parsed = parseFetch(groups);
-    if (!parsed) return match;
-    const { word, x, h, state } = parsed.names;
-    const wire = parsed.wire.join(',');
-    // The site index travels with the step: a wrapper repeats the same fetch in
-    // several generated functions, so the constants alone do not identify which
-    // copy ran.
-    const site = sites;
+    if (!parsed) continue;
+    taken.add(match.index);
+    edits.push({ at: match.index + match[0].length, text: traceCall(sites, parsed, siteProbes[sites]) });
     sites += 1;
-    const probe = siteProbes[site] || { flags: [], cells: [] };
-    const hasProbe = probe.flags.length || probe.cells.length;
-    // The probes are only read while the trace is short: `__flc_want` is asked
-    // once per fetch, and the two readers are not evaluated when it says no, so a
-    // wrapper that spins for 200,000 steps pays for the path, not for the probes.
-    const guard = hasProbe ? `local __pw${site}=__flc_want(${site},${state},${x},${h});` : '';
-    const readFlags = probe.flags.length
-      ? `(__pw${site} and __flc_flags(${probe.flags.join(',')}) or '')` : "''";
-    const readCells = probe.cells.length
-      ? `(__pw${site} and __flc_cells(${probe.cells.map(index => `W[${index}]`).join(',')}) or '')` : "''";
-    return `${match}${guard}__flc_trace(${site},${state},${x},${h},${wire},${readFlags},${readCells});`;
-  });
-  return { source: sites ? traced : source, sites };
+  }
+  const range = new RegExp(RANGE_FETCH_SOURCE, 'g');
+  while ((match = range.exec(source))) {
+    // A state fetch already owns this text: the range pattern only sees the part
+    // before its state line, which is the same split.
+    if (taken.has(match.index)) continue;
+    const parsed = parseRangeFetch(match.slice(0, 9));
+    if (!parsed) continue;
+    const site = RANGE_SITE_BASE + ranges;
+    edits.push({ at: match.index + match[0].length, text: traceCall(site, parsed, siteProbes[site]) });
+    ranges += 1;
+  }
+  if (!edits.length) return { source, sites: 0 };
+  // Applied back to front so an earlier offset stays valid.
+  edits.sort((left, right) => right.at - left.at);
+  let traced = source;
+  for (const edit of edits) traced = traced.slice(0, edit.at) + edit.text + traced.slice(edit.at);
+  return { source: traced, sites: sites + ranges };
 }
 const SEND_INTERVAL_MS = 120;
 

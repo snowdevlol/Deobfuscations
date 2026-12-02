@@ -520,7 +520,11 @@ two are counts, never invented statements.
 clock to 45 seconds for a file whose path needs longer to settle. `.flc --all`
 appends the wrapper's whole dispatch table to the same file: every state block of
 every fetch site, written as the file writes it, with the conditions inside left
-as code — the executed path is what ran, the table is what else is there.
+as code — the executed path is what ran, the table is what else is there. A loop
+that dispatches on a range of the split halves instead of a state number is a
+site in the same way: its steps are resolved by descending the fork with the
+step's own numbers, and `--all` lists its leaves with the conditions leading to
+each one.
 
 ## One input, wherever the user put it
 
