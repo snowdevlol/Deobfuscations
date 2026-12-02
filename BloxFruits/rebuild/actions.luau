@@ -123,7 +123,7 @@ function Actions:GetPlayerList()
 end
 
 function Actions:GetFruitStock()
-	local stock = self.app.remotes:invoke("CommF", "GetFruitStock")
+	local stock = self.app.remotes:invoke("CommF", "GetFruits")
 	if type(stock) == "table" then
 		local names = {}
 		for _, entry in ipairs(stock) do
@@ -147,9 +147,9 @@ function Actions:AutoStats()
 end
 
 function Actions:BribeLeviathan()
-	local ok = self.app.remotes:invoke("CommF", "Leviathan", "Bribe")
-	self:record("leviathan bribe")
-	return ok ~= nil
+	local fired = Services.promptAll("Leviathan")
+	self:record("leviathan prompt x" .. tostring(fired))
+	return fired > 0
 end
 
 function Actions:TeleportJobID(jobId)
@@ -400,9 +400,9 @@ function Actions:CraftScroll()
 end
 
 function Actions:FuseTrinket()
-	self.app.remotes:invoke("CommF", "Trinket", "Fuse")
-	self:record("trinket fused")
-	return true
+	local fired = Services.promptAll("Trinket")
+	self:record("trinket merge prompt x" .. tostring(fired))
+	return fired > 0
 end
 
 function Actions:FuseTrinkets()
@@ -410,15 +410,15 @@ function Actions:FuseTrinkets()
 end
 
 function Actions:RefineTrinket()
-	self.app.remotes:invoke("CommF", "Trinket", "Refine")
-	self:record("trinket refined")
-	return true
+	local fired = Services.promptAll("Trinket")
+	self:record("trinket refine prompt x" .. tostring(fired))
+	return fired > 0
 end
 
 function Actions:ChangeDracoRace()
-	self.app.remotes:invoke("CommF", "ChangeRace", "Draco")
-	self:record("draco race change requested")
-	return true
+	local ok = self.app.remotes:invoke("CommF", "UpgradeRace")
+	self:record("draco race upgrade requested")
+	return ok ~= nil
 end
 
 function Actions:GetPlayerHunterQuest()
@@ -439,12 +439,8 @@ function Actions:OpenAwakenings()
 end
 
 function Actions:RedeemAllCodes()
-	local codes = { "Sub2Flame", "Sub2Daigrock", "Sub2Fer999", "Enyu_is_Pro", "Magicbus", "THECLOWN" }
-	for _, code in ipairs(codes) do
-		self.app.remotes:invoke("CommF", "RedeemCode", code)
-	end
-	self:record("codes redeemed")
-	return true
+	self:record("codes are redeemed in the Roblox code window, no remote exists")
+	return false
 end
 
 function Actions:OpenDevConsole()

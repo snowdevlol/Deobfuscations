@@ -193,6 +193,36 @@ function Services.isRemote(instance)
 	return ok and answer
 end
 
+function Services.promptAll(name)
+	if type(fireproximityprompt) ~= "function" then
+		return 0
+	end
+	local model = Workspace:FindFirstChild(name, true)
+	if not model then
+		return 0
+	end
+	local fired = 0
+	local ok, descendants = pcall(function()
+		return model:GetDescendants()
+	end)
+	if not ok or not descendants then
+		return 0
+	end
+	for _, item in ipairs(descendants) do
+		local isPrompt = false
+		pcall(function()
+			isPrompt = item:IsA("ProximityPrompt")
+		end)
+		if isPrompt then
+			local firedOk = pcall(fireproximityprompt, item)
+			if firedOk then
+				fired = fired + 1
+			end
+		end
+	end
+	return fired
+end
+
 function Services.enemies()
 	local folder = Workspace:FindFirstChild("Enemies")
 	local list = {}

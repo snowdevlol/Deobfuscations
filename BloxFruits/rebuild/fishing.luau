@@ -138,7 +138,7 @@ function Fishing:cast()
 		end
 	end
 	if not activated then
-		self.remotes:fire("CommF", "Fishing", "Cast")
+		self.remotes:invoke("CommF", "Catch")
 	end
 	self.state:record("cast the fishing rod")
 	self.casting = false

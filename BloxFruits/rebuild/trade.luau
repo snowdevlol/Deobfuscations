@@ -41,9 +41,8 @@ function Trade:invite(player)
 	if not player or player == Services.LocalPlayer then
 		return false
 	end
-	self.remotes:invoke("CommF", "Trade", "Invite", player.Name)
-	self.state:record("trade invite sent to " .. player.Name)
-	return true
+	self.state:record("trade needs the in-game trade window, no remote exists")
+	return false
 end
 
 function Trade:findPartner(name)
@@ -131,7 +130,7 @@ function Trade:run(partnerName, items)
 		return false
 	end
 	self.partner = partner
-	self.remotes:invoke("CommF", "Trade", "Invite", partner.Name)
+	self.state:record("trade needs the in-game trade window, no remote exists")
 	if not self:waitForGui(8) then
 		self.sending = false
 		return false
