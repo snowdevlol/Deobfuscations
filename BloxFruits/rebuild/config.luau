@@ -72,6 +72,7 @@ Config.defaults = {
 	HopWhenAdmin = false,
 	LogToWebhook = false,
 	FastAttackDelay = 0.12,
+	UseVirtualClicks = false,
 	SkillDelay = 0.35,
 	HopDelay = 6,
 	ChestTargetTime = 12,

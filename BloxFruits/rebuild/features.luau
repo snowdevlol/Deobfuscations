@@ -820,6 +820,7 @@ end
 
 local HANDLED_ELSEWHERE = {
 	ScriptArmed = true,
+	UseVirtualClicks = true,
 	AutoAttack = true, AutoAttackGun = true, AutoFarmLevel = true, AutoChest = true,
 	AutoFarmBoss = true, AutoSkill = true, AutoHaki = true, AutoStats = true,
 	AutoMasterySwords = true, AutoFarmPirateRaid = true, AutoFactoryRaid = true,

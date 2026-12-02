@@ -1327,17 +1327,81 @@ function Combat:equippedTool()
 	return character and character:FindFirstChildOfClass("Tool")
 end
 
+function Combat:net()
+	if self.netTable ~= nil then
+		return self.netTable
+	end
+	self.netTable = false
+	local modules = Services.ReplicatedStorage and Services.ReplicatedStorage:FindFirstChild("Modules")
+	local net = modules and modules:FindFirstChild("Net")
+	if net then
+		local ok, value = pcall(function()
+			if net:IsA("ModuleScript") then
+				return require(net)
+			end
+			return net
+		end)
+		if ok and type(value) == "table" then
+			self.netTable = value
+		end
+	end
+	return self.netTable
+end
+
+function Combat:registerRemotes()
+	local net = self:net()
+	if net then
+		self.attackRemote = net._RegisterAttack or net.RegisterAttack
+		self.hitRemote = net._RegisterHit or net.RegisterHit
+	end
+	if not self.attackRemote then
+		self.attackRemote = self.remotes:resolve("RegisterAttack")
+	end
+	if not self.hitRemote then
+		self.hitRemote = self.remotes:resolve("RegisterHit")
+	end
+	return self.attackRemote, self.hitRemote
+end
+
+function Combat:registerAttack()
+	local attackRemote = self:registerRemotes()
+	if attackRemote then
+		pcall(function()
+			attackRemote:FireServer(0)
+		end)
+		return true
+	end
+	return self.remotes:registerAttack()
+end
+
+function Combat:registerHit(part)
+	local _, hitRemote = self:registerRemotes()
+	if hitRemote and part then
+		local ok = pcall(function()
+			hitRemote:FireServer(part, { nil, part })
+		end)
+		pcall(function()
+			hitRemote:FireServer(part)
+		end)
+		return ok
+	end
+	return self.remotes:registerHit(part)
+end
+
 function Combat:activate(tool, key)
 	if not tool then
 		return false
 	end
-	local virtualUser = Services.VirtualUser
-	if self.state:enabled("FastAttack") then
-		local remote = self.remotes:resolve("RegisterAttack")
-		if remote then
-			self.remotes:fire("RegisterAttack", tool.Name)
-		end
+	local activated = false
+	if type(tool.Activate) == "function" then
+		activated = pcall(function()
+			tool:Activate()
+		end)
 	end
+	if self.state:get("UseVirtualClicks") ~= true then
+		return activated
+	end
+	local virtualUser = Services.VirtualUser
 	return pcall(function()
 		virtualUser:CaptureController()
 		virtualUser:ClickButton1(Vector2.new(0, 0))
@@ -1356,10 +1420,12 @@ function Combat:attackOnce(target)
 	self.lastAttack = now
 	local tool = self:equippedTool() or self:equipBestMelee()
 	self:activate(tool, Enum.KeyCode.E)
-	self.remotes:registerAttack()
-	self.state:increment("attacks")
+	self:registerAttack()
 	if target then
 		self.target = target
+		local part = Services.rootOf(target)
+		self:registerHit(part)
+		self.state:increment("attacks")
 		local origin = Services.originOf(target)
 		if origin then
 			self.movement:faceToward(origin)
@@ -1543,6 +1609,7 @@ Config.defaults = {
 	HopWhenAdmin = false,
 	LogToWebhook = false,
 	FastAttackDelay = 0.12,
+	UseVirtualClicks = false,
 	SkillDelay = 0.35,
 	HopDelay = 6,
 	ChestTargetTime = 12,
@@ -4301,6 +4368,7 @@ end
 
 local HANDLED_ELSEWHERE = {
 	ScriptArmed = true,
+	UseVirtualClicks = true,
 	AutoAttack = true, AutoAttackGun = true, AutoFarmLevel = true, AutoChest = true,
 	AutoFarmBoss = true, AutoSkill = true, AutoHaki = true, AutoStats = true,
 	AutoMasterySwords = true, AutoFarmPirateRaid = true, AutoFactoryRaid = true,
@@ -4657,6 +4725,9 @@ function FuncsModule.Init(Context)
 		return Section:addToggle(Label, Default, function(Value)
 			if Options.global then Settings[Key] = Value end
 			Settings[Key] = Value
+			if Value and Key ~= "ScriptArmed" then
+				Settings.ScriptArmed = true
+			end
 			if Value then
 				if Module.Functions and Module.Functions[Key] and Module.Functions[Key].Start then
 					Module.Functions[Key].Start()
@@ -7409,11 +7480,16 @@ function Remotes:unlockDifficulty(mode, difficulty)
 end
 
 function Remotes:registerAttack()
-	return self:fire("RegisterAttack")
+	return self:fire("RegisterAttack", 0)
 end
 
 function Remotes:registerHit(target)
-	return self:fire("RegisterHit", target)
+	if not target then
+		return false
+	end
+	local first = self:fire("RegisterHit", target, { nil, target })
+	local second = self:fire("RegisterHit", target)
+	return first or second
 end
 
 function Remotes:craft(recipe)
@@ -7717,11 +7793,26 @@ function Services.fragments()
 end
 
 function Services.fromReplicated(path)
-	local node = ReplicatedStorage
-	for segment in string.gmatch(path, "[^/]+") do
-		node = node and node:FindFirstChild(segment)
+	local roots = { ReplicatedStorage }
+	local remotes = ReplicatedStorage and ReplicatedStorage:FindFirstChild("Remotes")
+	if remotes then
+		table.insert(roots, remotes)
 	end
-	return node
+	local modules = ReplicatedStorage and ReplicatedStorage:FindFirstChild("Modules")
+	local net = modules and modules:FindFirstChild("Net")
+	if net then
+		table.insert(roots, net)
+	end
+	for _, root in ipairs(roots) do
+		local node = root
+		for segment in string.gmatch(path, "[^/]+") do
+			node = node and node:FindFirstChild(segment)
+		end
+		if node then
+			return node
+		end
+	end
+	return nil
 end
 
 function Services.enemies()

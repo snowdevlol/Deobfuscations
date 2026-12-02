@@ -177,11 +177,16 @@ function Remotes:unlockDifficulty(mode, difficulty)
 end
 
 function Remotes:registerAttack()
-	return self:fire("RegisterAttack")
+	return self:fire("RegisterAttack", 0)
 end
 
 function Remotes:registerHit(target)
-	return self:fire("RegisterHit", target)
+	if not target then
+		return false
+	end
+	local first = self:fire("RegisterHit", target, { nil, target })
+	local second = self:fire("RegisterHit", target)
+	return first or second
 end
 
 function Remotes:craft(recipe)

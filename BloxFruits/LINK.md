@@ -15,7 +15,7 @@ falls back to the built-in shim and keeps working.
 | `rebuild/init.luau` | exports the adapter as `_G.QuantumOnyx.Library` and `_G.QuantumOnyx.librarySource()` |
 | `rebuild/config.luau` | two new identity keys: `UseExternalLibrary`, `LibraryUrl` |
 | `rebuild/library.luau` | untouched — still the fallback renderer |
-| `QuantumOnyx.lua` | regenerated from the modules (single file, 34 modules, 9,858 lines) |
+| `QuantumOnyx.lua` | regenerated from the modules (single file, 34 modules, 9,949 lines) |
 
 ## How the link works
 
@@ -88,13 +88,35 @@ On top of that, the adapter keeps handles to every `ScreenGui` the library creat
 
 The built-in fallback uses the same calls, so they work whichever library is active.
 
+## Fast attack — the original remote flow
+
+The author confirmed the `VirtualUser` button sequence is **not** part of fast
+attack. `combat.luau` now mirrors the deobfuscated original:
+
+```lua
+Modules.Net._RegisterAttack:FireServer(0)
+Modules.Net._RegisterHit:FireServer(targetPart, { nil, targetPart })
+Modules.Net._RegisterHit:FireServer(targetPart)
+tool:Activate()
+```
+
+`Net` is `ReplicatedStorage.Modules.Net` (required when it is a `ModuleScript`);
+when it is missing, the adapter falls back to `Remotes/RE/RegisterAttack` and
+`Remotes/RE/RegisterHit`. `VirtualUser:CaptureController()` + `ClickButton1` +
+`Button1Down/Up` now only run when the `UseVirtualClicks` setting is `true`.
+
+`Services.fromReplicated` searches `ReplicatedStorage`, then `ReplicatedStorage.Remotes`,
+then `ReplicatedStorage.Modules.Net`, so `RE/…`, `RF/…` and `CommF_` names resolve
+where they actually live.
+
 ## Master switch — nothing runs until you arm it
 
 Booting straight into farm/attack/teleport loops was both unsafe and a source of
 the black screen (a hop or teleport at load time). The script is now disarmed by
 default:
 
-* `ScriptArmed` ships `false`; `Home → Master Switch → Arm All Functions` turns it on.
+* `ScriptArmed` ships `false`; enabling any action toggle arms it automatically, and
+  `Home → Master Switch → Arm All Functions` is the explicit switch.
 * `State:resetActions()` clears every latched toggle on launch (numbers, dropdowns
   and text fields are restored; toggles never are), so a restart never resumes work.
 * Scheduler gating: `Scheduler:setGuard()` skips every action task while disarmed
@@ -122,10 +144,10 @@ without network access.
 | check | result |
 |---|---|
 | `luau-compile --text` on every module | 34/34 exit 0 |
-| bundle rebuild | 0 leftover `script.Parent`, 9,858 lines |
+| bundle rebuild | 0 leftover `script.Parent`, 9,949 lines |
 | `audit.py` | 0 missing setting keys, 0 unwired data tables, 0 unimplemented actions, 0 missing module fields |
 | smoke `run.lua` | load OK, 143/143 features, 95 runs, 0 errors, 0 handler failures |
-| smoke `scenarios.lua` | **43 passed, 0 failed** |
+| smoke `scenarios.lua` | **45 passed, 0 failed** |
 | external-library scenarios | source compiles, `CreateWindow` validated, `Intro = false` forwarded, tabs + icons + toggles + sliders + dropdowns + buttons reach the library, gui collected and enabled, show/hide/toggle, `unstick`, `destroy` forwarded |
 | fallback scenario | no `HttpGet` in the sandbox → `librarySource == "builtin"` |
 

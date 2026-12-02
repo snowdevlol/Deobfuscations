@@ -17,6 +17,9 @@ function FuncsModule.Init(Context)
 		return Section:addToggle(Label, Default, function(Value)
 			if Options.global then Settings[Key] = Value end
 			Settings[Key] = Value
+			if Value and Key ~= "ScriptArmed" then
+				Settings.ScriptArmed = true
+			end
 			if Value then
 				if Module.Functions and Module.Functions[Key] and Module.Functions[Key].Start then
 					Module.Functions[Key].Start()
