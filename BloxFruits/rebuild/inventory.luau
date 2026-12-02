@@ -40,7 +40,12 @@ end
 function Inventory:fruitsInBackpack()
 	local list = {}
 	for _, tool in ipairs(self:tools()) do
-		if string.find(tool.Name, "Fruit", 1, true) or tool:GetAttribute("Fruit") then
+		local flagged = false
+		if type(tool.GetAttribute) == "function" then
+			local ok, value = pcall(tool.GetAttribute, tool, "Fruit")
+			flagged = ok and value ~= nil and value ~= false
+		end
+		if string.find(tostring(tool.Name), "Fruit", 1, true) or flagged then
 			list[#list + 1] = tool
 		end
 	end

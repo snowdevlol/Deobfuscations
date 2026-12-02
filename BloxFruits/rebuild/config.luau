@@ -13,6 +13,7 @@ Config.identity = {
 }
 
 Config.defaults = {
+	ScriptArmed = false,
 	AutoFarmLevel = false,
 	AutoFarmBoss = false,
 	AutoKillAllBosses = false,

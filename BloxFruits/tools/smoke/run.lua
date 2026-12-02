@@ -55,10 +55,20 @@ if app and app.App then
 	print("report: " .. (reportOk and "OK" or "FAIL " .. tostring(report)))
 	if reportOk then print((string.sub(tostring(report), 1, 200))) end
 end
+local unarmedRuns = 0
+for _, task in pairs(app.App.scheduler.tasks) do
+	unarmedRuns = unarmedRuns + task.runs
+end
+print("unarmed runs before arming: " .. unarmedRuns .. " | armed: " .. tostring(app.App:armed()))
 for key, value in pairs(app.App.state.values) do
 	if type(value) == "boolean" then
 		app.App.state:set(key, true)
 	end
+end
+for _, entry in pairs(app.App.scheduler.tasks) do
+	task.spawn(function()
+		app.App.scheduler:runTask(entry)
+	end)
 end
 local more = 0
 while #stub.waitQueue > 0 and more < 600 do

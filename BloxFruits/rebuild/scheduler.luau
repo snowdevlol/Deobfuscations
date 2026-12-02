@@ -18,7 +18,12 @@ function Scheduler:log(message)
 	end
 end
 
-function Scheduler:every(name, interval, callback)
+function Scheduler:setGuard(predicate)
+	self.isArmed = predicate
+	return self
+end
+
+function Scheduler:every(name, interval, callback, always)
 	self.tasks[name] = {
 		name = name,
 		interval = interval,
@@ -28,6 +33,7 @@ function Scheduler:every(name, interval, callback)
 		errors = 0,
 		enabled = true,
 		running = false,
+		always = always == true,
 	}
 	return self.tasks[name]
 end
@@ -51,6 +57,10 @@ function Scheduler:resume(name)
 end
 
 function Scheduler:runTask(entry)
+	if not entry.always and self.isArmed and not self.isArmed() then
+		entry.skipped = (entry.skipped or 0) + 1
+		return false
+	end
 	entry.running = true
 	local ok, message = pcall(entry.callback)
 	entry.running = false

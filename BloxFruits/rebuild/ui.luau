@@ -161,6 +161,17 @@ function Ui:build()
 		Services.notify("UI tabs failed: " .. tostring(err))
 	end
 
+	local masterSection = self.tabs.Home:addSection()
+	local masterMenu = masterSection:addMenu("Master Switch")
+	self.armedLabel = masterMenu:addLabel("Armed", "off")
+	masterMenu:addToggle("Arm All Functions", false, function(value)
+		self.state:set("ScriptArmed", value)
+		self.state:record("master switch: " .. (value and "armed" or "disarmed"))
+		if self.armedLabel then
+			self.armedLabel:RefreshDesc(value and "on" or "off")
+		end
+	end, false)
+
 	local statusTab = self.window:addTab("Status")
 	local section = statusTab:addSection()
 	local menu = section:addMenu("Runtime")
@@ -213,7 +224,28 @@ function Ui:bindVisibilityKey()
 	return ok
 end
 
+function Ui:guard()
+	if not self.library or self.userHidden then
+		return false
+	end
+	local shown = false
+	for _, gui in ipairs(self.library.guis or {}) do
+		local disabled = false
+		pcall(function()
+			disabled = gui.Enabled == false
+		end)
+		if disabled then
+			pcall(function()
+				gui.Enabled = true
+			end)
+			shown = true
+		end
+	end
+	return shown
+end
+
 function Ui:show()
+	self.userHidden = false
 	if self.library then
 		return self.library:show()
 	end
@@ -221,6 +253,7 @@ function Ui:show()
 end
 
 function Ui:hide()
+	self.userHidden = true
 	if self.library then
 		return self.library:hide()
 	end
@@ -228,10 +261,10 @@ function Ui:hide()
 end
 
 function Ui:toggleUI()
-	if self.library then
-		return self.library:toggle()
+	if self.userHidden then
+		return self:show()
 	end
-	return false
+	return self:hide()
 end
 
 function Ui:unstick()
