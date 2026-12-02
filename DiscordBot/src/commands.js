@@ -37,6 +37,7 @@ const TOOLS = Object.freeze({
   '.clyd': { key: 'clyde', label: 'Clyde V2', outputExtension: '.lua', outputNote: 'Static Clyde V2 output; input is not executed' },
   '.snv': { key: 'dump', label: 'SnowVeil Dumper', outputExtension: '.luau', outputNote: 'SnowVeil dump: wrapper anatomy, decoded payload slices and one bounded sandbox observation; not recovered source' },
   '.dump': { key: 'dump', label: 'Arena Env', outputExtension: '.luau', outputNote: 'Executes input in a simulated Roblox environment; output is a partial behavioral trace, not original source' },
+  '.flc': { key: 'flc', label: 'Polsec / Fulcrum (dynamic recovery)', outputExtension: '.lua', outputNote: 'Runs the input in a simulated Luau state with a loop budget and returns what the protection decoded — literals, environment reads, loads, host calls, and the gate it stopped at. Not recovered source' },
   '.obs': { key: 'obscura', label: 'Obscura VM (static)', outputExtension: '.lua', outputNote: 'Static Obscura shape analysis: the family, the recovered strings and constants, and the bootstrap or loader fields. Nothing is decrypted, executed or lifted back into source' },
   '.obsc': { key: 'obscura', label: 'Obscura VM (static)', outputExtension: '.lua', outputNote: 'Static Obscura shape analysis: the family, the recovered strings and constants, and the bootstrap or loader fields. Nothing is decrypted, executed or lifted back into source' },
   '.rbx': { key: 'rbxlol', label: 'rbx.lol', outputExtension: '.lua', outputNote: 'Local analysis, semantic naming, formatting and syntax checks; critical data-flow defects are rejected' },
@@ -100,7 +101,7 @@ function parseCommand(content) {
     return { kind: 'decor', action: text.replace(/^\.decor\s*/i, '').trim() };
   }
   if (/^\.emojis(?:\s|$)/i.test(text)) return { kind: 'emojis', argument: text.replace(/^\.emojis\s*/i, '') };
-  const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof|\.azt|\.phs|\.mnv2|\.mnv|\.eat|\.lph|\.xh|\.exfenv|\.exf|\.lus|\.77|\.25ms|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.obs|\.obsc|\.dump|\.snv|\.rbx|\.wyn|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
+  const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof|\.azt|\.phs|\.mnv2|\.mnv|\.eat|\.lph|\.xh|\.exfenv|\.exf|\.lus|\.77|\.25ms|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.obs|\.obsc|\.dump|\.snv|\.rbx|\.wyn|\.flc|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();

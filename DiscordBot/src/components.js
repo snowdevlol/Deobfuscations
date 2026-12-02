@@ -199,11 +199,12 @@ const ENGINES = [
   ['obscura', 'Obscura VM'], ['ironveil', 'IronVeil'], ['luraph', 'Luraph (experimental)'], ['25ms', '25ms (experimental)'],
   ['moonsecv2', 'MoonSec V2'], ['moonsec', 'MoonSec V3'], ['wearedevs', 'WeAreDevs'], ['luaobfuscator', 'LuaObfuscator'],
   ['f77', '77Fuscator'], ['snowveil', 'SnowVeil'], ['mnv', 'MoonVeil v1.4.5'], ['mnv2', 'MoonVeil v2.x'], ['wynfuscate', 'wYnFuscate'],
+  ['flc', 'Polsec (Fulcrum)'],
 ];
 const ENGINE_LABELS = new Map(ENGINES);
 const ENGINE_GROUPS = [
   { title: 'Lua VMs', keys: ['hercules', 'luast', 'clyde', 'goofy', 'psu', 'exfuscator', 'eat', 'xhider'] },
-  { title: 'Bytecode and payloads', keys: ['ironbrew2', 'azt', 'phs1xo', 'rbxlol', 'obscura', 'ironveil', 'luraph', '25ms'] },
+  { title: 'Bytecode and payloads', keys: ['ironbrew2', 'azt', 'phs1xo', 'rbxlol', 'obscura', 'ironveil', 'luraph', '25ms', 'flc'] },
   { title: 'Modern families', keys: ['moonsecv2', 'moonsec', 'wearedevs', 'luaobfuscator', 'f77', 'snowveil', 'mnv', 'mnv2', 'wynfuscate'] },
 ];
 
@@ -411,7 +412,7 @@ function helpSections(lang, t) {
       line('help_cmd_lob'), line('help_cmd_hec'), line('help_cmd_ib2'), line('help_cmd_irv'), line('help_cmd_lus'),
       line('help_cmd_gof'), line('help_cmd_psu'), line('help_cmd_exf'), line('help_cmd_exfenv'), line('help_cmd_mnv'), line('help_cmd_mnv2'),
       line('help_cmd_eat'), line('help_cmd_xh'), line('help_cmd_lph'), line('help_cmd_phs'), line('help_cmd_azt'),
-      line('help_cmd_obs'), line('help_cmd_obsc'),
+      line('help_cmd_obs'), line('help_cmd_obsc'), line('help_cmd_flc'),
     ] },
     { title: t('help_category_modern', lang) || 'Modern', icon: 'shield', lines: [
       line('help_cmd_wrd'), line('help_cmd_25ms'), line('help_cmd_wyn'), line('help_cmd_77'), line('help_cmd_clyd'),
@@ -446,7 +447,17 @@ function buildHelpPages(lang, t, page = 0) {
     current.size += blockText.length + 1;
   };
   for (const section of sections) {
-    push(`\n${h3(withIcon(section.icon, section.title))}\n${section.lines.join('\n')}`);
+    const header = `\n${h3(withIcon(section.icon, section.title))}`;
+    const block = `${header}\n${section.lines.join('\n')}`;
+    // A section that fits on a page travels as one block. A section that does not
+    // is split at its line boundaries instead of being pushed over the limit:
+    // adding one command must never make a page unreadable.
+    if (block.length <= HELP_BUDGET) {
+      push(block);
+      continue;
+    }
+    push(header);
+    for (const line of section.lines) push(line);
   }
   if (current.blocks.length) pages.push(current);
   const total = Math.max(1, pages.length);

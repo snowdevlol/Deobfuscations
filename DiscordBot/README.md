@@ -30,6 +30,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.clyd`, `.rbx` | Clyde static deobfuscation or rbx.lol VM reconstruction |
 | `.dump` | Arena Env partial behavioral trace; executes input in a simulated environment |
 | `.lph` | Luraph 14.3/14.7: experimental candidate or partial behavior trace, otherwise a formatted/unchanged wrapper. `--static` runs no engine and returns a static anatomy report (payload blocks, wrapper shape, opcode dispatcher, prototype layout) instead of pretending to recover source |
+| `.flc` | Polsec / Fulcrum recovery: runs the input in a simulated Luau state with a bounded loop budget and returns what the protection decoded — literals, environment reads, dynamic loads, host calls, and the gate it stopped at. It does not devirtualise the VM |
 | `.decor` | Owner or administrator: preview channel decoration and role creation. Renames channels and creates missing roles with their permissions; it has no delete path at all |
 | `.snv` | SnowVeil dump: wrapper anatomy, payload slices decoded with the file's own alphabet, and one bounded sandbox observation of the decoder; not recovered source. `--behavior` runs the older Luau trace |
 | `.wyn` | Static wYnFuscate analysis. Default output is recovered data as a valid Lua table (variant, plain strings, dispatch shape, environment surface, trace stop); `--report` gives the annotated prose form. Never returns the encrypted body |
@@ -460,6 +461,28 @@ OS security boundary. Before a public deployment, use separately hardened,
 resource-limited filesystem/network isolation appropriate for untrusted code;
 set `PSU_RUNTIME_TRACE=0` if that optional execution is not wanted. The tests
 here do not establish that the hosting environment provides that isolation.
+
+## Polsec / Fulcrum
+
+A `-- This file was obfuscated by Fulcrum [ https://polsec.net ]` file is a
+single-line VM wrapper. Its literals exist only at run time, so `.flc` does not
+guess at them from the source: it runs the payload in a disposable Luau child
+with a bounded loop budget and records what the wrapper actually built.
+
+The result is a Lua table (`kind = "polsec-recovery"`), not a comment report:
+
+| field | what it holds |
+|---|---|
+| `strings` | every literal the wrapper decoded, in the order it appeared |
+| `globals`, `host`, `network`, `dynamicLoads` | what it read, called or tried to load |
+| `gate` | the licence gate when there is one: the notice text, the `id:key` pair and the digest |
+| `stop` | why it ended (budget, wall clock, error), the step count, and whether loops were instrumented |
+| `anatomy` | register cells, loops, branch tests, decoder calls, numeric constants |
+| `bodySeen` | whether a body was ever decoded — `false` is reported as `false` |
+
+Two honesty rules are enforced by the card and the file alike: a banner alone is
+never `high` confidence, and a run that stops before a dynamic load is reported
+as a gate, not as recovered source.
 
 ## One input, wherever the user put it
 
