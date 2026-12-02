@@ -193,7 +193,52 @@ function Ui:build()
 	self.log = consoleMenu:addLabel("Log", "ready")
 	self.extraTabs.Console = settingsTab
 
+	self.library:show()
+	self:bindVisibilityKey()
 	return self
+end
+
+function Ui:bindVisibilityKey()
+	local ok = pcall(function()
+		local input = game:GetService("UserInputService")
+		if not input or not input.InputBegan then
+			return
+		end
+		self.inputConnection = input.InputBegan:Connect(function(event)
+			if event.KeyCode == Enum.KeyCode.RightShift then
+				self:toggleUI()
+			end
+		end)
+	end)
+	return ok
+end
+
+function Ui:show()
+	if self.library then
+		return self.library:show()
+	end
+	return false
+end
+
+function Ui:hide()
+	if self.library then
+		return self.library:hide()
+	end
+	return false
+end
+
+function Ui:toggleUI()
+	if self.library then
+		return self.library:toggle()
+	end
+	return false
+end
+
+function Ui:unstick()
+	if self.library then
+		return self.library:unstick()
+	end
+	return 0
 end
 
 function Ui:refresh()
@@ -216,6 +261,12 @@ function Ui:refresh()
 end
 
 function Ui:destroy()
+	if self.inputConnection then
+		pcall(function()
+			self.inputConnection:Disconnect()
+		end)
+		self.inputConnection = nil
+	end
 	if self.window then
 		self.window:destroy()
 	end

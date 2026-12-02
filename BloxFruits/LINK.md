@@ -15,7 +15,7 @@ falls back to the built-in shim and keeps working.
 | `rebuild/init.luau` | exports the adapter as `_G.QuantumOnyx.Library` and `_G.QuantumOnyx.librarySource()` |
 | `rebuild/config.luau` | two new identity keys: `UseExternalLibrary`, `LibraryUrl` |
 | `rebuild/library.luau` | untouched — still the fallback renderer |
-| `QuantumOnyx.lua` | regenerated from the modules (single file, 34 modules, 9,558 lines) |
+| `QuantumOnyx.lua` | regenerated from the modules (single file, 34 modules, 9,780 lines) |
 
 ## How the link works
 
@@ -68,6 +68,26 @@ already makes are valid on Phantom Onyx objects without translation:
 Tab icons: `Home`/`Raid`/`Travel`/`Shop` → `home-phantom`, `Player` → `user-phantom`,
 `SeaEvents` → `visual-phantom`, everything else → `misc-phantom`.
 
+## Window visibility (black-screen fix)
+
+Phantom Onyx ships an **intro splash** that is enabled by default: while it runs,
+both the window and the floating logo are created with `Visible = false`, so a
+failed or slow intro asset leaves a black screen with no UI. The adapter now
+passes `Intro = false` in `CreateWindow`, so the window renders immediately.
+
+On top of that, the adapter keeps handles to every `ScreenGui` the library creates
+(snapshot of `PlayerGui` before/after), forces `Enabled = true`, raises
+`DisplayOrder` to at least 10, and exposes:
+
+| call | effect |
+|---|---|
+| `_G.QuantumOnyx.showUI()` | enable the UI |
+| `_G.QuantumOnyx.hideUI()` | disable the UI |
+| `_G.QuantumOnyx.toggleUI()` | toggle (also bound to **RightShift**) |
+| `_G.QuantumOnyx.unstickUI()` | re-show and hide stuck overlays (`BlurOverlay`, `IntroScreen`, `VideoScreen`, `Splash`) |
+
+The built-in fallback uses the same calls, so they work whichever library is active.
+
 ## Turning it on or off
 
 ```lua
@@ -86,11 +106,11 @@ without network access.
 | check | result |
 |---|---|
 | `luau-compile --text` on every module | 34/34 exit 0 |
-| bundle rebuild | 0 leftover `script.Parent`, 9,558 lines |
+| bundle rebuild | 0 leftover `script.Parent`, 9,780 lines |
 | `audit.py` | 0 missing setting keys, 0 unwired data tables, 0 unimplemented actions, 0 missing module fields |
 | smoke `run.lua` | load OK, 143/143 features, 95 runs, 0 errors, 0 handler failures |
-| smoke `scenarios.lua` | **29 passed, 0 failed** |
-| external-library scenarios | source compiles, `CreateWindow` validated, window options forwarded, tabs + icons + toggles + sliders + dropdowns + buttons reach the library, `destroy` forwarded |
+| smoke `scenarios.lua` | **36 passed, 0 failed** |
+| external-library scenarios | source compiles, `CreateWindow` validated, `Intro = false` forwarded, tabs + icons + toggles + sliders + dropdowns + buttons reach the library, gui collected and enabled, show/hide/toggle, `unstick`, `destroy` forwarded |
 | fallback scenario | no `HttpGet` in the sandbox → `librarySource == "builtin"` |
 
 Not verified here: the real `game:HttpGet` call and the live Roblox render of

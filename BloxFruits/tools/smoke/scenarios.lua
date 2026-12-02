@@ -198,6 +198,16 @@ local MOCK_LIBRARY = [==[
 return {
 	CreateWindow = function(_, options)
 		__mock.options = options
+		local gui = Instance.new("ScreenGui")
+		gui.Name = "MockPhantomGui"
+		gui.Enabled = false
+		Instance.addChild(game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui"), gui)
+		__mock.gui = gui
+		local overlay = Instance.new("Frame")
+		overlay.Name = "BlurOverlay"
+		overlay.Visible = true
+		Instance.addChild(gui, overlay)
+		__mock.overlay = overlay
 		local window = {}
 		function window:AddTab(name, icon)
 			table.insert(__mock.tabs, tostring(name) .. "|" .. tostring(icon))
@@ -241,6 +251,8 @@ return {
 __mock = { tabs = {}, menus = 0, toggles = 0, buttons = 0, sliders = 0, dropdowns = 0, textboxes = 0, destroyed = false }
 
 check("builtin library used without HttpGet", app.ui.librarySource == "builtin", tostring(app.ui.librarySource))
+check("builtin gui is tracked and visible", #app.ui.library.guis == 1 and app.ui.library.guis[1].Enabled ~= false, tostring(#app.ui.library.guis))
+check("api hideUI and showUI work on builtin", api.hideUI() == true and app.ui.library.guis[1].Enabled == false and api.showUI() == true and app.ui.library.guis[1].Enabled == true, tostring(app.ui.library.guis[1].Enabled))
 
 local mockLibrary, mockError = api.Library.loadSource(MOCK_LIBRARY, "mock-library")
 check("library source compiles and exposes CreateWindow", type(mockLibrary) == "table" and type(mockLibrary.CreateWindow) == "function", tostring(mockError))
@@ -259,6 +271,15 @@ menu:addButton("Refresh")
 menu:addLabel("Summary")
 check("tabs and elements reach the external library", #__mock.tabs == 1 and __mock.toggles == 1 and __mock.sliders == 1 and __mock.dropdowns == 1 and __mock.buttons == 1, table.concat(__mock.tabs, ","))
 check("tab icons are mapped", __mock.tabs[1] == "Home|home-phantom", tostring(__mock.tabs[1]))
+check("intro is disabled so the window is visible", __mock.options.Intro == false, tostring(__mock.options.Intro))
+check("library screen gui is collected and shown", #adapter.guis == 1 and adapter.guis[1].Enabled == true, tostring(#adapter.guis))
+adapter:toggle()
+check("toggleUI hides the library gui", __mock.gui.Enabled == false, tostring(__mock.gui.Enabled))
+adapter:show()
+check("showUI restores the library gui", __mock.gui.Enabled == true, tostring(__mock.gui.Enabled))
+local cleared = adapter:unstick()
+check("unstick hides stuck overlays", cleared == 1 and __mock.overlay.Visible == false, tostring(cleared))
+
 adapter:destroy()
 check("destroy reaches the external library", __mock.destroyed == true, tostring(__mock.destroyed))
 

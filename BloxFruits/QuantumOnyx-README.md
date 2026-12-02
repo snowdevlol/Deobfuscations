@@ -2,7 +2,7 @@
 
 Two things:
 
-1. **`QuantumOnyx.lua`** — one single file, 9,558 lines. Paste it into a
+1. **`QuantumOnyx.lua`** — one single file, 9,780 lines. Paste it into a
    `LocalScript` in `StarterPlayerScripts` and it runs. This is the file to
    publish on your server.
 2. **`rebuild/`** — the same code as 34 readable modules you can edit.
@@ -15,6 +15,10 @@ A ready-to-download copy of this whole folder is committed as
 [`../BloxFruits-source.zip`](../BloxFruits-source.zip) — 89 entries, 2.3 MB,
 deflated. It is a **snapshot** of this folder as of the commit that added it; if
 you edit `rebuild/`, rebuild the bundle and re-zip so the two stay in step.
+
+If the script runs but you see a black screen, the UI is hidden behind the
+library's intro splash: the adapter disables the intro (`Intro = false`) and
+`_G.QuantumOnyx.unstickUI()` resurrects the window; **RightShift** toggles it.
 
 `QuantumOnyx.lua` is generated from `rebuild/` by `tools/bundle_rebuild.py`,
 so the two never drift: edit a module, run the bundler, the single file is rebuilt.
@@ -31,7 +35,7 @@ so the two never drift: edit a module, run the bundler, the single file is rebui
 | every key the original `UI_Tabs.lua` uses exists in config | **265 / 265** |
 | features with a real handler | **143**, 0 pending |
 | smoke test: load + ticks + all toggles on | load OK, 0 task errors, 0 handler failures, 143/143 features |
-| behaviour scenarios | **29 / 29 passing** |
+| behaviour scenarios | **36 / 36 passing** |
 
 ## Not verified here
 
