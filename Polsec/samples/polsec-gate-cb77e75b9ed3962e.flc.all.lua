@@ -909,6 +909,49 @@ g = m(1065388804, g);
 -- literal (char): getfenv
 -- literal (char): IsLoaded
 -- input bytes: 454643
+-- ==== contents ====
+-- 40 sites; a line number points at the line in this file where that site starts
+-- site 0     state  9 states      line 000959  J = x * 256 + h, s = (x // 6 + 416392) % 17
+-- site 1     state  18 states     line 002023  J = x * 32 + h, s = (x // 11 + 128985) % 17
+-- site 2     state  13 states     line 002936  J = h * 16777216 + x, s = (x + 986075) % 13
+-- site 3     state  12 states     line 003631  J = x * 256 + h, s = (x + 337936) % 17
+-- site 4     state  7 states      line 004035  J = h * 134217728 + x, s = (x + 696003) % 7
+-- site 5     state  3 states      line 004395  J = x * 128 + h, s = (x // 7 + 696221) % 7
+-- site 6     state  3 states      line 004516  J = x * 1024 + h, s = (x // 4 + 526154) % 13
+-- site 7     state  6 states      line 004568  J = h * 4194304 + x, s = (x + 891560) % 7
+-- site 8     state  6 states      line 004864  J = h * 134217728 + x, s = (x // 7 + 196397) % 7
+-- site 9     state  2 states      line 005048  J = h * 33554432 + x, s = (x + 982683) % 11
+-- site 10    state  2 states      line 005088  J = x * 64 + h, s = (x + 574488) % 19
+-- site 11    state  5 states      line 005153  J = h * 33554432 + x, s = (x // 13 + 894695) % 11
+-- site 12    state  9 states      line 005313  J = h * 16777216 + x, s = (x // 9 + 507007) % 17
+-- site 13    state  4 states      line 005576  J = h * 67108864 + x, s = (x + 628312) % 13
+-- site 14    state  12 states     line 005689  J = x * 512 + h, s = (x + 26871) % 17
+-- site 15    state  3 states      line 006026  J = h * 67108864 + x, s = (x + 911497) % 19
+-- site 16    state  6 states      line 006109  J = h * 8388608 + x, s = (x + 110791) % 17
+-- site 17    state  9 states      line 006304  J = x * 64 + h, s = (x // 12 + 986998) % 19
+-- site 18    state  6 states      line 006553  J = x * 512 + h, s = (x + 57763) % 7
+-- site 19    state  18 states     line 006822  J = x * 1024 + h, s = (x + 385022) % 19
+-- site 20    state  3 states      line 007913  J = x * 1024 + h, s = (x + 222476) % 19
+-- site 21    state  4 states      line 008004  J = h * 16777216 + x, s = (x // 5 + 240963) % 13
+-- site 22    state  4 states      line 008092  J = h * 4194304 + x, s = (x // 12 + 938758) % 7
+-- site 23    state  14 states     line 008235  J = x * 256 + h, s = (x // 13 + 95135) % 13
+-- site 24    state  3 states      line 009039  J = h * 33554432 + x, s = (x + 448800) % 11
+-- site 25    state  4 states      line 009119  J = x * 128 + h, s = (x + 684433) % 11
+-- site 26    state  1 states      line 009226  J = x * 512 + h, s = (x // 12 + 266794) % 11
+-- site 27    state  7 states      line 009242  J = x * 256 + h, s = (x + 625097) % 13
+-- site 28    state  1 states      line 009580  J = x * 1024 + h, s = (x // 12 + 308938) % 17
+-- site 29    state  11 states     line 009621  J = h * 33554432 + x, s = (x // 9 + 210511) % 17
+-- site 30    state  5 states      line 009967  J = h * 8388608 + x, s = (x // 13 + 964319) % 13
+-- site 31    state  1 states      line 010126  J = h * 134217728 + x, s = (x // 13 + 469571) % 17
+-- site 1000  range  5 leaves      line 010147  J = h * 8388608 + x, no state — branches on a range of x and h
+-- site 1001  range  71 leaves     line 010200  J = h * 134217728 + x, no state — branches on a range of x and h
+-- site 1002  range  7 leaves      line 011178  J = h * 33554432 + x, no state — branches on a range of x and h
+-- site 1003  range  56 leaves     line 011243  J = h * 8388608 + x, no state — branches on a range of x and h
+-- site 1004  range  218 leaves    line 012053  J = x * 256 + h, no state — branches on a range of x and h
+-- site 1005  range  5 leaves      line 014794  J = x * 128 + h, no state — branches on a range of x and h
+-- site 1006  range  10 leaves     line 014836  J = x * 512 + h, no state — branches on a range of x and h
+-- site 1007  range  7 leaves      line 014953  J = h * 134217728 + x, no state — branches on a range of x and h
+
 -- ==== every state block (static, not a path) ====
 -- 211 state blocks in 32 fetch sites, as the file writes them
 -- no step ran for this table: a condition inside a block keeps the code the file has, and a branch is listed because it exists, not because it was taken
@@ -10096,6 +10139,7 @@ if x > 1696219 and not (x >= 1696845) then
     return;
   end
 end
+
 -- ==== range-dispatched loops (no state variable) ====
 -- 379 leaves in 8 loops that branch on the halves themselves
 -- each leaf is headed by the conditions that lead to it; nothing here was executed

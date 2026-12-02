@@ -525,6 +525,8 @@ that dispatches on a range of the split halves instead of a state number is a
 site in the same way: its steps are resolved by descending the fork with the
 step's own numbers, and `--all` lists its leaves with the conditions leading to
 each one and the bounds those conditions mean (`x in 419870..468426`, `h == 27`).
+The section opens with a contents list — every site, its count and the line it
+starts on — because a table of fifteen thousand lines needs a way in.
 
 ## One input, wherever the user put it
 

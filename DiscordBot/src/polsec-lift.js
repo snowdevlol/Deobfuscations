@@ -529,6 +529,36 @@ function renderRangeTrees(table) {
   return lines.join('\n') + '\n';
 }
 
+// The two static sections as one file: a contents list first, then the sections.
+// A 15,000-line table is only useful if a reader can find the site they want, so
+// every site gets a line number, and the numbers are counted from the file the
+// reader has — including the contents list itself.
+function renderStaticTables(stateTables, rangeTables, options = {}) {
+  const stateLines = renderStateTable(stateTables).split('\n');
+  const rangeLines = renderRangeTrees(rangeTables).split('\n');
+  const body = [...stateLines, ...rangeLines];
+  const headers = [];
+  body.forEach((line, position) => {
+    const match = /^-- site (\d+): (.*), (\d+) (states|leaves)$/.exec(line);
+    if (match) headers.push({ position, index: Number(match[1]), formula: match[2], count: match[3], unit: match[4] });
+  });
+  // Two lines of heading, then one line per site; the width of a line number does
+  // not change it, because the numbers are padded.
+  const contentsLength = headers.length + 2;
+  // The line numbers count from the top of the file this section lands in, so the
+  // lines already written above it are part of the arithmetic.
+  const offset = Number(options.offset) || 0;
+  const contents = ['-- ==== contents ===='];
+  contents.push(`-- ${headers.length} sites; a line number points at the line in this file where that site starts`);
+  for (const header of headers) {
+    const line = String(offset + contentsLength + header.position + 2).padStart(6, '0');
+    const kind = header.unit === 'states' ? 'state' : 'range';
+    contents.push(`-- site ${String(header.index).padEnd(5)} ${kind.padEnd(6)} `
+      + `${String(`${header.count} ${header.unit}`).padEnd(13)} line ${line}  ${header.formula}`);
+  }
+  return [...contents, '', ...body].join('\n');
+}
+
 function fetchSignature(text) {
   const parsed = parseFetch(new RegExp(DISPATCH_FETCH_SOURCE).exec(text));
   return parsed ? parsed.signature : null;
@@ -1438,5 +1468,5 @@ function guessSite(step, loops) {
 }
 
 module.exports = {
-  stateTable, renderStateTable, rangeTrees, renderRangeTrees, rangeLoops, parseRangeFetch, RANGE_SITE_BASE, RANGE_FETCH_SOURCE, liftDispatchPath, evaluate, foldExpression, formatLua, respace, dispatchProbes,
+  stateTable, renderStateTable, rangeTrees, renderRangeTrees, renderStaticTables, rangeLoops, parseRangeFetch, RANGE_SITE_BASE, RANGE_FETCH_SOURCE, liftDispatchPath, evaluate, foldExpression, formatLua, respace, dispatchProbes,
   dispatchLoops, fetchSignature, parseFetch, DISPATCH_FETCH_SOURCE };
