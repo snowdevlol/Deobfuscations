@@ -260,12 +260,135 @@ function continuationOf(block) {
   return named.length === 1 && named[0].type === 'if_statement' ? named[0] : null;
 }
 
+// ---- what a leaf means as a range --------------------------------------
+//
+// A fork on `x` and `h` is a range test, and a chain of them is an interval: the
+// nesting is a conjunction, `or` is a union, `not` is a complement, and the
+// `else` of a level is the complement of every branch before it. The halves are
+// integers — a word split by `//` and `%` — so `< 5` and `<= 4` are one bound.
+const MIRROR_OP = { '<': '>', '<=': '>=', '>': '<', '>=': '<=', '==': '==', '~=': '~=' };
+
+function normalise(list) {
+  const sorted = list.filter(([lo, hi]) => lo <= hi).sort((left, right) => left[0] - right[0]);
+  const out = [];
+  for (const [lo, hi] of sorted) {
+    const last = out[out.length - 1];
+    if (last && lo <= last[1] + 1) last[1] = Math.max(last[1], hi);
+    else out.push([lo, hi]);
+  }
+  return out;
+}
+
+function listIntersect(left, right) {
+  const out = [];
+  for (const [alo, ahi] of left) {
+    for (const [blo, bhi] of right) {
+      const lo = Math.max(alo, blo);
+      const hi = Math.min(ahi, bhi);
+      if (lo <= hi) out.push([lo, hi]);
+    }
+  }
+  return normalise(out);
+}
+
+function listUnion(left, right) {
+  return normalise([...left, ...right]);
+}
+
+function listComplement(list) {
+  const out = [];
+  let cursor = -Infinity;
+  for (const [lo, hi] of list) {
+    if (lo > cursor) out.push([cursor, lo - 1]);
+    cursor = Math.max(cursor, hi + 1);
+  }
+  // Nothing is left above an interval that already reached infinity; pushing a
+  // `[Infinity, Infinity]` point there would invent a bound that does not exist.
+  if (cursor !== Infinity) out.push([cursor, Infinity]);
+  return normalise(out);
+}
+
+function boundsFor(op, value) {
+  switch (op) {
+    case '<': return [[-Infinity, value - 1]];
+    case '<=': return [[-Infinity, value]];
+    case '>': return [[value + 1, Infinity]];
+    case '>=': return [[value, Infinity]];
+    case '==': return [[value, value]];
+    default: return listComplement([[value, value]]);
+  }
+}
+
+function numberOrName(node, known) {
+  const clean = unwrap(node);
+  if (!clean) return null;
+  if (clean.type === 'number') {
+    const number = Number(clean.text);
+    return Number.isFinite(number) ? { number } : null;
+  }
+  if (clean.type === 'identifier' && known.has(clean.text)) return { name: clean.text };
+  return null;
+}
+
+// What a condition says as bounds: a list of `{ name, list }`, or null when it
+// says something bounds cannot hold (a register, a flag, two variables at once).
+function constraintOf(condition, known) {
+  const node = unwrap(condition);
+  if (!node) return null;
+  if (node.type === 'unary_expression') {
+    const inner = constraintOf(node.namedChildren[0], known);
+    if (!inner || inner.length !== 1) return null;
+    return [{ name: inner[0].name, list: listComplement(inner[0].list) }];
+  }
+  if (node.type !== 'binary_expression') return null;
+  const operator = node.children.find(child => !child.isNamed);
+  if (!operator) return null;
+  const leftNode = node.namedChildren[0];
+  const rightNode = node.namedChildren[1];
+  if (operator.type === 'and') {
+    const left = constraintOf(leftNode, known);
+    const right = constraintOf(rightNode, known);
+    return left && right ? [...left, ...right] : null;
+  }
+  if (operator.type === 'or') {
+    const left = constraintOf(leftNode, known);
+    const right = constraintOf(rightNode, known);
+    if (!left || !right || left.length !== 1 || right.length !== 1) return null;
+    if (left[0].name !== right[0].name) return null;
+    return [{ name: left[0].name, list: listUnion(left[0].list, right[0].list) }];
+  }
+  if (!COMPARISON_OPS.has(operator.type)) return null;
+  const left = numberOrName(leftNode, known);
+  const right = numberOrName(rightNode, known);
+  if (!left || !right) return null;
+  const leftIsNumber = 'number' in left;
+  if (leftIsNumber === ('number' in right)) return null;
+  const name = leftIsNumber ? right.name : left.name;
+  const value = leftIsNumber ? left.number : right.number;
+  const op = leftIsNumber ? MIRROR_OP[operator.type] : operator.type;
+  return [{ name, list: boundsFor(op, value) }];
+}
+
+function boundsText(name, list) {
+  // An empty list is not "no bound": it is a condition no value can satisfy.
+  if (!list.length) return 'unreachable';
+  const pieces = list.map(([lo, hi]) => {
+    if (lo === -Infinity && hi === Infinity) return 'any';
+    if (lo === -Infinity) return `<= ${hi}`;
+    if (hi === Infinity) return `>= ${lo}`;
+    if (lo === hi) return `== ${lo}`;
+    return `in ${lo}..${hi}`;
+  });
+  return `${name} ${pieces.join(' or ')}`;
+}
+
 function forkOf(ifNode, known) {
   const branches = branchesOf(ifNode).map(branch => {
     const next = continuationOf(branch.block);
     return {
       text: branch.condition ? branch.condition.text.trim() : null,
       test: branch.condition ? predicateOf(branch.condition, known) : null,
+      bound: branch.condition ? constraintOf(branch.condition, known) : null,
       block: next ? null : branch.block,
       next: next ? forkOf(next, known) : null,
     };
@@ -307,19 +430,66 @@ function rangeTrees(source) {
     const fork = first ? forkOf(first, known) : null;
     const listed = [];
     if (fork) {
-      (function flatten(node, when) {
-        for (const branch of node.branches) {
-          const next = branch.text ? [...when, branch.text] : [...when, 'else'];
-          if (branch.next) { flatten(branch.next, next); continue; }
-          if (!branch.block) continue;
-          if (leaves >= MAX_RANGE_LEAVES) { trimmed += 1; continue; }
-          leaves += 1;
-          listed.push({
-            when: next.join(' and '),
-            lines: layOut(formatLua(branch.block.text)).map(line => respace(line)),
-          });
+      // The context is what the way down has already required: a map of the
+      // bounds on each half, or `known: false` once a condition said something
+      // bounds cannot hold — a leaf then gets no interval rather than a wrong one.
+      const knownBounds = (context, constraints) => {
+        const next = { known: context.known, bounds: new Map(context.bounds) };
+        if (!constraints) { next.known = false; return next; }
+        for (const { name, list } of constraints) {
+          const existing = next.bounds.get(name);
+          next.bounds.set(name, existing ? listIntersect(existing, list) : list);
         }
-      })(fork, []);
+        return next;
+      };
+      const textOf = when => when.filter(text => text !== 'else').join(' and ');
+      (function flatten(node, context, when) {
+        const previous = [];
+        let previousKnown = true;
+        for (const branch of node.branches) {
+          if (!branch.text) {
+            // `else` is the complement of every branch before it at this level.
+            let complement = null;
+            if (previousKnown && previous.length) {
+              const name = previous[0].name;
+              if (previous.every(entry => entry.name === name)) {
+                let union = [];
+                for (const entry of previous) union = listUnion(union, entry.list);
+                complement = [{ name, list: listComplement(union) }];
+              }
+            }
+            const next = knownBounds(context, complement);
+            const chain = [...when, 'else'];
+            if (branch.next) { flatten(branch.next, next, chain); continue; }
+            if (branch.block) listed.push(leafOf(branch, next, chain));
+            continue;
+          }
+          if (branch.bound) previous.push(...branch.bound);
+          else previousKnown = false;
+          const next = knownBounds(context, branch.bound);
+          const chain = [...when, branch.text];
+          if (branch.next) { flatten(branch.next, next, chain); continue; }
+          if (branch.block) listed.push(leafOf(branch, next, chain));
+        }
+      })(fork, { known: true, bounds: new Map() }, []);
+
+      function leafOf(branch, context, chain) {
+        if (leaves >= MAX_RANGE_LEAVES) { trimmed += 1; return null; }
+        leaves += 1;
+        const when = textOf(chain);
+        const entries = context.known ? [...context.bounds] : [];
+        const bounds = entries.some(([, list]) => !list.length)
+          ? 'unreachable'
+          : entries.map(([name, list]) => boundsText(name, list)).join(', ');
+        return {
+          when: when || 'every step',
+          bounds,
+          lines: layOut(formatLua(branch.block.text)).map(line => respace(line)),
+        };
+      }
+      for (let index = listed.length - 1; index >= 0; index -= 1) {
+        if (!listed[index]) listed.splice(index, 1);
+      }
     }
     sites.push({
       index: loop.index,
@@ -351,7 +521,8 @@ function renderRangeTrees(table) {
       continue;
     }
     for (const leaf of site.leaves) {
-      lines.push(note(`when ${leaf.when.length > 300 ? `${leaf.when.slice(0, 300)} …` : leaf.when}`));
+      const when = leaf.when.length > 300 ? `${leaf.when.slice(0, 300)} …` : leaf.when;
+      lines.push(note(`when ${when}${leaf.bounds ? ` (${leaf.bounds})` : ''}`));
       lines.push(...leaf.lines);
     }
   }
