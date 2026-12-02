@@ -375,6 +375,18 @@ _G.QuantumOnyx = {
 	librarySource = function()
 		return app.ui.librarySource
 	end,
+	showUI = function()
+		return app.ui:show()
+	end,
+	hideUI = function()
+		return app.ui:hide()
+	end,
+	toggleUI = function()
+		return app.ui:toggleUI()
+	end,
+	unstickUI = function()
+		return app.ui:unstick()
+	end,
 	start = function()
 		return app:start()
 	end,

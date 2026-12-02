@@ -1,6 +1,9 @@
 local Builtin = require(script.Parent.library)
+local Services = require(script.Parent.services)
 
 local OnyxLib = {}
+
+local HIDDEN_OVERLAYS = { "BlurOverlay", "IntroScreen", "VideoScreen", "Splash" }
 
 local ICONS = {
 	Home = "home-phantom",
@@ -20,6 +23,63 @@ local ICONS = {
 
 function OnyxLib.iconFor(name)
 	return ICONS[name] or "misc-phantom"
+end
+
+local function playerGui()
+	local ok, gui = pcall(function()
+		return Services.LocalPlayer:WaitForChild("PlayerGui", 10)
+	end)
+	if ok then
+		return gui
+	end
+	return nil
+end
+
+local function snapshot()
+	local seen = {}
+	local gui = playerGui()
+	if not gui then
+		return seen, nil
+	end
+	local ok, children = pcall(function()
+		return gui:GetChildren()
+	end)
+	if ok and children then
+		for _, child in ipairs(children) do
+			seen[child] = true
+		end
+	end
+	return seen, gui
+end
+
+local function collect(seen, gui)
+	local found = {}
+	if not gui then
+		return found
+	end
+	local ok, children = pcall(function()
+		return gui:GetChildren()
+	end)
+	if not ok or not children then
+		return found
+	end
+	for _, child in ipairs(children) do
+		if not seen[child] then
+			local isScreen = false
+			pcall(function()
+				isScreen = child:IsA("ScreenGui")
+			end)
+			if not isScreen then
+				pcall(function()
+					isScreen = tostring(child.ClassName) == "ScreenGui"
+				end)
+			end
+			if isScreen then
+				table.insert(found, child)
+			end
+		end
+	end
+	return found
 end
 
 function OnyxLib.fetch(url)
@@ -73,11 +133,13 @@ function OnyxLib.loadFromUrl(url)
 	return OnyxLib.loadSource(source, "phantom-onyx")
 end
 
-function OnyxLib.wrap(window, source)
+local function wrap(window, source, guis)
 	local wrapper = {
 		raw = window,
 		source = source,
 		tabs = {},
+		guis = guis or {},
+		hidden = false,
 	}
 
 	function wrapper:addTab(name)
@@ -96,6 +158,65 @@ function OnyxLib.wrap(window, source)
 			Description = tostring(description or ""),
 		}, { Time = duration or 3 })
 		return ok
+	end
+
+	function wrapper:show()
+		for _, gui in ipairs(self.guis) do
+			pcall(function()
+				gui.Enabled = true
+				if gui.DisplayOrder and gui.DisplayOrder < 10 then
+					gui.DisplayOrder = 10
+				end
+			end)
+		end
+		self.hidden = false
+		return true
+	end
+
+	function wrapper:hide()
+		for _, gui in ipairs(self.guis) do
+			pcall(function()
+				gui.Enabled = false
+			end)
+		end
+		self.hidden = true
+		return true
+	end
+
+	function wrapper:toggle()
+		if self.hidden then
+			return self:show()
+		end
+		return self:hide()
+	end
+
+	function wrapper:unstick()
+		local cleared = 0
+		for _, gui in ipairs(self.guis) do
+			local ok, descendants = pcall(function()
+				return gui:GetDescendants()
+			end)
+			if ok and descendants then
+				for _, item in ipairs(descendants) do
+					local name = nil
+					pcall(function()
+						name = tostring(item.Name)
+					end)
+					if name then
+						for _, overlay in ipairs(HIDDEN_OVERLAYS) do
+							if name == overlay then
+								pcall(function()
+									item.Visible = false
+								end)
+								cleared = cleared + 1
+							end
+						end
+					end
+				end
+			end
+		end
+		self:show()
+		return cleared
 	end
 
 	function wrapper:destroy()
@@ -119,6 +240,7 @@ function OnyxLib.create(config, options)
 		Version = version,
 		Theme = options.theme or identity.Theme or "Purple",
 		SaveFile = options.saveFile or "QuantumOnyx",
+		Intro = options.intro == true,
 		Credits = options.credits or {
 			{ Name = "MooNard Dev", Role = "Deobfuscation" },
 			{ Name = "Arena Team", Role = "Rebuild" },
@@ -126,27 +248,64 @@ function OnyxLib.create(config, options)
 	}
 	local library = options.library
 	local failure = nil
+	local seen, gui = snapshot()
 	if not library and options.useExternal ~= false and identity.UseExternalLibrary then
 		library, failure = OnyxLib.loadFromUrl(options.url or identity.LibraryUrl)
 	end
 	if library then
 		local ok, window = pcall(library.CreateWindow, library, request)
 		if ok and window and type(window.AddTab) == "function" then
-			return OnyxLib.wrap(window, "phantom-onyx")
+			local wrapper = wrap(window, "phantom-onyx", collect(seen, gui))
+			wrapper:show()
+			return wrapper
 		end
 		failure = failure or tostring(window)
 	end
 	local builtin = Builtin.new(title, version)
+	local guis = {}
+	if builtin.gui then
+		table.insert(guis, builtin.gui)
+	end
 	local wrapper = {
 		raw = builtin,
 		source = "builtin",
 		failure = failure,
+		guis = guis,
+		hidden = false,
 	}
 	function wrapper:addTab(name)
 		return builtin:addTab(name)
 	end
 	function wrapper:notify()
 		return false
+	end
+	function wrapper:show()
+		for _, item in ipairs(self.guis) do
+			pcall(function()
+				item.Enabled = true
+			end)
+		end
+		self.hidden = false
+		return true
+	end
+	function wrapper:hide()
+		for _, item in ipairs(self.guis) do
+			pcall(function()
+				item.Enabled = false
+			end)
+		end
+		self.hidden = true
+		return true
+	end
+	function wrapper:toggle()
+		if self.hidden then
+			return self:show()
+		end
+		return self:hide()
+	end
+	function wrapper:unstick()
+		self:show()
+		return 0
 	end
 	function wrapper:destroy()
 		local ok = pcall(function()
