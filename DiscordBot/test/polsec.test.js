@@ -307,3 +307,23 @@ test('a loop that never tests its state is not treated as a dispatch site', () =
   assert.equal(dispatchLoops(withTest, parser.parse(withTest).rootNode).length, 1);
   assert.equal(dispatchLoops(withoutTest, parser.parse(withoutTest).rootNode).length, 0);
 });
+
+test('a fetch written inside repeat is still its own site', () => {
+  const Parser = require('tree-sitter');
+  const Luau = require('tree-sitter-luau');
+  const parser = new Parser();
+  parser.setLanguage(Luau);
+  const source = 'repeat local w = m(U, g); local x = w // 512; local h = w % 512;'
+    + ' local s = (x + 7) % 5; if s == 2 then U = 1 end until done';
+  const loops = dispatchLoops(source, parser.parse(source).rootNode);
+  assert.equal(loops.length, 1);
+  assert.equal(loops[0].node.type, 'repeat_statement');
+  // Walking past the repeat would either lose the site or credit it to an outer
+  // loop; nesting one inside the other shows the inner one is the fetch's own.
+  const nested = 'while true do local a = m(U, g); local x = a // 512; local h = a % 512;'
+    + ' local s = (x + 7) % 5; if s == 2 then U = 1 end'
+    + ' repeat local w = m(U, g); local y = w // 512; local z = w % 512;'
+    + ' local t = (y + 7) % 5; if t == 3 then U = 2 end until done end';
+  const both = dispatchLoops(nested, parser.parse(nested).rootNode);
+  assert.deepEqual(both.map(loop => loop.node.type), ['while_statement', 'repeat_statement']);
+});
