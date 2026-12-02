@@ -312,7 +312,7 @@ function Ui:build()
 
 	self:wireTabs()
 	self:makeDraggable(header)
-	self:selectTab("Main")
+	self:selectTab("Farm")
 	return self
 end
 
@@ -339,46 +339,118 @@ function Ui:makeDraggable(handle)
 end
 
 function Ui:wireTabs()
-	local main = self:createTab("Main")
-	for _, entry in ipairs({
-		{ "AutoFarmLevel", "Auto Farm Level" },
-		{ "AutoChest", "Auto Chest" },
-		{ "AutoFarmBoss", "Auto Boss" },
-		{ "AutoAttack", "Auto Attack" },
-		{ "FastAttack", "Fast Attack" },
-		{ "AutoSkill", "Auto Skill" },
-		{ "BringMobs", "Bring Mobs" },
-	}) do
-		self:toggleRow(main, entry[1], entry[2])
-	end
+	local groups = {
+		{
+			name = "Farm",
+			items = {
+				{ "AutoFarmLevel", "Auto Farm Level" },
+				{ "AutoChest", "Auto Chest" },
+				{ "AutoHopChest", "Hop After Chests" },
+				{ "AutoFarmBoss", "Auto Boss" },
+				{ "AutoKillAllBosses", "Kill All Bosses" },
+				{ "AutoMasterySwords", "Sword Mastery" },
+				{ "AutoStats", "Auto Stats" },
+				{ "BringMobs", "Bring Mobs" },
+			},
+		},
+		{
+			name = "Combat",
+			items = {
+				{ "AutoAttack", "Auto Attack" },
+				{ "FastAttack", "Fast Attack" },
+				{ "AutoSkill", "Auto Skill" },
+				{ "AutoAttackGun", "Auto Gun" },
+				{ "AutoHaki", "Auto Haki" },
+				{ "OpenAwakenings", "Open Awakenings" },
+			},
+		},
+		{
+			name = "Quests",
+			items = {
+				{ "AutoSetSpawnPoint", "Set Spawn Point" },
+				{ "AutoCompleteSecretQuests", "Secret Quests" },
+				{ "AutoBartiloQuest", "Bartilo Quest" },
+				{ "AutoTaskEliteHunter", "Elite Hunter" },
+				{ "AutoQuestBlaze", "Blaze Quest" },
+				{ "AutoSoulReaper", "Soul Reaper" },
+				{ "AutoCraftScrolls", "Craft Scrolls" },
+			},
+		},
+		{
+			name = "Events",
+			items = {
+				{ "AutoFindMirageIsland", "Find Mirage Island" },
+				{ "AutoTeleportMirage", "Teleport to Mirage" },
+				{ "AutoFindKitsuneIsland", "Find Kitsune Island" },
+				{ "AutoTeleportKitsune", "Teleport to Kitsune" },
+				{ "AutoFarmPirateRaid", "Pirate Raid" },
+				{ "AutoFactoryRaid", "Factory Raid" },
+				{ "AutoCollectPumpkin", "Collect Pumpkins" },
+				{ "AutoTrickOrTreat", "Trick or Treat" },
+			},
+		},
+		{
+			name = "Visuals",
+			items = {
+				{ "ESPPlayer", "Player ESP" },
+				{ "ChestESP", "Chest ESP" },
+				{ "FruitESP", "Fruit ESP" },
+				{ "ESPIsland", "Island ESP" },
+				{ "ESPMyBoat", "My Boat" },
+				{ "ESP_Pumpkins", "Pumpkin ESP" },
+				{ "ESP_HalloweenBossesPortal", "Portal ESP" },
+			},
+		},
+		{
+			name = "Items",
+			items = {
+				{ "AutoRollFruit", "Roll Fruit" },
+				{ "AutoStoreFruit", "Store Fruit" },
+				{ "AutoUnstoreBelowFruit", "Unstore Low Fruit" },
+				{ "AutoBuyMelee", "Buy Any Melee" },
+				{ "BuyGodhuman", "Buy Godhuman" },
+				{ "BuySanguineArt", "Buy Sanguine Art" },
+				{ "AutoBuyChip", "Buy Microchip" },
+				{ "AutoBuyTrinkets", "Buy Trinkets" },
+				{ "AutoBuyEnchancementColor", "Buy Colours" },
+				{ "SelectLegendarySword", "Legendary Sword" },
+			},
+		},
+		{
+			name = "Fishing",
+			items = {
+				{ "AutoGetAnglerQuest", "Auto Fishing" },
+				{ "AutoSellFish", "Sell Fish" },
+				{ "AutoSeaBeast", "Sea Beast" },
+				{ "BoatProtect", "Boat Protect" },
+				{ "AutoBuyNewBoatWhendies", "Buy Boat on Death" },
+				{ "AutoBoatSail", "Zipline / Sail" },
+			},
+		},
+		{
+			name = "Travel",
+			items = {
+				{ "HopWhenAdmin", "Hop on Admin" },
+				{ "HopIfNoFruit", "Hop if No Fruit" },
+				{ "HopIfNoBerries", "Hop if No Berries" },
+				{ "AutoFindKitsuneIsland", "Find Kitsune" },
+				{ "AutoTeleportKitsune", "Teleport Kitsune" },
+			},
+		},
+	}
 
-	local quests = self:createTab("Quests")
-	for _, entry in ipairs({
-		{ "AutoSetSpawnPoint", "Set Spawn Point" },
-		{ "AutoCompleteSecretQuests", "Secret Quests" },
-		{ "AutoBartiloQuest", "Bartilo Quest" },
-		{ "AutoTaskEliteHunter", "Elite Hunter" },
-		{ "AutoQuestBlaze", "Blaze Quest" },
-		{ "AutoSeaBeast", "Sea Beast" },
-	}) do
-		self:toggleRow(quests, entry[1], entry[2])
-	end
-
-	local visuals = self:createTab("Visuals")
-	for _, entry in ipairs({
-		{ "ESPPlayer", "Player ESP" },
-		{ "ChestESP", "Chest ESP" },
-		{ "FruitESP", "Fruit ESP" },
-		{ "ESPIsland", "Island ESP" },
-		{ "ESPMyBoat", "My Boat" },
-	}) do
-		self:toggleRow(visuals, entry[1], entry[2])
+	for _, group in ipairs(groups) do
+		local page = self:createTab(group.name)
+		for _, entry in ipairs(group.items) do
+			self:toggleRow(page, entry[1], entry[2])
+		end
 	end
 
 	local settings = self:createTab("Settings")
 	self:sliderRow(settings, "FastAttackDelay", "Attack Delay", 0.05, 0.6)
 	self:sliderRow(settings, "SkillDelay", "Skill Delay", 0.1, 1.0)
 	self:sliderRow(settings, "BringMobsDistance", "Bring Radius", 5, 80)
+	self:sliderRow(settings, "HopDelay", "Hop Delay", 2, 20)
 	self:createButton(settings, "Save Settings", function()
 		self.state:save()
 		Services.notify("settings saved")
@@ -392,47 +464,10 @@ function Ui:wireTabs()
 		end
 	end)
 
-	local extra = self:createTab("Extra")
-	for _, entry in ipairs({
-		{ "AutoGetAnglerQuest", "Fishing" },
-		{ "AutoSellFish", "Sell Fish" },
-		{ "AutoFarmPirateRaid", "Pirate Raid" },
-		{ "AutoFactoryRaid", "Factory Raid" },
-		{ "AutoFindKitsuneIsland", "Kitsune Event" },
-		{ "AutoCollectPumpkin", "Pumpkins" },
-		{ "AutoTrickOrTreat", "Trick or Treat" },
-		{ "AutoRollFruit", "Roll Fruit" },
-		{ "AutoStoreFruit", "Store Fruit" },
-		{ "AutoStats", "Auto Stats" },
-		{ "AutoMasterySwords", "Sword Mastery" },
-		{ "BuyGodhuman", "Buy Godhuman" },
-		{ "BuySanguineArt", "Buy Sanguine Art" },
-		{ "OpenAwakenings", "Open Awakenings" },
-		{ "AutoHaki", "Auto Haki" },
-		{ "AutoAttackGun", "Auto Gun" },
-		{ "AutoSoulReaper", "Soul Reaper" },
-		{ "AutoBoatSail", "Zipline / Boat" },
-		{ "AutoBuyTrinkets", "Buy Trinkets" },
-		{ "AutoBuyEnchancementColor", "Buy Colors" },
-		{ "SelectLegendarySword", "Legendary Sword" },
-		{ "HopWhenAdmin", "Hop on Admin" },
-		{ "HopIfNoFruit", "Hop if No Fruit" },
-		{ "AutoFindMirageIsland", "Find Mirage Island" },
-		{ "AutoTeleportMirage", "Teleport to Mirage" },
-		{ "AutoTeleportKitsune", "Teleport to Kitsune" },
-		{ "BoatProtect", "Boat Protect" },
-		{ "AutoBuyNewBoatWhendies", "Buy Boat on Death" },
-		{ "AutoBuyMelee", "Buy Any Melee" },
-		{ "ESP_Pumpkins", "Pumpkin ESP" },
-		{ "ESP_HalloweenBossesPortal", "Portal ESP" },
-	}) do
-		self:toggleRow(extra, entry[1], entry[2])
-	end
-
 	local status = self:createTab("Status")
 	self.statusLabel = self:createLabel(status, "", 12, THEME.muted, UDim2.new(0, 0, 0, 0))
 	self.statusLabel.TextWrapped = true
-	self.statusLabel.Size = UDim2.new(1, 0, 0, 120)
+	self.statusLabel.Size = UDim2.new(1, 0, 0, 160)
 end
 
 function Ui:refresh()
