@@ -1,0 +1,4893 @@
+local __modules = {{}}
+local __cache = {{}}
+
+local function __require(name)
+	local cached = __cache[name]
+	if cached ~= nil then
+		return cached
+	end
+	local factory = __modules[name]
+	if not factory then
+		error("module not found: " .. tostring(name))
+	end
+	local value = factory()
+	__cache[name] = value
+	return value
+end
+
+__modules["abilities"] = function()
+local Services = __require("services")
+
+local Abilities = {}
+Abilities.__index = Abilities
+
+local SKILL_KEYS = { Enum.KeyCode.Z, Enum.KeyCode.X, Enum.KeyCode.C, Enum.KeyCode.V, Enum.KeyCode.F }
+local RACE_KEY = Enum.KeyCode.Y
+local HAKI_KEY = Enum.KeyCode.G
+
+local COOLDOWNS = {
+	[Enum.KeyCode.Z] = 6,
+	[Enum.KeyCode.X] = 8,
+	[Enum.KeyCode.C] = 10,
+	[Enum.KeyCode.V] = 12,
+	[Enum.KeyCode.F] = 16,
+	[Enum.KeyCode.Y] = 45,
+	[Enum.KeyCode.G] = 6,
+}
+
+function Abilities.new(state, remotes, combat, movement)
+	local self = setmetatable({}, Abilities)
+	self.state = state
+	self.remotes = remotes
+	self.combat = combat
+	self.movement = movement
+	self.ready = {}
+	self.index = 1
+	self.lastCast = 0
+	self.lastHaki = 0
+	for _, key in ipairs(SKILL_KEYS) do
+		self.ready[key] = 0
+	end
+	return self
+end
+
+function Abilities:press(key, holdTime)
+	local manager = game:GetService("VirtualInputManager")
+	local held = holdTime or 0.06
+	local ok = pcall(function()
+		manager:SendKeyEvent(true, key, false, game)
+		task.wait(held)
+		manager:SendKeyEvent(false, key, false, game)
+	end)
+	return ok
+end
+
+function Abilities:onCooldown(key)
+	local ready = self.ready[key] or 0
+	return os.clock() < ready
+end
+
+function Abilities:startCooldown(key)
+	self.ready[key] = os.clock() + (COOLDOWNS[key] or 8)
+end
+
+function Abilities:cast(key)
+	if self:onCooldown(key) then
+		return false
+	end
+	local ok = self:press(key)
+	if ok then
+		self:startCooldown(key)
+		self.state:increment("attacks")
+	end
+	return ok
+end
+
+function Abilities:rotation(target)
+	if not self.state:enabled("AutoSkill") then
+		return false
+	end
+	local delay = self.state:get("SkillDelay") or 0.35
+	if os.clock() - self.lastCast < delay then
+		return false
+	end
+	self.lastCast = os.clock()
+	for _ = 1, #SKILL_KEYS do
+		local key = SKILL_KEYS[self.index]
+		self.index = (self.index % #SKILL_KEYS) + 1
+		if not self:onCooldown(key) then
+			if target then
+				local origin = Services.originOf(target)
+				if origin then
+					self.movement:faceToward(origin)
+				end
+			end
+			return self:cast(key)
+		end
+	end
+	return false
+end
+
+function Abilities:haki()
+	if os.clock() - self.lastHaki < 2 then
+		return false
+	end
+	self.lastHaki = os.clock()
+	return self:press(HAKI_KEY)
+end
+
+function Abilities:raceAbility()
+	if self:onCooldown(RACE_KEY) then
+		return false
+	end
+	local ok = self:press(RACE_KEY)
+	if ok then
+		self:startCooldown(RACE_KEY)
+		self.state:record("race ability used")
+	end
+	return ok
+end
+
+function Abilities:shoot()
+	local gun = self.combat:equipBestGun()
+	if not gun then
+		return false
+	end
+	self.remotes:fire("LeftClickRemote")
+	return pcall(function()
+		Services.VirtualUser:CaptureController()
+		Services.VirtualUser:ClickButton1(Vector2.new(0, 0))
+	end)
+end
+
+function Abilities:gunLoop()
+	if not self.state:enabled("AutoAttackGun") then
+		return false
+	end
+	local target = self.combat:nearestTarget(260)
+	if not target then
+		return false
+	end
+	local origin = Services.originOf(target)
+	if origin then
+		self.combat:aimAt(origin)
+	end
+	return self:shoot()
+end
+
+function Abilities:hakiLoop()
+	if not self.state:enabled("AutoHaki") then
+		return false
+	end
+	return self:haki()
+end
+
+function Abilities:remaining()
+	local parts = {}
+	for _, key in ipairs(SKILL_KEYS) do
+		local left = math.max(0, math.floor((self.ready[key] or 0) - os.clock()))
+		parts[#parts + 1] = string.format("%s:%ds", key.Name, left)
+	end
+	return table.concat(parts, " ")
+end
+
+function Abilities:reset()
+	for _, key in ipairs(SKILL_KEYS) do
+		self.ready[key] = 0
+	end
+	self.index = 1
+end
+
+return Abilities
+end
+
+__modules["autobuy"] = function()
+local Services = __require("services")
+
+local AutoBuy = {}
+AutoBuy.__index = AutoBuy
+
+local STYLES = {
+	{ Name = "Black Leg", Setting = "BuyBlackLeg", Price = 1500000, Npc = "Black Leg Dealer" },
+	{ Name = "Electro", Setting = "BuyElectro", Price = 500000, Npc = "Electro Dealer" },
+	{ Name = "Fishman Karate", Setting = "BuyFishmanKarate", Price = 750000, Npc = "Fishman Karate Teacher" },
+	{ Name = "Superhuman", Setting = "BuySuperhuman", Price = 3000000, Npc = "Martial Arts Teacher" },
+	{ Name = "Death Step", Setting = "BuyDeathStep", Price = 2500000, Npc = "Death Step Dealer" },
+	{ Name = "Sharkman Karate", Setting = "BuySharkmanKarate", Price = 2500000, Npc = "Sharkman Karate Teacher" },
+	{ Name = "Electric Claw", Setting = "BuyElectricClaw", Price = 3000000, Npc = "Electric Claw Dealer" },
+	{ Name = "Dragon Talon", Setting = "BuyDragonTalon", Price = 5000000, Npc = "Dragon Talon Teacher" },
+	{ Name = "Sanguine Art", Setting = "BuySanguineArt", Price = 5000000, Npc = "Sanguine Art Master" },
+	{ Name = "Godhuman", Setting = "BuyGodhuman", Price = 5000000, Npc = "Ancient Monk" },
+}
+
+local SCROLLS = {
+	{ Name = "Raid Scroll", Price = 100000, Requirement = "Microchip" },
+	{ Name = "Race Scroll", Price = 250000, Requirement = "Awakening" },
+}
+
+local SWORDS = {
+	{ Name = "Legendary Sword", Dealer = "Legendary Sword Dealer", Island = "Kingdom of Rose" },
+	{ Name = "Shark Saw", Dealer = "Sword Dealer", Island = "Underwater City" },
+	{ Name = "Rengoku", Dealer = "Sword Dealer", Island = "Kingdom of Rose" },
+}
+
+function AutoBuy.new(state, remotes, movement, inventory)
+	local self = setmetatable({}, AutoBuy)
+	self.state = state
+	self.remotes = remotes
+	self.movement = movement
+	self.inventory = inventory
+	self.owned = {}
+	self.lastAction = 0
+	self.pending = nil
+	return self
+end
+
+function AutoBuy:beli()
+	local data = Services.LocalPlayer and Services.LocalPlayer:FindFirstChild("Data")
+	local beli = data and data:FindFirstChild("Beli")
+	return beli and beli.Value or 0
+end
+
+function AutoBuy:has(name)
+	local character = Services.character()
+	local backpack = Services.LocalPlayer:FindFirstChild("Backpack")
+	for _, container in ipairs({ character, backpack }) do
+		if container then
+			for _, item in ipairs(container:GetChildren()) do
+				if string.find(item.Name, name, 1, true) then
+					return item
+				end
+			end
+		end
+	end
+	return nil
+end
+
+function AutoBuy:npcs()
+	return Services.Workspace:FindFirstChild("NPCs")
+end
+
+function AutoBuy:findNpc(name)
+	local npcs = self:npcs()
+	if not npcs then
+		return nil
+	end
+	for _, npc in ipairs(npcs:GetChildren()) do
+		if string.find(npc.Name, name, 1, true) then
+			return npc
+		end
+	end
+	return nil
+end
+
+function AutoBuy:talkTo(npc)
+	local origin = Services.originOf(npc)
+	if origin and Services.distanceTo(origin) > 20 then
+		self.movement:tweenTo(origin, 300)
+		task.wait(0.3)
+	end
+	for _, descendant in ipairs(npc:GetDescendants()) do
+		if descendant:IsA("ProximityPrompt") then
+			pcall(function()
+				fireproximityprompt(descendant)
+			end)
+			return true
+		end
+		if descendant:IsA("ClickDetector") then
+			pcall(function()
+				fireclickdetector(descendant)
+			end)
+			return true
+		end
+	end
+	return false
+end
+
+function AutoBuy:chooseOption(keyword)
+	local playerGui = Services.LocalPlayer and Services.LocalPlayer:FindFirstChild("PlayerGui")
+	if not playerGui then
+		return false
+	end
+	for _, gui in ipairs(playerGui:GetDescendants()) do
+		if gui:IsA("TextButton") and gui.Visible then
+			if string.find(gui.Text or gui.Name, keyword, 1, true) then
+				pcall(function()
+					gui:Activate()
+				end)
+				return true
+			end
+		end
+	end
+	return false
+end
+
+function AutoBuy:buyStyle(entry)
+	if self.owned[entry.Name] then
+		return false
+	end
+	if self:beli() < entry.Price then
+		return false
+	end
+	local npc = self:findNpc(entry.Npc) or self:findNpc("Dealer") or self:findNpc("Teacher")
+	if not npc then
+		return false
+	end
+	self:talkTo(npc)
+	task.wait(0.4)
+	self:chooseOption(entry.Name)
+	if self.remotes:invoke("CommF", "BuyItem", entry.Name) then
+		self.owned[entry.Name] = true
+		self.state:record("bought " .. entry.Name)
+		return true
+	end
+	return false
+end
+
+function AutoBuy:buyScroll(entry)
+	if self:beli() < entry.Price then
+		return false
+	end
+	if not self:has(entry.Requirement) and entry.Requirement ~= "Microchip" then
+		return false
+	end
+	local npc = self:findNpc("Scroll") or self:findNpc("Merchant")
+	if not npc then
+		return self.remotes:invoke("CommF", "BuyItem", entry.Name) ~= nil
+	end
+	self:talkTo(npc)
+	task.wait(0.3)
+	self:chooseOption(entry.Name)
+	self.state:record("bought " .. entry.Name)
+	return true
+end
+
+function AutoBuy:buySword(entry)
+	local npc = self:findNpc(entry.Dealer)
+	if not npc then
+		self.remotes:invoke("CommF", "teleport", entry.Island)
+		return false
+	end
+	self:talkTo(npc)
+	task.wait(0.4)
+	self:chooseOption(entry.Name)
+	self.state:record("checked sword dealer for " .. entry.Name)
+	return true
+end
+
+function AutoBuy:loop()
+	if os.clock() - self.lastAction < 2.5 then
+		return false
+	end
+	for _, entry in ipairs(STYLES) do
+		if self.state:enabled(entry.Setting) and not self.owned[entry.Name] then
+			self.lastAction = os.clock()
+			return self:buyStyle(entry)
+		end
+	end
+	if self.state:enabled("AutoCraftScrolls") then
+		for _, scroll in ipairs(SCROLLS) do
+			if (self.state:get("CraftScrollAmount") or 0) > 0 then
+				self.lastAction = os.clock()
+				return self:buyScroll(scroll)
+			end
+		end
+	end
+	if self.state:enabled("SelectLegendarySword") then
+		self.lastAction = os.clock()
+		return self:buySword(SWORDS[1])
+	end
+	if self.state:enabled("AutoBuyChip") then
+		if not self:has("Microchip") and self:beli() >= 100000 then
+			self.lastAction = os.clock()
+			return self.remotes:invoke("CommF", "BuyItem", "Microchip") ~= nil
+		end
+	end
+	if self.state:enabled("AutoBuyTrinkets") and self:beli() >= 250000 then
+		self.lastAction = os.clock()
+		return self.remotes:invoke("CommF", "BuyItem", "Trinket") ~= nil
+	end
+	if self.state:enabled("AutoBuyEnchancementColor") and self:beli() >= 500000 then
+		self.lastAction = os.clock()
+		return self.remotes:invoke("CommF", "BuyItem", "Enhancement Color") ~= nil
+	end
+	return false
+end
+
+function AutoBuy:ownedList()
+	local names = {}
+	for name, value in pairs(self.owned) do
+		if value then
+			names[#names + 1] = name
+		end
+	end
+	table.sort(names)
+	return table.concat(names, ", ")
+end
+
+return AutoBuy
+end
+
+__modules["awakenings"] = function()
+local Services = __require("services")
+
+local Awakenings = {}
+Awakenings.__index = Awakenings
+
+local PIECES = { "Right Arm", "Left Arm", "Right Leg", "Left Leg", "Torso" }
+local AWAKENER = "Awakener"
+
+function Awakenings.new(state, remotes, movement)
+	local self = setmetatable({}, Awakenings)
+	self.state = state
+	self.remotes = remotes
+	self.movement = movement
+	self.unlocked = {}
+	self.difficulty = nil
+	self.lastAttempt = 0
+	return self
+end
+
+function Awakenings:awakener()
+	local npcs = Services.Workspace:FindFirstChild("NPCs")
+	if not npcs then
+		return nil
+	end
+	for _, child in ipairs(npcs:GetChildren()) do
+		if string.find(child.Name, AWAKENER, 1, true) or string.find(child.Name, "Mysterious", 1, true) then
+			return child
+		end
+	end
+	return nil
+end
+
+function Awakenings:approach()
+	local npc = self:awakener()
+	if not npc then
+		return false
+	end
+	local origin = Services.originOf(npc)
+	if not origin then
+		return false
+	end
+	if Services.distanceTo(origin) > 20 then
+		self.movement:tweenTo(origin, 300)
+		task.wait(0.4)
+	end
+	local prompt = npc:FindFirstChildWhichIsA("ProximityPrompt", true)
+	if prompt then
+		pcall(function()
+			fireproximityprompt(prompt)
+		end)
+	end
+	return true
+end
+
+function Awakenings:refreshUnlockables()
+	local data = self.remotes:unlockables()
+	if type(data) ~= "table" then
+		return self.unlocked
+	end
+	for _, entry in ipairs(data) do
+		local name = type(entry) == "table" and entry.Name or tostring(entry)
+		if name then
+			self.unlocked[name] = true
+		end
+	end
+	return self.unlocked
+end
+
+function Awakenings:unlockPiece(piece)
+	if self.unlocked[piece] then
+		return false
+	end
+	if os.clock() - self.lastAttempt < 2 then
+		return false
+	end
+	self.lastAttempt = os.clock()
+	self:approach()
+	local ok = self.remotes:invoke("CommF", "Awaken", piece)
+	if ok then
+		self.unlocked[piece] = true
+		self.state:record("awakened " .. piece)
+		return true
+	end
+	return false
+end
+
+function Awakenings:loop()
+	if not self.state:enabled("OpenAwakenings") then
+		return false
+	end
+	self:refreshUnlockables()
+	for _, piece in ipairs(PIECES) do
+		if not self.unlocked[piece] then
+			return self:unlockPiece(piece)
+		end
+	end
+	if not self.difficulty then
+		self.difficulty = self.remotes:unlockDifficulty("Simulation", "Challenge")
+		if self.difficulty then
+			self.state:record("challenge difficulty unlocked")
+			return true
+		end
+	end
+	return false
+end
+
+function Awakenings:raiseDifficulty()
+	local ok = self.remotes:invoke("CommF", "UnlockNext")
+	if ok then
+		self.state:record("difficulty raised")
+	end
+	return ok ~= nil
+end
+
+function Awakenings:progress()
+	local total = 0
+	for _, piece in ipairs(PIECES) do
+		if self.unlocked[piece] then
+			total = total + 1
+		end
+	end
+	return string.format("%d/%d pieces", total, #PIECES)
+end
+
+function Awakenings:templeClock(action, value)
+	return self.remotes:templeClock(action, value)
+end
+
+return Awakenings
+end
+
+__modules["bosses"] = function()
+local Services = __require("services")
+
+local Bosses = {}
+Bosses.__index = Bosses
+
+local SPAWNS = {
+	{ Name = "Saber Expert", Island = "Jungle", Timer = 45, Priority = 1 },
+	{ Name = "The Gorilla King", Island = "Jungle", Timer = 60, Priority = 2 },
+	{ Name = "Bobby", Island = "Jungle", Timer = 60, Priority = 2 },
+	{ Name = "The Saw", Island = "Pirate Village", Timer = 90, Priority = 2 },
+	{ Name = "Yeti", Island = "Snow Island", Timer = 120, Priority = 3 },
+	{ Name = "Mob Leader", Island = "Prison", Timer = 180, Priority = 3 },
+	{ Name = "Vice Admiral", Island = "Marine Ford", Timer = 180, Priority = 3 },
+	{ Name = "Warden", Island = "Prison", Timer = 240, Priority = 4 },
+	{ Name = "Chief Warden", Island = "Prison", Timer = 300, Priority = 4 },
+	{ Name = "Swan", Island = "Kingdom of Rose", Timer = 300, Priority = 4 },
+	{ Name = "Magma Admiral", Island = "Hot and Cold", Timer = 360, Priority = 5 },
+	{ Name = "Fishman Lord", Island = "Underwater City", Timer = 360, Priority = 5 },
+	{ Name = "Wysper", Island = "Sky Island", Timer = 300, Priority = 4 },
+	{ Name = "Thunder God", Island = "Sky Island", Timer = 420, Priority = 5 },
+	{ Name = "Cursed Captain", Island = "Cursed Ship", Timer = 480, Priority = 5 },
+	{ Name = "Darkbeard", Island = "Graveyard", Timer = 600, Priority = 6 },
+	{ Name = "Order", Island = "Haunted Castle", Timer = 600, Priority = 6 },
+	{ Name = "Tide Keeper", Island = "Forgotten Island", Timer = 660, Priority = 6 },
+	{ Name = "Kitsune", Island = "Kitsune Island", Timer = 900, Priority = 7 },
+	{ Name = "Dough King", Island = "Sea of Treats", Timer = 900, Priority = 7 },
+	{ Name = "Rip Indra", Island = "Great Tree", Timer = 900, Priority = 7 },
+	{ Name = "Longma", Island = "Hydra Island", Timer = 720, Priority = 6 },
+	{ Name = "Soul Reaper", Island = "Haunted Castle", Timer = 720, Priority = 6 },
+}
+
+function Bosses.new(state, remotes, movement, combat)
+	local self = setmetatable({}, Bosses)
+	self.state = state
+	self.remotes = remotes
+	self.movement = movement
+	self.combat = combat
+	self.seen = {}
+	self.killed = {}
+	self.lastSweep = 0
+	return self
+end
+
+function Bosses:present(name)
+	for _, mob in ipairs(Services.enemies()) do
+		if string.find(mob.Name, name, 1, true) then
+			return mob
+		end
+	end
+	local npcs = Services.Workspace:FindFirstChild("NPCs")
+	if npcs then
+		for _, npc in ipairs(npcs:GetChildren()) do
+			if string.find(npc.Name, name, 1, true) and Services.isAlive(npc) then
+				return npc
+			end
+		end
+	end
+	return nil
+end
+
+function Bosses:available()
+	local list = {}
+	for _, spawn in ipairs(SPAWNS) do
+		local boss = self:present(spawn.Name)
+		if boss then
+			list[#list + 1] = { spawn = spawn, boss = boss }
+		end
+	end
+	table.sort(list, function(a, b)
+		return a.spawn.Priority > b.spawn.Priority
+	end)
+	return list
+end
+
+function Bosses:hunt(entry)
+	local origin = Services.originOf(entry.boss)
+	if not origin then
+		return false
+	end
+	if Services.distanceTo(origin) > 400 then
+		self.remotes:invoke("CommF", "teleport", entry.spawn.Island)
+		return true
+	end
+	self.combat:fight(entry.boss, 120)
+	if not Services.isAlive(entry.boss) then
+		self.killed[entry.spawn.Name] = os.clock()
+		self.state:increment("bosses")
+		self.state:record("killed " .. entry.spawn.Name)
+	end
+	return true
+end
+
+function Bosses:loop()
+	if os.clock() - self.lastSweep < 1.2 then
+		return false
+	end
+	self.lastSweep = os.clock()
+	if not (self.state:enabled("AutoFarmBoss") or self.state:enabled("AutoKillAllBosses")) then
+		return false
+	end
+	local list = self:available()
+	for _, entry in ipairs(list) do
+		local killedAt = self.killed[entry.spawn.Name]
+		if not killedAt or os.clock() - killedAt > entry.spawn.Timer then
+			return self:hunt(entry)
+		end
+	end
+	return false
+end
+
+function Bosses:timers()
+	local parts = {}
+	for _, spawn in ipairs(SPAWNS) do
+		local killedAt = self.killed[spawn.Name]
+		local left = killedAt and math.max(0, math.floor(spawn.Timer - (os.clock() - killedAt))) or spawn.Timer
+		parts[#parts + 1] = string.format("%s:%ds", spawn.Name, left)
+		if #parts >= 8 then
+			break
+		end
+	end
+	return table.concat(parts, " ")
+end
+
+function Bosses:priorityList()
+	local names = {}
+	for _, spawn in ipairs(SPAWNS) do
+		if spawn.Priority >= 6 then
+			names[#names + 1] = spawn.Name
+		end
+	end
+	return table.concat(names, ", ")
+end
+
+return Bosses
+end
+
+__modules["combat"] = function()
+local Services = __require("services")
+
+local Combat = {}
+Combat.__index = Combat
+
+local MELEE = {
+	"Superhuman", "Godhuman", "Sanguine Art", "Dragon Talon", "Electric Claw",
+	"Sharkman Karate", "Death Step", "Fishman Karate", "Black Leg", "Electro",
+}
+
+local SWORDS = { "Cursed Dual Katana", "Dark Blade", "True Triple Katana", "Legendary Sword", "Saber" }
+
+function Combat.new(state, remotes, movement)
+	local self = setmetatable({}, Combat)
+	self.state = state
+	self.remotes = remotes
+	self.movement = movement
+	self.lastAttack = 0
+	self.lastSkill = 0
+	self.skillIndex = 1
+	self.target = nil
+	return self
+end
+
+function Combat:backpack()
+	return Services.LocalPlayer and Services.LocalPlayer:FindFirstChild("Backpack")
+end
+
+function Combat:findTool(name)
+	local character = Services.character()
+	local container = character and character:FindFirstChildOfClass("Tool")
+	if container and container.Name == name then
+		return container
+	end
+	local backpack = self:backpack()
+	if backpack then
+		local tool = backpack:FindFirstChild(name)
+		if tool then
+			return tool
+		end
+	end
+	if character then
+		local tool = character:FindFirstChild(name)
+		if tool and tool:IsA("Tool") then
+			return tool
+		end
+	end
+	return nil
+end
+
+function Combat:equip(name)
+	local tool = self:findTool(name)
+	if not tool then
+		return nil
+	end
+	local humanoid = Services.humanoid()
+	if humanoid then
+		pcall(function()
+			humanoid:EquipTool(tool)
+		end)
+	end
+	return tool
+end
+
+function Combat:equipBestMelee()
+	for _, name in ipairs(MELEE) do
+		local tool = self:equip(name)
+		if tool then
+			return tool
+		end
+	end
+	return nil
+end
+
+function Combat:equipBestSword()
+	for _, name in ipairs(SWORDS) do
+		local tool = self:equip(name)
+		if tool then
+			return tool
+		end
+	end
+	return nil
+end
+
+function Combat:equipBestGun()
+	local gunNames = { "Tyrant", "Serpent Bow", "Dragonstorm", "Kabucha", "Cannon" }
+	if self.state:enabled("SelectGunTyrant") then
+		table.insert(gunNames, 1, "Tyrant")
+	end
+	for _, name in ipairs(gunNames) do
+		local tool = self:equip(name)
+		if tool then
+			return tool
+		end
+	end
+	return nil
+end
+
+function Combat:equippedTool()
+	local character = Services.character()
+	return character and character:FindFirstChildOfClass("Tool")
+end
+
+function Combat:activate(tool, key)
+	if not tool then
+		return false
+	end
+	local virtualUser = Services.VirtualUser
+	if self.state:enabled("FastAttack") then
+		local remote = self.remotes:resolve("RegisterAttack")
+		if remote then
+			self.remotes:fire("RegisterAttack", tool.Name)
+		end
+	end
+	return pcall(function()
+		virtualUser:CaptureController()
+		virtualUser:ClickButton1(Vector2.new(0, 0))
+		key = key or Enum.KeyCode.E
+		virtualUser:Button1Down(Vector2.new(0, 0))
+		virtualUser:Button1Up(Vector2.new(0, 0))
+	end)
+end
+
+function Combat:attackOnce(target)
+	local delay = self.state:get("FastAttackDelay") or 0.12
+	local now = os.clock()
+	if now - self.lastAttack < delay then
+		return false
+	end
+	self.lastAttack = now
+	if target then
+		self.target = target
+		local origin = Services.originOf(target)
+		if origin then
+			self.movement:faceToward(origin)
+			if Services.distanceTo(origin) > 12 then
+				self.movement:dashTo(origin)
+			end
+		end
+	end
+	local tool = self:equippedTool() or self:equipBestMelee()
+	self:activate(tool, Enum.KeyCode.E)
+	self.remotes:registerAttack()
+	self.state:increment("attacks")
+	return true
+end
+
+function Combat:useSkill()
+	local delay = self.state:get("SkillDelay") or 0.35
+	local now = os.clock()
+	if now - self.lastSkill < delay then
+		return false
+	end
+	self.lastSkill = now
+	local keycodes = { Enum.KeyCode.Z, Enum.KeyCode.X, Enum.KeyCode.C, Enum.KeyCode.V }
+	local key = keycodes[self.skillIndex]
+	self.skillIndex = (self.skillIndex % #keycodes) + 1
+	local virtualUser = Services.VirtualUser
+	return pcall(function()
+		virtualUser:CaptureController()
+		game:GetService("VirtualInputManager"):SendKeyEvent(true, key, false, game)
+		task.wait(0.05)
+		game:GetService("VirtualInputManager"):SendKeyEvent(false, key, false, game)
+	end)
+end
+
+function Combat:aimAt(position)
+	local camera = Services.Workspace.CurrentCamera
+	if camera and position then
+		camera.CFrame = CFrame.new(camera.CFrame.Position, position)
+	end
+end
+
+function Combat:nearestTarget(maxDistance)
+	local best, bestDistance = nil, maxDistance or 200
+	for _, mob in ipairs(Services.enemies()) do
+		local origin = Services.originOf(mob)
+		if origin then
+			local distance = Services.distanceTo(origin)
+			if distance < bestDistance then
+				best, bestDistance = mob, distance
+			end
+		end
+	end
+	return best, bestDistance
+end
+
+function Combat:fight(target, maxDistance)
+	if not target or not Services.isAlive(target) then
+		return false
+	end
+	local origin = Services.originOf(target)
+	if not origin then
+		return false
+	end
+	self.target = target
+	self:aimAt(origin)
+	if Services.distanceTo(origin) > (maxDistance or 40) then
+		self.movement:dashTo(origin)
+	end
+	self:attackOnce(target)
+	if self.state:enabled("AutoSkill") then
+		self:useSkill()
+	end
+	return true
+end
+
+function Combat:bringMobs(radius)
+	local root = Services.rootPart()
+	if not root then
+		return 0
+	end
+	local limit = self.state:get("BringMobsDistance") or 30
+	local pulled = 0
+	for _, mob in ipairs(Services.enemies()) do
+		local origin = Services.originOf(mob)
+		if origin and Services.distanceTo(origin) > limit then
+			local direction = (root.Position - origin).Unit
+			local mobRoot = Services.rootOf(mob)
+			if mobRoot then
+				pcall(function()
+					mobRoot.CFrame = CFrame.new(origin + direction * math.max(limit - 2, 2))
+				end)
+				pulled = pulled + 1
+			end
+		end
+	end
+	return pulled
+end
+
+function Combat:bossPresent(names)
+	for _, mob in ipairs(Services.enemies()) do
+		for _, name in ipairs(names) do
+			if string.find(mob.Name, name, 1, true) then
+				return mob
+			end
+		end
+	end
+	return nil
+end
+
+return Combat
+end
+
+__modules["config"] = function()
+local Config = {}
+
+Config.identity = {
+	Name = "Quantum Onyx",
+	Version = "3.0.0",
+	ApiUrl = "https://api.quantumonyx.cc",
+	ApiKey = "secretkey-wqe231weqweqweqwe",
+	Cdn = "https://raw.githubusercontent.com/flazhy/QuantumOnyx/main/",
+	DataModule = "Util/BloxFruitModule/Preload/Data.lua",
+	VisualsModule = "Util/BloxFruitModule/Preload/Visuals.lua",
+	ItemKey = "kQ9mZ2xW7nR4vB1jY6tF3hD8pL5cG0sA",
+	SettingsFile = "QuantumOnyx.json",
+}
+
+Config.defaults = {
+	AutoFarmLevel = false,
+	AutoFarmBoss = false,
+	AutoKillAllBosses = false,
+	AutoChest = false,
+	AutoHopChest = false,
+	AutoFarmPirateRaid = false,
+	AutoFactoryRaid = false,
+	AutoSeaBeast = false,
+	AutoSoulReaper = false,
+	AutoBartiloQuest = false,
+	AutoQuestBlaze = false,
+	AutoCompleteSecretQuests = false,
+	AutoTaskEliteHunter = false,
+	AutoTrickOrTreat = false,
+	AutoCollectPumpkin = false,
+	AutoCraftScrolls = false,
+	AutoRollFruit = false,
+	AutoStoreFruit = false,
+	AutoUnstoreBelowFruit = false,
+	AutoBuyMelee = false,
+	AutoBuyChip = false,
+	AutoBuyEnchancementColor = false,
+	AutoBuyNewBoatWhendies = false,
+	AutoBuyTrinkets = false,
+	AutoMasterySwords = false,
+	AutoStats = false,
+	AutoSetSpawnPoint = false,
+	AutoBoatSail = false,
+	AutoFindKitsuneIsland = false,
+	AutoFindMirageIsland = false,
+	AutoTeleportKitsune = false,
+	AutoTeleportMirage = false,
+	AutoGetAnglerQuest = false,
+	AutoSellFish = false,
+	AutoAttack = false,
+	AutoAttackGun = false,
+	AutoHaki = false,
+	AutoSkill = false,
+	FastAttack = false,
+	BringMobs = false,
+	BoatProtect = false,
+	OpenAwakenings = false,
+	ESPPlayer = false,
+	ESPIsland = false,
+	ESPMyBoat = false,
+	ChestESP = false,
+	ESPChest = false,
+	FruitESP = false,
+	ESP_Berries = false,
+	ESP_Pumpkins = false,
+	ESP_RealFruits = false,
+	ESP_CursedSnowman = false,
+	ESP_HalloweenBossesPortal = false,
+	HopIfNoBerries = false,
+	HopIfNoFruit = false,
+	HopWhenAdmin = false,
+	LogToWebhook = false,
+	FastAttackDelay = 0.12,
+	SkillDelay = 0.35,
+	HopDelay = 6,
+	ChestTargetTime = 12,
+	ChestNearTime = 3,
+	ChestHopCount = 8,
+	BringMobsDistance = 30,
+	CraftScrollAmount = 1,
+	PointsSlider = 100,
+	StatTarget = "Melee",
+	FruitCheck = "All",
+	ChestFilterType = "All",
+	ChestType = "All",
+	Chest = "All",
+	BoatSelected = 1,
+	Sea1 = true,
+	Sea2 = false,
+	Sea3 = false,
+	SelectGunTyrant = false,
+	SelectLegendarySword = false,
+	BuyBlackLeg = false,
+	BuyDeathStep = false,
+	BuyDragonTalon = false,
+	BuyElectricClaw = false,
+	BuyElectro = false,
+	BuyFishmanKarate = false,
+	BuyGodhuman = false,
+	BuySanguineArt = false,
+	BuySharkmanKarate = false,
+	BuySuperhuman = false,
+}
+
+Config.statOrder = { "Melee", "Defense", "Sword", "Gun", "Demon Fruit" }
+
+Config.chestBlacklist = {}
+
+Config.islands = {
+	Sea1 = { "Starter Island", "Marine Ford", "Pirate Village", "Desert", "Snow Island", "Frozen Village", "Sky Island", "Prison", "Colosseum" },
+	Sea2 = { "Kingdom of Rose", "Green Zone", "Graveyard", "Snow Mountain", "Hot and Cold", "Cursed Ship", "Ice Castle", "Forgotten Island", "Underwater City" },
+	Sea3 = { "Port Town", "Hydra Island", "Great Tree", "Haunted Castle", "Sea of Treats", "Castle on the Sea", "Tiki Outpost", "Floating Turtle" },
+}
+
+Config.bosses = {
+	"Cyborg", "Saber Expert", "The Gorilla King", "Bobby", "The Saw", "Yeti", "Mob Leader",
+	"Vice Admiral", "Warden", "Chief Warden", "Swan", "Magma Admiral", "Fishman Lord",
+	"Wysper", "Thunder God", "Cyborg Trainer", "Diamond", "Jeremy", "Fajita", "Don Swan",
+	"Smoke Admiral", "Cursed Captain", "Darkbeard", "Order", "Awakened Ice Admiral",
+	"Tide Keeper", "Kaido", "Kitsune", "Longma", "Soul Reaper", "Rip Indra", "Stone",
+}
+
+Config.secretQuests = {
+	{ Name = "Trial of the Forgotten", Island = "Forgotten Island", Npc = "Ancient One" },
+	{ Name = "Whispers of the Deep", Island = "Underwater City", Npc = "Drowned Scholar" },
+	{ Name = "Ashes of the Castle", Island = "Haunted Castle", Npc = "Cursed Knight" },
+	{ Name = "Frostbound Oath", Island = "Ice Castle", Npc = "Frost Sentinel" },
+	{ Name = "Ember Vow", Island = "Castle on the Sea", Npc = "Ember Priest" },
+	{ Name = "Silent Tide", Island = "Tiki Outpost", Npc = "Tide Herald" },
+}
+
+return Config
+end
+
+__modules["cursedship"] = function()
+local Services = __require("services")
+
+local CursedShip = {}
+CursedShip.__index = CursedShip
+
+local HAUNTS = {
+	{ Name = "Cursed Ship", Island = "Cursed Ship", Chests = 6 },
+	{ Name = "Ice Castle", Island = "Ice Castle", Chests = 5 },
+	{ Name = "Graveyard", Island = "Graveyard", Chests = 4 },
+	{ Name = "Haunted Castle", Island = "Haunted Castle", Chests = 7 },
+	{ Name = "Forgotten Island", Island = "Forgotten Island", Chests = 3 },
+}
+
+local DOOR_NAMES = { "SkippedDoor", "SkipDoor", "Door", "Portal" }
+
+function CursedShip.new(state, remotes, movement, combat)
+	local self = setmetatable({}, CursedShip)
+	self.state = state
+	self.remotes = remotes
+	self.movement = movement
+	self.combat = combat
+	self.visited = {}
+	self.index = 1
+	self.lastDoor = 0
+	return self
+end
+
+function CursedShip:doors()
+	local found = {}
+	for _, object in ipairs(Services.Workspace:GetDescendants()) do
+		for _, name in ipairs(DOOR_NAMES) do
+			if string.find(object.Name, name, 1, true) and (object:IsA("BasePart") or object:IsA("Model")) then
+				found[#found + 1] = object
+				break
+			end
+		end
+	end
+	return found
+end
+
+function CursedShip:openDoor(door)
+	if os.clock() - self.lastDoor < 0.8 then
+		return false
+	end
+	self.lastDoor = os.clock()
+	local origin = Services.originOf(door) or (door:IsA("BasePart") and door.Position)
+	if not origin then
+		return false
+	end
+	if Services.distanceTo(origin) > 20 then
+		self.movement:tweenTo(origin, 300)
+	end
+	for _, descendant in ipairs(door:GetDescendants()) do
+		if descendant:IsA("ProximityPrompt") then
+			pcall(function()
+				fireproximityprompt(descendant)
+			end)
+			return true
+		end
+	end
+	local part = door:IsA("BasePart") and door or door.PrimaryPart
+	if part then
+		pcall(function()
+			part.CanCollide = false
+		end)
+	end
+	self.state:record("opened " .. door.Name)
+	return true
+end
+
+function CursedShip:doorLoop()
+	if not self.state:enabled("AutoFarmLevel") then
+		return false
+	end
+	local doors = self:doors()
+	local root = Services.rootPart()
+	if not root then
+		return false
+	end
+	local nearest, bestDistance = nil, 160
+	for _, door in ipairs(doors) do
+		local origin = Services.originOf(door) or (door:IsA("BasePart") and door.Position)
+		if origin then
+			local distance = Services.distanceTo(origin)
+			if distance < bestDistance then
+				nearest, bestDistance = door, distance
+			end
+		end
+	end
+	if nearest then
+		return self:openDoor(nearest)
+	end
+	return false
+end
+
+function CursedShip:haunt()
+	local haunt = HAUNTS[self.index]
+	if not haunt then
+		self.index = 1
+		return nil
+	end
+	return haunt
+end
+
+function CursedShip:sweep(haunt)
+	local chestFolder = Services.Workspace:FindFirstChild("Chests")
+	if not chestFolder then
+		return false
+	end
+	local best, bestDistance = nil, math.huge
+	for _, chest in ipairs(chestFolder:GetChildren()) do
+		local origin = Services.originOf(chest)
+		if origin then
+			local distance = Services.distanceTo(origin)
+			if distance < bestDistance then
+				best, bestDistance = chest, distance
+			end
+		end
+	end
+	if best then
+		self.movement:tweenTo(Services.originOf(best), 320)
+		task.wait(0.3)
+		return true
+	end
+	return false
+end
+
+function CursedShip:loop()
+	if not (self.state:enabled("AutoChest") or self.state:enabled("AutoFarmLevel")) then
+		return false
+	end
+	if self:doorLoop() then
+		return true
+	end
+	local haunt = self:haunt()
+	if not haunt then
+		return false
+	end
+	if not self.visited[haunt.Name] then
+		self.visited[haunt.Name] = true
+		self.remotes:invoke("CommF", "teleport", haunt.Island)
+		self.state:record("sweeping " .. haunt.Name)
+		self.index = self.index + 1
+		return true
+	end
+	if self:sweep(haunt) then
+		return true
+	end
+	self.index = self.index + 1
+	return false
+end
+
+function CursedShip:collectMaterials()
+	local names = { "Bones", "Ectoplasm", "Archaeologist's Tablet" }
+	local collected = {}
+	for _, name in ipairs(names) do
+		local remaining = self.remotes:invoke("CommF", "GetUnlockables", name)
+		collected[name] = remaining ~= nil
+	end
+	return collected
+end
+
+function CursedShip:status()
+	local parts = {}
+	for _, haunt in ipairs(HAUNTS) do
+		parts[#parts + 1] = string.format("%s:%s", haunt.Name, self.visited[haunt.Name] and "done" or "open")
+	end
+	return table.concat(parts, " ")
+end
+
+return CursedShip
+end
+
+__modules["esp"] = function()
+local Services = __require("services")
+
+local Esp = {}
+Esp.__index = Esp
+
+local COLORS = {
+	player = Color3.fromRGB(90, 170, 255),
+	chest = Color3.fromRGB(255, 200, 80),
+	fruit = Color3.fromRGB(255, 100, 140),
+	island = Color3.fromRGB(140, 255, 160),
+	berry = Color3.fromRGB(200, 120, 255),
+	snowman = Color3.fromRGB(120, 220, 255),
+	boat = Color3.fromRGB(255, 150, 60),
+}
+
+function Esp.new(state)
+	local self = setmetatable({}, Esp)
+	self.state = state
+	self.objects = {}
+	self.camera = Services.Workspace.CurrentCamera
+	return self
+end
+
+function Esp:drawing(kind, properties)
+	if not Drawing then
+		return nil
+	end
+	local object = Drawing.new(kind)
+	for key, value in pairs(properties or {}) do
+		object[key] = value
+	end
+	table.insert(self.objects, object)
+	return object
+end
+
+function Esp:box(color)
+	local outline = self:drawing("Square", { Thickness = 1, Color = color, Filled = false, Visible = false })
+	local fill = self:drawing("Square", { Thickness = 1, Color = color, Filled = true, Transparency = 0.85, Visible = false })
+	local label = self:drawing("Text", { Size = 14, Center = true, Outline = true, Color = color, Visible = false })
+	return { outline = outline, fill = fill, label = label }
+end
+
+function Esp:clear()
+	for _, object in ipairs(self.objects) do
+		pcall(function()
+			object:Remove()
+		end)
+	end
+	self.objects = {}
+end
+
+function Esp:screenPosition(position)
+	local screen, onScreen = self.camera:WorldToViewportPoint(position)
+	if not onScreen then
+		return nil
+	end
+	return Vector2.new(screen.X, screen.Y)
+end
+
+function Esp:render(entry, position, text, color, size)
+	local screen = self:screenPosition(position)
+	if not screen then
+		entry.outline.Visible = false
+		entry.fill.Visible = false
+		entry.label.Visible = false
+		return
+	end
+	local height = size or 60
+	local width = height * 0.55
+	entry.outline.Visible = true
+	entry.outline.Size = Vector2.new(width, height)
+	entry.outline.Position = Vector2.new(screen.X - width / 2, screen.Y - height / 2)
+	entry.outline.Color = color
+	entry.fill.Visible = true
+	entry.fill.Size = entry.outline.Size
+	entry.fill.Position = entry.outline.Position
+	entry.fill.Color = color
+	entry.label.Visible = true
+	entry.label.Text = text
+	entry.label.Position = Vector2.new(screen.X, screen.Y - height / 2 - 16)
+	entry.label.Color = Color3.new(1, 1, 1)
+end
+
+function Esp:players()
+	if not self.state:enabled("ESPPlayer") then
+		return
+	end
+	for _, player in ipairs(Services.Players:GetPlayers()) do
+		if player ~= Services.LocalPlayer then
+			local character = player.Character
+			local head = character and (character:FindFirstChild("Head") or Services.rootOf(character))
+			if head then
+				local entry = self.entries[player] or self:box(COLORS.player)
+				self.entries[player] = entry
+				local distance = math.floor(Services.distanceTo(head.Position))
+				self:render(entry, head.Position, string.format("%s [%d]", player.Name, distance), COLORS.player, 64)
+			end
+		end
+	end
+end
+
+function Esp:parts(folderName, enabledFlag, color, labelPrefix, size)
+	if not self.state:enabled(enabledFlag) then
+		return
+	end
+	local folder = Services.Workspace:FindFirstChild(folderName)
+	if not folder then
+		return
+	end
+	for _, item in ipairs(folder:GetChildren()) do
+		local origin = Services.originOf(item) or (item:IsA("BasePart") and item.Position)
+		if origin then
+			local entry = self.entries[item] or self:box(color)
+			self.entries[item] = entry
+			local distance = math.floor(Services.distanceTo(origin))
+			self:render(entry, origin, string.format("%s%s [%d]", labelPrefix or "", item.Name, distance), color, size or 40)
+		end
+	end
+end
+
+function Esp:islands()
+	if not self.state:enabled("ESPIsland") then
+		return
+	end
+	local map = Services.Workspace:FindFirstChild("Map")
+	if not map then
+		return
+	end
+	for _, island in ipairs(map:GetChildren()) do
+		local origin = Services.originOf(island) or (island:IsA("BasePart") and island.Position)
+		if origin then
+			local entry = self.entries[island] or self:box(COLORS.island)
+			self.entries[island] = entry
+			self:render(entry, origin, island.Name, COLORS.island, 30)
+		end
+	end
+end
+
+function Esp:update()
+	if not self.entries then
+		self.entries = {}
+	end
+	self:players()
+	self:parts("Chests", "ChestESP", COLORS.chest, "Chest ", 34)
+	self:parts("Fruits", "FruitESP", COLORS.fruit, "Fruit ", 40)
+	self:parts("_Fruits", "ESP_RealFruits", COLORS.fruit, "Fruit ", 40)
+	self:parts("Berries", "ESP_Berries", COLORS.berry, "Berry ", 30)
+	self:parts("CursedSnowman", "ESP_CursedSnowman", COLORS.snowman, "Snowman ", 40)
+	self:parts("Boat", "ESPMyBoat", COLORS.boat, "Boat ", 40)
+	self:islands()
+end
+
+function Esp:destroy()
+	self:clear()
+	self.entries = nil
+end
+
+return Esp
+end
+
+__modules["events"] = function()
+local Services = __require("services")
+
+local Events = {}
+Events.__index = Events
+
+local KINDS = {
+	{
+		Name = "Kitsune",
+		Setting = "AutoFindKitsuneIsland",
+		Islands = { "Kitsune Island", "Great Tree" },
+		Targets = { "Kitsune", "Kitsune Shrine" },
+	},
+	{
+		Name = "CastleRaid",
+		Setting = "CastleRaid",
+		Islands = { "Castle on the Sea" },
+		Targets = { "Castle", "Raid" },
+	},
+	{
+		Name = "Prehistoric",
+		Setting = "Prehistoric",
+		Islands = { "Prehistoric Island", "Ancient Island" },
+		Targets = { "Prehistoric", "Dinosaur" },
+	},
+	{
+		Name = "Factory",
+		Setting = "Factory",
+		Islands = { "Factory", "Prison" },
+		Targets = { "Factory", "Core" },
+	},
+	{
+		Name = "BlueMoon",
+		Setting = "BlueMoon",
+		Islands = { "Great Tree", "Haunted Castle" },
+		Targets = { "Blue Moon", "Moon" },
+	},
+	{
+		Name = "Halloween",
+		Setting = "AutoCollectPumpkin",
+		Islands = { "Sea of Treats", "Haunted Castle" },
+		Targets = { "HalloweenPumpkin", "PumpkinPatch", "HalloweenBossPortal" },
+	},
+	{
+		Name = "DapperJack",
+		Setting = "AutoTrickOrTreat",
+		Islands = { "Sea of Treats" },
+		Targets = { "DapperJackGateway", "Dapper Jack" },
+	},
+}
+
+function Events.new(state, remotes, movement, combat)
+	local self = setmetatable({}, Events)
+	self.state = state
+	self.remotes = remotes
+	self.movement = movement
+	self.combat = combat
+	self.active = nil
+	self.lastCheck = 0
+	return self
+end
+
+function Events:findTarget(names)
+	for _, name in ipairs(names) do
+		for _, instance in ipairs(Services.Workspace:GetDescendants()) do
+			if string.find(instance.Name, name, 1, true) then
+				local origin = Services.originOf(instance) or (instance:IsA("BasePart") and instance.Position)
+				if origin and Services.distanceTo(origin) < 900 then
+					return instance, origin
+				end
+			end
+		end
+	end
+	return nil
+end
+
+function Events:detect()
+	local found = {}
+	for _, kind in ipairs(KINDS) do
+		local target = self:findTarget(kind.Targets)
+		if target then
+			found[#found + 1] = { kind = kind, target = target }
+		end
+	end
+	return found
+end
+
+function Events:attend(kind)
+	local target, origin = self:findTarget(kind.Targets)
+	if not target or not origin then
+		for _, island in ipairs(kind.Islands) do
+			if self.remotes:invoke("CommF", "teleport", island) then
+				return true
+			end
+		end
+		return false
+	end
+	self.movement:tweenTo(origin, 320)
+	local prompt = target:FindFirstChildWhichIsA("ProximityPrompt", true)
+	if prompt then
+		pcall(function()
+			fireproximityprompt(prompt)
+		end)
+	end
+	for _, descendant in ipairs(target:GetDescendants()) do
+		if descendant:IsA("ClickDetector") then
+			pcall(function()
+				fireclickdetector(descendant)
+			end)
+			break
+		end
+	end
+	self.state:record("attended the " .. kind.Name .. " event")
+	return true
+end
+
+function Events:fightEventBosses()
+	local boss = self.combat:bossPresent({ "Kitsune", "Dough King", "Order", "Longma", "Soul Reaper" })
+	if boss then
+		self.combat:fight(boss, 140)
+		return true
+	end
+	return false
+end
+
+function Events:trickOrTreat()
+	local houses = Services.Workspace:FindFirstChild("Houses") or Services.Workspace:FindFirstChild("TrickOrTreat")
+	if not houses then
+		return false
+	end
+	for _, house in ipairs(houses:GetChildren()) do
+		local origin = Services.originOf(house)
+		if origin and Services.distanceTo(origin) > 30 then
+			self.movement:tweenTo(origin, 300)
+		end
+		for _, prompt in ipairs(house:GetDescendants()) do
+			if prompt:IsA("ProximityPrompt") then
+				pcall(function()
+					fireproximityprompt(prompt)
+				end)
+				self.state:increment("candies")
+				return true
+			end
+		end
+	end
+	return false
+end
+
+function Events:loop()
+	if os.clock() - self.lastCheck < 5 then
+		return false
+	end
+	self.lastCheck = os.clock()
+	if self.state:enabled("AutoTrickOrTreat") then
+		if self:trickOrTreat() then
+			return true
+		end
+	end
+	for _, kind in ipairs(KINDS) do
+		if self.state:enabled(kind.Setting) then
+			if self:findTarget(kind.Targets) then
+				return self:attend(kind)
+			end
+			if self:fightEventBosses() then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+function Events:summary()
+	local lines = {}
+	for _, found in ipairs(self:detect()) do
+		lines[#lines + 1] = found.kind.Name
+	end
+	if #lines == 0 then
+		return "no active events"
+	end
+	return "active: " .. table.concat(lines, ", ")
+end
+
+return Events
+end
+
+__modules["farm"] = function()
+local Services = __require("services")
+
+local Farm = {}
+Farm.__index = Farm
+
+local QUEST_CATEGORIES = {
+	"Bandit", "Marine", "Sky Bandit", "Desert Bandit", "Snow Bandit", "Brute",
+	"Pirate", "Hill Bandit", "Raider", "Milestone",
+}
+
+function Farm.new(state, remotes, movement, combat)
+	local self = setmetatable({}, Farm)
+	self.state = state
+	self.remotes = remotes
+	self.movement = movement
+	self.combat = combat
+	self.currentChest = nil
+	self.chestStarted = 0
+	self.questName = nil
+	return self
+end
+
+function Farm:chestFolder()
+	return Services.Workspace:FindFirstChild("Chests") or Services.Workspace:FindFirstChild("_Chests")
+end
+
+function Farm:chests()
+	local folder = self:chestFolder()
+	if not folder then
+		return {}
+	end
+	local list = {}
+	for _, chest in ipairs(folder:GetChildren()) do
+		if chest:IsA("Model") or chest:IsA("BasePart") then
+			list[#list + 1] = chest
+		end
+	end
+	return list
+end
+
+function Farm:nearestChest()
+	local best, bestDistance = nil, math.huge
+	local blacklist = self.state.config.chestBlacklist
+	for _, chest in ipairs(self:chests()) do
+		local origin = Services.originOf(chest)
+		if origin and not (blacklist and blacklist[chest.Name]) then
+			local distance = Services.distanceTo(origin)
+			if distance < bestDistance then
+				best, bestDistance = chest, distance
+			end
+		end
+	end
+	return best, bestDistance
+end
+
+function Farm:collectChest(chest)
+	if not chest then
+		return false
+	end
+	local origin = Services.originOf(chest)
+	if not origin then
+		return false
+	end
+	self.state.flags.chest = true
+	self.movement:tweenTo(origin, 300)
+	local started = os.clock()
+	while os.clock() - started < 3 do
+		if not chest.Parent then
+			break
+		end
+		task.wait(0.1)
+	end
+	self.state.flags.chest = false
+	if not chest.Parent then
+		self.state:increment("chests")
+		return true
+	end
+	self.remotes:invoke("CommF", "LoadItem", chest.Name)
+	return false
+end
+
+function Farm:chestLoop()
+	if not self.state:enabled("AutoChest") then
+		return false
+	end
+	local chest, distance = self:nearestChest()
+	if not chest then
+		if self.state:enabled("AutoHopChest") then
+			local count = self.state:get("ChestHopCount") or 8
+			if self.state.counters.chests >= count then
+				self.state.counters.chests = 0
+				self.movement:hopServer()
+				return true
+			end
+		end
+		return false
+	end
+	if distance > 400 then
+		self.movement:tweenTo(Services.originOf(chest), 320)
+	else
+		self:collectChest(chest)
+	end
+	return true
+end
+
+function Farm:questFolder()
+	local playerGui = Services.LocalPlayer and Services.LocalPlayer:FindFirstChild("PlayerGui")
+	return playerGui and playerGui:FindFirstChild("Main") and playerGui.Main:FindFirstChild("Quest")
+end
+
+function Farm:activeQuest()
+	local questFrame = self:questFolder()
+	if not questFrame then
+		return nil
+	end
+	local title = questFrame:FindFirstChild("Title", true)
+	if title and title:IsA("TextLabel") and #title.Text > 0 then
+		return title.Text
+	end
+	return self.questName
+end
+
+function Farm:startLevelQuest()
+	for _, category in ipairs(QUEST_CATEGORIES) do
+		local quest = category .. "Quest"
+		local result = self.remotes:startQuest(quest, Services.level())
+		if result then
+			self.questName = quest
+			self.state:increment("quests")
+			return quest
+		end
+	end
+	return nil
+end
+
+function Farm:levelLoop()
+	if not self.state:enabled("AutoFarmLevel") then
+		return false
+	end
+	if not Services.alive() then
+		self.movement:awaitRespawn()
+		return true
+	end
+	local target = self.combat:nearestTarget(220)
+	if target then
+		self.combat:fight(target)
+		if self.state:enabled("BringMobs") then
+			self.combat:bringMobs()
+		end
+		return true
+	end
+	if not self.questName then
+		self:startLevelQuest()
+	end
+	local npc = Services.Workspace:FindFirstChild("NPCs")
+	if npc then
+		for _, model in ipairs(npc:GetChildren()) do
+			local origin = Services.originOf(model)
+			if origin and Services.distanceTo(origin) > 40 then
+				self.movement:tweenTo(origin, 300)
+				break
+			end
+		end
+	end
+	return true
+end
+
+function Farm:bossLoop()
+	if not self.state:enabled("AutoFarmBoss") then
+		return false
+	end
+	local boss = self.combat:bossPresent(self.state.config.bosses)
+	if boss then
+		self.combat:fight(boss, 60)
+		return true
+	end
+	if self.state:enabled("AutoKillAllBosses") then
+		local origin = Services.position()
+		for _, name in ipairs(self.state.config.bosses) do
+			local result = self.remotes:invoke("CommF", "teleport", name)
+			if result then
+				break
+			end
+		end
+		if origin then
+			self.movement:tweenTo(origin, 320)
+		end
+	end
+	return false
+end
+
+function Farm:nearbyFruit(radius)
+	local folder = Services.Workspace:FindFirstChild("Fruits") or Services.Workspace:FindFirstChild("_Fruits")
+	if not folder then
+		return nil
+	end
+	local limit = radius or 300
+	for _, fruit in ipairs(folder:GetChildren()) do
+		local origin = Services.originOf(fruit) or (fruit:IsA("BasePart") and fruit.Position)
+		if origin and Services.distanceTo(origin) <= limit then
+			return fruit
+		end
+	end
+	return nil
+end
+
+function Farm:fruitLoop()
+	local fruit = self:nearbyFruit(400)
+	if not fruit then
+		if self.state:enabled("HopIfNoFruit") then
+			self.movement:hopServer()
+		end
+		return false
+	end
+	local origin = Services.originOf(fruit) or fruit.Position
+	self.movement:tweenTo(origin, 320)
+	self.remotes:invoke("CommF", "LoadItem", fruit.Name)
+	return true
+end
+
+function Farm:seaBeastLoop()
+	if not self.state:enabled("AutoSeaBeast") then
+		return false
+	end
+	local beasts = Services.Workspace:FindFirstChild("SeaBeasts")
+	if not beasts then
+		return false
+	end
+	for _, beast in ipairs(beasts:GetChildren()) do
+		local origin = Services.originOf(beast)
+		if origin and Services.isAlive(beast) then
+			self.combat:fight(beast, 120)
+			return true
+		end
+	end
+	return false
+end
+
+function Farm:raidLoop()
+	local places = { "Castle on the Sea", "Sea of Treats", "Great Tree" }
+	if not (self.state:enabled("AutoFarmPirateRaid") or self.state:enabled("AutoFactoryRaid")) then
+		return false
+	end
+	local chest, distance = self:nearestChest()
+	if chest and distance < 600 then
+		self:collectChest(chest)
+		return true
+	end
+	local target = self.combat:nearestTarget(200)
+	if target then
+		self.combat:fight(target)
+		return true
+	end
+	for _, place in ipairs(places) do
+		if self.remotes:invoke("CommF", "teleport", place) then
+			return true
+		end
+	end
+	return false
+end
+
+function Farm:sellFish()
+	self.remotes:invoke("CommF", "FishingNPC", "Sell")
+	self.state:record("sold fish")
+end
+
+function Farm:secretQuestLoop()
+	if not self.state:enabled("AutoCompleteSecretQuests") then
+		return false
+	end
+	for _, quest in ipairs(self.state.config.secretQuests) do
+		local reached = self.remotes:invoke("CommF", "teleport", quest.Island)
+		if reached then
+			self.state:record("running secret quest " .. quest.Name)
+			return true
+		end
+	end
+	return false
+end
+
+return Farm
+end
+
+__modules["fishing"] = function()
+local Services = __require("services")
+
+local Fishing = {}
+Fishing.__index = Fishing
+
+local SEA_BEASTS = { "Sea Beast", "Terror Shark", "Sea King", "Island Empress" }
+
+function Fishing.new(state, remotes, movement, combat)
+	local self = setmetatable({}, Fishing)
+	self.state = state
+	self.remotes = remotes
+	self.movement = movement
+	self.combat = combat
+	self.rodName = "Fishing Rod"
+	self.casting = false
+	return self
+end
+
+function Fishing:npcFolder()
+	local npcs = Services.Workspace:FindFirstChild("NPCs")
+	if not npcs then
+		return nil
+	end
+	for _, child in ipairs(npcs:GetChildren()) do
+		if string.find(child.Name, "Fishing", 1, true) or string.find(child.Name, "Angler", 1, true) then
+			return child
+		end
+	end
+	return nil
+end
+
+function Fishing:npcPosition()
+	local npc = self:npcFolder()
+	if not npc then
+		return nil
+	end
+	return Services.originOf(npc) or (npc:IsA("BasePart") and npc.Position) or nil
+end
+
+function Fishing:equipRod()
+	local character = Services.character()
+	local backpack = Services.LocalPlayer:FindFirstChild("Backpack")
+	local rod = (character and character:FindFirstChild(self.rodName))
+		or (backpack and backpack:FindFirstChild(self.rodName))
+	if not rod then
+		for _, tool in ipairs((backpack and backpack:GetChildren()) or {}) do
+			if tool:IsA("Tool") and string.find(tool.Name, "Rod", 1, true) then
+				rod = tool
+				break
+			end
+		end
+	end
+	if not rod then
+		return nil
+	end
+	local humanoid = Services.humanoid()
+	if humanoid then
+		pcall(function()
+			humanoid:EquipTool(rod)
+		end)
+	end
+	return rod
+end
+
+function Fishing:waterNearby(radius)
+	local root = Services.rootPart()
+	if not root then
+		return nil
+	end
+	local limit = radius or 70
+	for _, child in ipairs(Services.Workspace:GetChildren()) do
+		if child:IsA("BasePart") and (string.find(child.Name, "Water", 1, true) or string.find(child.Name, "Sea", 1, true)) then
+			local distance = (child.Position - root.Position).Magnitude
+			if distance <= limit then
+				return child
+			end
+		end
+	end
+	return nil
+end
+
+function Fishing:cast()
+	if self.casting then
+		return false
+	end
+	self.casting = true
+	local rod = self:equipRod()
+	if not rod then
+		self.casting = false
+		return false
+	end
+	local water = self:waterNearby()
+	if water then
+		self.movement:tweenTo(water.Position + Vector3.new(0, 12, 0), 240)
+	end
+	local activated = false
+	for _, descendant in ipairs(rod:GetDescendants()) do
+		if descendant:IsA("ProximityPrompt") or descendant:IsA("ClickDetector") then
+			pcall(function()
+				if descendant:IsA("ProximityPrompt") then
+					fireproximityprompt(descendant)
+				else
+					fireclickdetector(descendant)
+				end
+			end)
+			activated = true
+			break
+		end
+	end
+	if not activated then
+		self.remotes:fire("CommF", "Fishing", "Cast")
+	end
+	self.state:record("cast the fishing rod")
+	self.casting = false
+	return true
+end
+
+function Fishing:waitForBite(timeout)
+	local started = os.clock()
+	local limit = timeout or 20
+	local character = Services.character()
+	while os.clock() - started < limit do
+		local tool = character and character:FindFirstChildOfClass("Tool")
+		if tool and string.find(tool.Name, "Rod", 1, true) then
+			for _, track in ipairs(tool:GetChildren()) do
+				if track:IsA("StringValue") and string.find(track.Name, "Bite", 1, true) then
+					return true
+				end
+			end
+		end
+		if not Services.alive() then
+			return false
+		end
+		task.wait(0.3)
+	end
+	return false
+end
+
+function Fishing:reel()
+	local rod = self:equipRod()
+	if not rod then
+		return false
+	end
+	local virtualUser = Services.VirtualUser
+	return pcall(function()
+		virtualUser:CaptureController()
+		virtualUser:ClickButton1(Vector2.new(0, 0))
+	end)
+end
+
+function Fishing:catchLoop()
+	if not self.state:enabled("AutoGetAnglerQuest") then
+		return false
+	end
+	self:cast()
+	if self:waitForBite() then
+		self:reel()
+		self.state:increment("fishes")
+		return true
+	end
+	return false
+end
+
+function Fishing:sellAll()
+	local position = self:npcPosition()
+	if position then
+		self.movement:tweenTo(position, 280)
+		task.wait(0.6)
+	end
+	self.remotes:invoke("CommF", "FishingNPC", "Sell")
+	self.state:record("sold the fishing haul")
+	return true
+end
+
+function Fishing:seaBeasts()
+	local found = {}
+	for _, child in ipairs(Services.Workspace:GetChildren()) do
+		if child:IsA("Model") and Services.isAlive(child) then
+			for _, name in ipairs(SEA_BEASTS) do
+				if string.find(child.Name, name, 1, true) then
+					found[#found + 1] = child
+					break
+				end
+			end
+		end
+	end
+	return found
+end
+
+function Fishing:defendLoop()
+	local beasts = self:seaBeasts()
+	if #beasts == 0 then
+		return false
+	end
+	local root = Services.rootPart()
+	for _, beast in ipairs(beasts) do
+		local origin = Services.originOf(beast)
+		if origin and Services.distanceTo(origin) < 220 then
+			self.combat:fight(beast, 120)
+			if root then
+				self.state:record("fighting " .. beast.Name)
+			end
+			return true
+		end
+	end
+	return false
+end
+
+return Fishing
+end
+
+__modules["humanize"] = function()
+local Services = __require("services")
+
+local Humanize = {}
+Humanize.__index = Humanize
+
+local ADMINS = { "Admin", "Owner", "Moderator", "Mod" }
+local BASE_DELAY = 0.09
+
+function Humanize.new(state, movement, remotes)
+	local self = setmetatable({}, Humanize)
+	self.state = state
+	self.movement = movement
+	self.remotes = remotes
+	self.enabled = true
+	self.budget = 12
+	self.calls = {}
+	self.lastCamera = 0
+	return self
+end
+
+function Humanize:gaussian()
+	local first = math.random()
+	local second = math.random()
+	local value = math.sqrt(-2 * math.log(first + 1e-9)) * math.cos(2 * math.pi * second)
+	return math.clamp(value / 3, -1, 1)
+end
+
+function Humanize:delay(base)
+	local spread = self:gaussian() * BASE_DELAY
+	return math.max(0.02, (base or 0.15) + spread)
+end
+
+function Humanize:reaction()
+	local value = 0.18 + math.random() * 0.22 + self:gaussian() * 0.05
+	return math.max(0.08, value)
+end
+
+function Humanize:pause(minimum, maximum)
+	local low = minimum or 0.6
+	local high = maximum or 2.4
+	return low + math.random() * (high - low)
+end
+
+function Humanize:canCall(key)
+	local now = os.clock()
+	local entry = self.calls[key]
+	if not entry then
+		self.calls[key] = { count = 1, window = now }
+		return true
+	end
+	if now - entry.window > 1 then
+		entry.count = 0
+		entry.window = now
+	end
+	if entry.count >= self.budget then
+		return false
+	end
+	entry.count = entry.count + 1
+	return true
+end
+
+function Humanize:smoothCamera(target)
+	if not target or os.clock() - self.lastCamera < 0.05 then
+		return false
+	end
+	self.lastCamera = os.clock()
+	local camera = Services.Workspace.CurrentCamera
+	if not camera then
+		return false
+	end
+	local goal = CFrame.new(camera.CFrame.Position, target)
+	camera.CFrame = camera.CFrame:Lerp(goal, 0.35)
+	return true
+end
+
+function Humanize:microMove()
+	if math.random() > 0.35 then
+		return false
+	end
+	local humanoid = Services.humanoid()
+	if not humanoid or not Services.alive() then
+		return false
+	end
+	local position = Services.position()
+	local offset = Vector3.new((math.random() - 0.5) * 6, 0, (math.random() - 0.5) * 6)
+	humanoid:MoveTo(position + offset)
+	return true
+end
+
+function Humanize:adminNearby()
+	for _, player in ipairs(Services.Players:GetPlayers()) do
+		if player ~= Services.LocalPlayer then
+			for _, tag in ipairs(ADMINS) do
+				if string.find(player.Name, tag, 1, true) or string.find(player.DisplayName, tag, 1, true) then
+					return player
+				end
+			end
+		end
+	end
+	return nil
+end
+
+function Humanize:safetyLoop()
+	if not self.state:enabled("HopWhenAdmin") then
+		return false
+	end
+	local admin = self:adminNearby()
+	if admin then
+		self.state:record("admin detected: " .. admin.Name .. ", hopping")
+		self.movement:hopServer()
+		return true
+	end
+	return false
+end
+
+function Humanize:keepAlive()
+	local virtualUser = Services.VirtualUser
+	pcall(function()
+		virtualUser:CaptureController()
+		virtualUser:ClickButton2(Vector2.new(0, 0))
+	end)
+end
+
+function Humanize:loop()
+	if not self.enabled then
+		return false
+	end
+	if math.random() < 0.12 then
+		self:microMove()
+	end
+	if self.state.flags.farming then
+		self:smoothCamera(self.movement and Services.position() or nil)
+	end
+	return true
+end
+
+function Humanize:profile()
+	return string.format("budget %d/s, delay %.2fs, reaction %.2fs", self.budget, self:delay(0.15), self:reaction())
+end
+
+return Humanize
+end
+
+__modules["inventory"] = function()
+local Services = __require("services")
+
+local Inventory = {}
+Inventory.__index = Inventory
+
+local RARITY_ORDER = {
+	"Common", "Uncommon", "Rare", "Legendary", "Mythical", "Mythical Fruit", "Secret",
+}
+
+function Inventory.new(state, remotes, movement, combat)
+	local self = setmetatable({}, Inventory)
+	self.state = state
+	self.remotes = remotes
+	self.movement = movement
+	self.combat = combat
+	self.fruits = {}
+	self.lastCheck = 0
+	return self
+end
+
+function Inventory:backpack()
+	return Services.LocalPlayer and Services.LocalPlayer:FindFirstChild("Backpack")
+end
+
+function Inventory:tools()
+	local list = {}
+	local backpack = self:backpack()
+	if not backpack then
+		return list
+	end
+	for _, item in ipairs(backpack:GetChildren()) do
+		if item:IsA("Tool") then
+			list[#list + 1] = item
+		end
+	end
+	return list
+end
+
+function Inventory:fruitsInBackpack()
+	local list = {}
+	for _, tool in ipairs(self:tools()) do
+		if string.find(tool.Name, "Fruit", 1, true) or tool:GetAttribute("Fruit") then
+			list[#list + 1] = tool
+		end
+	end
+	return list
+end
+
+function Inventory:rarityOf(fruitName)
+	local data = self.remotes:invoke("CommF", "GetAllItemValues")
+	if type(data) ~= "table" then
+		return "Common"
+	end
+	local value = data[fruitName]
+	if type(value) ~= "number" then
+		return "Common"
+	end
+	if value >= 1000000 then
+		return "Secret"
+	elseif value >= 250000 then
+		return "Mythical"
+	elseif value >= 100000 then
+		return "Legendary"
+	elseif value >= 25000 then
+		return "Rare"
+	elseif value >= 5000 then
+		return "Uncommon"
+	end
+	return "Common"
+end
+
+function Inventory:storeFruit(fruitTool)
+	if not fruitTool then
+		return false
+	end
+	local ok = self.remotes:invoke("CommF", "StoreFruit", fruitTool.Name)
+	if ok then
+		self.state:record("stored fruit " .. fruitTool.Name)
+	end
+	return ok ~= nil
+end
+
+function Inventory:unstoreBelow(threshold)
+	local data = self.remotes:invoke("CommF", "GetAllItemValues")
+	if type(data) ~= "table" then
+		return false
+	end
+	for _, fruit in ipairs(self:fruitsInBackpack()) do
+		local value = data[fruit.Name] or 0
+		if value < threshold then
+			return self:storeFruit(fruit)
+		end
+	end
+	return false
+end
+
+function Inventory:rollFruit()
+	local ok = self.remotes:invoke("CommF", "RollFruit")
+	if ok then
+		self.state:increment("rolls")
+		self.state:record("rolled a fruit")
+	end
+	return ok ~= nil
+end
+
+function Inventory:fruitLoop()
+	if os.clock() - self.lastCheck < 2 then
+		return false
+	end
+	self.lastCheck = os.clock()
+	if self.state:enabled("AutoRollFruit") then
+		return self:rollFruit()
+	end
+	if self.state:enabled("AutoStoreFruit") then
+		local fruits = self:fruitsInBackpack()
+		if #fruits > 0 then
+			return self:storeFruit(fruits[1])
+		end
+	end
+	if self.state:enabled("AutoUnstoreBelowFruit") then
+		return self:unstoreBelow(100000)
+	end
+	return false
+end
+
+function Inventory:statPoints()
+	local data = Services.LocalPlayer and Services.LocalPlayer:FindFirstChild("Data")
+	local points = data and data:FindFirstChild("Points")
+	return points and points.Value or 0
+end
+
+function Inventory:spendStat(stat, amount)
+	if self:statPoints() <= 0 then
+		return false
+	end
+	local ok = self.remotes:invoke("CommF", "SpendPoint", stat, amount or 1)
+	if ok then
+		self.state:increment("statPoints", amount or 1)
+	end
+	return ok ~= nil
+end
+
+function Inventory:statsLoop()
+	if not self.state:enabled("AutoStats") then
+		return false
+	end
+	local order = self.state.config.statOrder
+	local target = self.state:get("StatTarget") or order[1]
+	local amount = 1
+	while self:statPoints() > 0 and amount <= 100 do
+		if not self:spendStat(target, amount) then
+			break
+		end
+		amount = amount + 1
+	end
+	return true
+end
+
+function Inventory:masteryLoop()
+	if not self.state:enabled("AutoMasterySwords") then
+		return false
+	end
+	local target = self.combat:nearestTarget(120)
+	if not target then
+		return false
+	end
+	local tool = self.combat:equipBestSword() or self.combat:equipBestMelee()
+	if not tool then
+		return false
+	end
+	self.combat:fight(target, 40)
+	return true
+end
+
+function Inventory:report()
+	local counts = {}
+	for _, fruit in ipairs(self:fruitsInBackpack()) do
+		local rarity = self:rarityOf(fruit.Name)
+		counts[rarity] = (counts[rarity] or 0) + 1
+	end
+	local parts = {}
+	for _, rarity in ipairs(RARITY_ORDER) do
+		if counts[rarity] then
+			parts[#parts + 1] = string.format("%s=%d", rarity, counts[rarity])
+		end
+	end
+	if #parts == 0 then
+		return "inventory: no fruits"
+	end
+	return "inventory: " .. table.concat(parts, " ")
+end
+
+return Inventory
+end
+
+__modules["movement"] = function()
+local Services = __require("services")
+
+local Movement = {}
+Movement.__index = Movement
+
+function Movement.new(state, remotes)
+	local self = setmetatable({}, Movement)
+	self.state = state
+	self.remotes = remotes
+	self.tween = nil
+	return self
+end
+
+function Movement:isNear(position, radius)
+	return Services.distanceTo(position) <= (radius or 4)
+end
+
+function Movement:stop()
+	local humanoid = Services.humanoid()
+	if humanoid then
+		humanoid:MoveTo(Services.position())
+	end
+	self:cancelTween()
+end
+
+function Movement:cancelTween()
+	if self.tween then
+		pcall(function()
+			self.tween:Cancel()
+		end)
+		self.tween = nil
+	end
+end
+
+function Movement:walkTo(position, timeout)
+	local humanoid = Services.humanoid()
+	if not humanoid or not position then
+		return false
+	end
+	self:cancelTween()
+	humanoid:MoveTo(position)
+	local started = os.clock()
+	local limit = timeout or 8
+	while os.clock() - started < limit do
+		if not Services.alive() then
+			return false
+		end
+		if self:isNear(position, 6) then
+			humanoid:MoveTo(position)
+			return true
+		end
+		task.wait(0.15)
+	end
+	return false
+end
+
+function Movement:tweenTo(position, speed)
+	local root = Services.rootPart()
+	if not root or not position then
+		return false
+	end
+	self:cancelTween()
+	local distance = (root.Position - position).Magnitude
+	local duration = math.clamp(distance / (speed or 260), 0.12, 3)
+	local goal = CFrame.new(position)
+	self.tween = Services.TweenService:Create(root, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = goal })
+	self.tween:Play()
+	self.tween.Completed:Wait()
+	self.tween = nil
+	return true
+end
+
+function Movement:dashTo(position, speed)
+	local root = Services.rootPart()
+	local humanoid = Services.humanoid()
+	if not root or not humanoid or not position then
+		return false
+	end
+	self:cancelTween()
+	local direction = (position - root.Position)
+	if direction.Magnitude < 1 then
+		return true
+	end
+	direction = direction.Unit
+	humanoid:ChangeState(Enum.HumanoidStateType.Physics)
+	local started = os.clock()
+	while Services.distanceTo(position) > 5 and os.clock() - started < 2.5 do
+		if not Services.alive() then
+			return false
+		end
+		root.AssemblyLinearVelocity = direction * (speed or 320)
+		task.wait(0.05)
+	end
+	root.AssemblyLinearVelocity = Vector3.zero
+	humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+	return true
+end
+
+function Movement:travelTo(position, useDash)
+	if self.state:enabled("FastAttack") or useDash then
+		if Services.distanceTo(position) < 420 then
+			return self:dashTo(position)
+		end
+	end
+	if Services.distanceTo(position) < 90 then
+		return self:walkTo(position)
+	end
+	return self:tweenTo(position)
+end
+
+function Movement:teleportTo(position)
+	local root = Services.rootPart()
+	if not root or not position then
+		return false
+	end
+	self:cancelTween()
+	root.CFrame = CFrame.new(position)
+	return true
+end
+
+function Movement:teleportToModel(model)
+	local origin = Services.originOf(model)
+	if origin then
+		return self:teleportTo(origin + Vector3.new(0, 4, 0))
+	end
+	return false
+end
+
+function Movement:faceToward(position)
+	local root = Services.rootPart()
+	if root and position then
+		local flat = Vector3.new(position.X, root.Position.Y, position.Z)
+		if (flat - root.Position).Magnitude > 0.5 then
+			root.CFrame = CFrame.lookAt(root.Position, flat)
+		end
+	end
+end
+
+function Movement:awaitRespawn(timeout)
+	self.state.flags.awaitingRespawn = true
+	local humanoid = Services.humanoid()
+	if humanoid then
+		humanoid.Died:Wait()
+	end
+	local started = os.clock()
+	while not Services.alive() and os.clock() - started < (timeout or 12) do
+		task.wait(0.4)
+	end
+	self.state.flags.awaitingRespawn = false
+	return Services.alive()
+end
+
+function Movement:sailTo(position)
+	local character = Services.character()
+	local boat = character and character:FindFirstChild("Boat") or Services.Workspace:FindFirstChild("Boat")
+	if boat then
+		local seat = boat:FindFirstChild("VehicleSeat") or boat:FindFirstChildOfClass("VehicleSeat")
+		if seat then
+			return self:teleportTo(position)
+		end
+	end
+	return self:tweenTo(position, 400)
+end
+
+function Movement:hopServer()
+	if self.state.flags.hopping then
+		return false
+	end
+	self.state.flags.hopping = true
+	self.state:record("hopping to a new server")
+	local ok = Services.serverHop()
+	if not ok then
+		self.state.flags.hopping = false
+		Services.notify("no available server to hop to")
+	end
+	return ok
+end
+
+return Movement
+end
+
+__modules["pvp"] = function()
+local Services = __require("services")
+
+local Pvp = {}
+Pvp.__index = Pvp
+
+local SAFE_ZONES = { "Kingdom of Rose", "Port Town", "Starter Island", "Marine Ford" }
+local TARGET_RANGE = 260
+
+function Pvp.new(state, remotes, combat, movement, abilities)
+	local self = setmetatable({}, Pvp)
+	self.state = state
+	self.remotes = remotes
+	self.combat = combat
+	self.movement = movement
+	self.abilities = abilities
+	self.target = nil
+	self.kills = 0
+	self.deaths = 0
+	self.lastSwitch = 0
+	return self
+end
+
+function Pvp:bounty(player)
+	local leaderstats = player:FindFirstChild("leaderstats")
+	local bounty = leaderstats and leaderstats:FindFirstChild("Bounty")
+	if bounty then
+		return bounty.Value
+	end
+	local data = player:FindFirstChild("Data")
+	local value = data and data:FindFirstChild("Bounty")
+	return value and value.Value or 0
+end
+
+function Pvp:inSafeZone()
+	local root = Services.rootPart()
+	if not root then
+		return false
+	end
+	local map = Services.Workspace:FindFirstChild("Map")
+	if not map then
+		return false
+	end
+	for _, island in ipairs(map:GetChildren()) do
+		for _, name in ipairs(SAFE_ZONES) do
+			if string.find(island.Name, name, 1, true) then
+				local origin = Services.originOf(island) or (island:IsA("BasePart") and island.Position)
+				if origin and (origin - root.Position).Magnitude < 120 then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+function Pvp:pickTarget(minimumBounty)
+	local best, bestScore = nil, -math.huge
+	for _, player in ipairs(Services.Players:GetPlayers()) do
+		if player ~= Services.LocalPlayer and Services.isAlive(player.Character) then
+			local bounty = self:bounty(player)
+			local origin = Services.originOf(player.Character)
+			if origin and bounty >= (minimumBounty or 0) then
+				local distance = Services.distanceTo(origin)
+				if distance <= TARGET_RANGE then
+					local score = bounty - distance
+					if score > bestScore then
+						best, bestScore = player, score
+					end
+				end
+			end
+		end
+	end
+	return best
+end
+
+function Pvp:engage(player)
+	if not player or not player.Character then
+		return false
+	end
+	local origin = Services.originOf(player.Character)
+	if not origin then
+		return false
+	end
+	self.target = player
+	self.combat:aimAt(origin)
+	if Services.distanceTo(origin) > 40 then
+		self.movement:dashTo(origin)
+	end
+	self.combat:attackOnce(player.Character)
+	self.abilities:rotation(player.Character)
+	return true
+end
+
+function Pvp:combatLog()
+	if os.clock() - self.lastSwitch > 3 then
+		return false
+	end
+	local target = self:pickTarget(0)
+	if not target then
+		self.target = nil
+		return false
+	end
+	return self:engage(target)
+end
+
+function Pvp:loop()
+	if not self.state:enabled("AutoAttack") then
+		return false
+	end
+	if self:inSafeZone() then
+		return false
+	end
+	local target = self:pickTarget(100000)
+	if not target then
+		return false
+	end
+	return self:engage(target)
+end
+
+function Pvp:onDeath()
+	self.deaths = self.deaths + 1
+	self.target = nil
+	self.state:record("died in pvp")
+end
+
+function Pvp:report()
+	local target = self.target and self.target.Name or "none"
+	return string.format("pvp: target %s kills %d deaths %d", target, self.kills, self.deaths)
+end
+
+return Pvp
+end
+
+__modules["quests"] = function()
+local Services = __require("services")
+
+local Quests = {}
+Quests.__index = Quests
+
+local CHAINS = {
+	{
+		Name = "Bartilo",
+		Setting = "AutoBartiloQuest",
+		Actions = { "BartiloQuestProgress", "TalkTrevor", "StartQuest" },
+		Islands = { "Kingdom of Rose", "Green Zone" },
+		Npcs = { "Bartilo", "Trevor" },
+	},
+	{
+		Name = "EliteHunter",
+		Setting = "AutoTaskEliteHunter",
+		Actions = { "EliteHunter", "ProQuestProgress" },
+		Islands = { "Great Tree", "Haunted Castle" },
+		Npcs = { "Elite Hunter", "Hunter" },
+	},
+	{
+		Name = "Blaze",
+		Setting = "AutoQuestBlaze",
+		Actions = { "StartQuest", "ProQuestProgress", "ClaimReward" },
+		Islands = { "Haunted Castle", "Sea of Treats" },
+		Npcs = { "Blaze", "Fire Spirit" },
+	},
+	{
+		Name = "SoulReaper",
+		Setting = "AutoSoulReaper",
+		Actions = { "StartQuest", "gravestoneEvent", "ClaimReward" },
+		Islands = { "Haunted Castle", "Graveyard" },
+		Npcs = { "Soul Reaper", "Reaper" },
+	},
+	{
+		Name = "Citizen",
+		Setting = "AutoCraftScrolls",
+		Actions = { "CitizenQuestProgress", "StartQuest" },
+		Islands = { "Kingdom of Rose", "Port Town" },
+		Npcs = { "Citizen", "Mayor" },
+	},
+	{
+		Name = "Zipline",
+		Setting = "AutoBoatSail",
+		Actions = { "Zipline Repair", "ZQuestProgress" },
+		Islands = { "Green Zone", "Great Tree" },
+		Npcs = { "Zipline", "Mechanic" },
+	},
+	{
+		Name = "Alcatraz",
+		Setting = "AutoFarmLevel",
+		Actions = { "Escape from Alcatraz", "Rescue Hasan" },
+		Islands = { "Prison", "Underwater City" },
+		Npcs = { "Hasan", "Prisoner" },
+	},
+	{
+		Name = "Race",
+		Setting = "AutoTaskEliteHunter",
+		Actions = { "UpgradeRace" },
+		Islands = { "Colosseum", "Kingdom of Rose" },
+		Npcs = { "Race Dealer", "Race Master" },
+	},
+	{
+		Name = "Dressrosa",
+		Setting = "AutoFarmLevel",
+		Actions = { "TravelDressrosa", "DressrosaQuestProgress" },
+		Islands = { "Green Zone", "Dressrosa" },
+		Npcs = { "Dressrosa", "King Riku" },
+	},
+	{
+		Name = "Zou",
+		Setting = "AutoFarmLevel",
+		Actions = { "TravelZou" },
+		Islands = { "Zou", "Great Tree" },
+		Npcs = { "Zou", "Carrot" },
+	},
+	{
+		Name = "CakePrince",
+		Setting = "AutoFarmBoss",
+		Actions = { "CakePrinceSpawner", "ClaimReward" },
+		Islands = { "Sea of Treats", "Whole Cake" },
+		Npcs = { "Cake Prince", "Big Mom" },
+	},
+	{
+		Name = "Blackbeard",
+		Setting = "AutoFarmBoss",
+		Actions = { "BlackbeardReward", "ClaimReward" },
+		Islands = { "Haunted Castle", "Marine Ford" },
+		Npcs = { "Blackbeard", "Mysterious Man" },
+	},
+}
+
+function Quests.new(state, remotes, movement, combat)
+	local self = setmetatable({}, Quests)
+	self.state = state
+	self.remotes = remotes
+	self.movement = movement
+	self.combat = combat
+	self.progress = {}
+	self.current = nil
+	self.lastStep = 0
+	return self
+end
+
+function Quests:npc(name)
+	local npcs = Services.Workspace:FindFirstChild("NPCs")
+	if not npcs then
+		return nil
+	end
+	for _, child in ipairs(npcs:GetChildren()) do
+		if string.find(child.Name, name, 1, true) then
+			return child
+		end
+	end
+	return nil
+end
+
+function Quests:goToNpc(name)
+	local npc = self:npc(name)
+	if not npc then
+		return false
+	end
+	local origin = Services.originOf(npc)
+	if not origin then
+		return false
+	end
+	if Services.distanceTo(origin) > 25 then
+		self.movement:tweenTo(origin, 300)
+		task.wait(0.4)
+	end
+	local prompt = npc:FindFirstChildWhichIsA("ProximityPrompt", true)
+	if prompt then
+		pcall(function()
+			fireproximityprompt(prompt)
+		end)
+	end
+	local detector = npc:FindFirstChildWhichIsA("ClickDetector", true)
+	if detector then
+		pcall(function()
+			fireclickdetector(detector)
+		end)
+	end
+	return true
+end
+
+function Quests:island(name)
+	return self.remotes:invoke("CommF", "teleport", name) ~= nil
+end
+
+function Quests:tryActions(chain)
+	for _, action in ipairs(chain.Actions) do
+		local result = self.remotes:invoke("CommF", action)
+		if result ~= nil then
+			self.progress[chain.Name] = action
+			return true
+		end
+	end
+	return false
+end
+
+function Quests:step(chain)
+	if os.clock() - self.lastStep < 1.5 then
+		return false
+	end
+	self.lastStep = os.clock()
+	for _, npcName in ipairs(chain.Npcs) do
+		if self:goToNpc(npcName) then
+			self.state:record(string.format("%s: talked to %s", chain.Name, npcName))
+			return self:tryActions()
+		end
+	end
+	if self:tryActions(chain) then
+		return true
+	end
+	for _, island in ipairs(chain.Islands) do
+		if self:island(island) then
+			self.state:record(string.format("%s: travelled to %s", chain.Name, island))
+			return true
+		end
+	end
+	return false
+end
+
+function Quests:fightAlongTheWay()
+	local target = self.combat:nearestTarget(160)
+	if target then
+		self.combat:fight(target)
+		return true
+	end
+	return false
+end
+
+function Quests:loop()
+	for _, chain in ipairs(CHAINS) do
+		if self.state:enabled(chain.Setting) then
+			self.current = chain.Name
+			if self:step(chain) then
+				return true
+			end
+			if self:fightAlongTheWay() then
+				return true
+			end
+		end
+	end
+	self.current = nil
+	return false
+end
+
+function Quests:reward(npcName)
+	local ok = self:goToNpc(npcName)
+	if ok then
+		self.remotes:invoke("CommF", "ClaimReward")
+		self.state:record("claimed reward from " .. npcName)
+	end
+	return ok
+end
+
+function Quests:status()
+	if not self.current then
+		return "no quest chain running"
+	end
+	return string.format("%s: %s", self.current, self.progress[self.current] or "searching")
+end
+
+function Quests:list()
+	local names = {}
+	for _, chain in ipairs(CHAINS) do
+		names[#names + 1] = string.format("%s(%s)", chain.Name, self.state:enabled(chain.Setting) and "on" or "off")
+	end
+	return table.concat(names, " ")
+end
+
+return Quests
+end
+
+__modules["raids"] = function()
+local Services = __require("services")
+
+local Raids = {}
+Raids.__index = Raids
+
+local STAGES = {
+	{ Name = "Microchip", Kind = "buy" },
+	{ Name = "Head to Raid", Kind = "travel" },
+	{ Name = "Open the dungeon", Kind = "interact" },
+	{ Name = "Fight the waves", Kind = "combat" },
+	{ Name = "Defeat the boss", Kind = "boss" },
+	{ Name = "Claim reward", Kind = "claim" },
+}
+
+local RAID_ISLANDS = { "Castle on the Sea", "Sea of Treats", "Great Tree", "Haunted Castle" }
+local MICROCHIP_PRICE = 100000
+
+function Raids.new(state, remotes, movement, combat)
+	local self = setmetatable({}, Raids)
+	self.state = state
+	self.remotes = remotes
+	self.movement = movement
+	self.combat = combat
+	self.stage = 1
+	self.startedAt = 0
+	self.microchip = false
+	return self
+end
+
+function Raids:beli()
+	local data = Services.LocalPlayer and Services.LocalPlayer:FindFirstChild("Data")
+	local beli = data and data:FindFirstChild("Beli")
+	return beli and beli.Value or 0
+end
+
+function Raids:ownMicrochip()
+	local backpack = Services.LocalPlayer:FindFirstChild("Backpack")
+	local character = Services.character()
+	for _, container in ipairs({ character, backpack }) do
+		if container then
+			for _, item in ipairs(container:GetChildren()) do
+				if string.find(item.Name, "Microchip", 1, true) then
+					return item
+				end
+			end
+		end
+	end
+	return nil
+end
+
+function Raids:buyMicrochip()
+	if self:ownMicrochip() then
+		return true
+	end
+	if self:beli() < MICROCHIP_PRICE then
+		self.state:record("not enough beli for a microchip")
+		return false
+	end
+	local shop = Services.Workspace:FindFirstChild("Raids") or Services.Workspace:FindFirstChild("Dungeon")
+	if shop then
+		for _, child in ipairs(shop:GetDescendants()) do
+			if child:IsA("ProximityPrompt") and string.find(child.ActionText or "", "Buy", 1, true) then
+				pcall(function()
+					fireproximityprompt(child)
+				end)
+				self.microchip = true
+				return true
+			end
+		end
+	end
+	self.remotes:invoke("CommF", "BuyItem", "Microchip")
+	self.microchip = true
+	return true
+end
+
+function Raids:travelToRaid()
+	for _, island in ipairs(RAID_ISLANDS) do
+		if self.remotes:invoke("CommF", "teleport", island) then
+			self.state:record("sailed to raid island " .. island)
+			return true
+		end
+	end
+	return false
+end
+
+function Raids:openDungeon()
+	local root = Services.rootPart()
+	if not root then
+		return false
+	end
+	for _, child in ipairs(Services.Workspace:GetDescendants()) do
+		if child:IsA("ProximityPrompt") and string.find(string.lower(child.ActionText or ""), "open", 1, true) then
+			if (child.Parent.Position - root.Position).Magnitude < 40 then
+				pcall(function()
+					fireproximityprompt(child)
+				end)
+				return true
+			end
+		end
+	end
+	self.microchip = false
+	return false
+end
+
+function Raids:claim()
+	for _, pattern in ipairs({ "Claim", "Reward", "Collect" }) do
+		for _, child in ipairs(Services.Workspace:GetDescendants()) do
+			if child:IsA("ProximityPrompt") and string.find(child.ActionText or "", pattern, 1, true) then
+				pcall(function()
+					fireproximityprompt(child)
+				end)
+				self.state:record("claimed the raid reward")
+				return true
+			end
+		end
+	end
+	self.remotes:invoke("CommF", "ClaimReward")
+	return true
+end
+
+function Raids:stageStep()
+	local stage = STAGES[self.stage]
+	if not stage then
+		self.stage = 1
+		return true
+	end
+	if stage.Kind == "buy" then
+		if self:buyMicrochip() then
+			self.stage = self.stage + 1
+		end
+	elseif stage.Kind == "travel" then
+		if self:travelToRaid() then
+			self.stage = self.stage + 1
+		end
+	elseif stage.Kind == "interact" then
+		if self:openDungeon() then
+			self.stage = self.stage + 1
+		end
+	elseif stage.Kind == "combat" then
+		local target = self.combat:nearestTarget(220)
+		if target then
+			self.combat:fight(target)
+		else
+			self.stage = self.stage + 1
+		end
+	elseif stage.Kind == "boss" then
+		local boss = self.comfortBoss()
+		if boss then
+			self.combat:fight(boss, 120)
+		else
+			self.stage = self.stage + 1
+		end
+	elseif stage.Kind == "claim" then
+		if self:claim() then
+			self.state:increment("raids")
+			self.stage = 1
+			self.startedAt = os.clock()
+		end
+	end
+	return true
+end
+
+function Raids:comfortBoss()
+	for _, mob in ipairs(Services.enemies()) do
+		local health = Services.healthOf(mob)
+		if health > 2000 then
+			return mob
+		end
+	end
+	return nil
+end
+
+function Raids:loop()
+	if not self.state:enabled("AutoFarmPirateRaid") then
+		return false
+	end
+	if not Services.alive() then
+		self.movement:awaitRespawn()
+		return true
+	end
+	if self.startedAt == 0 then
+		self.startedAt = os.clock()
+	end
+	if os.clock() - self.startedAt > 600 then
+		self.stage = 1
+		self.startedAt = os.clock()
+	end
+	return self:stageStep()
+end
+
+function Raids:remaining()
+	local stage = STAGES[self.stage]
+	return stage and stage.Name or "idle"
+end
+
+return Raids
+end
+
+__modules["remotes"] = function()
+local Services = __require("services")
+
+local Remotes = {}
+Remotes.__index = Remotes
+
+local PATHS = {
+	Kitsune = "RE/Kitsune",
+	RegisterAttack = "RE/RegisterAttack",
+	RegisterHit = "RE/RegisterHit",
+	CommF = "CommF_",
+	CommE = "CommE",
+	JobsRemoteFunction = "RF/JobsRemoteFunction",
+	JobToolAbilities = "RF/JobToolAbilities",
+	Craft = "RF/Craft",
+	DragonHunter = "RF/DragonHunter",
+	AccessoryMerge = "RF/AccessoryMerge",
+	ChooseTeam = "ChooseTeam",
+	Validator = "Validator2",
+	AuraEvent = "RE/AuraEvent",
+	CombatRemote = "RE/CombatRemote",
+}
+
+function Remotes.new()
+	local self = setmetatable({}, Remotes)
+	self.cache = {}
+	self.lastFire = {}
+	self.minimumInterval = 0.05
+	self.resolved = {}
+	return self
+end
+
+function Remotes:resolve(name)
+	local cached = self.cache[name]
+	if cached and cached.Parent then
+		return cached
+	end
+	local path = PATHS[name] or name
+	local instance = Services.fromReplicated(path)
+	if not instance then
+		instance = Services.ReplicatedStorage:FindFirstChild(name, true)
+	end
+	self.cache[name] = instance
+	return instance
+end
+
+function Remotes:waitFor(name, timeout)
+	local instance = self:resolve(name)
+	if instance then
+		return instance
+	end
+	local path = PATHS[name] or name
+	local parent = Services.ReplicatedStorage
+	for segment in string.gmatch(path, "[^/]+") do
+		parent = parent and parent:WaitForChild(segment, timeout or 5)
+	end
+	self.cache[name] = parent
+	return parent
+end
+
+function Remotes:throttled(name)
+	local now = os.clock()
+	local last = self.lastFire[name] or 0
+	if now - last < self.minimumInterval then
+		return true
+	end
+	self.lastFire[name] = now
+	return false
+end
+
+function Remotes:invoke(name, ...)
+	if self:throttled(name) then
+		return nil
+	end
+	local remote = self:resolve(name)
+	if not remote then
+		return nil
+	end
+	local arguments = table.pack(...)
+	local success, result = pcall(function()
+		return remote:InvokeServer(table.unpack(arguments, 1, arguments.n))
+	end)
+	if not success then
+		return nil
+	end
+	return result
+end
+
+function Remotes:fire(name, ...)
+	if self:throttled(name) then
+		return false
+	end
+	local remote = self:resolve(name)
+	if not remote then
+		return false
+	end
+	local arguments = table.pack(...)
+	return (pcall(function()
+		remote:FireServer(table.unpack(arguments, 1, arguments.n))
+	end))
+end
+
+function Remotes:startQuest(questName, level)
+	return self:invoke("CommF", "StartQuest", questName, level)
+end
+
+function Remotes:abandonQuest(questName)
+	return self:invoke("CommF", "AbandonQuest", questName)
+end
+
+function Remotes:setSpawnPoint()
+	return self:invoke("CommF", "SetSpawnPoint")
+end
+
+function Remotes:loadItem(item)
+	return self:invoke("CommF", "LoadItem", item)
+end
+
+function Remotes:templeClock(action, value)
+	return self:invoke("CommF", "TempleClock", action, value)
+end
+
+function Remotes:unlockables()
+	return self:invoke("CommF", "GetUnlockables")
+end
+
+function Remotes:questProgress(questName)
+	return self:invoke("CommF", "ProQuestProgress", questName)
+end
+
+function Remotes:teleport(target)
+	return self:invoke("CommF", "teleport", target)
+end
+
+function Remotes:unlockNext()
+	return self:invoke("CommF", "UnlockNext")
+end
+
+function Remotes:unlockDifficulty(mode, difficulty)
+	return self:invoke("CommF", "TryUnlockDifficulty", mode or "Simulation", difficulty or "Challenge")
+end
+
+function Remotes:registerAttack()
+	return self:fire("RegisterAttack")
+end
+
+function Remotes:registerHit(target)
+	return self:fire("RegisterHit", target)
+end
+
+function Remotes:craft(recipe)
+	return self:invoke("Craft", recipe)
+end
+
+function Remotes:jobAbility(tool, ability)
+	return self:fire("JobToolAbilities", tool, ability)
+end
+
+return Remotes
+end
+
+__modules["scheduler"] = function()
+local Scheduler = {}
+Scheduler.__index = Scheduler
+
+function Scheduler.new()
+	local self = setmetatable({}, Scheduler)
+	self.tasks = {}
+	self.threads = {}
+	self.running = false
+	return self
+end
+
+function Scheduler:every(name, interval, callback)
+	self.tasks[name] = {
+		name = name,
+		interval = interval,
+		callback = callback,
+		last = 0,
+		runs = 0,
+		errors = 0,
+		enabled = true,
+	}
+	return self.tasks[name]
+end
+
+function Scheduler:cancel(name)
+	self.tasks[name] = nil
+end
+
+function Scheduler:pause(name)
+	local task = self.tasks[name]
+	if task then
+		task.enabled = false
+	end
+end
+
+function Scheduler:resume(name)
+	local task = self.tasks[name]
+	if task then
+		task.enabled = true
+	end
+end
+
+function Scheduler:step()
+	local now = os.clock()
+	for _, task in pairs(self.tasks) do
+		if task.enabled and now - task.last >= task.interval then
+			task.last = now
+			local ok = pcall(task.callback)
+			if ok then
+				task.runs = task.runs + 1
+			else
+				task.errors = task.errors + 1
+				if task.errors > 12 then
+					task.enabled = false
+				end
+			end
+		end
+	end
+end
+
+function Scheduler:start()
+	if self.running then
+		return
+	end
+	self.running = true
+	self.threads.heartbeat = task.spawn(function()
+		while self.running do
+			self:step()
+			task.wait(0.03)
+		end
+	end)
+end
+
+function Scheduler:stop()
+	self.running = false
+	if self.threads.heartbeat then
+		pcall(task.cancel, self.threads.heartbeat)
+		self.threads.heartbeat = nil
+	end
+	for _, task in pairs(self.tasks) do
+		task.enabled = false
+	end
+end
+
+function Scheduler:report()
+	local lines = {}
+	for name, task in pairs(self.tasks) do
+		lines[#lines + 1] = string.format("%s runs=%d errors=%d %s", name, task.runs, task.errors, task.enabled and "on" or "off")
+	end
+	table.sort(lines)
+	return table.concat(lines, "\n")
+end
+
+return Scheduler
+end
+
+__modules["services"] = function()
+local Services = {}
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local HttpService = game:GetService("HttpService")
+local TeleportService = game:GetService("TeleportService")
+local TweenService = game:GetService("TweenService")
+local VirtualUser = game:GetService("VirtualUser")
+local Lighting = game:GetService("Lighting")
+local StarterGui = game:GetService("StarterGui")
+local GuiService = game:GetService("GuiService")
+
+Services.Players = Players
+Services.RunService = RunService
+Services.Workspace = Workspace
+Services.ReplicatedStorage = ReplicatedStorage
+Services.HttpService = HttpService
+Services.TeleportService = TeleportService
+Services.TweenService = TweenService
+Services.VirtualUser = VirtualUser
+Services.Lighting = Lighting
+Services.StarterGui = StarterGui
+Services.GuiService = GuiService
+
+Services.LocalPlayer = Players.LocalPlayer
+
+function Services.character()
+	return Services.LocalPlayer and Services.LocalPlayer.Character
+end
+
+function Services.humanoid()
+	local character = Services.character()
+	return character and character:FindFirstChildOfClass("Humanoid")
+end
+
+function Services.rootPart()
+	local character = Services.character()
+	return character and character:FindFirstChild("HumanoidRootPart")
+end
+
+function Services.alive()
+	local humanoid = Services.humanoid()
+	return humanoid ~= nil and humanoid.Health > 0
+end
+
+function Services.waitFor(parent, name, timeout)
+	if not parent then
+		return nil
+	end
+	local existing = parent:FindFirstChild(name)
+	if existing then
+		return existing
+	end
+	return parent:WaitForChild(name, timeout or 5)
+end
+
+function Services.position()
+	local root = Services.rootPart()
+	return root and root.Position or Vector3.zero
+end
+
+function Services.distanceTo(position)
+	local root = Services.rootPart()
+	if not root or not position then
+		return math.huge
+	end
+	return (root.Position - position).Magnitude
+end
+
+function Services.distanceBetween(a, b)
+	if not a or not b then
+		return math.huge
+	end
+	return (a - b).Magnitude
+end
+
+function Services.isAlive(instance)
+	if not instance then
+		return false
+	end
+	local humanoid = instance:FindFirstChildOfClass("Humanoid")
+	return humanoid ~= nil and humanoid.Health > 0
+end
+
+function Services.healthOf(instance)
+	local humanoid = instance and instance:FindFirstChildOfClass("Humanoid")
+	return humanoid and humanoid.Health or 0
+end
+
+function Services.humanoidOf(instance)
+	return instance and instance:FindFirstChildOfClass("Humanoid")
+end
+
+function Services.rootOf(instance)
+	if not instance then
+		return nil
+	end
+	return instance:FindFirstChild("HumanoidRootPart") or instance:FindFirstChild("UpperTorso") or instance.PrimaryPart
+end
+
+function Services.originOf(instance)
+	local root = Services.rootOf(instance)
+	return root and root.Position or nil
+end
+
+function Services.level()
+	local stats = Services.LocalPlayer and Services.LocalPlayer:FindFirstChild("Data")
+	local level = stats and stats:FindFirstChild("Level")
+	return level and level.Value or 0
+end
+
+function Services.beli()
+	local stats = Services.LocalPlayer and Services.LocalPlayer:FindFirstChild("Data")
+	local beli = stats and stats:FindFirstChild("Beli")
+	return beli and beli.Value or 0
+end
+
+function Services.fragments()
+	local stats = Services.LocalPlayer and Services.LocalPlayer:FindFirstChild("Data")
+	local fragments = stats and stats:FindFirstChild("Fragments")
+	return fragments and fragments.Value or 0
+end
+
+function Services.fromReplicated(path)
+	local node = ReplicatedStorage
+	for segment in string.gmatch(path, "[^/]+") do
+		node = node and node:FindFirstChild(segment)
+	end
+	return node
+end
+
+function Services.enemies()
+	local folder = Workspace:FindFirstChild("Enemies")
+	local list = {}
+	if not folder then
+		return list
+	end
+	for _, mob in ipairs(folder:GetChildren()) do
+		if Services.isAlive(mob) then
+			list[#list + 1] = mob
+		end
+	end
+	return list
+end
+
+function Services.nearestEnemy(maxDistance, ignored)
+	local best, bestDistance = nil, maxDistance or math.huge
+	for _, mob in ipairs(Services.enemies()) do
+		if not ignored or not ignored[mob] then
+			local origin = Services.originOf(mob)
+			if origin then
+				local distance = Services.distanceTo(origin)
+				if distance < bestDistance then
+					best, bestDistance = mob, distance
+				end
+			end
+		end
+	end
+	return best, bestDistance
+end
+
+function Services.notify(message, duration)
+	pcall(function()
+		StarterGui:SetCore("SendNotification", { Title = "Quantum Onyx", Text = message, Duration = duration or 4 })
+	end)
+end
+
+function Services.serverHop()
+	local success, result = pcall(function()
+		return HttpService:JSONDecode(game:HttpGet("https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?sortOrder=Asc&limit=100"))
+	end)
+	if not success or not result or not result.data then
+		return false
+	end
+	for _, server in ipairs(result.data) do
+		if server.playing < server.maxPlayers and server.id ~= game.JobId then
+			pcall(function()
+				TeleportService:TeleportToPlaceInstance(game.PlaceId, server.id, Services.LocalPlayer)
+			end)
+			return true
+		end
+	end
+	return false
+end
+
+return Services
+end
+
+__modules["shop"] = function()
+local Services = __require("services")
+
+local Shop = {}
+Shop.__index = Shop
+
+local MELEE = {
+	{ Name = "Black Leg", Setting = "BuyBlackLeg", Price = 1500000 },
+	{ Name = "Electro", Setting = "BuyElectro", Price = 500000 },
+	{ Name = "Fishman Karate", Setting = "BuyFishmanKarate", Price = 750000 },
+	{ Name = "Superhuman", Setting = "BuySuperhuman", Price = 3000000 },
+	{ Name = "Death Step", Setting = "BuyDeathStep", Price = 2500000 },
+	{ Name = "Sharkman Karate", Setting = "BuySharkmanKarate", Price = 2500000 },
+	{ Name = "Electric Claw", Setting = "BuyElectricClaw", Price = 3000000 },
+	{ Name = "Dragon Talon", Setting = "BuyDragonTalon", Price = 5000000 },
+	{ Name = "Sanguine Art", Setting = "BuySanguineArt", Price = 5000000 },
+	{ Name = "Godhuman", Setting = "BuyGodhuman", Price = 5000000 },
+}
+
+local GEAR = {
+	{ Name = "Microchip", Setting = "AutoBuyChip", Price = 100000 },
+	{ Name = "Enhancement Color", Setting = "AutoBuyEnchancementColor", Price = 500000 },
+	{ Name = "Trinket", Setting = "AutoBuyTrinkets", Price = 250000 },
+}
+
+local BOATS = {
+	{ Name = "Speed Boat", Price = 500000 },
+	{ Name = "Sloop", Price = 10000 },
+	{ Name = "Fishing Boat", Price = 250000 },
+	{ Name = "Pirate Ship", Price = 1000000 },
+}
+
+function Shop.new(state, remotes, movement)
+	local self = setmetatable({}, Shop)
+	self.state = state
+	self.remotes = remotes
+	self.movement = movement
+	self.ownedStyles = {}
+	self.lastPurchase = 0
+	return self
+end
+
+function Shop:beli()
+	local data = Services.LocalPlayer and Services.LocalPlayer:FindFirstChild("Data")
+	local beli = data and data:FindFirstChild("Beli")
+	return beli and beli.Value or 0
+end
+
+function Shop:hasItem(name)
+	local character = Services.character()
+	local backpack = Services.LocalPlayer:FindFirstChild("Backpack")
+	for _, container in ipairs({ character, backpack }) do
+		if container then
+			for _, item in ipairs(container:GetChildren()) do
+				if string.find(item.Name, name, 1, true) then
+					return item
+				end
+			end
+		end
+	end
+	return nil
+end
+
+function Shop:prompts()
+	local list = {}
+	for _, child in ipairs(Services.Workspace:GetDescendants()) do
+		if child:IsA("ProximityPrompt") and (child.Parent:IsA("BasePart") or child.Parent:IsA("Model")) then
+			list[#list + 1] = child
+		end
+	end
+	return list
+end
+
+function Shop:interactWith(npcName)
+	local npcs = Services.Workspace:FindFirstChild("NPCs")
+	if not npcs then
+		return false
+	end
+	for _, npc in ipairs(npcs:GetChildren()) do
+		if string.find(npc.Name, npcName, 1, true) then
+			local origin = Services.originOf(npc)
+			if origin then
+				self.movement:tweenTo(origin, 280)
+			end
+			for _, prompt in ipairs(npc:GetDescendants()) do
+				if prompt:IsA("ProximityPrompt") then
+					pcall(function()
+						fireproximityprompt(prompt)
+					end)
+					return true
+				end
+			end
+			for _, detector in ipairs(npc:GetDescendants()) do
+				if detector:IsA("ClickDetector") then
+					pcall(function()
+						fireclickdetector(detector)
+					end)
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+function Shop:buyMelee(entry)
+	if self:hasItem(entry.Name) then
+		self.ownedStyles[entry.Name] = true
+		return false
+	end
+	if self:beli() < entry.Price then
+		return false
+	end
+	if self.remotes:invoke("CommF", "BuyItem", entry.Name) then
+		self.state:record("bought melee style " .. entry.Name)
+		return true
+	end
+	local bought = self:interactWith("Fighting Style Dealer")
+	if bought then
+		self.state:record("requested melee style " .. entry.Name)
+	end
+	return bought
+end
+
+function Shop:loop()
+	if os.clock() - self.lastPurchase < 2 then
+		return false
+	end
+	for _, entry in ipairs(MELEE) do
+		if self.state:enabled(entry.Setting) and not self.ownedStyles[entry.Name] then
+			self.lastPurchase = os.clock()
+			if self:buyMelee(entry) then
+				return true
+			end
+		end
+	end
+	for _, entry in ipairs(GEAR) do
+		if self.state:enabled(entry.Setting) then
+			local owned = self:hasItem(entry.Name)
+			if not owned and self:beli() >= entry.Price then
+				self.lastPurchase = os.clock()
+				self.remotes:invoke("CommF", "BuyItem", entry.Name)
+				self.state:record("bought " .. entry.Name)
+				return true
+			end
+		end
+	end
+	return false
+end
+
+function Shop:buyBoat()
+	local index = self.state:get("BoatSelected") or 1
+	local boat = BOATS[index] or BOATS[1]
+	if not boat then
+		return false
+	end
+	local npc = self:interactWith("Boat Dealer") or self:interactWith("Boat Seller")
+	if npc then
+		self.state:record("bought boat " .. boat.Name)
+	end
+	return npc
+end
+
+function Shop:buySpawnPoint()
+	local ok = self.remotes:setSpawnPoint()
+	if ok then
+		self.state:record("spawn point set")
+	end
+	return ok
+end
+
+function Shop:available()
+	local list = {}
+	for _, entry in ipairs(MELEE) do
+		if self:beli() >= entry.Price and not self.ownedStyles[entry.Name] then
+			list[#list + 1] = entry.Name
+		end
+	end
+	return list
+end
+
+return Shop
+end
+
+__modules["state"] = function()
+local Services = __require("services")
+
+local State = {}
+State.__index = State
+
+function State.new(config)
+	local self = setmetatable({}, State)
+	self.config = config
+	self.values = {}
+	self.flags = {
+		farming = false,
+		chest = false,
+		combat = false,
+		hopping = false,
+		awaitingRespawn = false,
+	}
+	self.counters = {
+		chests = 0,
+		bosses = 0,
+		quests = 0,
+		attacks = 0,
+		sessions = 1,
+		fishes = 0,
+		candies = 0,
+		rolls = 0,
+		raids = 0,
+		statPoints = 0,
+	}
+	self.startClock = os.clock()
+	self.webhook = { queue = {}, sending = false, url = "" }
+	self.log = {}
+	for key, value in pairs(config.defaults) do
+		self.values[key] = value
+	end
+	return self
+end
+
+function State:get(key)
+	return self.values[key]
+end
+
+function State:set(key, value)
+	self.values[key] = value
+	return value
+end
+
+function State:enabled(key)
+	return self.values[key] == true
+end
+
+function State:increment(counter, amount)
+	self.counters[counter] = (self.counters[counter] or 0) + (amount or 1)
+end
+
+function State:uptime()
+	local seconds = math.floor(os.clock() - self.startClock)
+	local hours = math.floor(seconds / 3600)
+	local minutes = math.floor((seconds % 3600) / 60)
+	return string.format("%02d:%02d:%02d", hours, minutes, seconds % 60)
+end
+
+function State:settingsSnapshot()
+	local snapshot = {}
+	for key, value in pairs(self.values) do
+		local kind = type(value)
+		if kind == "boolean" or kind == "number" or kind == "string" then
+			snapshot[key] = value
+		end
+	end
+	return snapshot
+end
+
+function State:save()
+	if not (writefile and isfile) then
+		return false
+	end
+	local encoded = Services.HttpService:JSONEncode(self:settingsSnapshot())
+	local ok = pcall(function()
+		writefile(self.config.identity.SettingsFile, encoded)
+	end)
+	return ok
+end
+
+function State:load()
+	if not (readfile and isfile) then
+		return false
+	end
+	local filename = self.config.identity.SettingsFile
+	if select(2, pcall(isfile, filename)) ~= true then
+		return false
+	end
+	local ok, decoded = pcall(function()
+		return Services.HttpService:JSONDecode(readfile(filename))
+	end)
+	if not ok or type(decoded) ~= "table" then
+		return false
+	end
+	for key, value in pairs(decoded) do
+		if self.values[key] ~= nil then
+			self.values[key] = value
+		end
+	end
+	return true
+end
+
+function State:record(message)
+	local entry = string.format("[%s] %s", self:uptime(), message)
+	table.insert(self.log, entry)
+	if #self.log > 200 then
+		table.remove(self.log, 1)
+	end
+	if self.values.LogToWebhook and #self.webhook.url > 0 then
+		self:enqueueWebhook(message)
+	end
+	return entry
+end
+
+function State:enqueueWebhook(message)
+	if #self.webhook.url == 0 then
+		return
+	end
+	table.insert(self.webhook.queue, {
+		content = string.format("**Quantum Onyx** `%s` %s", self:uptime(), message),
+	})
+	if #self.webhook.queue > 60 then
+		table.remove(self.webhook.queue, 1)
+	end
+end
+
+function State:setWebhook(url)
+	self.webhook.url = url or ""
+end
+
+function State:flushWebhook()
+	if self.webhook.sending or #self.webhook.queue == 0 or #self.webhook.url == 0 then
+		return
+	end
+	self.webhook.sending = true
+	local payload = table.remove(self.webhook.queue, 1)
+	task.spawn(function()
+		pcall(function()
+			Services.HttpService:PostAsync(self.webhook.url, Services.HttpService:JSONEncode(payload), Enum.HttpContentType.ApplicationJson)
+		end)
+		self.webhook.sending = false
+	end)
+end
+
+function State:summary()
+	return string.format(
+		"uptime %s | level %d | beli %d | chests %d | bosses %d | quests %d | attacks %d",
+		self:uptime(), Services.level(), Services.beli(), self.counters.chests,
+		self.counters.bosses, self.counters.quests, self.counters.attacks
+	)
+end
+
+return State
+end
+
+__modules["trade"] = function()
+local Services = __require("services")
+
+local Trade = {}
+Trade.__index = Trade
+
+local TRADE_GUI = "TradeFrame"
+local CONFIRM_BUTTONS = { "Accept", "Confirm", "Ready" }
+
+function Trade.new(state, remotes, movement)
+	local self = setmetatable({}, Trade)
+	self.state = state
+	self.remotes = remotes
+	self.movement = movement
+	self.partner = nil
+	self.offered = {}
+	self.sending = false
+	return self
+end
+
+function Trade:hub()
+	return Services.Workspace:FindFirstChild("TradeHub") or Services.Workspace:FindFirstChild("TradingPlaza")
+end
+
+function Trade:hubPosition()
+	local hub = self:hub()
+	if not hub then
+		return nil
+	end
+	return Services.originOf(hub) or (hub:IsA("BasePart") and hub.Position) or nil
+end
+
+function Trade:openHub()
+	local position = self:hubPosition()
+	if not position then
+		return false
+	end
+	self.movement:tweenTo(position, 300)
+	return true
+end
+
+function Trade:invite(player)
+	if not player or player == Services.LocalPlayer then
+		return false
+	end
+	self.remotes:invoke("CommF", "Trade", "Invite", player.Name)
+	self.state:record("trade invite sent to " .. player.Name)
+	return true
+end
+
+function Trade:findPartner(name)
+	for _, player in ipairs(Services.Players:GetPlayers()) do
+		if player ~= Services.LocalPlayer and (not name or string.find(player.Name, name, 1, true)) then
+			return player
+		end
+	end
+	return nil
+end
+
+function Trade:tradeGui()
+	local playerGui = Services.LocalPlayer and Services.LocalPlayer:FindFirstChild("PlayerGui")
+	if not playerGui then
+		return nil
+	end
+	for _, gui in ipairs(playerGui:GetDescendants()) do
+		if gui:IsA("ScreenGui") and string.find(gui.Name, "Trade", 1, true) then
+			return gui
+		end
+	end
+	return nil
+end
+
+function Trade:offerItem(itemName)
+	local gui = self:tradeGui()
+	if not gui then
+		return false
+	end
+	local backpack = Services.LocalPlayer:FindFirstChild("Backpack")
+	local tool = backpack and backpack:FindFirstChild(itemName)
+	if not tool then
+		return false
+	end
+	for _, button in ipairs(gui:GetDescendants()) do
+		if button:IsA("TextButton") and button.Name == "Add" then
+			pcall(function()
+				button:Activate()
+			end)
+			table.insert(self.offered, itemName)
+			return true
+		end
+	end
+	return false
+end
+
+function Trade:confirm()
+	local gui = self:tradeGui()
+	if not gui then
+		return false
+	end
+	for _, button in ipairs(gui:GetDescendants()) do
+		if button:IsA("TextButton") then
+			for _, name in ipairs(CONFIRM_BUTTONS) do
+				if string.find(button.Name, name, 1, true) then
+					pcall(function()
+						button:Activate()
+					end)
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+function Trade:waitForGui(timeout)
+	local started = os.clock()
+	while os.clock() - started < (timeout or 8) do
+		local gui = self:tradeGui()
+		if gui then
+			return gui
+		end
+		task.wait(0.25)
+	end
+	return nil
+end
+
+function Trade:run(partnerName, items)
+	self.sending = true
+	self.offered = {}
+	local partner = self:findPartner(partnerName)
+	if not partner then
+		self.sending = false
+		return false
+	end
+	self.partner = partner
+	self.remotes:invoke("CommF", "Trade", "Invite", partner.Name)
+	if not self:waitForGui(8) then
+		self.sending = false
+		return false
+	end
+	for _, item in ipairs(items or {}) do
+		self:offerItem(item)
+		task.wait(0.2)
+	end
+	self:confirm()
+	task.wait(1)
+	self:confirm()
+	self.sending = false
+	self.state:record(string.format("trade with %s finished (%d items)", partner.Name, #self.offered))
+	return true
+end
+
+function Trade:dropTrade(name)
+	self.partner = nil
+	self.offered = {}
+	self.sending = false
+	self.state:record("trade cancelled" .. (name and (" for " .. name) or ""))
+end
+
+function Trade:valueOf(itemName)
+	local values = self.remotes:invoke("CommF", "GetAllItemValues")
+	if type(values) ~= "table" then
+		return 0
+	end
+	return values[itemName] or 0
+end
+
+return Trade
+end
+
+__modules["ui"] = function()
+local Services = __require("services")
+
+local Ui = {}
+Ui.__index = Ui
+
+local THEME = {
+	background = Color3.fromRGB(18, 18, 22),
+	surface = Color3.fromRGB(26, 26, 32),
+	accent = Color3.fromRGB(120, 90, 255),
+	text = Color3.fromRGB(235, 235, 245),
+	muted = Color3.fromRGB(150, 150, 165),
+	off = Color3.fromRGB(60, 60, 70),
+	good = Color3.fromRGB(90, 220, 150),
+}
+
+local function corner(parent, radius)
+	local value = Instance.new("UICorner")
+	value.CornerRadius = UDim.new(0, radius or 6)
+	value.Parent = parent
+	return value
+end
+
+local function padding(parent, amount)
+	local value = Instance.new("UIPadding")
+	value.PaddingTop = UDim.new(0, amount)
+	value.PaddingBottom = UDim.new(0, amount)
+	value.PaddingLeft = UDim.new(0, amount)
+	value.PaddingRight = UDim.new(0, amount)
+	value.Parent = parent
+	return value
+end
+
+local function stroke(parent, color, thickness)
+	local value = Instance.new("UIStroke")
+	value.Color = color or Color3.fromRGB(45, 45, 55)
+	value.Thickness = thickness or 1
+	value.Parent = parent
+	return value
+end
+
+function Ui.new(state, config)
+	local self = setmetatable({}, Ui)
+	self.state = state
+	self.config = config
+	self.tabs = {}
+	self.pages = {}
+	self.activeTab = nil
+	self.minimized = false
+	self.gui = nil
+	return self
+end
+
+function Ui:screenGui()
+	local playerGui = Services.LocalPlayer:WaitForChild("PlayerGui", 10)
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "QuantumOnyx"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.Parent = playerGui
+	return gui
+end
+
+function Ui:createLabel(parent, text, size, color, position)
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamMedium
+	label.TextSize = size or 13
+	label.TextColor3 = color or THEME.text
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.Text = text
+	label.Size = UDim2.new(1, 0, 0, 18)
+	label.Position = position or UDim2.new(0, 0, 0, 0)
+	label.Parent = parent
+	return label
+end
+
+function Ui:createButton(parent, text, callback)
+	local button = Instance.new("TextButton")
+	button.BackgroundColor3 = THEME.surface
+	button.BorderSizePixel = 0
+	button.AutoButtonColor = true
+	button.Font = Enum.Font.GothamMedium
+	button.TextSize = 13
+	button.TextColor3 = THEME.text
+	button.Text = text
+	button.Size = UDim2.new(1, 0, 0, 30)
+	button.Parent = parent
+	corner(button, 6)
+	button.MouseButton1Click:Connect(function()
+		local ok = pcall(callback)
+		if not ok then
+			Services.notify("action failed")
+		end
+	end)
+	return button
+end
+
+function Ui:toggleRow(parent, key, label)
+	local row = Instance.new("TextButton")
+	row.BackgroundColor3 = THEME.surface
+	row.BorderSizePixel = 0
+	row.AutoButtonColor = false
+	row.Size = UDim2.new(1, 0, 0, 30)
+	row.Text = ""
+	row.Parent = parent
+	corner(row, 6)
+
+	local name = self:createLabel(row, label, 13, THEME.text, UDim2.new(0, 10, 0, 6))
+	name.Size = UDim2.new(1, -70, 0, 18)
+
+	local pill = Instance.new("Frame")
+	pill.BackgroundColor3 = self.state:enabled(key) and THEME.accent or THEME.off
+	pill.BorderSizePixel = 0
+	pill.Size = UDim2.new(0, 38, 0, 18)
+	pill.Position = UDim2.new(1, -48, 0, 6)
+	pill.Parent = row
+	corner(pill, 9)
+
+	local knob = Instance.new("Frame")
+	knob.BackgroundColor3 = Color3.new(1, 1, 1)
+	knob.BorderSizePixel = 0
+	knob.Size = UDim2.new(0, 14, 0, 14)
+	knob.Position = self.state:enabled(key) and UDim2.new(1, -16, 0, 2) or UDim2.new(0, 2, 0, 2)
+	knob.Parent = pill
+	corner(knob, 7)
+
+	row.MouseButton1Click:Connect(function()
+		local value = not self.state:enabled(key)
+		self.state:set(key, value)
+		pill.BackgroundColor3 = value and THEME.accent or THEME.off
+		knob.Position = value and UDim2.new(1, -16, 0, 2) or UDim2.new(0, 2, 0, 2)
+		if self.onChange then
+			pcall(self.onChange, key, value)
+		end
+	end)
+	return row
+end
+
+function Ui:sliderRow(parent, key, label, minimum, maximum)
+	local row = Instance.new("Frame")
+	row.BackgroundColor3 = THEME.surface
+	row.BorderSizePixel = 0
+	row.Size = UDim2.new(1, 0, 0, 44)
+	row.Parent = parent
+	corner(row, 6)
+
+	self:createLabel(row, label, 12, THEME.muted, UDim2.new(0, 10, 0, 4))
+	local valueLabel = self:createLabel(row, tostring(self.state:get(key)), 12, THEME.text, UDim2.new(1, -60, 0, 4))
+	valueLabel.TextXAlignment = Enum.TextXAlignment.Right
+	valueLabel.Size = UDim2.new(0, 50, 0, 18)
+
+	local track = Instance.new("Frame")
+	track.BackgroundColor3 = THEME.off
+	track.BorderSizePixel = 0
+	track.Size = UDim2.new(1, -20, 0, 4)
+	track.Position = UDim2.new(0, 10, 0, 30)
+	track.Parent = row
+	corner(track, 2)
+
+	local fill = Instance.new("Frame")
+	fill.BackgroundColor3 = THEME.accent
+	fill.BorderSizePixel = 0
+	fill.Size = UDim2.new((self.state:get(key) - minimum) / (maximum - minimum), 0, 1, 0)
+	fill.Parent = track
+	corner(fill, 2)
+
+	local dragging = false
+	local function apply(input)
+		local ratio = math.clamp((input.Position.X - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1)
+		local value = minimum + (maximum - minimum) * ratio
+		value = math.floor(value * 10 + 0.5) / 10
+		fill.Size = UDim2.new(ratio, 0, 1, 0)
+		valueLabel.Text = tostring(value)
+		self.state:set(key, value)
+		if self.onChange then
+			pcall(self.onChange, key, value)
+		end
+	end
+	track.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			dragging = true
+			apply(input)
+		end
+	end)
+	track.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			dragging = false
+		end
+	end)
+	Services.RunService.InputChanged:Connect(function(input)
+		if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+			apply(input)
+		end
+	end)
+end
+
+function Ui:createTab(name)
+	local button = Instance.new("TextButton")
+	button.BackgroundColor3 = THEME.surface
+	button.BorderSizePixel = 0
+	button.Font = Enum.Font.GothamMedium
+	button.TextSize = 13
+	button.TextColor3 = THEME.muted
+	button.Text = name
+	button.Size = UDim2.new(0, 78, 0, 26)
+	button.Parent = self.tabBar
+	corner(button, 5)
+
+	local page = Instance.new("ScrollingFrame")
+	page.BackgroundTransparency = 1
+	page.BorderSizePixel = 0
+	page.CanvasSize = UDim2.new(0, 0, 0, 0)
+	page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	page.ScrollBarThickness = 3
+	page.Size = UDim2.new(1, 0, 1, 0)
+	page.Visible = false
+	page.Parent = self.body
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 6)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = page
+	padding(page, 8)
+
+	button.MouseButton1Click:Connect(function()
+		self:selectTab(name)
+	end)
+	self.pages[name] = { button = button, page = page }
+	return page
+end
+
+function Ui:selectTab(name)
+	for tabName, entry in pairs(self.pages) do
+		local active = tabName == name
+		entry.page.Visible = active
+		entry.button.TextColor3 = active and THEME.text or THEME.muted
+		entry.button.BackgroundColor3 = active and THEME.accent or THEME.surface
+	end
+	self.activeTab = name
+end
+
+function Ui:build()
+	self.gui = self:screenGui()
+
+	local window = Instance.new("Frame")
+	window.BackgroundColor3 = THEME.background
+	window.BorderSizePixel = 0
+	window.Size = UDim2.new(0, 460, 0, 400)
+	window.Position = UDim2.new(0, 40, 0, 80)
+	window.Parent = self.gui
+	corner(window, 10)
+	stroke(window, Color3.fromRGB(50, 45, 70), 1)
+	self.window = window
+
+	local header = Instance.new("Frame")
+	header.BackgroundColor3 = THEME.surface
+	header.BorderSizePixel = 0
+	header.Size = UDim2.new(1, 0, 0, 36)
+	header.Parent = window
+	corner(header, 10)
+	self.header = header
+
+	self:createLabel(header, self.config.identity.Name .. "  " .. self.config.identity.Version, 14, THEME.text, UDim2.new(0, 12, 0, 9))
+
+	local close = Instance.new("TextButton")
+	close.BackgroundColor3 = Color3.fromRGB(70, 35, 40)
+	close.BorderSizePixel = 0
+	close.Text = "x"
+	close.Font = Enum.Font.GothamBold
+	close.TextSize = 13
+	close.TextColor3 = THEME.text
+	close.Size = UDim2.new(0, 22, 0, 22)
+	close.Position = UDim2.new(1, -30, 0, 7)
+	close.Parent = header
+	corner(close, 5)
+	close.MouseButton1Click:Connect(function()
+		self.gui.Enabled = false
+	end)
+
+	local minimize = Instance.new("TextButton")
+	minimize.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+	minimize.BorderSizePixel = 0
+	minimize.Text = "-"
+	minimize.Font = Enum.Font.GothamBold
+	minimize.TextSize = 13
+	minimize.TextColor3 = THEME.text
+	minimize.Size = UDim2.new(0, 22, 0, 22)
+	minimize.Position = UDim2.new(1, -56, 0, 7)
+	minimize.Parent = header
+	corner(minimize, 5)
+	minimize.MouseButton1Click:Connect(function()
+		self.minimized = not self.minimized
+		self.body.Visible = not self.minimized
+		window.Size = self.minimized and UDim2.new(0, 460, 0, 36) or UDim2.new(0, 460, 0, 400)
+	end)
+
+	self.tabBar = Instance.new("Frame")
+	self.tabBar.BackgroundTransparency = 1
+	self.tabBar.Size = UDim2.new(1, -16, 0, 26)
+	self.tabBar.Position = UDim2.new(0, 8, 0, 42)
+	self.tabBar.Parent = window
+	local tabLayout = Instance.new("UIListLayout")
+	tabLayout.FillDirection = Enum.FillDirection.Horizontal
+	tabLayout.Padding = UDim.new(0, 5)
+	tabLayout.Parent = self.tabBar
+
+	self.body = Instance.new("Frame")
+	self.body.BackgroundTransparency = 1
+	self.body.Size = UDim2.new(1, -16, 1, -78)
+	self.body.Position = UDim2.new(0, 8, 0, 72)
+	self.body.Parent = window
+
+	self:wireTabs()
+	self:makeDraggable(header)
+	self:selectTab("Main")
+	return self
+end
+
+function Ui:makeDraggable(handle)
+	local dragging, start, origin = false, nil, nil
+	handle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			dragging = true
+			start = input.Position
+			origin = self.window.Position
+		end
+	end)
+	Services.RunService.InputChanged:Connect(function(input)
+		if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+			local delta = input.Position - start
+			self.window.Position = UDim2.new(origin.X.Scale, origin.X.Offset + delta.X, origin.Y.Scale, origin.Y.Offset + delta.Y)
+		end
+	end)
+	handle.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			dragging = false
+		end
+	end)
+end
+
+function Ui:wireTabs()
+	local main = self:createTab("Main")
+	for _, entry in ipairs({
+		{ "AutoFarmLevel", "Auto Farm Level" },
+		{ "AutoChest", "Auto Chest" },
+		{ "AutoFarmBoss", "Auto Boss" },
+		{ "AutoAttack", "Auto Attack" },
+		{ "FastAttack", "Fast Attack" },
+		{ "AutoSkill", "Auto Skill" },
+		{ "BringMobs", "Bring Mobs" },
+	}) do
+		self:toggleRow(main, entry[1], entry[2])
+	end
+
+	local quests = self:createTab("Quests")
+	for _, entry in ipairs({
+		{ "AutoSetSpawnPoint", "Set Spawn Point" },
+		{ "AutoCompleteSecretQuests", "Secret Quests" },
+		{ "AutoBartiloQuest", "Bartilo Quest" },
+		{ "AutoTaskEliteHunter", "Elite Hunter" },
+		{ "AutoQuestBlaze", "Blaze Quest" },
+		{ "AutoSeaBeast", "Sea Beast" },
+	}) do
+		self:toggleRow(quests, entry[1], entry[2])
+	end
+
+	local visuals = self:createTab("Visuals")
+	for _, entry in ipairs({
+		{ "ESPPlayer", "Player ESP" },
+		{ "ChestESP", "Chest ESP" },
+		{ "FruitESP", "Fruit ESP" },
+		{ "ESPIsland", "Island ESP" },
+		{ "ESPMyBoat", "My Boat" },
+	}) do
+		self:toggleRow(visuals, entry[1], entry[2])
+	end
+
+	local settings = self:createTab("Settings")
+	self:sliderRow(settings, "FastAttackDelay", "Attack Delay", 0.05, 0.6)
+	self:sliderRow(settings, "SkillDelay", "Skill Delay", 0.1, 1.0)
+	self:sliderRow(settings, "BringMobsDistance", "Bring Radius", 5, 80)
+	self:createButton(settings, "Save Settings", function()
+		self.state:save()
+		Services.notify("settings saved")
+	end)
+	self:createButton(settings, "Hop Server", function()
+		Services.serverHop()
+	end)
+	self:createButton(settings, "Stop Everything", function()
+		if self.onStop then
+			self.onStop()
+		end
+	end)
+
+	local extra = self:createTab("Extra")
+	for _, entry in ipairs({
+		{ "AutoGetAnglerQuest", "Fishing" },
+		{ "AutoSellFish", "Sell Fish" },
+		{ "AutoFarmPirateRaid", "Pirate Raid" },
+		{ "AutoFactoryRaid", "Factory Raid" },
+		{ "AutoFindKitsuneIsland", "Kitsune Event" },
+		{ "AutoCollectPumpkin", "Pumpkins" },
+		{ "AutoTrickOrTreat", "Trick or Treat" },
+		{ "AutoRollFruit", "Roll Fruit" },
+		{ "AutoStoreFruit", "Store Fruit" },
+		{ "AutoStats", "Auto Stats" },
+		{ "AutoMasterySwords", "Sword Mastery" },
+		{ "BuyGodhuman", "Buy Godhuman" },
+		{ "BuySanguineArt", "Buy Sanguine Art" },
+		{ "OpenAwakenings", "Open Awakenings" },
+		{ "AutoHaki", "Auto Haki" },
+		{ "AutoAttackGun", "Auto Gun" },
+		{ "AutoSoulReaper", "Soul Reaper" },
+		{ "AutoBoatSail", "Zipline / Boat" },
+		{ "AutoBuyTrinkets", "Buy Trinkets" },
+		{ "AutoBuyEnchancementColor", "Buy Colors" },
+		{ "SelectLegendarySword", "Legendary Sword" },
+		{ "HopWhenAdmin", "Hop on Admin" },
+		{ "HopIfNoFruit", "Hop if No Fruit" },
+	}) do
+		self:toggleRow(extra, entry[1], entry[2])
+	end
+
+	local status = self:createTab("Status")
+	self.statusLabel = self:createLabel(status, "", 12, THEME.muted, UDim2.new(0, 0, 0, 0))
+	self.statusLabel.TextWrapped = true
+	self.statusLabel.Size = UDim2.new(1, 0, 0, 120)
+end
+
+function Ui:refresh()
+	if not self.statusLabel then
+		return
+	end
+	self.statusLabel.Text = table.concat({
+		self.state:summary(),
+		"tasks: " .. tostring(self.state.counters.attacks),
+		"level: " .. tostring(Services.level()),
+		"beli: " .. tostring(Services.beli()),
+	}, "\n")
+end
+
+return Ui
+end
+
+__modules["init"] = function()
+local Config = __require("config")
+local Services = __require("services")
+local Remotes = __require("remotes")
+local State = __require("state")
+local Scheduler = __require("scheduler")
+local Movement = __require("movement")
+local Combat = __require("combat")
+local Farm = __require("farm")
+local Esp = __require("esp")
+local Trade = __require("trade")
+local Fishing = __require("fishing")
+local Raids = __require("raids")
+local Events = __require("events")
+local Shop = __require("shop")
+local Inventory = __require("inventory")
+local Quests = __require("quests")
+local Awakenings = __require("awakenings")
+local Abilities = __require("abilities")
+local AutoBuy = __require("autobuy")
+local CursedShip = __require("cursedship")
+local Humanize = __require("humanize")
+local Pvp = __require("pvp")
+local Bosses = __require("bosses")
+local Ui = __require("ui")
+
+local App = {}
+App.__index = App
+
+local instance = nil
+
+function App.new()
+	if instance then
+		return instance
+	end
+	local self = setmetatable({}, App)
+	self.config = Config
+	self.state = State.new(Config)
+	self.state:load()
+	self.remotes = Remotes.new()
+	self.scheduler = Scheduler.new()
+	self.movement = Movement.new(self.state, self.remotes)
+	self.combat = Combat.new(self.state, self.remotes, self.movement)
+	self.farm = Farm.new(self.state, self.remotes, self.movement, self.combat)
+	self.esp = Esp.new(self.state)
+	self.trade = Trade.new(self.state, self.remotes, self.movement)
+	self.fishing = Fishing.new(self.state, self.remotes, self.movement, self.combat)
+	self.raids = Raids.new(self.state, self.remotes, self.movement, self.combat)
+	self.events = Events.new(self.state, self.remotes, self.movement, self.combat)
+	self.shop = Shop.new(self.state, self.remotes, self.movement)
+	self.inventory = Inventory.new(self.state, self.remotes, self.movement, self.combat)
+	self.quests = Quests.new(self.state, self.remotes, self.movement, self.combat)
+	self.awakenings = Awakenings.new(self.state, self.remotes, self.movement)
+	self.abilities = Abilities.new(self.state, self.remotes, self.combat, self.movement)
+	self.autobuy = AutoBuy.new(self.state, self.remotes, self.movement, self.inventory)
+	self.cursedShip = CursedShip.new(self.state, self.remotes, self.movement, self.combat)
+	self.humanize = Humanize.new(self.state, self.movement, self.remotes)
+	self.pvp = Pvp.new(self.state, self.remotes, self.combat, self.movement, self.abilities)
+	self.bosses = Bosses.new(self.state, self.remotes, self.movement, self.combat)
+	self.ui = Ui.new(self.state, Config)
+	self.antiafk = nil
+	instance = self
+	return self
+end
+
+function App:bindTasks()
+	local scheduler = self.scheduler
+	local farm = self.farm
+	local combat = self.combat
+	local state = self.state
+	local fishing = self.fishing
+	local raids = self.raids
+	local events = self.events
+	local shop = self.shop
+	local inventory = self.inventory
+	local quests = self.quests
+	local awakenings = self.awakenings
+	local abilities = self.abilities
+	local autobuy = self.autobuy
+	local cursedShip = self.cursedShip
+	local humanize = self.humanize
+	local pvp = self.pvp
+	local bosses = self.bosses
+
+	scheduler:every("level", 0.2, function()
+		farm:levelLoop()
+	end)
+
+	scheduler:every("chest", 0.25, function()
+		farm:chestLoop()
+	end)
+
+	scheduler:every("boss", 0.5, function()
+		farm:bossLoop()
+	end)
+
+	scheduler:every("combat", 0.1, function()
+		if not state:enabled("AutoAttack") then
+			return
+		end
+		if not Services.alive() then
+			return
+		end
+		local target = combat:nearestTarget(200)
+		if target then
+			combat:fight(target)
+		end
+	end)
+
+	scheduler:every("fruit", 1, function()
+		if state:enabled("AutoRollFruit") or state:enabled("AutoStoreFruit") then
+			farm:fruitLoop()
+		end
+	end)
+
+	scheduler:every("seaBeast", 1, function()
+		farm:seaBeastLoop()
+	end)
+
+	scheduler:every("raid", 1.5, function()
+		farm:raidLoop()
+	end)
+
+	scheduler:every("secret", 4, function()
+		farm:secretQuestLoop()
+	end)
+
+	scheduler:every("autobuy", 2.5, function()
+		autobuy:loop()
+	end)
+
+	scheduler:every("cursedShip", 1.5, function()
+		cursedShip:loop()
+	end)
+
+	scheduler:every("humanize", 0.5, function()
+		humanize:loop()
+	end)
+
+	scheduler:every("safety", 5, function()
+		humanize:safetyLoop()
+	end)
+
+	scheduler:every("pvp", 0.35, function()
+		pvp:loop()
+	end)
+
+	scheduler:every("bosses", 1.2, function()
+		bosses:loop()
+	end)
+
+	scheduler:every("quests", 1.5, function()
+		quests:loop()
+	end)
+
+	scheduler:every("awakenings", 2, function()
+		awakenings:loop()
+	end)
+
+	scheduler:every("abilities", 0.2, function()
+		local target = combat:nearestTarget(200)
+		abilities:rotation(target)
+	end)
+
+	scheduler:every("gun", 0.3, function()
+		abilities:gunLoop()
+	end)
+
+	scheduler:every("haki", 1, function()
+		abilities:hakiLoop()
+	end)
+
+	scheduler:every("fishing", 1.5, function()
+		if state:enabled("AutoGetAnglerQuest") then
+			fishing:catchLoop()
+		end
+		if state:enabled("AutoSeaBeast") then
+			fishing:defendLoop()
+		end
+		if state:enabled("AutoSellFish") then
+			fishing:sellAll()
+		end
+	end)
+
+	scheduler:every("raids", 2, function()
+		raids:loop()
+	end)
+
+	scheduler:every("events", 5, function()
+		events:loop()
+	end)
+
+	scheduler:every("shop", 2.5, function()
+		shop:loop()
+		if state:enabled("AutoSetSpawnPoint") then
+			shop:buySpawnPoint()
+		end
+	end)
+
+	scheduler:every("inventory", 2, function()
+		inventory:fruitLoop()
+	end)
+
+	scheduler:every("stats", 3, function()
+		inventory:statsLoop()
+	end)
+
+	scheduler:every("mastery", 0.5, function()
+		inventory:masteryLoop()
+	end)
+
+	scheduler:every("esp", 0.2, function()
+		self.esp:update()
+	end)
+
+	scheduler:every("webhook", 2, function()
+		state:flushWebhook()
+	end)
+
+	scheduler:every("save", 60, function()
+		state:save()
+	end)
+
+	scheduler:every("ui", 1, function()
+		self.ui:refresh()
+	end)
+
+	scheduler:every("antiAfk", 20, function()
+		if self.antiafk then
+			self.antiafk:Disconnect()
+		end
+		local virtualUser = Services.VirtualUser
+		self.antiafk = Services.LocalPlayer.Idled:Connect(function()
+			virtualUser:CaptureController()
+			virtualUser:ClickButton2(Vector2.new(0, 0))
+		end)
+	end)
+end
+
+function App:start()
+	self:bindTasks()
+	self.scheduler:start()
+	self.ui.onChange = function(key, value)
+		self.state:record(string.format("%s = %s", key, tostring(value)))
+	end
+	self.ui.onStop = function()
+		self:stop()
+	end
+	self.ui:build()
+	self.state:record("started")
+	Services.notify("Quantum Onyx loaded")
+	return self
+end
+
+function App:stop()
+	self.scheduler:stop()
+	if self.antiafk then
+		pcall(function()
+			self.antiafk:Disconnect()
+		end)
+		self.antiafk = nil
+	end
+	self.esp:destroy()
+	for key, value in pairs(self.state.values) do
+		if type(value) == "boolean" then
+			self.state.values[key] = false
+		end
+	end
+	self.state:record("stopped")
+	Services.notify("Quantum Onyx stopped")
+end
+
+function App:toggle(key)
+	local value = not self.state:enabled(key)
+	self.state:set(key, value)
+	self.state:record(string.format("%s = %s", key, tostring(value)))
+	return value
+end
+
+function App:report()
+	return table.concat({
+		self.state:summary(),
+		self.inventory:report(),
+		self.events:summary(),
+		"raid stage: " .. self.raids:remaining(),
+		"quest: " .. self.quests:status(),
+		"awakening: " .. self.awakenings:progress(),
+		"skills: " .. self.abilities:remaining(),
+		self.pvp:report(),
+		"bosses: " .. self.bosses:timers(),
+		"haunts: " .. self.cursedShip:status(),
+		"humanize: " .. self.humanize:profile(),
+		self.scheduler:report(),
+	}, "\n")
+end
+
+local app = App.new()
+app:start()
+
+_G.QuantumOnyx = {
+	App = app,
+	Config = Config,
+	start = function()
+		return app:start()
+	end,
+	stop = function()
+		return app:stop()
+	end,
+	toggle = function(key)
+		return app:toggle(key)
+	end,
+	report = function()
+		return app:report()
+	end,
+}
+
+return _G.QuantumOnyx
+end
+
+return __require("init")

@@ -412,6 +412,11 @@ function Ui:wireTabs()
 		{ "AutoAttackGun", "Auto Gun" },
 		{ "AutoSoulReaper", "Soul Reaper" },
 		{ "AutoBoatSail", "Zipline / Boat" },
+		{ "AutoBuyTrinkets", "Buy Trinkets" },
+		{ "AutoBuyEnchancementColor", "Buy Colors" },
+		{ "SelectLegendarySword", "Legendary Sword" },
+		{ "HopWhenAdmin", "Hop on Admin" },
+		{ "HopIfNoFruit", "Hop if No Fruit" },
 	}) do
 		self:toggleRow(extra, entry[1], entry[2])
 	end

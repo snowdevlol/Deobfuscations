@@ -27,9 +27,15 @@ subsystem, no machine registers.
 | `quests.luau` | 232 | 12 quest chains (Bartilo, Elite Hunter, Blaze, Soul Reaper, Citizen, Zipline, Alcatraz, Race, Dressrosa, Zou, Cake Prince, Blackbeard) |
 | `awakenings.luau` | 145 | Awakener NPC, 5 fruit pieces, unlockables, challenge difficulty |
 | `abilities.luau` | 176 | skill rotation with cooldowns, Haki, race ability, gun fire |
-| `ui.luau` | 434 | window, 7 tabs, toggle rows, sliders, status page |
+| `autobuy.luau` | 224 | styles, scrolls, swords, microchip, trinkets, colours |
+| `cursedship.luau` | 171 | cursed ship doors, 5 haunts, bones/ectoplasm/tablet |
+| `humanize.luau` | 141 | gaussian delays, rate budget, camera smoothing, admin hop |
+| `pvp.luau` | 131 | player targets by bounty, safe zones, engagement |
+| `bosses.luau` | 134 | 23 boss spawns with timers and priority |
+| `ui.luau` | 442 | window, 7 tabs, toggle rows, sliders, status page |
 
-Total: **3,950 lines** (20 modules), all of it compiles (`luau-compile` exit 0).
+Total: **4,683 lines** in `rebuild/` (25 modules), bundled into
+`../QuantumOnyx.lua` — one file, 4,893 lines, paste-and-run., all of it compiles (`luau-compile` exit 0).
 
 ## How it maps onto the decompiled build
 
