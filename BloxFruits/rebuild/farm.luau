@@ -4,10 +4,6 @@ local Data = require(script.Parent.data)
 local Farm = {}
 Farm.__index = Farm
 
-local QUEST_CATEGORIES = {
-	"Bandit", "Marine", "Sky Bandit", "Desert Bandit", "Snow Bandit", "Brute",
-	"Pirate", "Hill Bandit", "Raider", "Milestone",
-}
 
 function Farm.new(state, remotes, movement, combat)
 	local self = setmetatable({}, Farm)

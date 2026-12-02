@@ -78,12 +78,13 @@ Run it:
     python3 BloxFruits/tools/smoke/make_bundlesrc.py
     luau BloxFruits/tools/smoke/scenarios.lua
 
+| UI toggle | building a real toggle and flipping it works (this catches the `save()` ordering crash) |
 | lifecycle | `start()` twice does not duplicate scheduler tasks |
 | remotes | a missing remote is counted and reported, not silently dropped |
 | settings | `save()` degrades to `false` when `writefile` is unavailable |
 | stop | `stop()` clears every toggle and halts the scheduler |
 
-Latest result: **20 passed, 0 failed**.
+Latest result: **21 passed, 0 failed**.
 
 Bugs these scenarios found and that are now fixed:
 

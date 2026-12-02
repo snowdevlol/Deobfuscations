@@ -83,6 +83,17 @@ function Label:Refresh(text)
 	return self:RefreshDesc(text)
 end
 
+local storage = {}
+
+local function save(key, value)
+	if key and writefile then
+		storage[key] = value
+		pcall(function()
+			writefile("QuantumOnyx_" .. key .. ".json", Services.HttpService:JSONEncode({ value = value }))
+		end)
+	end
+end
+
 local Toggle = setmetatable({}, { __index = Element })
 Toggle.__index = Toggle
 
@@ -144,17 +155,6 @@ Textbox.__index = Textbox
 
 function Textbox:get()
 	return self.box.Text
-end
-
-local storage = {}
-
-local function save(key, value)
-	if key and writefile then
-		storage[key] = value
-		pcall(function()
-			writefile("QuantumOnyx_" .. key .. ".json", Services.HttpService:JSONEncode({ value = value }))
-		end)
-	end
 end
 
 local Menu = {}
@@ -519,9 +519,7 @@ function Tab:addSection()
 
 	local count = #self.sections + 1
 	self.sections[count] = holder
-	local width = 1
 	if count > 1 then
-		width = 0.5
 		for index, section in ipairs(self.sections) do
 			section.Size = UDim2.new(0.5, -4, 1, 0)
 			section.Position = UDim2.new((index - 1) * 0.5, (index == 1 and 0 or 4), 0, 0)
