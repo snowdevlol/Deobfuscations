@@ -4617,17 +4617,22 @@ function Humanize:canCall(key)
 end
 
 function Humanize:smoothCamera(target)
-	if not target or os.clock() - self.lastCamera < 0.05 then
+	if type(target) ~= "table" and typeof(target) ~= "Vector3" then
+		return false
+	end
+	if os.clock() - self.lastCamera < 0.05 then
 		return false
 	end
 	self.lastCamera = os.clock()
 	local camera = Services.Workspace.CurrentCamera
-	if not camera then
+	if not camera or not camera.CFrame then
 		return false
 	end
-	local goal = CFrame.new(camera.CFrame.Position, target)
-	camera.CFrame = camera.CFrame:Lerp(goal, 0.35)
-	return true
+	local ok = pcall(function()
+		local goal = CFrame.new(camera.CFrame.Position, target)
+		camera.CFrame = camera.CFrame:Lerp(goal, 0.35)
+	end)
+	return ok
 end
 
 function Humanize:microMove()
@@ -4683,10 +4688,18 @@ function Humanize:loop()
 		return false
 	end
 	if math.random() < 0.12 then
-		self:microMove()
+		pcall(function()
+			self:microMove()
+		end)
 	end
 	if self.state.flags.farming then
-		self:smoothCamera(self.movement and Services.position() or nil)
+		local target = nil
+		if self.app and self.app.combat and self.app.combat.target then
+			target = Services.originOf(self.app.combat.target)
+		end
+		if target then
+			self:smoothCamera(target)
+		end
 	end
 	return true
 end
@@ -8728,6 +8741,7 @@ function App.new()
 	self.autobuy = AutoBuy.new(self.state, self.remotes, self.movement, self.inventory)
 	self.cursedShip = CursedShip.new(self.state, self.remotes, self.movement, self.combat)
 	self.humanize = Humanize.new(self.state, self.movement, self.remotes)
+	self.humanize.app = self
 	self.pvp = Pvp.new(self.state, self.remotes, self.combat, self.movement, self.abilities)
 	self.bosses = Bosses.new(self.state, self.remotes, self.movement, self.combat)
 	self.islands = Islands.new(self.state, self.remotes, self.movement, self.esp)

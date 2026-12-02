@@ -57,6 +57,7 @@ function App.new()
 	self.autobuy = AutoBuy.new(self.state, self.remotes, self.movement, self.inventory)
 	self.cursedShip = CursedShip.new(self.state, self.remotes, self.movement, self.combat)
 	self.humanize = Humanize.new(self.state, self.movement, self.remotes)
+	self.humanize.app = self
 	self.pvp = Pvp.new(self.state, self.remotes, self.combat, self.movement, self.abilities)
 	self.bosses = Bosses.new(self.state, self.remotes, self.movement, self.combat)
 	self.islands = Islands.new(self.state, self.remotes, self.movement, self.esp)
