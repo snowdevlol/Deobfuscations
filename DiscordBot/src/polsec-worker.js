@@ -11,6 +11,22 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const MAX_TEXT = 32 * 1024;
+// `while true do local J=m(A,B);local x=J//1024;local h=J%1024;local s=(x//4+K)%19;`
+// is the fetch of one dispatch loop; the trace records which branch each step
+// selects so the executed path can be read back out afterwards.
+const DISPATCH_FETCH = /while\s+true\s+do\s+local\s+J\s*=\s*m\([A-Za-z_]\w*\s*,\s*[A-Za-z_]\w*\)\s*;\s*local\s+x\s*=\s*J\s*\/\/\s*(\d+)\s*;\s*local\s+h\s*=\s*J\s*%\s*(\d+)\s*;\s*local\s+s\s*=\s*\(\s*x\s*\/\/\s*(\d+)\s*\+\s*(\d+)\s*\)\s*%\s*(\d+)\s*;/g;
+
+// The five fetch constants travel with every step: several dispatch loops run in
+// one wrapper and their state numbers collide, so a step can only be resolved
+// against the loop that produced it.
+function traceDispatch(source) {
+  let sites = 0;
+  const traced = source.replace(DISPATCH_FETCH, (match, xDiv, hMod, sDiv, sAdd, sMod) => {
+    sites += 1;
+    return `${match}__flc_trace(s,x,h,${xDiv},${hMod},${sDiv},${sAdd},${sMod});`;
+  });
+  return { source: sites ? traced : source, sites };
+}
 const SEND_INTERVAL_MS = 120;
 
 function loadLoopGuard() {
@@ -74,7 +90,8 @@ function start(send) {
       state = await LuauState.createAsync();
       state.env.set('__emit', emit, true);
       state.env.set('__step_budget_limit', Math.max(1000, Math.min(Number(budgetSteps) || 200000, 2000000)), true);
-      const prepared = instrument(source);
+      const traced = traceDispatch(source);
+      const prepared = instrument(traced.source);
       await state.loadstring(fs.readFileSync(preludePath, 'utf8'), '=polsec-prelude')();
       const chunk = state.loadstring(prepared.source, '=target');
       state.env.set('__target', chunk, true);
@@ -86,24 +103,34 @@ function start(send) {
       let steps = 0;
       try { steps = Number(await state.loadstring('return __steps()', '=polsec-steps')()) || 0; } catch {}
       flush();
-      send({
+      await send({
         type: 'done', ok, error: detail.slice(0, 400), steps,
         instrumented: prepared.instrumented === true,
         loops: Number(prepared.loops) || 0,
         skipped: Number(prepared.skipped) || 0,
         guardReason: prepared.reason || null,
         truncated,
+        dispatchSites: traced.sites,
       });
     } catch (error) {
       flush();
       const code = error?.code === 'POLSEC_UNAVAILABLE' ? 'POLSEC_UNAVAILABLE' : 'POLSEC_RUN_FAILED';
       const message = String(error?.message || error || 'worker failed');
-      send({ type: 'done', ok: false, code, error: message.slice(0, 400), steps: 0, truncated });
+      await send({ type: 'done', ok: false, code, error: message.slice(0, 400), steps: 0, truncated });
     } finally {
       try { if (state && !state.destroyed) state.destroy(); } catch {}
-      setTimeout(() => process.exit(0), 20);
+      // Disconnect instead of exiting: process.exit() can drop an IPC message
+      // that is still in flight, which would turn a finished run into a lost one.
+      try { process.disconnect(); } catch {}
     }
   });
 }
 
-if (process.send) start(message => process.send(message));
+// The send is awaited, so the reply is on the wire before the process lets go of
+// the channel: an exit that races the message would report a finished run as lost.
+if (process.send) {
+  start(payload => new Promise(resolve => {
+    try { process.send(payload, () => resolve()); }
+    catch { resolve(); }
+  }));
+}

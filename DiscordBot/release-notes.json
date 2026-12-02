@@ -1,14 +1,16 @@
 {
-  "id": "polsec-fulcrum-recovery",
-  "title": "Polsec / Fulcrum Recovery and a Non-Destructive Server Pass",
+  "id": "polsec-path-lift",
+  "title": "Polsec / Fulcrum Path Lift: the Branches the Wrapper Ran, Written Back as Lua",
   "new": [
-    "`.flc`: Polsec / Fulcrum recovery. The payload runs in a disposable Luau child with a bounded loop budget, and every literal the wrapper builds, every environment read, dynamic load and host call is recorded. The result is a Lua table of that evidence — `kind = \"polsec-recovery\"` — with the licence gate (notice, `id:key`, digest), the stop reason and the wrapper anatomy.",
-    "A banner alone can no longer lift the verdict above low confidence: a structural signal (register triples, numeric sweep, decoder calls, environment probe) has to agree with it.",
-    "`.deobf` and `.detect` recognise Fulcrum / Polsec by shape and route to `.flc`."
+    "`.flc` now lifts instead of only reporting. Every dispatch fetch is traced, so each `(s, x, h)` step is resolved back to the branch in the file that produced it, and the branches are written out in execution order with pure arithmetic folded — `W[1] = 102` rather than `(125+256-23)-((125+256-23)//256)*256`.",
+    "Steps carry the five constants of their own fetch, so the five dispatch loops in a wrapper are never confused with each other even though their state numbers collide.",
+    "The output keeps the evidence beside the code: engine and confidence, stop reason and step count, the licence gate (notice, `id:key`, digest), every decoded literal and the wrapper anatomy.",
+    "`.deobf` and `.detect` route a Fulcrum / Polsec file to `.flc`."
   ],
   "fixed": [
-    "A run that stops before its dynamic load is reported as a gate, not as recovered source, and `bodySeen` states which of the two happened.",
-    "Loops are instrumented before the run, so a wrapper that ends in a non-yielding loop stops at a known step count instead of being killed by the wall clock with nothing to report."
+    "A branch whose condition depends on wrapper state the trace does not carry is counted as unresolved and left out, instead of being printed as if it had run.",
+    "The worker now disconnects only after its reply is on the wire, so a finished run can no longer be reported as a lost one.",
+    "A banner alone can no longer lift the verdict above low confidence."
   ],
   "removed": [
     "No commands were removed in this release."

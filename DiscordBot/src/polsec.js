@@ -17,6 +17,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { fork } = require('node:child_process');
+const { liftDispatchPath } = require('./polsec-lift');
 
 const MAX_INPUT_BYTES = 4 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
@@ -32,13 +33,15 @@ const WORKER = path.join(__dirname, 'polsec-worker.js');
 const fail = (code, message) => Object.assign(new Error(message || code), { code });
 
 const HEADER = [
-  '-- Polsec / Fulcrum recovery report',
+  '-- Polsec / Fulcrum executed path',
   '-- Produced by: .flc (Arena)',
   '-- Method: the input was executed in a simulated Luau state with a bounded loop',
-  '--         budget; literals, environment reads, dynamic loads and host calls were',
-  '--         recorded as the protection built them.',
-  '-- Not original source. The VM is not devirtualised, and a licence gate stops a',
-  '-- protected body before it is ever decoded.',
+  '--         budget; every dispatch step it took was recorded, and each step was',
+  '--         resolved back to the branch in the file that produced it.',
+  '-- The statements below are therefore the wrapper\'s own code, in execution',
+  '-- order, with pure numeric expressions folded. VM registers (W[...]) keep their',
+  '-- names — they are the wrapper\'s state, not the original program\'s variables.',
+  '-- This is not the original source: the file does not contain one.',
 ].join('\n');
 
 // Banners are forgeable, so a banner alone is never called proof: the structural
@@ -97,49 +100,19 @@ function analyzeSource(source) {
   };
 }
 
-function luaString(value) {
-  const text = String(value);
-  let out = '"';
-  for (const character of text) {
-    const code = character.codePointAt(0);
-    if (character === '"') out += '\\"';
-    else if (character === '\\') out += '\\\\';
-    else if (character === '\n') out += '\\n';
-    else if (character === '\r') out += '\\r';
-    else if (character === '\t') out += '\\t';
-    else if (code < 0x20 || code === 0x7f) out += '\\' + String(code).padStart(3, '0');
-    else out += character;
-  }
-  return out + '"';
+// One line of `-- label: value`, with the value kept on one line so the file
+// stays parseable as Lua no matter what the target decoded.
+function commentLine(label, value) {
+  const text = String(value === null || value === undefined ? '' : value)
+    .replace(/[\r\n\t]+/g, ' ').replace(/--\[\[|\]\]/g, ' ').slice(0, 600);
+  return `-- ${label}: ${text}`;
 }
 
-function luaValue(value, depth = 0) {
-  if (value === null || value === undefined) return 'nil';
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-  if (Array.isArray(value)) {
-    if (!value.length) return '{}';
-    return '{ ' + value.map(item => luaValue(item, depth)).join(', ') + ' }';
-  }
-  if (typeof value === 'object') {
-    const entries = Object.entries(value).filter(([, item]) => item !== undefined);
-    if (!entries.length) return '{}';
-    const pad = ' '.repeat((depth + 1) * 2);
-    const close = ' '.repeat(depth * 2);
-    return '{\n' + entries.map(([key, item]) => `${pad}${key} = ${luaValue(item, depth + 1)}`)
-      .join(',\n') + '\n' + close + '}';
-  }
-  return luaString(value);
-}
-
-// A decoded literal is a piece of text the protection itself produced. Identical
-// pieces are merged, the longest is kept as the notice when it reads like one,
-// and each entry keeps how it was built so the report is checkable.
 function collapseLiterals(events) {
   const seen = new Set();
   const literals = [];
   for (const [kind, text] of events) {
-    if (!['char', 'concat', 'rep', 'load'].includes(kind)) continue;
-    if (!text) continue;
+    if (!['char', 'concat', 'rep', 'load'].includes(kind) || !text) continue;
     const bounded = text.slice(0, MAX_LITERAL_TEXT);
     if (seen.has(bounded)) continue;
     seen.add(bounded);
@@ -154,7 +127,27 @@ function pick(strings, pattern) {
   return null;
 }
 
-function buildReport({ analysis, events, run, budgetSteps, wallMs }) {
+// Consecutive duplicates are dropped: a wrapper that holds its caller in a loop
+// repeats the same branch forever, and listing it 60,000 times would hide the
+// program behind its trap.
+function dispatchTriples(events) {
+  const steps = [];
+  let previous = null;
+  for (const [kind, text] of events) {
+    if (kind !== 'dispatch' || text === previous) continue;
+    previous = text;
+    const parts = text.split(':').map(Number);
+    // group, opcode, operand, then the five fetch constants of the loop.
+    if (parts.length === 8 && parts.every(Number.isFinite)) {
+      steps.push({ s: parts[0], x: parts[1], h: parts[2], signature: parts.slice(3).join(':') });
+    } else if (parts.length === 3 && parts.every(Number.isFinite)) {
+      steps.push({ s: parts[0], x: parts[1], h: parts[2], signature: null });
+    }
+  }
+  return steps;
+}
+
+function buildReport({ analysis, events, run, budgetSteps, wallMs, lift, triples }) {
   const literals = collapseLiterals(events);
   const strings = literals.map(([, text]) => text);
   const byKind = kind => {
@@ -173,7 +166,6 @@ function buildReport({ analysis, events, run, budgetSteps, wallMs }) {
   const digest = pick(strings, /^[0-9a-f]{48,64}$/i);
   const dynamicLoads = events.filter(([kind]) => kind === 'load').map(([, text]) => text).slice(0, 20);
   const network = byKind('http');
-  const hostNames = byKind('game').concat(byKind('gameMember')).slice(0, 100);
   const bodySeen = dynamicLoads.length > 0 || network.length > 0 || strings.some(text => text.length > 4096);
 
   const status = run.ok ? 'complete'
@@ -181,67 +173,78 @@ function buildReport({ analysis, events, run, budgetSteps, wallMs }) {
       : run.timedOut ? 'timeout'
         : 'error';
 
-  const gate = {
-    required: Boolean(notice || subscription || digest),
+  return {
+    status,
+    bodySeen,
+    strings,
+    literals,
     notice,
     subscription,
     digest,
-    needsRuntime: strings.some(value => /^(?:getgenv|IsLoaded|Loaded|Wait)$/.test(value)),
-  };
-
-  return {
-    kind: 'polsec-recovery',
-    engine: 'Fulcrum (polsec.net)',
-    family: 'Polsec',
-    confidence: analysis.confidence,
-    status,
-    bodySeen,
+    dynamicLoads,
+    network,
+    globals: byKind('getglobal'),
+    host: byKind('game').concat(byKind('gameMember')).slice(0, 40),
+    output: byKind('print').concat(byKind('warn')).slice(0, 20),
+    mocks: byKind('mock').slice(0, 20),
+    executor: byKind('executor'),
+    lift,
+    steps: triples.length,
     stop: {
-      reason: status,
-      detail: run.ok ? null : String(run.error || '').slice(0, 300),
+      reason: run.ok ? 'complete' : run.timedOut ? 'timeout' : /POLSEC_LOOP_BUDGET/.test(String(run.error || '')) ? 'loop budget' : 'error',
+      detail: run.ok ? null : String(run.error || '').slice(0, 200),
       steps: run.steps || 0,
       budgetSteps,
       wallMs,
       loopInstrumented: run.instrumented === true,
       loopsInstrumented: run.loops || 0,
-      loopsSkipped: run.skipped || 0,
-      guardNote: run.guardReason || null,
+      dispatchSites: run.dispatchSites || 0,
       truncated: run.truncated === true,
     },
-    evidence: {
-      banner: analysis.evidence.includes('banner'),
-      vendor: analysis.evidence.includes('vendor'),
-      numericSweep: analysis.evidence.includes('numericSweep'),
-      registerTriples: analysis.evidence.includes('registerTriples'),
-      decoderCalls: analysis.evidence.includes('decoderCalls'),
-      fenvProbe: analysis.evidence.includes('fenvProbe'),
-      numericConstants: analysis.numericConstants,
-      bytes: analysis.bytes,
-    },
     anatomy: analysis.anatomy,
-    literals: literals.length,
-    strings,
-    globals: byKind('getglobal'),
-    setGlobals: byKind('setglobal'),
-    host: hostNames,
-    network,
-    dynamicLoads,
-    output: byKind('print').concat(byKind('warn')).slice(0, 50),
-    mocks: byKind('mock').slice(0, 50),
-    executor: byKind('executor'),
-    gate,
-    // A wrapper that builds its own refusal notice and then stops touching the
-    // host is not busy: it is holding the caller in a non-yielding loop, which is
-    // the behaviour the notice describes. Named as a suspicion, never as proof.
-    trapSuspected: status === 'budget' && Boolean(notice) && !bodySeen,
-    note: status === 'complete'
-      ? 'The payload returned on its own. The literals above are what it built while running; the VM itself is not devirtualised.'
-      : bodySeen
-        ? 'The payload issued a dynamic load or a host request before it stopped; the recovered text is evidence of that step, not recovered source.'
-        : notice
-          ? 'The wrapper built its own refusal notice and then stopped calling the host. Everything it decoded is listed above; no protected body was ever decoded, so none is reported.'
-          : 'The payload stopped before it decoded a body. A Polsec-wrapped file normally asks its runtime for a licence at this point, so what is recovered here is the gate itself, not the protected script.',
+    evidence: analysis.evidence,
+    confidence: analysis.confidence,
   };
+}
+
+function renderReport(report, analysis) {
+  const lines = [HEADER, ''];
+  lines.push(commentLine('engine', 'Fulcrum (polsec.net)'));
+  lines.push(commentLine('confidence', `${report.confidence} (${report.evidence.join(', ') || 'no signal'})`));
+  lines.push(commentLine('status', `${report.status}; body decoded: ${report.bodySeen ? 'yes' : 'no'}`));
+  lines.push(commentLine('stop', `${report.stop.reason} after ${report.stop.steps} instrumented steps `
+    + `(budget ${report.stop.budgetSteps}, wall ${report.stop.wallMs} ms, `
+    + `${report.stop.loopsInstrumented} loops instrumented, ${report.stop.dispatchSites} dispatch sites traced)`
+    + (report.stop.detail ? ` — ${report.stop.detail}` : '')));
+  lines.push(commentLine('dispatch', `${report.steps} distinct steps after collapsing repeats; `
+    + `${report.lift.states} state groups; ${report.lift.resolved} statements resolved, `
+    + `${report.lift.unresolved} steps unresolved`));
+  lines.push(commentLine('literals', `${report.strings.length} decoded by the wrapper`));
+  if (report.subscription) lines.push(commentLine('gate.subscription', report.subscription));
+  if (report.digest) lines.push(commentLine('gate.digest', report.digest));
+  if (report.notice) lines.push(commentLine('gate.notice', report.notice));
+  if (report.host.length) lines.push(commentLine('host calls', report.host.join(', ')));
+  if (report.globals.length) lines.push(commentLine('environment reads', report.globals.join(', ')));
+  if (report.output.length) lines.push(commentLine('printed', report.output.join(' | ')));
+  lines.push(commentLine('anatomy', `${report.anatomy.registerCells} register cells, ${report.anatomy.loops} loops, `
+    + `${report.anatomy.branchTests} branch tests, ${report.anatomy.stringCalls} string.char sites, `
+    + `${report.anatomy.numericConstants} long numeric constants, ${report.anatomy.sourceLines} source lines`));
+  lines.push(commentLine('note', report.bodySeen
+    ? 'A dynamic load or host request happened before the run stopped; the path below is what executed, not the loaded text.'
+    : report.notice
+      ? 'The wrapper built its own refusal notice and then stopped calling the host. No protected body was decoded, so the path below is the gate it ran.'
+      : 'The run stopped before a body was decoded; the path below is what executed.'));
+  lines.push('');
+  lines.push('-- ==== executed path ====');
+  lines.push(report.lift.path || '-- (no dispatch step could be resolved to a branch)');
+  lines.push('-- ==== end of path ====');
+  lines.push('');
+  for (const [kind, text] of report.literals) {
+    lines.push(commentLine(`literal (${kind})`, text));
+  }
+  if (!report.literals.length) lines.push('-- literal: none decoded');
+  lines.push(commentLine('input bytes', analysis.bytes));
+  return lines.join('\n') + '\n';
 }
 
 // One child process per input. The wall clock belongs to the parent, so a target
@@ -281,7 +284,11 @@ function runChild(source, options) {
     });
     child.on('error', () => finish(null, fail('POLSEC_FAILED', 'Recovery worker could not start')));
     child.on('exit', (code, signal) => {
-      if (!settled) finish({ ok: false, error: `POLSEC_WORKER_EXIT:${signal || code}`, steps: 0, events });
+      // A child that finished disconnects first; give a message already on the
+      // wire a moment to arrive before calling the run lost.
+      setTimeout(() => {
+        if (!settled) finish({ ok: false, error: `POLSEC_WORKER_EXIT:${signal || code}`, steps: 0, events });
+      }, 150);
     });
     child.send({ type: 'run', source, budgetSteps, preludePath: PRELUDE }, error => {
       if (error) finish(null, fail('POLSEC_FAILED', 'Recovery worker could not start'));
@@ -304,12 +311,17 @@ async function runPolsec(inputPath, outputPath, options = {}) {
   const analysis = analyzeSource(source);
   if (analysis.confidence === 'none') throw fail('POLSEC_UNSUPPORTED', 'No Polsec or Fulcrum evidence in the input');
 
-  const run = await runChild(source, options);
   const budgetSteps = Math.max(1000, Math.min(Number(options.budgetSteps) || DEFAULT_BUDGET_STEPS, MAX_BUDGET_STEPS));
   const wallMs = Math.max(1000, Math.min(Number(options.timeoutMs) || DEFAULT_WALL_MS, MAX_WALL_MS));
-  const report = buildReport({ analysis, events: run.events || [], run, budgetSteps, wallMs });
+  const run = await runChild(source, options);
+  const events = run.events || [];
+  const triples = dispatchTriples(events);
+  let lift = { path: '', steps: 0, resolved: 0, unresolved: 0, states: 0 };
+  try { lift = liftDispatchPath(source, triples); }
+  catch { lift = { path: '', steps: triples.length, resolved: 0, unresolved: triples.length, states: 0, reason: 'lift-failed' }; }
 
-  const body = `${HEADER}\n\nreturn ${luaValue(report)}\n`;
+  const report = buildReport({ analysis, events, run, budgetSteps, wallMs, lift, triples });
+  const body = renderReport(report, analysis);
   const bytes = Buffer.from(body, 'utf8');
   if (bytes.length > MAX_OUTPUT_BYTES) throw fail('OUTPUT_LIMIT', 'Recovery report exceeds the output limit');
   await fs.promises.rm(outputPath, { force: true }).catch(() => {});
@@ -323,13 +335,20 @@ async function runPolsec(inputPath, outputPath, options = {}) {
     mode: 'recovery',
     status: report.status,
     literals: report.strings.length,
-    gate: report.gate.required,
+    gate: Boolean(report.notice || report.subscription || report.digest),
     bodySeen: report.bodySeen,
+    statements: lift.resolved,
+    steps: triples.length,
+    unresolved: lift.unresolved,
     partialAnalysis: true,
     inspectionOnly: true,
     partialKind: 'polsec-recovery',
-    note: report.note,
+    note: report.bodySeen
+      ? 'The executed path is listed in order; a dynamic load or host request happened before the run stopped.'
+      : report.notice
+        ? 'The executed path is listed in order. The wrapper built its own refusal notice and stopped calling the host, so this is the gate it ran, not a protected body.'
+        : 'The executed path is listed in order; the run stopped before a body was decoded.',
   };
 }
 
-module.exports = { runPolsec, analyzeSource, buildReport, luaValue, HEADER, SIGNALS };
+module.exports = { runPolsec, analyzeSource, buildReport, renderReport, dispatchTriples, HEADER, SIGNALS };

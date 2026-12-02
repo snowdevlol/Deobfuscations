@@ -464,25 +464,26 @@ here do not establish that the hosting environment provides that isolation.
 
 ## Polsec / Fulcrum
 
-A `-- This file was obfuscated by Fulcrum [ https://polsec.net ]` file is a
-single-line VM wrapper. Its literals exist only at run time, so `.flc` does not
-guess at them from the source: it runs the payload in a disposable Luau child
-with a bounded loop budget and records what the wrapper actually built.
+A `-- This file was obfuscated by Fulcrum [ https://polsec.net ]` file stores no
+readable program. Inside its outer junk it is one function containing a dispatch
+loop: a generator produces a word, the loop splits it into `(s, x, h)`, and the
+branch that triple selects is the program step. `.flc` runs the wrapper with a
+bounded loop budget, traces every dispatch step, and resolves each step back to
+the branch that produced it:
 
-The result is a Lua table (`kind = "polsec-recovery"`), not a comment report:
+```
+-- ==== executed path ====
+W[107] = getfenv();
+ad = function(ag,bs,A) … end;      -- the wrapper's own string decoder
+W[1] = 102;                        -- (125+256-23)-((125+256-23)//256)*256
+-- ==== end of path ====
+```
 
-| field | what it holds |
-|---|---|
-| `strings` | every literal the wrapper decoded, in the order it appeared |
-| `globals`, `host`, `network`, `dynamicLoads` | what it read, called or tried to load |
-| `gate` | the licence gate when there is one: the notice text, the `id:key` pair and the digest |
-| `stop` | why it ended (budget, wall clock, error), the step count, and whether loops were instrumented |
-| `anatomy` | register cells, loops, branch tests, decoder calls, numeric constants |
-| `bodySeen` | whether a body was ever decoded — `false` is reported as `false` |
-
-Two honesty rules are enforced by the card and the file alike: a banner alone is
-never `high` confidence, and a run that stops before a dynamic load is reported
-as a gate, not as recovered source.
+Beside the code the file keeps the evidence: engine and confidence, the stop
+reason and step count, the licence gate (`notice`, `id:key`, digest), every
+literal the wrapper decoded, and the wrapper anatomy. A branch that depends on
+state the trace does not carry is counted as unresolved and omitted — never
+printed as if it had run.
 
 ## One input, wherever the user put it
 
