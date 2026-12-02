@@ -20,6 +20,11 @@ function State.new(config)
 		quests = 0,
 		attacks = 0,
 		sessions = 1,
+		fishes = 0,
+		candies = 0,
+		rolls = 0,
+		raids = 0,
+		statPoints = 0,
 	}
 	self.startClock = os.clock()
 	self.webhook = { queue = {}, sending = false, url = "" }

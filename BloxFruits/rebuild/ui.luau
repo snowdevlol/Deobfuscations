@@ -392,6 +392,25 @@ function Ui:wireTabs()
 		end
 	end)
 
+	local extra = self:createTab("Extra")
+	for _, entry in ipairs({
+		{ "AutoGetAnglerQuest", "Fishing" },
+		{ "AutoSellFish", "Sell Fish" },
+		{ "AutoFarmPirateRaid", "Pirate Raid" },
+		{ "AutoFactoryRaid", "Factory Raid" },
+		{ "AutoFindKitsuneIsland", "Kitsune Event" },
+		{ "AutoCollectPumpkin", "Pumpkins" },
+		{ "AutoTrickOrTreat", "Trick or Treat" },
+		{ "AutoRollFruit", "Roll Fruit" },
+		{ "AutoStoreFruit", "Store Fruit" },
+		{ "AutoStats", "Auto Stats" },
+		{ "AutoMasterySwords", "Sword Mastery" },
+		{ "BuyGodhuman", "Buy Godhuman" },
+		{ "BuySanguineArt", "Buy Sanguine Art" },
+	}) do
+		self:toggleRow(extra, entry[1], entry[2])
+	end
+
 	local status = self:createTab("Status")
 	self.statusLabel = self:createLabel(status, "", 12, THEME.muted, UDim2.new(0, 0, 0, 0))
 	self.statusLabel.TextWrapped = true
