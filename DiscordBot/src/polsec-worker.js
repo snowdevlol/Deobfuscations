@@ -14,16 +14,21 @@ const MAX_TEXT = 32 * 1024;
 // `while true do local J=m(A,B);local x=J//1024;local h=J%1024;local s=(x//4+K)%19;`
 // is the fetch of one dispatch loop; the trace records which branch each step
 // selects so the executed path can be read back out afterwards.
-const DISPATCH_FETCH = /while\s+true\s+do\s+local\s+J\s*=\s*m\([A-Za-z_]\w*\s*,\s*[A-Za-z_]\w*\)\s*;\s*local\s+x\s*=\s*J\s*\/\/\s*(\d+)\s*;\s*local\s+h\s*=\s*J\s*%\s*(\d+)\s*;\s*local\s+s\s*=\s*\(\s*x\s*\/\/\s*(\d+)\s*\+\s*(\d+)\s*\)\s*%\s*(\d+)\s*;/g;
+// One source of truth for the fetch shape, shared with the lift: a wrapper may
+// write it behind an extra gate, and the two passes must agree on what a dispatch
+// site is.
+const { DISPATCH_FETCH_SOURCE } = require('./polsec-lift');
+const DISPATCH_FETCH = new RegExp(DISPATCH_FETCH_SOURCE, 'g');
 
-// The five fetch constants travel with every step: several dispatch loops run in
-// one wrapper and their state numbers collide, so a step can only be resolved
-// against the loop that produced it.
 function traceDispatch(source) {
   let sites = 0;
   const traced = source.replace(DISPATCH_FETCH, (match, xDiv, hMod, sDiv, sAdd, sMod) => {
+    // The site index travels with the step: a wrapper repeats the same fetch in
+    // several generated functions, so the constants alone do not identify which
+    // copy ran.
+    const site = sites;
     sites += 1;
-    return `${match}__flc_trace(s,x,h,${xDiv},${hMod},${sDiv},${sAdd},${sMod});`;
+    return `${match}__flc_trace(${site},s,x,h,${xDiv},${hMod},${sDiv},${sAdd},${sMod});`;
   });
   return { source: sites ? traced : source, sites };
 }

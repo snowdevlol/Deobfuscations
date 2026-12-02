@@ -68,9 +68,12 @@ Rules the code enforces:
    never printed as if it were code.
 3. **A gate is not a body.** A run that stops before a dynamic load or a host
    request is reported as the gate it ran.
-4. **One loop per step.** Five dispatch loops exist in this file and their state
-   numbers collide, so every step carries the five constants of its own fetch and
-   is resolved only against that loop.
+4. **One loop per step.** Several dispatch loops exist in this file and their
+   state numbers collide, so every step carries the index and the five constants
+   of its own fetch and is resolved only against that loop.
+5. **Three outcomes, never two.** A step either lifted a statement, selected no
+   branch (the generator moved on and nothing ran), or depended on state this
+   pass does not model. The last two are counts in the header, not code.
 
 ## How it runs
 
@@ -102,12 +105,13 @@ Input: `response (19).txt`, 454,643 bytes — one 61-byte banner line and one
 |---|---|
 | family | Fulcrum (polsec.net), confidence **high** |
 | shape | 222 register cells, 273 loops, 4,752 branch tests, 35 `string.char` sites, 4,047 long numeric constants |
-| dispatch | 5 fetch sites traced; 32 distinct steps; 19 state groups |
-| lifted | **40 statements resolved** (four string decoders, the notice, register writes), 30 steps unresolved |
+| dispatch | 8 fetch sites traced; 32 distinct steps; 19 state groups |
+| lifted | **40 statements** (four string decoders, the notice, register writes); 16 steps selected no branch; 14 depended on unmodelled state |
 | decoded literals | **14**, including the vendor notice, `1877729079e77f27:dced58f1da1e6b93`, `1cda2d6e…78cc25e` |
 | host calls | `game:GetService("Players")` only |
 | dynamic loads / network | none |
 | stop | loop budget at 200,001 steps; no new dispatch state after the first pass |
+| rerun | `--deep` (1,000,000 steps, 45 s) found the same 32 states: the wrapper stops decoding after its first pass |
 | `bodySeen` | **false** |
 
 The reading is that this file is the **licence gate**. It builds its own notice

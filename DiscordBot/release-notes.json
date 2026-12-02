@@ -2,14 +2,15 @@
   "id": "polsec-path-lift",
   "title": "Polsec / Fulcrum Path Lift: the Branches the Wrapper Ran, Written Back as Lua",
   "new": [
-    "`.flc` now lifts instead of only reporting. Every dispatch fetch is traced, so each `(s, x, h)` step is resolved back to the branch in the file that produced it, and the branches are written out in execution order with pure arithmetic folded — `W[1] = 102` rather than `(125+256-23)-((125+256-23)//256)*256`.",
-    "Steps carry the five constants of their own fetch, so the five dispatch loops in a wrapper are never confused with each other even though their state numbers collide.",
-    "The output keeps the evidence beside the code: engine and confidence, stop reason and step count, the licence gate (notice, `id:key`, digest), every decoded literal and the wrapper anatomy.",
-    "`.deobf` and `.detect` route a Fulcrum / Polsec file to `.flc`."
+    "`.flc` lifts instead of describing: every dispatch step is resolved back to the branch that produced it, and the branches are written out in execution order with pure arithmetic folded.",
+    "Each step carries its fetch site, so the wrapper's several dispatch loops are never confused even though their state numbers collide.",
+    "A fetch written behind an extra gate (`if E then local s = …`) is traced and lifted like any other site.",
+    "`.flc --deep` spends 1,000,000 steps instead of 200,000 for a file whose path needs longer to settle.",
+    "A step is reported as a lifted statement, a state that selected no branch, or a branch that depends on unmodelled state — \"nothing ran\" is never confused with \"could not read\"."
   ],
   "fixed": [
-    "A branch whose condition depends on wrapper state the trace does not carry is counted as unresolved and left out, instead of being printed as if it had run.",
-    "The worker now disconnects only after its reply is on the wire, so a finished run can no longer be reported as a lost one.",
+    "An unresolved branch is counted and omitted, never printed as if it had run.",
+    "The worker replies over IPC before disconnecting, so a finished run is no longer reported as a lost one.",
     "A banner alone can no longer lift the verdict above low confidence."
   ],
   "removed": [

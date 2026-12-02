@@ -73,10 +73,12 @@ test('lifting resolves only the branch a step selects, and folds what is constan
   assert.ok(lifted.resolved >= 4, 'the executed branch must resolve');
   assert.match(lifted.path, /W\[1\] = 102;/);
   assert.doesNotMatch(lifted.path, /if s == 5/, 'a resolved branch is not copied whole');
-  // A step whose state does not exist resolves to nothing and is counted.
+  // A step whose state selects no branch is counted as a no-op, not as a
+  // statement and not as an unresolved condition.
   const miss = liftDispatchPath(source, [{ s: 12, x: 1, h: 1, signature: '256:256:6:416392:17' }]);
   assert.equal(miss.resolved, 0);
-  assert.equal(miss.unresolved, 1);
+  assert.equal(miss.noOp, 1);
+  assert.equal(miss.unresolved, 0);
 });
 
 test('the folder evaluates only real arithmetic', () => {
@@ -125,4 +127,25 @@ test('the static detector names Fulcrum and escalates to Polsec on VM shape', ()
   const polsec = reading.candidates.find(candidate => candidate.family === 'Polsec');
   assert.ok(polsec, 'a VM-shaped Fulcrum file must be read as Polsec');
   assert.equal(polsec.confidence, 'medium');
+});
+
+test('a dispatch fetch written behind an extra gate is traced and lifted too', async () => {
+  const dir = tempDir();
+  const fixture = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-gated.lua');
+  const output = path.join(dir, 'gated.flc.path.lua');
+  const result = await runPolsec(fixture, output, { timeoutMs: 15000, budgetSteps: 20000 });
+  assert.equal(result.status, 'budget');
+  assert.ok(result.statements >= 2, `expected lifted statements, got ${result.statements}`);
+  const source = fs.readFileSync(output, 'utf8');
+  assert.match(source, /W\[42\] = getfenv\(\);/);
+  // ((9 + 26) - 26) * 8 folds to 72.
+  assert.match(source, /W\[7\] = 72;/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('.flc --deep is the only option, and it is accepted once', () => {
+  assert.equal(parseCommand('.flc --deep').flcDeep, true);
+  assert.equal(parseCommand('.flc').flcDeep, undefined);
+  assert.equal(parseCommand('.flc --deep --deep').kind, 'invalid');
+  assert.equal(parseCommand('.flc --slow').kind, 'invalid');
 });

@@ -11,8 +11,8 @@
 -- engine: Fulcrum (polsec.net)
 -- confidence: high (banner, vendor, numericSweep, registerTriples, decoderCalls, fenvProbe)
 -- status: budget; body decoded: no
--- stop: loop budget after 200001 instrumented steps (budget 200000, wall 25000 ms, 273 loops instrumented, 5 dispatch sites traced) — POLSEC_LOOP_BUDGET
--- dispatch: 32 distinct steps after collapsing repeats; 19 state groups; 40 statements resolved, 30 steps unresolved
+-- stop: loop budget after 200001 instrumented steps (budget 200000, wall 25000 ms, 273 loops instrumented, 8 dispatch sites traced) — POLSEC_LOOP_BUDGET
+-- dispatch: 32 distinct steps after collapsing repeats; 8 fetch sites; 19 state groups; 40 statements lifted; 16 steps selected no branch; 14 steps depended on state this pass does not model
 -- literals: 14 decoded by the wrapper
 -- gate.subscription: 1877729079e77f27:dced58f1da1e6b93
 -- gate.digest: 1cda2d6ede765025ace6c34802500902b97f4e9c650ad35ed74bd78a178cc25e

@@ -137,9 +137,9 @@ function dispatchTriples(events) {
     if (kind !== 'dispatch' || text === previous) continue;
     previous = text;
     const parts = text.split(':').map(Number);
-    // group, opcode, operand, then the five fetch constants of the loop.
-    if (parts.length === 8 && parts.every(Number.isFinite)) {
-      steps.push({ s: parts[0], x: parts[1], h: parts[2], signature: parts.slice(3).join(':') });
+    // site, group, opcode, operand, then the five fetch constants of the loop.
+    if (parts.length === 9 && parts.every(Number.isFinite)) {
+      steps.push({ site: parts[0], s: parts[1], x: parts[2], h: parts[3], signature: parts.slice(4).join(':') });
     } else if (parts.length === 3 && parts.every(Number.isFinite)) {
       steps.push({ s: parts[0], x: parts[1], h: parts[2], signature: null });
     }
@@ -217,8 +217,9 @@ function renderReport(report, analysis) {
     + `${report.stop.loopsInstrumented} loops instrumented, ${report.stop.dispatchSites} dispatch sites traced)`
     + (report.stop.detail ? ` — ${report.stop.detail}` : '')));
   lines.push(commentLine('dispatch', `${report.steps} distinct steps after collapsing repeats; `
-    + `${report.lift.states} state groups; ${report.lift.resolved} statements resolved, `
-    + `${report.lift.unresolved} steps unresolved`));
+    + `${report.lift.sites} fetch sites; ${report.lift.states} state groups; `
+    + `${report.lift.resolved} statements lifted; ${report.lift.noOp} steps selected no branch; `
+    + `${report.lift.unresolved} steps depended on state this pass does not model`));
   lines.push(commentLine('literals', `${report.strings.length} decoded by the wrapper`));
   if (report.subscription) lines.push(commentLine('gate.subscription', report.subscription));
   if (report.digest) lines.push(commentLine('gate.digest', report.digest));
@@ -340,6 +341,7 @@ async function runPolsec(inputPath, outputPath, options = {}) {
     statements: lift.resolved,
     steps: triples.length,
     unresolved: lift.unresolved,
+    noOp: lift.noOp || 0,
     partialAnalysis: true,
     inspectionOnly: true,
     partialKind: 'polsec-recovery',
