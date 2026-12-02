@@ -201,6 +201,20 @@ function Instance:FindFirstChildWhichIsA(className)
 	return nil
 end
 
+function Instance:GetAttribute(name)
+	return rawget(self, "__attributes") and rawget(self, "__attributes")[name] or nil
+end
+
+function Instance:SetAttribute(name, value)
+	local attributes = rawget(self, "__attributes")
+	if not attributes then
+		attributes = {}
+		rawset(self, "__attributes", attributes)
+	end
+	attributes[name] = value
+	return value
+end
+
 function Instance:WaitForChild(name)
 	return self:FindFirstChild(name)
 end

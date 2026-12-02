@@ -44,6 +44,18 @@ function State:set(key, value)
 	return value
 end
 
+function State:resetActions()
+	local selectors = { Sea1 = true, Sea2 = true, Sea3 = true }
+	local cleared = 0
+	for key, value in pairs(self.values) do
+		if value == true and not selectors[key] then
+			self.values[key] = false
+			cleared = cleared + 1
+		end
+	end
+	return cleared
+end
+
 function State:enabled(key)
 	return self.values[key] == true
 end

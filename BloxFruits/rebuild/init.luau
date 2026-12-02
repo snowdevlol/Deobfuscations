@@ -116,6 +116,10 @@ function App:bindTasks()
 	local bosses = self.bosses
 	local islands = self.islands
 
+	scheduler:setGuard(function()
+		return state:enabled("ScriptArmed")
+	end)
+
 	scheduler:every("level", 0.2, function()
 		farm:levelLoop()
 	end)
@@ -263,15 +267,19 @@ function App:bindTasks()
 
 	scheduler:every("webhook", 2, function()
 		state:flushWebhook()
-	end)
+	end, true)
 
 	scheduler:every("save", 60, function()
 		state:save()
-	end)
+	end, true)
 
 	scheduler:every("ui", 1, function()
 		self.ui:refresh()
-	end)
+	end, true)
+
+	scheduler:every("uiGuard", 1, function()
+		self.ui:guard()
+	end, true)
 
 	scheduler:every("antiAfk", 5, function()
 		local player = Services.LocalPlayer
@@ -289,7 +297,7 @@ function App:bindTasks()
 				virtualUser:ClickButton2(Vector2.new(0, 0))
 			end)
 		end)
-	end)
+	end, true)
 end
 
 function App:start()
@@ -299,6 +307,10 @@ function App:start()
 		return self
 	end
 	self.started = true
+	local cleared = self.state:resetActions()
+	if cleared > 0 then
+		self.state:record(string.format("reset %d action toggles to off", cleared))
+	end
 	self:bindModule()
 	self:bindTasks()
 	self.scheduler:start()
@@ -306,6 +318,10 @@ function App:start()
 	self.state:record("started")
 	Services.notify("Quantum Onyx loaded")
 	return self
+end
+
+function App:armed()
+	return self.state:enabled("ScriptArmed")
 end
 
 function App:stop()

@@ -135,11 +135,39 @@ local farm = app.farm
 local combat = app.combat
 local state = app.state
 
+local function countLatched()
+	local n = 0
+	for key, value in pairs(state.values) do
+		if value == true and key ~= "Sea1" and key ~= "Sea2" and key ~= "Sea3" then
+			n = n + 1
+		end
+	end
+	return n
+end
+
+check("script boots disarmed", app:armed() == false, tostring(app:armed()))
+check("no action toggle is latched at boot", countLatched() == 0, "on=" .. tostring(countLatched()))
+local levelTask = app.scheduler.tasks.level
+local runsBeforeArm = levelTask and levelTask.runs or -1
+if levelTask then
+	app.scheduler:runTask(levelTask)
+end
+check("unarmed tasks are skipped", levelTask ~= nil and levelTask.runs == runsBeforeArm, "runs=" .. tostring(levelTask and levelTask.runs))
+state:set("AutoFarmLevel", true)
+state:set("ChestDistance", 77)
+local clearedNow = state:resetActions()
+check("resetActions clears toggles and keeps settings", clearedNow == 1 and state:enabled("AutoFarmLevel") == false and state:get("ChestDistance") == 77 and state:get("Sea1") == true, "cleared=" .. tostring(clearedNow))
+state:set("ScriptArmed", true)
+check("armed script runs its tasks", app:armed() == true, tostring(app:armed()))
+
 local weapon = stub.newInstance("Tool", "Superhuman")
 stub.Instance.addChild(stub.localPlayer:FindFirstChild("Backpack"), weapon)
 state:set("AutoFarmLevel", true)
+state:set("AutoAttack", true)
 addMob("Bandit", vec(30, 5, 0))
 addMob("Marine", vec(60, 5, 10))
+app.scheduler:runTask(app.scheduler.tasks.level)
+app.scheduler:runTask(app.scheduler.tasks.combat)
 run()
 check("farm finds nearest mob", combat.target ~= nil, combat.target and combat.target.Name or "none")
 check("farm attacks the mob", state.counters.attacks > 0, "attacks=" .. state.counters.attacks)
@@ -182,6 +210,7 @@ check("ESP created drawings", drawingCount > drawnBefore, "drawn=" .. (drawingCo
 local questEntry = farm:questForLevel()
 check("quest table maps level to a quest", questEntry ~= nil, questEntry and (questEntry.quest .. "/" .. tostring(questEntry.part)) or "none")
 
+app.remotes.lastFire = {}
 local questStarted = farm:startLevelQuest()
 local claimed = false
 for _, action in ipairs(recorded.invoke) do
@@ -253,6 +282,11 @@ __mock = { tabs = {}, menus = 0, toggles = 0, buttons = 0, sliders = 0, dropdown
 check("builtin library used without HttpGet", app.ui.librarySource == "builtin", tostring(app.ui.librarySource))
 check("builtin gui is tracked and visible", #app.ui.library.guis == 1 and app.ui.library.guis[1].Enabled ~= false, tostring(#app.ui.library.guis))
 check("api hideUI and showUI work on builtin", api.hideUI() == true and app.ui.library.guis[1].Enabled == false and api.showUI() == true and app.ui.library.guis[1].Enabled == true, tostring(app.ui.library.guis[1].Enabled))
+app.ui.library.guis[1].Enabled = false
+check("ui guard restores a hidden gui", app.ui:guard() == true and app.ui.library.guis[1].Enabled == true, tostring(app.ui.library.guis[1].Enabled))
+api.hideUI()
+check("ui guard respects a deliberate hide", app.ui:guard() == false and app.ui.library.guis[1].Enabled == false, tostring(app.ui.library.guis[1].Enabled))
+api.showUI()
 
 local mockLibrary, mockError = api.Library.loadSource(MOCK_LIBRARY, "mock-library")
 check("library source compiles and exposes CreateWindow", type(mockLibrary) == "table" and type(mockLibrary.CreateWindow) == "function", tostring(mockError))

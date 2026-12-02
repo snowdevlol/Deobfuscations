@@ -1484,6 +1484,7 @@ Config.identity = {
 }
 
 Config.defaults = {
+	ScriptArmed = false,
 	AutoFarmLevel = false,
 	AutoFarmBoss = false,
 	AutoKillAllBosses = false,
@@ -4299,6 +4300,7 @@ function Features:step()
 end
 
 local HANDLED_ELSEWHERE = {
+	ScriptArmed = true,
 	AutoAttack = true, AutoAttackGun = true, AutoFarmLevel = true, AutoChest = true,
 	AutoFarmBoss = true, AutoSkill = true, AutoHaki = true, AutoStats = true,
 	AutoMasterySwords = true, AutoFarmPirateRaid = true, AutoFactoryRaid = true,
@@ -4947,7 +4949,12 @@ end
 function Inventory:fruitsInBackpack()
 	local list = {}
 	for _, tool in ipairs(self:tools()) do
-		if string.find(tool.Name, "Fruit", 1, true) or tool:GetAttribute("Fruit") then
+		local flagged = false
+		if type(tool.GetAttribute) == "function" then
+			local ok, value = pcall(tool.GetAttribute, tool, "Fruit")
+			flagged = ok and value ~= nil and value ~= false
+		end
+		if string.find(tostring(tool.Name), "Fruit", 1, true) or flagged then
 			list[#list + 1] = tool
 		end
 	end
@@ -7441,7 +7448,12 @@ function Scheduler:log(message)
 	end
 end
 
-function Scheduler:every(name, interval, callback)
+function Scheduler:setGuard(predicate)
+	self.isArmed = predicate
+	return self
+end
+
+function Scheduler:every(name, interval, callback, always)
 	self.tasks[name] = {
 		name = name,
 		interval = interval,
@@ -7451,6 +7463,7 @@ function Scheduler:every(name, interval, callback)
 		errors = 0,
 		enabled = true,
 		running = false,
+		always = always == true,
 	}
 	return self.tasks[name]
 end
@@ -7474,6 +7487,10 @@ function Scheduler:resume(name)
 end
 
 function Scheduler:runTask(entry)
+	if not entry.always and self.isArmed and not self.isArmed() then
+		entry.skipped = (entry.skipped or 0) + 1
+		return false
+	end
 	entry.running = true
 	local ok, message = pcall(entry.callback)
 	entry.running = false
@@ -8085,6 +8102,18 @@ function State:set(key, value)
 	return value
 end
 
+function State:resetActions()
+	local selectors = { Sea1 = true, Sea2 = true, Sea3 = true }
+	local cleared = 0
+	for key, value in pairs(self.values) do
+		if value == true and not selectors[key] then
+			self.values[key] = false
+			cleared = cleared + 1
+		end
+	end
+	return cleared
+end
+
 function State:enabled(key)
 	return self.values[key] == true
 end
@@ -8551,6 +8580,17 @@ function Ui:build()
 		Services.notify("UI tabs failed: " .. tostring(err))
 	end
 
+	local masterSection = self.tabs.Home:addSection()
+	local masterMenu = masterSection:addMenu("Master Switch")
+	self.armedLabel = masterMenu:addLabel("Armed", "off")
+	masterMenu:addToggle("Arm All Functions", false, function(value)
+		self.state:set("ScriptArmed", value)
+		self.state:record("master switch: " .. (value and "armed" or "disarmed"))
+		if self.armedLabel then
+			self.armedLabel:RefreshDesc(value and "on" or "off")
+		end
+	end, false)
+
 	local statusTab = self.window:addTab("Status")
 	local section = statusTab:addSection()
 	local menu = section:addMenu("Runtime")
@@ -8603,7 +8643,28 @@ function Ui:bindVisibilityKey()
 	return ok
 end
 
+function Ui:guard()
+	if not self.library or self.userHidden then
+		return false
+	end
+	local shown = false
+	for _, gui in ipairs(self.library.guis or {}) do
+		local disabled = false
+		pcall(function()
+			disabled = gui.Enabled == false
+		end)
+		if disabled then
+			pcall(function()
+				gui.Enabled = true
+			end)
+			shown = true
+		end
+	end
+	return shown
+end
+
 function Ui:show()
+	self.userHidden = false
 	if self.library then
 		return self.library:show()
 	end
@@ -8611,6 +8672,7 @@ function Ui:show()
 end
 
 function Ui:hide()
+	self.userHidden = true
 	if self.library then
 		return self.library:hide()
 	end
@@ -8618,10 +8680,10 @@ function Ui:hide()
 end
 
 function Ui:toggleUI()
-	if self.library then
-		return self.library:toggle()
+	if self.userHidden then
+		return self:show()
 	end
-	return false
+	return self:hide()
 end
 
 function Ui:unstick()
@@ -8741,14 +8803,14 @@ function UITabs.BuildHome(Tab, ctx)
 
 	local Tyrant_Menu = Home_Left:addMenu("Tyrant Farm")
 	Funcs:CreateToggle(Tyrant_Menu, "Auto Summon Kill Tyrant Of The Skies", "AutoTyrantOfTheSkies", false, { global = true, save = true, stop = true, description = "turn on auto skill or gun shooting for destroying vases" })
-	Funcs:CreateToggle(Tyrant_Menu, "Use Skull Guitar for Vases", "ShootGunTyrant", true, { global = true, save = true, description = "Uses Skull Guitar custom shoot to destroy Tyrant vases" })
+	Funcs:CreateToggle(Tyrant_Menu, "Use Skull Guitar for Vases", "ShootGunTyrant", false, { global = true, save = true, description = "Uses Skull Guitar custom shoot to destroy Tyrant vases" })
 
 	local Chest_Menu = Home_Left:addMenu("Chest Farm")
 	Funcs:CreateToggle(Chest_Menu, "Start Farming Chest", "AutoChest", false, { global = true, save = true, stop = true })
 	Funcs:CreateToggle(Chest_Menu, "Stop If Items", "StopChest", false, { global = true, save = true })
 	Funcs:CreateToggle(Chest_Menu, "Auto Hop Server On Chests", "AutoHopChest", false, { global = true, save = true })
 	Funcs:CreateSlider(Chest_Menu, "Chest Hop Target Count", "ChestHopCount", 1, 50, 10, { global = true, save = true })
-	Funcs:CreateToggle(Chest_Menu, "Stop Hop If Chalice / Fist", "StopHopChestIfChalice", true, { global = true, save = true })
+	Funcs:CreateToggle(Chest_Menu, "Stop Hop If Chalice / Fist", "StopHopChestIfChalice", false, { global = true, save = true })
 
 	local Home_Right = Tab.Home:addSection()
 	local Settings_Menu = Home_Right:addMenu("Farm Settings")
@@ -8758,17 +8820,17 @@ function UITabs.BuildHome(Tab, ctx)
 	Funcs:CreateSlider(Settings_Menu, "Farm Distance", "PosY", 0, 30, 18, { global = true })
 	Funcs:CreateSlider(Settings_Menu, "Bring Radius", "BringMonsterRadius", 150, 400, 350, { global = true })
 	Funcs:CreateDropdown(Settings_Menu, "Pos Method", "PosMethod", "Above", { "Above", "Orbit" }, { global = true })
-	Funcs:CreateToggle(Settings_Menu, "Start Bring", "BringMonster", true, { global = true, save = true })
+	Funcs:CreateToggle(Settings_Menu, "Start Bring", "BringMonster", false, { global = true, save = true })
 	Funcs:CreateDropdown(Settings_Menu, "Attack Method", "FastSettings", "Fast Attack", { "Fast Attack", "Legit Attack" }, { global = true })
 	Funcs:CreateSlider(Settings_Menu, "Fast Attack Delay", "FastAttackDelay", 0, 1, 0, { global = true, step = 0.01 })
-	Funcs:CreateToggle(Settings_Menu, "Fast Attack", "AutoAttack", true, { global = true, save = true })
+	Funcs:CreateToggle(Settings_Menu, "Fast Attack", "AutoAttack", false, { global = true, save = true })
 	Funcs:CreateToggle(Settings_Menu, "Quantum Attack", "QuantumAttack", false, { global = true })
-	Funcs:CreateToggle(Settings_Menu, "Auto Attack Gun", "AutoAttackGun", true, { global = true, save = true })
+	Funcs:CreateToggle(Settings_Menu, "Auto Attack Gun", "AutoAttackGun", false, { global = true, save = true })
 	Funcs:CreateDropdown(Settings_Menu, "Dragonstorm Mode", "DragonstormMode", "Spread Damage", { "Spread Damage", "Single Damage" }, { global = true, save = true, description = "Choose between Spread Damage or Single Damage for Dragonstorm gun" })
 	Funcs:CreateSlider(Settings_Menu, "Gun Shoot Amount", "ShootAmount", 1, 10, 1, { global = true, save = true, description = "Number of shots to fire per attack cycle" })
-	Funcs:CreateToggle(Settings_Menu, "Remove Fast Attack Animation", "RemoveAnimationFast", true, { global = true, save = true })
-	Funcs:CreateToggle(Settings_Menu, "attack mobs", "attackmobs", true, { global = true, save = true })
-	Funcs:CreateToggle(Settings_Menu, "attack players", "attackplayers", true, { global = true, save = true })
+	Funcs:CreateToggle(Settings_Menu, "Remove Fast Attack Animation", "RemoveAnimationFast", false, { global = true, save = true })
+	Funcs:CreateToggle(Settings_Menu, "attack mobs", "attackmobs", false, { global = true, save = true })
+	Funcs:CreateToggle(Settings_Menu, "attack players", "attackplayers", false, { global = true, save = true })
 	Funcs:CreateToggle(Settings_Menu, "Auto Activate Observation Haki", "AutoActivateObservationHaki", false, { global = true, save = true })
 	Funcs:CreateToggle(Settings_Menu, "Auto Set Spawn Point", "AutoSetSpawnPoint", false, { global = true, save = true })
 	Funcs:CreateToggle(Settings_Menu, "Debounce Quests", "QuestDebounce", false, { global = true })
@@ -8777,11 +8839,11 @@ function UITabs.BuildHome(Tab, ctx)
 	Funcs:CreateToggle(Settings_Menu, "Auto Load Script on Load", "AutoLoadScriptonLoad", false, { global = true, save = true, description = "Works on higher unc executors", callback = Actions.OnAutoLoadScript })
 	Funcs:CreateToggle(Settings_Menu, "Disable Damage Counter", "DisableDamageCounter", false, { callback = Actions.ToggleDamageCounter })
 	Funcs:CreateToggle(Settings_Menu, "Disable Notifications", "DisableNotifications", false, { callback = Actions.ToggleNotifications })
-	Funcs:CreateToggle(Settings_Menu, "Walk in Water", "Water", true, { callback = Actions.ToggleWalkInWater })
+	Funcs:CreateToggle(Settings_Menu, "Walk in Water", "Water", false, { callback = Actions.ToggleWalkInWater })
 	Funcs:CreateSlider(Settings_Menu, "Server Hop Delay (s)", "HopDelay", 1, 60, 10, { global = true, save = true, description = "Delay in seconds before hopping servers" })
 	Funcs:CreateToggle(Settings_Menu, "Auto Hop when 30mins", "AutoHopwhen30mins", false, { locked = true, global = true, save = true, callback = Actions.OnAutoHop30Mins })
-	Funcs:CreateToggle(Settings_Menu, "Auto Hop When Admin Joined", "HopWhenAdmin", true, { callback = Actions.ToggleHopAdmin })
-	Funcs:CreateToggle(Settings_Menu, "Anti Afk", "AntiAFK", true, { callback = Actions.ToggleAntiAFK })
+	Funcs:CreateToggle(Settings_Menu, "Auto Hop When Admin Joined", "HopWhenAdmin", false, { callback = Actions.ToggleHopAdmin })
+	Funcs:CreateToggle(Settings_Menu, "Anti Afk", "AntiAFK", false, { callback = Actions.ToggleAntiAFK })
 	if Actions.RemoveEffects then
 		Settings_Menu:addButton("Remove Effects", Actions.RemoveEffects)
 	end
@@ -8907,11 +8969,11 @@ function UITabs.BuildSeaEvents(Tab, ctx)
 	Funcs:CreateToggle(SeaFarm_Menu, "Auto Drive", "AutoSail", false, { global = true, stop = true })
 	SeaFarm_Menu:addButton("Buy New Boat", Actions.BuyNewBoat or function() end)
 	Funcs:CreateToggle(SeaFarm_Menu, "Auto Farm Sea Events", "AutoFarmSeaEvents", false, { global = true, description = "don't turn off Auto Drive when farming sea events, it's connected" })
-	Funcs:CreateToggle(SeaFarm_Menu, "Protect Boat (Float in Combat)", "ProtectBoat", true, { global = true, save = true, description = "Floats your boat high in the air when fighting sea events to prevent damage" })
+	Funcs:CreateToggle(SeaFarm_Menu, "Protect Boat (Float in Combat)", "ProtectBoat", false, { global = true, save = true, description = "Floats your boat high in the air when fighting sea events to prevent damage" })
 	Funcs:CreateToggle(SeaFarm_Menu, "Auto Buy New Boat When dies", "AutoBuyNewBoatWhendies", false, { global = true })
 	Funcs:CreateToggle(SeaFarm_Menu, "Auto Reset Charater if boat destroyed", "ResetPlayerdestroyboat", false, { global = true })
-	Funcs:CreateToggle(SeaFarm_Menu, "Auto Dodge Terror Shark", "DodgeTerror", true, { global = true, save = true })
-	Funcs:CreateToggle(SeaFarm_Menu, "Auto Dodge Seabeast", "DodgefSeabeast", true, { global = true, save = true })
+	Funcs:CreateToggle(SeaFarm_Menu, "Auto Dodge Terror Shark", "DodgeTerror", false, { global = true, save = true })
+	Funcs:CreateToggle(SeaFarm_Menu, "Auto Dodge Seabeast", "DodgefSeabeast", false, { global = true, save = true })
 	Funcs:CreateToggle(SeaFarm_Menu, "Use M1 DragonStorm for Seabeast/ships", "UseDragonSforSeabeasts", false, { global = true })
 	Funcs:CreateSlider(SeaFarm_Menu, "Manual Speed", "ManualBoatSpeed", 20, 250, 150, { global = true, save = true })
 	Funcs:CreateToggle(SeaFarm_Menu, "Manual Increase Boat Speed", "ManualIncreaseBoatSpeed", false, { global = true, save = true })
@@ -9041,7 +9103,7 @@ function UITabs.BuildDragon(Tab, ctx)
 	Module._FindPrehistoricIsland = FindPrehistoricIsland
 	Funcs:CreateToggle(Prehistoric_Menu, "Teleport to Prehistoric Island", "AutoTeleportPrehistoric", false, { global = true, save = true, stop = true })
 	Funcs:CreateToggle(Prehistoric_Menu, "Auto Complete Volcanic Event", "AutoVolcanicEvent", false, { global = true, stop = true })
-	Funcs:CreateToggle(Prehistoric_Menu, "Use Skull Guitar for Volcano", "ShootGunVolcano", true, { global = true, save = true, description = "Uses Skull Guitar custom shoot to patch the volcano" })
+	Funcs:CreateToggle(Prehistoric_Menu, "Use Skull Guitar for Volcano", "ShootGunVolcano", false, { global = true, save = true, description = "Uses Skull Guitar custom shoot to patch the volcano" })
 	Funcs:CreateToggle(Prehistoric_Menu, "Auto Collect Bones", "AutoCollectBones", false, { global = true, save = true, stop = true })
 	Funcs:CreateToggle(Prehistoric_Menu, "Auto Collect Dragon Eggs", "AutoCollectEgg", false, { global = true, save = true, stop = true })
 	Funcs:CreateToggle(Prehistoric_Menu, "Auto Farm Blaze Ember", "AutoQuestBlaze", false, { global = true, save = true, stop = true })
@@ -9227,7 +9289,7 @@ function UITabs.BuildTravel(Tab, ctx)
 	Funcs:CreateToggle(AFKQJoiner, "Auto Afk Join Factory Raid", "AutoAfkJoinFactoryRaid", false, { locked = true, global = true, save = true })
 	Funcs:CreateToggle(AFKQJoiner, "Auto Afk Join Boss Raid", "AutoAfkJoinBossRaid", false, { locked = true, global = true, save = true })
 	Funcs:CreateToggle(AFKQJoiner, "Auto Afk Join Elite Hunter", "AutoAfkJoinEliteHunter", false, { locked = true, global = true, save = true })
-	Funcs:CreateToggle(AFKQJoiner, "Stop Hop If Chalice / Fist", "StopHopEliteIfChalice", true, { global = true, save = true })
+	Funcs:CreateToggle(AFKQJoiner, "Stop Hop If Chalice / Fist", "StopHopEliteIfChalice", false, { global = true, save = true })
 end
 
 function UITabs.BuildShop(Tab, ctx)
@@ -9307,7 +9369,7 @@ function UITabs.BuildMisc(Tab, ctx)
 	Client_Menu:addButton("Force FPS BOOST", Actions.ForceFPSBoost or function() end)
 	Client_Menu:addButton("Developer Console", Actions.OpenDevConsole or function() end)
 	Client_Menu:addButton("Clean Memory / Free RAM (GC)", Actions.CleanMemory or function() end)
-	Funcs:CreateToggle(Client_Menu, "Auto Memory Cleaner (60s)", "AutoCleanMemory", true, { global = true, save = true })
+	Funcs:CreateToggle(Client_Menu, "Auto Memory Cleaner (60s)", "AutoCleanMemory", false, { global = true, save = true })
 	Funcs:CreateToggle(Client_Menu, "Auto Turn On Fast Mode", "AutoFastMode", false, { global = true, save = true, description = "Automatically enables the game's built-in Fast Mode setting to maximize FPS", callback = Actions.OnFastModeToggle })
 end
 
@@ -9334,8 +9396,8 @@ function UITabs.BuildWeb(Tab, ctx)
 	Funcs:CreateTextbox(Web_DataLog, "DataLog Webhook URL (Optional)", "DataLogWebhookUrl", { save = true, global = true })
 	Funcs:CreateSlider(Web_DataLog, "Data Log Interval (Minutes)", "DataLogInterval", 1, 60, 5, { global = true, save = true })
 	Funcs:CreateToggle(Web_DataLog, "Send on Level Up", "SendWebhookLevelUp", false, { global = true, save = true })
-	Funcs:CreateToggle(Web_DataLog, "Include Inventory in Data Log", "SendWebhookInventory", true, { global = true, save = true })
-	Funcs:CreateToggle(Web_DataLog, "Include Farms All Summary", "SendWebhookFarmsAll", true, { global = true, save = true })
+	Funcs:CreateToggle(Web_DataLog, "Include Inventory in Data Log", "SendWebhookInventory", false, { global = true, save = true })
+	Funcs:CreateToggle(Web_DataLog, "Include Farms All Summary", "SendWebhookFarmsAll", false, { global = true, save = true })
 	Web_DataLog:addButton("Send Data Log Now", Actions.SendDataLogNow or function() end)
 
 	local Web_Settings = Web_Right:addMenu("Webhook Ping & Settings")
@@ -9489,6 +9551,10 @@ function App:bindTasks()
 	local bosses = self.bosses
 	local islands = self.islands
 
+	scheduler:setGuard(function()
+		return state:enabled("ScriptArmed")
+	end)
+
 	scheduler:every("level", 0.2, function()
 		farm:levelLoop()
 	end)
@@ -9636,15 +9702,19 @@ function App:bindTasks()
 
 	scheduler:every("webhook", 2, function()
 		state:flushWebhook()
-	end)
+	end, true)
 
 	scheduler:every("save", 60, function()
 		state:save()
-	end)
+	end, true)
 
 	scheduler:every("ui", 1, function()
 		self.ui:refresh()
-	end)
+	end, true)
+
+	scheduler:every("uiGuard", 1, function()
+		self.ui:guard()
+	end, true)
 
 	scheduler:every("antiAfk", 5, function()
 		local player = Services.LocalPlayer
@@ -9662,7 +9732,7 @@ function App:bindTasks()
 				virtualUser:ClickButton2(Vector2.new(0, 0))
 			end)
 		end)
-	end)
+	end, true)
 end
 
 function App:start()
@@ -9672,6 +9742,10 @@ function App:start()
 		return self
 	end
 	self.started = true
+	local cleared = self.state:resetActions()
+	if cleared > 0 then
+		self.state:record(string.format("reset %d action toggles to off", cleared))
+	end
 	self:bindModule()
 	self:bindTasks()
 	self.scheduler:start()
@@ -9679,6 +9753,10 @@ function App:start()
 	self.state:record("started")
 	Services.notify("Quantum Onyx loaded")
 	return self
+end
+
+function App:armed()
+	return self.state:enabled("ScriptArmed")
 end
 
 function App:stop()
