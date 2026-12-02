@@ -43,6 +43,10 @@ tblShim.concat = function(parts, separator)
 end
 table = tblShim
 
+-- `unpack` is the deprecated global name Roblox Luau still answers; a decoder
+-- that calls it must not die on a missing function.
+unpack = realTable.unpack or unpack
+
 -- permissive mock -------------------------------------------------------
 local function permissive()
   local mock

@@ -41,15 +41,41 @@ const MAX_LISTED_STATEMENTS = 4000;
 // sometimes computed behind an extra gate (`if E then local s = …`). Both shapes
 // are the same dispatch, so both are matched — one source string, shared with the
 // worker, so the two can never drift apart.
-const DISPATCH_FETCH_SOURCE = 'local x\\s*=\\s*J\\s*\\/\\/\\s*(\\d+)\\s*;'
-  + '\\s*local h\\s*=\\s*J\\s*%\\s*(\\d+)\\s*;'
+const DISPATCH_FETCH_SOURCE = 'local\\s+([A-Za-z_]\\w*)\\s*=\\s*([A-Za-z_]\\w*)\\s*\\/\\/\\s*(\\d+)\\s*;'
+  + '\\s*local\\s+([A-Za-z_]\\w*)\\s*=\\s*([A-Za-z_]\\w*)\\s*%\\s*(\\d+)\\s*;'
   + '(?:\\s*if\\s+[A-Za-z_]\\w*\\s+then)?'
-  + '\\s*local s\\s*=\\s*\\(\\s*x\\s*\\/\\/\\s*(\\d+)\\s*\\+\\s*(\\d+)\\s*\\)\\s*%\\s*(\\d+)\\s*;';
-const DISPATCH_FETCH = new RegExp(DISPATCH_FETCH_SOURCE);
+  + '\\s*local\\s+([A-Za-z_]\\w*)\\s*=\\s*\\(\\s*([A-Za-z_]\\w*)\\s*\\/\\/\\s*(\\d+)\\s*\\+\\s*(\\d+)\\s*\\)\\s*%\\s*(\\d+)\\s*;';
+const DISPATCH_FETCH = new RegExp(DISPATCH_FETCH_SOURCE, 'g');
+
+// What a fetch says, or null when the text only looks like one. The names are the
+// wrapper's own choice — a variant may call the word `q` and the state `st` — so
+// they are read out of the fetch instead of assumed. The three statements must
+// agree: one word, the split taken from it, the state taken from the split.
+function parseFetch(match) {
+  if (!match) return null;
+  const xName = match[1];
+  const word = match[2];
+  const xDiv = Number(match[3]);
+  const hName = match[4];
+  const wordForH = match[5];
+  const hMod = Number(match[6]);
+  const stateName = match[7];
+  const xForState = match[8];
+  const sDiv = Number(match[9]);
+  const sAdd = Number(match[10]);
+  const sMod = Number(match[11]);
+  if (word !== wordForH || xForState !== xName) return null;
+  if (![xDiv, hMod, sDiv, sAdd, sMod].every(Number.isFinite) || !sMod) return null;
+  return {
+    names: { word, x: xName, h: hName, state: stateName },
+    constants: [xDiv, hMod, sDiv, sAdd, sMod],
+    signature: [xDiv, hMod, sDiv, sAdd, sMod].join(':'),
+  };
+}
 
 function fetchSignature(text) {
-  const match = new RegExp(DISPATCH_FETCH_SOURCE).exec(text);
-  return match ? match.slice(1).map(Number).join(':') : null;
+  const parsed = parseFetch(new RegExp(DISPATCH_FETCH_SOURCE).exec(text));
+  return parsed ? parsed.signature : null;
 }
 
 let parser = null;
@@ -624,17 +650,19 @@ function dispatchLoops(source, root) {
   const all = new RegExp(DISPATCH_FETCH_SOURCE, 'g');
   let match;
   while ((match = all.exec(source))) {
+    const parsed = parseFetch(match);
+    if (!parsed) continue;
     let node = root.descendantForIndex(match.index);
     while (node && node.type !== 'while_statement') node = node.parent;
     if (!node) continue;
     // `x = J // D` and `h = J % D`, so the word itself is exactly
     // `J = x * D + h` — the divisor is all a reader needs to get it back.
-    const constants = match.slice(1).map(Number);
     loops.push({
       index: loops.length,
       node,
-      divisor: constants[0],
-      signature: constants.join(':'),
+      names: parsed.names,
+      divisor: parsed.constants[0],
+      signature: parsed.signature,
     });
   }
   return loops;
@@ -663,11 +691,12 @@ function liftDispatchPath(source, steps) {
     if (branchCache.has(site)) return branchCache.get(site);
     const branches = new Map();
     const loop = byIndex.get(site);
+    const stateName = loop ? loop.names.state : 's';
     if (loop) {
       (function scan(node) {
         if (node.type === 'if_statement' || node.type === 'elseif_statement') {
-          const condition = node.childForFieldName('condition') || node.namedChildren[0];
-          const match = condition && /^s\s*==\s*(\d+)$/.exec(condition.text.trim());
+                const condition = node.childForFieldName('condition') || node.namedChildren[0];
+          const match = condition && new RegExp(`^${stateName}\\s*==\\s*(\\d+)$`).exec(condition.text.trim());
           if (match) {
             const block = node.childForFieldName('consequence') || node.namedChildren.find(child => child.type === 'block');
             const value = Number(match[1]);
@@ -708,8 +737,13 @@ function liftDispatchPath(source, steps) {
     // The dispatch word the generator produced is `J = x * D + h` exactly, so
     // it is restored as a number instead of left as an unknown name: every
     // expression built from it folds to the value the wrapper really used.
-    const divisor = byIndex.get(site) ? byIndex.get(site).divisor : 256;
-    const env = new Map([['s', s], ['x', x], ['h', h], ['J', x * divisor + h]]);
+    const loop = byIndex.get(site);
+    const divisor = loop ? loop.divisor : 256;
+    // The names are the wrapper's, not ours: a variant may call the word `q`.
+    const names = loop ? loop.names : { word: 'J', x: 'x', h: 'h', state: 's' };
+    const env = new Map([
+      [names.state, s], [names.x, x], [names.h, h], [names.word, x * divisor + h],
+    ]);
     // Probe records travel with the step (they were read at the fetch, in the
     // same scope as the branch tests), so a memo test or a register read can be
     // answered instead of guessed. A trace without them keeps the old behaviour.
@@ -762,7 +796,9 @@ function liftDispatchPath(source, steps) {
     // Each step is labelled with the triple that selected it and with the word
     // the generator produced, so a line of lifted code can be checked against
     // the trace rather than taken on trust.
-    lines.push(`-- step ${stepIndex + 1}: s=${s} x=${x} h=${h} J=${x * divisor + h}`);
+    // The label uses the wrapper's own names for the triple and the word.
+    lines.push(`-- step ${stepIndex + 1}: ${names.state}=${s} ${names.x}=${x} ${names.h}=${h} `
+      + `${names.word}=${x * divisor + h}`);
     for (const { item, text } of fresh) {
       if (item.unresolved) unresolved += 1; else resolved += 1;
       lines.push(...layOut(formatLua(text)).map(line => respace(line)));
@@ -781,4 +817,5 @@ function guessSite(step, loops) {
   return found ? found.index : loops[0] ? loops[0].index : 0;
 }
 
-module.exports = { liftDispatchPath, evaluate, foldExpression, formatLua, respace, dispatchProbes, dispatchLoops, fetchSignature, DISPATCH_FETCH_SOURCE };
+module.exports = { liftDispatchPath, evaluate, foldExpression, formatLua, respace, dispatchProbes,
+  dispatchLoops, fetchSignature, parseFetch, DISPATCH_FETCH_SOURCE };

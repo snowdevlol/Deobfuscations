@@ -72,7 +72,9 @@ Rules the code enforces:
    request is reported as the gate it ran.
 4. **One loop per step.** Several dispatch loops exist in this file and their
    state numbers collide, so every step carries the index and the five constants
-   of its own fetch and is resolved only against that loop.
+   of its own fetch and is resolved only against that loop. The names inside a
+   fetch (`J`, `x`, `h`, `s` here) are read from it, not assumed, and the three
+   statements must agree before a text counts as a fetch at all.
 5. **Three outcomes, never two.** A step either lifted a statement, selected no
    branch (the generator moved on and nothing ran), or depended on state this
    pass does not model. The last two are counts in the header, not code.
