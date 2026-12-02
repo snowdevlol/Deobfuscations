@@ -524,7 +524,7 @@ as code — the executed path is what ran, the table is what else is there. A lo
 that dispatches on a range of the split halves instead of a state number is a
 site in the same way: its steps are resolved by descending the fork with the
 step's own numbers, and `--all` lists its leaves with the conditions leading to
-each one.
+each one and the bounds those conditions mean (`x in 419870..468426`, `h == 27`).
 
 ## One input, wherever the user put it
 

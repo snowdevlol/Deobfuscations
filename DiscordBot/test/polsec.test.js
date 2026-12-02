@@ -380,6 +380,9 @@ test('a loop with no state is a range dispatch, and its leaf is decided by the n
   assert.equal(table.sites[0].index, 1000);
   assert.deepEqual(table.sites[0].leaves.map(leaf => leaf.when),
     ['low < 5000 and low < 4700 and high == 3']);
+  // The two outer tests are one bound on `low`: less than 5000 and less than
+  // 4700 is less than 4700, and the halves are integers, so it ends at 4699.
+  assert.equal(table.sites[0].leaves[0].bounds, 'low <= 4699, high == 3');
   assert.match(renderRangeTrees(table), /-- site 1000: word = high \* 8192 \+ low, no state/);
 
   // 4660 is inside both bounds and high is 3, so the leaf is reached; the word is
@@ -417,4 +420,33 @@ test('--all writes the range leaves as well as the state blocks', async () => {
   assert.match(text, /==== range-dispatched loops \(no state variable\) ====/);
   assert.match(text, /-- when low < 5000 and low < 4700 and high == 3/);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a chain of range tests reads as an interval, or as nothing at all', () => {
+  const Parser = require('tree-sitter');
+  const Luau = require('tree-sitter-luau');
+  const parser = new Parser();
+  parser.setLanguage(Luau);
+  const known = new Set(['low', 'high', 'word']);
+  const boundsOf = text => {
+    const source = `while true do local word = m(U, g); local low = word % 512;`
+      + ` local high = word // 512; if ${text} then t = 1 end end`;
+    const table = rangeTrees(source);
+    return table.sites[0] ? table.sites[0].leaves.map(leaf => leaf.bounds) : [];
+  };
+  // A bound is closed and inclusive: `< 4700` is `<= 4699`, `~=` is two sides.
+  assert.deepEqual(boundsOf('low < 4700'), ['low <= 4699']);
+  assert.deepEqual(boundsOf('low ~= 4700'), ['low <= 4699 or >= 4701']);
+  // `or` is a union, `not` is a complement, and the two compose.
+  assert.deepEqual(boundsOf('low < 10 or low > 20'), ['low <= 9 or >= 21']);
+  assert.deepEqual(boundsOf('not(low >= 10)'), ['low <= 9']);
+  assert.deepEqual(boundsOf('not(high < 10 or high > 20)'), ['high in 10..20']);
+  // The complement of a condition that is always true is no value at all, and
+  // that is said rather than printed as an empty bound.
+  assert.deepEqual(boundsOf('not(high >= 10 or high <= 20)'), ['unreachable']);
+  // Two variables at once stay two bounds.
+  assert.deepEqual(boundsOf('low < 10 and high > 3'), ['low <= 9, high >= 4']);
+  // A condition about a register is not a range: the leaf keeps its text and
+  // carries no interval, rather than a bound it cannot justify.
+  assert.deepEqual(boundsOf('low < 10 and W[7] == 3'), ['']);
 });

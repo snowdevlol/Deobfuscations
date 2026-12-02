@@ -114,6 +114,14 @@ Rules the code enforces:
    it reached is lifted — or, when a condition in the fork asks about something
    the trace does not carry, counted as unresolved. `--all` lists their leaves
    with the conditions that lead to each one.
+11. **A condition that is arithmetic is also a range.** Each leaf is summed up
+   as bounds on the two halves: nesting is an intersection, `or` a union, `not` a
+   complement, and the `else` of a level the complement of every branch before
+   it. The halves are integers, so `< 4700` is `<= 4699`, and `419869 < x and
+   x < 468427` reads `x in 419870..468426`. A condition bounds cannot hold — a
+   register, a memo flag, two variables compared to each other — takes the leaf's
+   interval away instead of leaving a wrong one, and a leaf no value can reach is
+   printed as `unreachable` rather than as an empty bound.
 
 ## How it runs
 
@@ -151,7 +159,7 @@ Input: `response (19).txt`, 454,643 bytes — one 61-byte banner line and one
 | lifted | **82 statements** (four string decoders, the notice, register writes, the tables they are called with); 16 steps selected no branch; 0 depended on unmodelled state |
 | decoded literals | **14**, including the vendor notice, `1877729079e77f27:dced58f1da1e6b93`, `1cda2d6e…78cc25e` |
 | static table (`--all`) | **211 state blocks** across the 32 state sites, plus **379 leaves** in the 8 range-dispatched loops; the whole table parses as Luau |
-| range loops | 8 loops branch on a range of the halves, not a state number; none of them ran in this execution (40 sites traced, 33 steps) |
+| range loops | 8 loops branch on a range of the halves, not a state number; 379 leaves, 349 of them with a computed interval; none of these loops ran in this execution (40 sites traced, 33 steps) |
 | host calls | `game:GetService("Players")` only |
 | dynamic loads / network | none |
 | stop | loop budget at 200,001 steps; no new dispatch state after the first pass |
