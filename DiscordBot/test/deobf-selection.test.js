@@ -310,3 +310,36 @@ test('selection buttons get a new status message if editing the old message fail
  await handleMessage(message);const button=buttons(sent[0]).find(x=>x.custom_id.endsWith(':hercules'));assert.ok(button);
  const before=executed.length;await chooseEngine(user,replacement,button);assert.equal(executed.length,before+1);
 });
+
+// The picker shipped at 41 components against Discord's cap of 40, so the API
+// rejected it with a bare "Invalid Form Body" 400, nothing was displayed, and
+// the user was told to check channel permissions. This fake message enforces
+// the same counted limit, so a picker that outgrows it fails here first.
+test('the engine picker is a payload Discord will accept', async () => {
+  const count = (payload) => {
+    let total = 0;
+    const walk = (component) => { total += 1; for (const child of component.components || []) walk(child); };
+    for (const component of payload.components || []) walk(component);
+    return total;
+  };
+  const {edits, status, message} = makeMessage('picker-budget');
+  const rejected = [];
+  status.edit = async payload => {
+    if (count(payload) > 40) {
+      rejected.push(count(payload));
+      throw Object.assign(new Error('Invalid Form Body'), {code: 50035, status: 400});
+    }
+    edits.push(payload);
+    return status;
+  };
+  await handleMessage(message);
+  assert.deepEqual(rejected, [], 'the picker is never sent over the limit');
+  assert.equal(edits.length, 1, 'the picker was delivered');
+  assert.ok(count(edits[0]) <= 40, `${count(edits[0])} components`);
+  const list = buttons(edits[0]);
+  assert.ok(list.some(button => button.custom_id.endsWith(':auto')), 'the suggestion is offered');
+  for (const key of ['hercules', 'luraph', 'flc', 'wynfuscate']) {
+    assert.ok(list.some(button => button.custom_id.endsWith(`:${key}`)), key);
+  }
+  assert.doesNotMatch(JSON.stringify(edits), /Engine Error/, 'no failure card is shown');
+});
