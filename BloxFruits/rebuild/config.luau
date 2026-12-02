@@ -7,6 +7,8 @@ Config.identity = {
 	Cdn = "https://raw.githubusercontent.com/flazhy/QuantumOnyx/main/",
 	DataModule = "Util/BloxFruitModule/Preload/Data.lua",
 	VisualsModule = "Util/BloxFruitModule/Preload/Visuals.lua",
+	UseExternalLibrary = true,
+	LibraryUrl = "https://raw.githubusercontent.com/ru-3/PhantomOnyx/refs/heads/main/modules/lib/PhantomOnyx.lua",
 	SettingsFile = "QuantumOnyx.json",
 }
 

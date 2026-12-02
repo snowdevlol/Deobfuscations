@@ -124,7 +124,8 @@ local okLoad, loadError = pcall(chunk)
 assert(okLoad, loadError)
 run()
 
-local app = SANDBOX_G.QuantumOnyx.App
+local api = SANDBOX_G.QuantumOnyx
+local app = api.App
 local results = {}
 local function check(name, condition, detail)
 	results[#results + 1] = { name = name, pass = condition and true or false, detail = detail }
@@ -192,6 +193,74 @@ check("level farm starts a quest", claimed and questStarted ~= nil, tostring(que
 
 check("humanize profile", type(app.humanize:profile()) == "string", app.humanize:profile())
 check("features report has no pending", string.find(app.features:report(), "none pending", 1, true) ~= nil, app.features:report())
+
+local MOCK_LIBRARY = [==[
+return {
+	CreateWindow = function(_, options)
+		__mock.options = options
+		local window = {}
+		function window:AddTab(name, icon)
+			table.insert(__mock.tabs, tostring(name) .. "|" .. tostring(icon))
+			local tab = {}
+			function tab:addSection()
+				local section = {}
+				function section:addMenu(title)
+					__mock.menus = __mock.menus + 1
+					__mock.lastMenu = title
+					local menu = {}
+					function menu:addToggle(text, default, callback)
+						__mock.toggles = __mock.toggles + 1
+						__mock.lastToggle = text
+						if callback then callback(true) end
+						return { text = text }
+					end
+					function menu:addButton(text) __mock.buttons = __mock.buttons + 1 return { text = text } end
+					function menu:addLabel(text) return { RefreshDesc = function() end, Refresh = function() end } end
+					function menu:addSlider(text, min, max, default)
+						__mock.sliders = __mock.sliders + 1
+						return { text = text, min = min, max = max, default = default }
+					end
+					function menu:addDropdown(text, default, options)
+						__mock.dropdowns = __mock.dropdowns + 1
+						return { text = text, count = type(options) == "table" and #options or 0 }
+					end
+					function menu:addTextbox(text) __mock.textboxes = __mock.textboxes + 1 return { text = text } end
+					function menu:addButtonGrid(text) return { text = text } end
+					return menu
+				end
+				return section
+			end
+			return tab
+		end
+		function window:Destroy() __mock.destroyed = true end
+		return window
+	end,
+}
+]==]
+
+__mock = { tabs = {}, menus = 0, toggles = 0, buttons = 0, sliders = 0, dropdowns = 0, textboxes = 0, destroyed = false }
+
+check("builtin library used without HttpGet", app.ui.librarySource == "builtin", tostring(app.ui.librarySource))
+
+local mockLibrary, mockError = api.Library.loadSource(MOCK_LIBRARY, "mock-library")
+check("library source compiles and exposes CreateWindow", type(mockLibrary) == "table" and type(mockLibrary.CreateWindow) == "function", tostring(mockError))
+
+local adapter = api.Library.create(api.Config, { library = mockLibrary })
+check("external library is loaded and wrapped", adapter.source == "phantom-onyx", tostring(adapter.source))
+check("window options are passed through", __mock.options ~= nil and __mock.options.Title == "Quantum Onyx", __mock.options and tostring(__mock.options.SaveFile))
+
+local homeTab = adapter:addTab("Home")
+local section = homeTab:addSection()
+local menu = section:addMenu("Main Farm")
+menu:addToggle("Auto Farm", false, function() end)
+menu:addSlider("Nearest", 1000, 5000, 1500)
+menu:addDropdown("Weapon", "Melee", { "Melee", "Sword" })
+menu:addButton("Refresh")
+menu:addLabel("Summary")
+check("tabs and elements reach the external library", #__mock.tabs == 1 and __mock.toggles == 1 and __mock.sliders == 1 and __mock.dropdowns == 1 and __mock.buttons == 1, table.concat(__mock.tabs, ","))
+check("tab icons are mapped", __mock.tabs[1] == "Home|home-phantom", tostring(__mock.tabs[1]))
+adapter:destroy()
+check("destroy reaches the external library", __mock.destroyed == true, tostring(__mock.destroyed))
 
 local TAB_NAMES = { "Home", "Sub", "SeaEvents", "Player", "Dragon", "Raid", "Trial", "Travel", "Shop", "Misc", "Web" }
 local emptyTabs, sectionTotal = 0, 0

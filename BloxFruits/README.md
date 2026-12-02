@@ -6,6 +6,7 @@
 > recorded in [`NOTICE.md`](NOTICE.md). Credits: [`CREDITS.md`](CREDITS.md).
 > Obfuscator research + plan (Prometheus family): [`../Prometheus/PLAN.md`](../Prometheus/PLAN.md).
 > Full tab map: [`TABS.md`](TABS.md).
+> UI library link: [`LINK.md`](LINK.md).
 > Review of the publishable build: [`REVIEW.md`](REVIEW.md).
 
 -- This File Deobfuscation With Arena Devs.

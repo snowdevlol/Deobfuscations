@@ -21,11 +21,22 @@ That statement is recorded here as given by the repository owner and is not
 independently verified by anyone else. If you are the original author and it is not
 accurate, open an issue on this repository and the material will be removed.
 
+## Third-party — Phantom Onyx UI library
+
+The rebuild links against the **Phantom Onyx** UI library by **ru-3**,
+<https://github.com/ru-3/PhantomOnyx> (branch `main`, file
+`modules/lib/PhantomOnyx.lua`). That repository ships **no licence file**; it is
+not vendored into this repository and no part of it is redistributed here — the
+script fetches it at runtime from its own URL and falls back to the built-in
+renderer when the fetch fails. All rights to Phantom Onyx remain with its author.
+If the author objects to this reference, open an issue here and the integration
+will be removed.
+
 ## Copyright
 
 * **Quantum Onyx**, its feature set, its 27 data tables, 93 quests, 24 bosses, 81
   island positions, every remote name and every UI label belong to **flazhy**.
-* The deobfuscation, the readable 33-module rebuild, the single-file bundle, the
+* The deobfuscation, the readable 34-module rebuild, the single-file bundle, the
   audit, the smoke harness and the behaviour scenarios were produced by
   **MooNard Dev / Arena Team**.
 * Our own code is released under the MIT licence at [`../LICENSE`](../LICENSE).
@@ -55,7 +66,7 @@ not as a supported product, and the authors accept no liability for its use.
 
 | path | author | licence |
 |---|---|---|
-| `rebuild/*.luau` — 33 modules | MooNard Dev / Arena Team | MIT |
+| `rebuild/*.luau` — 34 modules | MooNard Dev / Arena Team | MIT |
 | `QuantumOnyx.lua` — generated bundle | MooNard Dev / Arena Team | MIT for our code; original terms for what it reconstructs |
 | `tools/*.py`, `tools/smoke/*` | MooNard Dev / Arena Team | MIT |
 | `*.md` reports and docs | MooNard Dev / Arena Team | MIT, attribution appreciated |

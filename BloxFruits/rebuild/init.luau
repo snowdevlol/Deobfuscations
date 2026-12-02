@@ -25,6 +25,7 @@ local Islands = require(script.islands)
 local Module = require(script.module)
 local Features = require(script.features)
 local Ui = require(script.ui)
+local OnyxLib = require(script.onyxlib)
 
 local App = {}
 App.__index = App
@@ -370,6 +371,10 @@ app:start()
 _G.QuantumOnyx = {
 	App = app,
 	Config = Config,
+	Library = OnyxLib,
+	librarySource = function()
+		return app.ui.librarySource
+	end,
 	start = function()
 		return app:start()
 	end,
