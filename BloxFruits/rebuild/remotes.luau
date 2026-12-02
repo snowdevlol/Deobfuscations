@@ -20,13 +20,41 @@ local PATHS = {
 	CombatRemote = "RE/CombatRemote",
 }
 
-function Remotes.new()
+function Remotes.new(state)
 	local self = setmetatable({}, Remotes)
 	self.cache = {}
 	self.lastFire = {}
 	self.minimumInterval = 0.05
 	self.resolved = {}
+	self.state = state or nil
+	self.failures = {}
+	self.throttledCalls = 0
 	return self
+end
+
+function Remotes:note(name, reason)
+	local entry = self.failures[name]
+	if not entry then
+		entry = { count = 0, reason = reason }
+		self.failures[name] = entry
+		if self.state then
+			self.state:record(string.format("remote %s failed: %s", name, reason))
+		end
+	end
+	entry.count = entry.count + 1
+	entry.reason = reason
+end
+
+function Remotes:report()
+	local lines = {}
+	for name, entry in pairs(self.failures) do
+		lines[#lines + 1] = string.format("%s x%d %s", name, entry.count, entry.reason)
+	end
+	table.sort(lines)
+	if #lines == 0 then
+		return "remotes ok"
+	end
+	return "remotes: " .. table.concat(lines, " | ")
 end
 
 function Remotes:resolve(name)
@@ -69,10 +97,12 @@ end
 
 function Remotes:invoke(name, ...)
 	if self:throttled(name) then
+		self.throttledCalls = self.throttledCalls + 1
 		return nil
 	end
 	local remote = self:resolve(name)
 	if not remote then
+		self:note(name, "not found")
 		return nil
 	end
 	local arguments = table.pack(...)
@@ -80,6 +110,7 @@ function Remotes:invoke(name, ...)
 		return remote:InvokeServer(table.unpack(arguments, 1, arguments.n))
 	end)
 	if not success then
+		self:note(name, tostring(result))
 		return nil
 	end
 	return result
@@ -87,16 +118,22 @@ end
 
 function Remotes:fire(name, ...)
 	if self:throttled(name) then
+		self.throttledCalls = self.throttledCalls + 1
 		return false
 	end
 	local remote = self:resolve(name)
 	if not remote then
+		self:note(name, "not found")
 		return false
 	end
 	local arguments = table.pack(...)
-	return (pcall(function()
+	local ok, message = pcall(function()
 		remote:FireServer(table.unpack(arguments, 1, arguments.n))
-	end))
+	end)
+	if not ok then
+		self:note(name, tostring(message))
+	end
+	return ok
 end
 
 function Remotes:startQuest(questName, level)

@@ -39,8 +39,8 @@ function App.new()
 	self.config = Config
 	self.state = State.new(Config)
 	self.state:load()
-	self.remotes = Remotes.new()
-	self.scheduler = Scheduler.new()
+	self.remotes = Remotes.new(self.state)
+	self.scheduler = Scheduler.new(self.state)
 	self.movement = Movement.new(self.state, self.remotes)
 	self.combat = Combat.new(self.state, self.remotes, self.movement)
 	self.farm = Farm.new(self.state, self.remotes, self.movement, self.combat)
@@ -272,25 +272,32 @@ function App:bindTasks()
 		self.ui:refresh()
 	end)
 
-	scheduler:every("antiAfk", 20, function()
-		if self.antiafk then
-			self.antiafk:Disconnect()
-		end
-		local virtualUser = Services.VirtualUser
+	scheduler:every("antiAfk", 5, function()
 		local player = Services.LocalPlayer
 		local idled = player and player.Idled
-		if idled then
-			self.antiafk = idled:Connect(function()
-				pcall(function()
-					virtualUser:CaptureController()
-					virtualUser:ClickButton2(Vector2.new(0, 0))
-				end)
-			end)
+		if not idled then
+			return
 		end
+		if self.antiafk and self.antiafk.Connected then
+			return
+		end
+		local virtualUser = Services.VirtualUser
+		self.antiafk = idled:Connect(function()
+			pcall(function()
+				virtualUser:CaptureController()
+				virtualUser:ClickButton2(Vector2.new(0, 0))
+			end)
+		end)
 	end)
 end
 
 function App:start()
+	if self.started then
+		self.scheduler:start()
+		Services.notify("Quantum Onyx already running")
+		return self
+	end
+	self.started = true
 	self:bindModule()
 	self:bindTasks()
 	self.scheduler:start()
@@ -308,12 +315,25 @@ function App:stop()
 		end)
 		self.antiafk = nil
 	end
+	for key, entry in pairs(Module.Functions) do
+		if entry.Running and entry.Stop then
+			pcall(entry.Stop)
+			entry.Running = false
+		end
+	end
+	for key, entry in pairs(Module.Loops) do
+		if entry.Running and entry.Stop then
+			pcall(entry.Stop)
+			entry.Running = false
+		end
+	end
 	self.esp:destroy()
 	for key, value in pairs(self.state.values) do
 		if type(value) == "boolean" then
 			self.state.values[key] = false
 		end
 	end
+	self.state:save()
 	self.state:record("stopped")
 	Services.notify("Quantum Onyx stopped")
 end

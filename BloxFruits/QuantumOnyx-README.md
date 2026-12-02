@@ -2,7 +2,7 @@
 
 Two things:
 
-1. **`QuantumOnyx.lua`** — one single file, 9040 lines. Paste it into a
+1. **`QuantumOnyx.lua`** — one single file, 9,344 lines. Paste it into a
    `LocalScript` in `StarterPlayerScripts` and it runs. This is the file to
    publish on your server.
 2. **`rebuild/`** — the same code as 33 readable modules you can edit.
@@ -15,14 +15,14 @@ so the two never drift: edit a module, run the bundler, the single file is rebui
 
 | check | result |
 |---|---|
-| every module parses | `luau-compile --text` exit 0 (26/26) |
+| every module parses | `luau-compile --text` exit 0 (33/33) |
 | bundled file parses | `luau-compile --text QuantumOnyx.lua` exit 0 |
 | no leftover `script.Parent` after bundling | 0 |
 | every `self.x:method()` in `init` exists in its module | 23/23 |
 | every key the original `UI_Tabs.lua` uses exists in config | **265 / 265** |
-| features with a real handler | **109**, 0 pending |
+| features with a real handler | **141**, 0 pending |
 | smoke test: load + ticks + all toggles on | load OK, 0 task errors, 0 handler failures, 141/141 features |
-| behaviour scenarios | **16 / 16 passing** |
+| behaviour scenarios | **20 / 20 passing** |
 
 ## Not verified here
 
@@ -109,7 +109,7 @@ luau BloxFruits/tools/smoke/run.lua        # load + run every path in a stub
 | UI actions with no implementation | **0** (72 referenced, 74 available) |
 | Module fields referenced by the UI but missing | **0** |
 | modules / lines | 33 / 8,6xx |
-| feature handlers | 141 (92 closures + 49 data-driven targets) |
+| feature handlers | 141 (88 closures + 53 data-driven targets) |
 
 Smoke test output:
 
@@ -118,5 +118,31 @@ load: OK
 actions called: 74 | failures: 0
 features: 141 implemented, none pending
 handler failures: no handler failures
-task totals: 97 runs, 0 errors
+task totals: 95 runs, 0 errors
 ```
+
+## Licence, credits and publishing
+
+* **Our code** (tools, harnesses, rebuild modules, docs) is MIT — see
+  [`../LICENSE`](../LICENSE).
+* **Quantum Onyx** is by **flazhy** (<https://github.com/flazhy/QuantumOnyx>).
+  That repository publishes **no licence**, so no right to redistribute it has
+  been granted — see [`NOTICE.md`](NOTICE.md) before you publish anything.
+* Two API keys hard-coded in the upstream script were **removed** from
+  `rebuild/config.luau`; they are not used anywhere in the rebuild and must not
+  be re-added.
+* Running this inside Roblox needs a third-party executor and breaks the Roblox
+  Terms of Use. It ships as reverse-engineering study material.
+* Human-readable credits: [`CREDITS.md`](CREDITS.md).
+* Code review of this delivery, with every finding and its status:
+  [`REVIEW.md`](REVIEW.md).
+
+### Before you make the repository public
+
+1. Get permission from flazhy, **or** publish only `tools/`, `tools/smoke/`,
+   `*.md` and `LICENSE` and keep `rebuild/`, `original/`, `QuantumOnyx.lua` and
+   the deobfuscated dumps private.
+2. Re-run the three checks (`audit.py`, `tools/smoke/run.lua`,
+   `tools/smoke/scenarios.lua`) on the exact commit you publish.
+3. First live run on a real Blox Fruits server is the only test that matters for
+   remote and NPC names.

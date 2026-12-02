@@ -105,7 +105,16 @@ function Module.PlayerStatus()
 end
 
 function Module.ServerInfo()
-	return string.format("job %s | players %d | ping %d", tostring(game.JobId), #Services.Players:GetPlayers(), math.floor(game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue()))
+	local players = Services.Players:GetPlayers()
+	local count = 0
+	for _ = 1, #players do
+		count = count + 1
+	end
+	local ping = 0
+	pcall(function()
+		ping = math.floor(game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue())
+	end)
+	return string.format("job %s | players %d | ping %d", tostring(game.JobId), count, ping)
 end
 
 function Module.EnabledCount()
