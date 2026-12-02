@@ -523,6 +523,47 @@ def tidy_conditionals(lines, depth=0):
     return out
 
 
+def inline_literals(lines):
+    """Inline a string store into its only later use, then drop the store."""
+    out = list(lines)
+    index = 0
+    removed = 0
+    while index < len(out):
+        line = out[index]
+        m = re.match(r'^(\s*)([A-Za-z_]\w*) = ("(?:[^"\\]|\\.)*")$', line)
+        if not m:
+            index += 1
+            continue
+        pad, reg, literal = m.group(1), m.group(2), m.group(3)
+        pattern = re.compile(r'(?<![\w.])' + re.escape(reg) + r'(?![\w])')
+        hits = []
+        for j in range(index + 1, len(out)):
+            text = out[j]
+            stripped = text.strip()
+            if stripped.startswith("local ") or "= function(" in text or stripped.startswith("PROTO["):
+                if pattern.search(text):
+                    break
+                continue
+            match = pattern.search(text)
+            if match:
+                eq = text.find("=")
+                if eq != -1 and match.start() < eq:
+                    break
+                if eq == -1 and re.match(r'^\s*[\w, ]+$', text):
+                    break
+                hits.append(j)
+                if len(hits) > 1:
+                    break
+        if len(hits) == 1:
+            target = hits[0]
+            out[target] = pattern.sub(lambda _m: literal, out[target], count=1)
+            del out[index]
+            removed += 1
+            continue
+        index += 1
+    return out, removed
+
+
 def process(text, limit=0):
     """Run the structural pass over a whole file and return (text, stats)."""
     lines = text.split("\n")
