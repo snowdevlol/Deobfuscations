@@ -101,17 +101,81 @@ function Combat:equippedTool()
 	return character and character:FindFirstChildOfClass("Tool")
 end
 
+function Combat:net()
+	if self.netTable ~= nil then
+		return self.netTable
+	end
+	self.netTable = false
+	local modules = Services.ReplicatedStorage and Services.ReplicatedStorage:FindFirstChild("Modules")
+	local net = modules and modules:FindFirstChild("Net")
+	if net then
+		local ok, value = pcall(function()
+			if net:IsA("ModuleScript") then
+				return require(net)
+			end
+			return net
+		end)
+		if ok and type(value) == "table" then
+			self.netTable = value
+		end
+	end
+	return self.netTable
+end
+
+function Combat:registerRemotes()
+	local net = self:net()
+	if net then
+		self.attackRemote = net._RegisterAttack or net.RegisterAttack
+		self.hitRemote = net._RegisterHit or net.RegisterHit
+	end
+	if not self.attackRemote then
+		self.attackRemote = self.remotes:resolve("RegisterAttack")
+	end
+	if not self.hitRemote then
+		self.hitRemote = self.remotes:resolve("RegisterHit")
+	end
+	return self.attackRemote, self.hitRemote
+end
+
+function Combat:registerAttack()
+	local attackRemote = self:registerRemotes()
+	if attackRemote then
+		pcall(function()
+			attackRemote:FireServer(0)
+		end)
+		return true
+	end
+	return self.remotes:registerAttack()
+end
+
+function Combat:registerHit(part)
+	local _, hitRemote = self:registerRemotes()
+	if hitRemote and part then
+		local ok = pcall(function()
+			hitRemote:FireServer(part, { nil, part })
+		end)
+		pcall(function()
+			hitRemote:FireServer(part)
+		end)
+		return ok
+	end
+	return self.remotes:registerHit(part)
+end
+
 function Combat:activate(tool, key)
 	if not tool then
 		return false
 	end
-	local virtualUser = Services.VirtualUser
-	if self.state:enabled("FastAttack") then
-		local remote = self.remotes:resolve("RegisterAttack")
-		if remote then
-			self.remotes:fire("RegisterAttack", tool.Name)
-		end
+	local activated = false
+	if type(tool.Activate) == "function" then
+		activated = pcall(function()
+			tool:Activate()
+		end)
 	end
+	if self.state:get("UseVirtualClicks") ~= true then
+		return activated
+	end
+	local virtualUser = Services.VirtualUser
 	return pcall(function()
 		virtualUser:CaptureController()
 		virtualUser:ClickButton1(Vector2.new(0, 0))
@@ -130,10 +194,12 @@ function Combat:attackOnce(target)
 	self.lastAttack = now
 	local tool = self:equippedTool() or self:equipBestMelee()
 	self:activate(tool, Enum.KeyCode.E)
-	self.remotes:registerAttack()
-	self.state:increment("attacks")
+	self:registerAttack()
 	if target then
 		self.target = target
+		local part = Services.rootOf(target)
+		self:registerHit(part)
+		self.state:increment("attacks")
 		local origin = Services.originOf(target)
 		if origin then
 			self.movement:faceToward(origin)

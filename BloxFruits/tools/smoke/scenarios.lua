@@ -166,13 +166,19 @@ state:set("AutoFarmLevel", true)
 state:set("AutoAttack", true)
 addMob("Bandit", vec(30, 5, 0))
 addMob("Marine", vec(60, 5, 10))
+combat.lastAttack = 0
 app.scheduler:runTask(app.scheduler.tasks.level)
 app.scheduler:runTask(app.scheduler.tasks.combat)
 run()
 check("farm finds nearest mob", combat.target ~= nil, combat.target and combat.target.Name or "none")
 check("farm attacks the mob", state.counters.attacks > 0, "attacks=" .. state.counters.attacks)
 check("attack remote fired", #recorded.fire > 0, "fires=" .. #recorded.fire)
-check("virtual click sent", virtualClicks > 0, "clicks=" .. virtualClicks)
+check("fast attack does not use virtual clicks", virtualClicks == 0, "clicks=" .. virtualClicks)
+state:set("UseVirtualClicks", true)
+combat.lastAttack = 0
+combat:attackOnce(combat.target)
+check("legit mode can fall back to virtual clicks", virtualClicks > 0, "clicks=" .. virtualClicks)
+state:set("UseVirtualClicks", false)
 
 local chest = addChest("Chest", vec(10, 3, 0))
 state:set("AutoChest", true)
@@ -281,6 +287,19 @@ __mock = { tabs = {}, menus = 0, toggles = 0, buttons = 0, sliders = 0, dropdown
 
 check("builtin library used without HttpGet", app.ui.librarySource == "builtin", tostring(app.ui.librarySource))
 check("builtin gui is tracked and visible", #app.ui.library.guis == 1 and app.ui.library.guis[1].Enabled ~= false, tostring(#app.ui.library.guis))
+state:set("ScriptArmed", false)
+state:set("AutoFarmLevel", false)
+local fakeSection = {}
+function fakeSection:addToggle(label, default, callback)
+	callback(true)
+	return {}
+end
+local uiFuncs = app.ui.ctx and app.ui.ctx.Funcs
+if uiFuncs then
+	uiFuncs:CreateToggle(fakeSection, "Auto Farm Level", "AutoFarmLevel", false, { global = true })
+end
+check("enabling a feature auto-arms the script", state:enabled("ScriptArmed") == true and state:enabled("AutoFarmLevel") == true, "armed=" .. tostring(state:enabled("ScriptArmed")))
+
 check("api hideUI and showUI work on builtin", api.hideUI() == true and app.ui.library.guis[1].Enabled == false and api.showUI() == true and app.ui.library.guis[1].Enabled == true, tostring(app.ui.library.guis[1].Enabled))
 app.ui.library.guis[1].Enabled = false
 check("ui guard restores a hidden gui", app.ui:guard() == true and app.ui.library.guis[1].Enabled == true, tostring(app.ui.library.guis[1].Enabled))

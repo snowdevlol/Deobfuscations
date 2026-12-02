@@ -143,11 +143,26 @@ function Services.fragments()
 end
 
 function Services.fromReplicated(path)
-	local node = ReplicatedStorage
-	for segment in string.gmatch(path, "[^/]+") do
-		node = node and node:FindFirstChild(segment)
+	local roots = { ReplicatedStorage }
+	local remotes = ReplicatedStorage and ReplicatedStorage:FindFirstChild("Remotes")
+	if remotes then
+		table.insert(roots, remotes)
 	end
-	return node
+	local modules = ReplicatedStorage and ReplicatedStorage:FindFirstChild("Modules")
+	local net = modules and modules:FindFirstChild("Net")
+	if net then
+		table.insert(roots, net)
+	end
+	for _, root in ipairs(roots) do
+		local node = root
+		for segment in string.gmatch(path, "[^/]+") do
+			node = node and node:FindFirstChild(segment)
+		end
+		if node then
+			return node
+		end
+	end
+	return nil
 end
 
 function Services.enemies()
