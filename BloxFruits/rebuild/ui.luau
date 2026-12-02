@@ -11,6 +11,8 @@ Ui.__index = Ui
 
 local TAB_ORDER = { "Home", "Sub", "SeaEvents", "Player", "Dragon", "Raid", "Trial", "Travel", "Shop", "Misc", "Web" }
 
+local TAB_ALIASES = { Sevent = "SeaEvents" }
+
 local ACTION_NAMES = {
 	"AutoStats",
 	"BribeLeviathan",
@@ -122,6 +124,9 @@ function Ui:build()
 	for _, name in ipairs(TAB_ORDER) do
 		self.tabs[name] = self.window:addTab(name)
 	end
+	for alias, target in pairs(TAB_ALIASES) do
+		self.tabs[alias] = self.tabs[target]
+	end
 
 	local actions = self:bindActions()
 	local funcs = FuncsModule.Init({
@@ -140,7 +145,9 @@ function Ui:build()
 	self.ctx = ctx
 
 	local ok, err = pcall(UITabs.BuildAll, self.tabs, ctx)
+	self.tabsBuilt = ok
 	if not ok then
+		self.state:record("UI tabs failed: " .. tostring(err))
 		Services.notify("UI tabs failed: " .. tostring(err))
 	end
 

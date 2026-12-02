@@ -67,6 +67,8 @@ ItemKey = "kQ9m..."
 | 14 | منخفضة | `farm.luau` · `trade.luau` · `library.luau` | شيفرة ميتة: `QUEST_CATEGORIES`، `TRADE_GUI`، `width` | **أُزيلت** |
 | 15 | منخفضة | `features.luau` · `inventory.luau` | فحص نوع ضمني في `string.find` / `string.lower` (المدخل غير مضمون نصًا) | **أُصلح** (`tostring` + حرس) |
 | 16 | معلومات | `ui_tabs.luau` | 5 وسائط `Settings` غير مستخدمة | **متروكة كما هي** — الملف نسخة حرفية من الأصل |
+| 18 | متوسطة | `inventory.luau` | `storeFruit` استخدم مفتاح `FruitCheck` كفلتر ندرة نصي، لكن نفس المفتاح هو **Toggle** "Fruit Notification" (boolean) في الواجهة ⟹ الفلتر ما يشتغل أبدًا، والتبديل يغيّر نوع القيمة | **أُصلح** (حُذف الفلتر، وصار للمفتاح معالج حقيقي `FruitCheck` يُنبّه عند ظهور فاكهة) |
+| 17 | **حرجة** | `ui.luau` | الواجهة الأصلية تبني تابها الرابع باسم `Tab.Sevent`، بينما `TAB_ORDER` ينشئ المفاتيح `Home, Sub, SeaEvents, ...` ⟹ `Tab.Sevent = nil` فترمي `BuildSeaEvents` عند أول سطر، و`pcall` في `Ui:build` تبلع الخطأ ⟹ **9 تابات من 11 تخرج فاضية تمامًا** (SeaEvents, Player, Dragon, Raid, Trial, Travel, Shop, Misc, Web) بلا أي رسالة | **أُصلح** (`TAB_ALIASES = { Sevent = "SeaEvents" }` + تسجيل الفشل في سجل التشغيل وليس في إشعار عابر) |
 
 ---
 
@@ -105,12 +107,14 @@ luau-analyze         : 508 تشخيص للموديولات / 442 للحزمة �
                         UDim, UDim2, Color3, TweenInfo, Drawing, getgenv, writefile, readfile,
                         isfile, setclipboard, fireclickdetector, fireproximityprompt, collectgarbage
                         + 5 وسائط Settings غير مستخدمة في ui_tabs.luau الأصلي)
-audit.py             : 265 مفتاح · 27 جدول · 72 أكشن · 142 معالج · 33 موديول · 4×ok
-bundle_rebuild.py    : 9,351 سطر · leftover script refs = 0
-smoke/run.lua        : load OK · actions 74/0 فشل · features 142/0 pending
+audit.py             : 265 مفتاح · 27 جدول · 72 أكشن · 143 معالج · 33 موديول · 4×ok
+bundle_rebuild.py    : 9,378 سطر · leftover script refs = 0
+smoke/run.lua        : load OK · actions 74/0 فشل · features 143/0 pending
                        handler failures: none · task totals 95 runs / 0 errors
-smoke/scenarios.lua  : 21 passed / 0 failed
+smoke/scenarios.lua  : 22 passed / 0 failed
 ```
+
+**إثبات أن سيناريو التابات يمسك العيب:** بملف `ui.luau` القديم ⟹ `FAIL every tab is populated — sections=4 empty=9`؛ بعد الإصلاح ⟹ `PASS sections=22 empty=0`.
 
 **إثبات أن سيناريو الـToggle يمسك عيب `save` فعلًا:** أُعيد الملف إلى نسخة `HEAD` (النسخة المعطوبة)
 وأُعيد بناء الحزمة ⟹ `FAIL UI toggle can be flipped`؛ وبعد الإصلاح ⟹ `PASS` (value=true).

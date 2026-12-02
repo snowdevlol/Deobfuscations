@@ -523,6 +523,9 @@ local SELF_HANDLERS = {
 		self.app.remotes:invoke("CommF", "HakiColors", "Open")
 		self:record("haki colours opened")
 	end,
+	FruitCheck = function(self)
+		self:checkFruitSpawns()
+	end,
 	AutoPurpleBelt = function(self)
 		self.app.remotes:invoke("CommF", "BuyItem", "Purple Belt")
 	end,
@@ -629,6 +632,30 @@ function Features.new(app)
 	self.unhandled = {}
 	self.runs = 0
 	return self
+end
+
+function Features:checkFruitSpawns()
+	local folder = Services.Workspace:FindFirstChild("Fruits") or Services.Workspace:FindFirstChild("_Fruits")
+	if not folder then
+		return false
+	end
+	local current = {}
+	local fresh = {}
+	for _, child in ipairs(folder:GetChildren()) do
+		local position = child.Position
+		local key = child.Name .. "@" .. tostring(math.floor(position and position.X or 0))
+		current[key] = true
+		if not (self.seenFruits and self.seenFruits[key]) then
+			fresh[#fresh + 1] = child.Name
+		end
+	end
+	self.seenFruits = current
+	if #fresh == 0 then
+		return false
+	end
+	Services.notify("fruit spawned: " .. table.concat(fresh, ", "))
+	self:record("fruit spawned: " .. table.concat(fresh, ", "))
+	return true
 end
 
 function Features:buyRandomMaterial()

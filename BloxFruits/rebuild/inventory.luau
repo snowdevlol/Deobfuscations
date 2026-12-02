@@ -74,13 +74,6 @@ function Inventory:storeFruit(fruitTool)
 	if not fruitTool then
 		return false
 	end
-	local check = self.state:get("FruitCheck")
-	if type(check) == "string" and check ~= "All" then
-		local rarity = tostring(self:rarityOf(fruitTool.Name))
-		if string.lower(rarity) ~= string.lower(tostring(check)) then
-			return false
-		end
-	end
 	local ok = self.remotes:invoke("CommF", "StoreFruit", fruitTool.Name)
 	if ok then
 		self.state:record("stored fruit " .. fruitTool.Name)
