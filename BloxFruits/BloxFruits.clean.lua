@@ -63,7 +63,6 @@ PROTO[4023262] = function(G, x, z)
   if R then
     U = H[S]
     V = U
-  else
   end
   R = "math"
   U = V
@@ -87,12 +86,10 @@ PROTO[4023262] = function(G, x, z)
     O = "unpack"
     f = m.unpack
     P = f
-  else
   end
   J = A
   V = P
-  if P then
-  else
+  if not (P) then
     A = "unpack"
     P = unpack
     V = P
@@ -221,11 +218,9 @@ PROTO[4023262] = function(G, x, z)
             GD = H[Q]
             i = cD == GD
             xD = i
-          else
           end
           J = ID
           V = xD
-        else
         end
         H[M] = V
       else
@@ -235,7 +230,6 @@ PROTO[4023262] = function(G, x, z)
           i = 1
           ID = e[1]
           xD = ID
-        else
         end
         H[M] = xD
         GD = H[p]
@@ -260,14 +254,12 @@ PROTO[4023262] = function(G, x, z)
       e = nil
       p = X(p)
       continue
-    else
     end
     E = H[M]
     L = E
     if E then
       E = f == m
       L = E
-    else
     end
     H[M] = L
     J = H[M]
@@ -307,16 +299,13 @@ PROTO[4023262] = function(G, x, z)
           P = h.GetService
           P = h:GetService("RunService")
           U = P
-        else
         end
         J = R
         Y = U
-      else
       end
       M = Y
       J = S
-      if Y then
-      else
+      if not (Y) then
         P = "game"
         h = game
         P = "ClassName"
@@ -325,8 +314,7 @@ PROTO[4023262] = function(G, x, z)
         U = R ~= "DataModel"
         Y = U
         S = J
-        if U then
-        else
+        if not (U) then
           P = J
           R = J
           f = "typeof"
@@ -343,12 +331,10 @@ PROTO[4023262] = function(G, x, z)
             f = "Instance"
             A = m ~= "Instance"
             h = A
-          else
           end
           J = P
           U = h
-          if h then
-          else
+          if not (h) then
             m = "getmetatable"
             A = J
             f = getmetatable
@@ -377,23 +363,18 @@ PROTO[4023262] = function(G, x, z)
                       p = "rawset"
                       d = rawset
                       W = d
-                    else
                     end
                     o = W
                     J = u
-                  else
                   end
                   O = o
                   J = q
-                else
                 end
                 f = O
                 J = N
-              else
               end
               P = f
               J = m
-            else
             end
             h = not P
             U = h
@@ -418,13 +399,11 @@ PROTO[4023262] = function(G, x, z)
           M = warn
           C = M("stop skidding - flazhy")
           M = false
-          if M then
-          else
+          if not (M) then
             continue
           end
           break
         end
-      else
       end
       C = "cloneref"
       U = "Players"
@@ -608,8 +587,7 @@ PROTO[4023262] = function(G, x, z)
       Q = H[M]
       Z = Q.LocalPlayer
       d = Z
-      if Z then
-      else
+      if not (Z) then
         e = "LocalPlayer"
         Z = H[M]
         Q = "GetPropertyChangedSignal"
@@ -643,11 +621,9 @@ PROTO[4023262] = function(G, x, z)
           e = Q.FindFirstChild
           e = e(Q, "DataLoaded")
           d = e
-        else
         end
         J = Z
-        if d then
-        else
+        if not (d) then
           continue
         end
         Z = H[p]
@@ -666,8 +642,7 @@ PROTO[4023262] = function(G, x, z)
           e = cD.Team
           Q = not e
           d = Q
-          if Q then
-          else
+          if not (Q) then
             cD = "getgenv"
             i = getgenv
             cD = i()
@@ -685,7 +660,6 @@ PROTO[4023262] = function(G, x, z)
             Z = d()
             d = "Team"
             Z.Team = "Pirates"
-          else
           end
           Q = H[p]
           e = "PlayerGui"
@@ -746,7 +720,6 @@ PROTO[4023262] = function(G, x, z)
               GD = "TextButton"
               i = i(cD, "TextButton")
               H[e] = i
-            else
             end
           end
           cD = H[e]
@@ -769,18 +742,15 @@ PROTO[4023262] = function(G, x, z)
               JD = GD.FindFirstChild
               JD = GD:FindFirstChild("Main (minimal)")
               cD = not JD
-              if cD then
-              else
+              if not (cD) then
                 continue
               end
               break
             end
-          else
           end
           Q = nil
           e = X(e)
           d = nil
-        else
         end
         while true do
           e = "task"
@@ -795,8 +765,7 @@ PROTO[4023262] = function(G, x, z)
           Q = "FindFirstChild"
           Q = d.FindFirstChild
           Q = d:FindFirstChild("Main")
-          if Q then
-          else
+          if not (Q) then
             continue
           end
           e = "getgenv"
@@ -831,7 +800,6 @@ PROTO[4023262] = function(G, x, z)
               JD = "request"
               cD = GD.request
               d = cD
-            else
             end
             J = e
             if d then
@@ -858,7 +826,6 @@ PROTO[4023262] = function(G, x, z)
                   zD = "request"
                   JD = KD.request
                   cD = JD
-                else
                 end
                 J = GD
                 if cD then
@@ -881,7 +848,6 @@ PROTO[4023262] = function(G, x, z)
                       KD = "httprequest"
                       JD = I.httprequest
                       H[Q] = JD
-                    else
                     end
                   end
                 end
@@ -917,8 +883,7 @@ PROTO[4023262] = function(G, x, z)
             XD = H[p]
             gD = XD.Character
             BD = gD
-            if gD then
-            else
+            if not (gD) then
               nD = "CharacterAdded"
               XD = H[p]
               gD = XD.CharacterAdded
@@ -1168,8 +1133,7 @@ PROTO[4023262] = function(G, x, z)
             TD[28] = g(14019219, { TD[30], TD[27] })
             TD[33] = TD[28](TD[34])
             TD[31] = TD[33]
-            if TD[33] then
-            else
+            if not (TD[33]) then
               TD[33] = {}
               TD[31] = TD[33]
             end
@@ -1180,8 +1144,7 @@ PROTO[4023262] = function(G, x, z)
             TD[33] = J
             TD[34] = TD[28](TD[35])
             TD[31] = TD[34]
-            if TD[34] then
-            else
+            if not (TD[34]) then
               TD[34] = {}
               TD[31] = TD[34]
             end
@@ -1319,8 +1282,7 @@ PROTO[4023262] = function(G, x, z)
             TD[48] = H[TD[32]]
             TD[47] = TD[48][TD[49]]
             TD[45] = TD[47]
-            if TD[47] then
-            else
+            if not (TD[47]) then
               TD[52] = "Relic3"
               TD[48] = "Relic1"
               TD[51] = "EndRelic2"
@@ -1337,8 +1299,7 @@ PROTO[4023262] = function(G, x, z)
             TD[51] = "SwordList"
             TD[49] = TD[50][TD[51]]
             TD[47] = TD[49]
-            if TD[49] then
-            else
+            if not (TD[49]) then
               TD[51] = "Saishi"
               TD[52] = "Oroshi"
               TD[50] = "Shizu"
@@ -1380,7 +1341,6 @@ PROTO[4023262] = function(G, x, z)
               TD[52] = H[nD]
               TD[51] = TD[52][TD[53]]
               TD[49] = TD[51]
-            else
             end
             J = TD[50]
             TD[48] = "StartBeli"
@@ -1395,7 +1355,6 @@ PROTO[4023262] = function(G, x, z)
               TD[54] = H[rD]
               TD[53] = TD[54][TD[55]]
               TD[51] = TD[53]
-            else
             end
             J = TD[52]
             TD[52] = 0
@@ -1410,7 +1369,6 @@ PROTO[4023262] = function(G, x, z)
               TD[56] = H[sD]
               TD[55] = TD[56][TD[57]]
               TD[53] = TD[55]
-            else
             end
             TD[77] = 14894.427
             TD[61] = 0
@@ -1829,8 +1787,7 @@ PROTO[4023262] = function(G, x, z)
             TD[78] = "_ActiveESPs"
             TD[81] = TD[82][TD[83]]
             TD[79] = TD[81]
-            if TD[81] then
-            else
+            if not (TD[81]) then
               TD[81] = {}
               TD[79] = TD[81]
             end
@@ -1870,7 +1827,6 @@ PROTO[4023262] = function(G, x, z)
                 TD[80] = TD[83]
                 TD[80] = nil
                 continue
-              else
               end
               TD[82] = "PlayerAdded"
               TD[81] = H[M]
@@ -1997,7 +1953,6 @@ PROTO[4023262] = function(G, x, z)
                 TD[86] = H[C]
                 TD[85] = "Parent"
                 TD[83][TD[85]] = TD[86]
-              else
               end
               TD[103] = 454.596
               TD[85] = y()
@@ -2117,8 +2072,7 @@ PROTO[4023262] = function(G, x, z)
               TD[97] = H[TD[29]]
               TD[96] = TD[97][TD[98]]
               TD[94] = TD[96]
-              if TD[96] then
-              else
+              if not (TD[96]) then
                 TD[96] = {}
                 TD[94] = TD[96]
               end
@@ -2131,8 +2085,7 @@ PROTO[4023262] = function(G, x, z)
               TD[97] = H[TD[29]]
               TD[96] = TD[97][TD[98]]
               TD[94] = TD[96]
-              if TD[96] then
-              else
+              if not (TD[96]) then
                 TD[96] = {}
                 TD[94] = TD[96]
               end
@@ -2145,8 +2098,7 @@ PROTO[4023262] = function(G, x, z)
               TD[96] = TD[97][TD[98]]
               TD[95] = J
               TD[94] = TD[96]
-              if TD[96] then
-              else
+              if not (TD[96]) then
                 TD[96] = {}
                 TD[94] = TD[96]
               end
@@ -2168,8 +2120,7 @@ PROTO[4023262] = function(G, x, z)
               TD[97] = H[TD[29]]
               TD[96] = TD[97][TD[98]]
               TD[94] = TD[96]
-              if TD[96] then
-              else
+              if not (TD[96]) then
                 TD[96] = {}
                 TD[94] = TD[96]
               end
@@ -2195,8 +2146,7 @@ PROTO[4023262] = function(G, x, z)
               TD[96] = H[TD[32]]
               TD[95] = TD[96][TD[97]]
               TD[89] = TD[95]
-              if TD[95] then
-              else
+              if not (TD[95]) then
                 TD[95] = {}
                 TD[89] = TD[95]
               end
@@ -2208,8 +2158,7 @@ PROTO[4023262] = function(G, x, z)
               TD[97] = H[TD[32]]
               TD[96] = TD[97][TD[98]]
               TD[89] = TD[96]
-              if TD[96] then
-              else
+              if not (TD[96]) then
                 TD[96] = {}
                 TD[89] = TD[96]
               end
@@ -2445,13 +2394,11 @@ PROTO[15945420] = function(G, x, z)
     Y = "WeaponType"
     C = M.WeaponType
     V = C
-  else
   end
   if V then
     V = "WeaponType"
     J = M.WeaponType
     H[x[3]] = J
-  else
   end
   M = nil
   V = {}
@@ -2548,7 +2495,6 @@ PROTO[10554791] = function(G, x, z)
       B = H[x[1]]
       M = B()
       continue
-    else
     end
     V = {}
     return K(V)
@@ -2564,7 +2510,6 @@ PROTO[10220474] = function(G, x, z)
     B = false
     V = H[x[2]]
     J[V] = false
-  else
   end
   B = H[x[3]]
   M = "Loops"
@@ -2580,7 +2525,6 @@ PROTO[10220474] = function(G, x, z)
     B = false
     V = "Running"
     J.Running = false
-  else
   end
   V = {}
   return K(V)
@@ -2601,11 +2545,9 @@ PROTO[9477486] = function(G, x, z)
     if S then
       S = H[x[1]]
       C = S
-    else
     end
     B = C
     J = Y
-  else
   end
   J = M
   M = 0.03
@@ -2621,8 +2563,7 @@ PROTO[9477486] = function(G, x, z)
       S = "NoCheck"
       C = Y.NoCheck
       V = C
-      if C then
-      else
+      if not (C) then
         S = H[x[3]]
         Y = J
         C = S
@@ -2631,7 +2572,6 @@ PROTO[9477486] = function(G, x, z)
           R = H[x[4]]
           S = U[R]
           C = S
-        else
         end
         J = Y
         V = C
@@ -2664,7 +2604,6 @@ PROTO[9477486] = function(G, x, z)
         M = V(0.5)
       end
       continue
-    else
     end
     V = {}
     B = nil
@@ -2728,8 +2667,7 @@ PROTO[9558703] = function(G, x, z)
   C = "Character"
   B = M.Character
   V = B
-  if B then
-  else
+  if not (B) then
     B = H[x[2]]
     V = B
   end
@@ -2741,7 +2679,6 @@ PROTO[9558703] = function(G, x, z)
     C = "Humanoid"
     M = B:FindFirstChildOfClass("Humanoid")
     V = M
-  else
   end
   M = V
   V = B
@@ -2752,8 +2689,7 @@ PROTO[9558703] = function(G, x, z)
     Y = J
     S = B:FindFirstChildOfClass("Tool")
     C = S
-    if S then
-    else
+    if not (S) then
       S = "FindFirstChild"
       U = "EquippedWeapon"
       S = B.FindFirstChild
@@ -2762,13 +2698,11 @@ PROTO[9558703] = function(G, x, z)
     end
     J = Y
     V = C
-  else
   end
   Y = not M
   C = V
   V = Y
-  if Y then
-  else
+  if not (Y) then
     Y = not C
     V = Y
   end
@@ -2799,20 +2733,17 @@ PROTO[9558703] = function(G, x, z)
     V = J:GetWeaponData(S)
     U = V
     V = R
-    if R then
-    else
+    if not (R) then
       P = not U
       R = P
       h = J
-      if P then
-      else
+      if not (P) then
         A = J
         O = "Moveset"
         m = U.Moveset
         f = not m
         P = f
-        if f then
-        else
+        if not (f) then
           N = "Moveset"
           O = U.Moveset
           N = "Basic"
@@ -2871,7 +2802,6 @@ PROTO[9558703] = function(G, x, z)
         V = "TimePosition"
         P = 0.01
         h.TimePosition = 0.01
-      else
       end
       R = nil
       V = {}
@@ -2912,7 +2842,6 @@ PROTO[12709830] = function(G, x, z)
   if B then
     B = H[x[2]]
     V = B
-  else
   end
   if V then
     J = H[x[2]]
@@ -2923,7 +2852,6 @@ PROTO[12709830] = function(G, x, z)
     B = M.StatusServer
     M = { B() }
     V = J:RefreshDesc(K(M))
-  else
   end
   V = {}
   return K(V)
@@ -3028,15 +2956,12 @@ PROTO[4577707] = function(G, x, z)
           h = P[M]
           R = not h
           S = R
-        else
         end
         J = U
         C = S
-      else
       end
       J = Y
       V = C
-    else
     end
     if V then
       V = true
@@ -3048,10 +2973,8 @@ PROTO[4577707] = function(G, x, z)
       J = V.insert
       C = H[x[2]]
       V = J(C, M)
-    else
     end
     M = nil
-  else
   end
   V = {}
   B = nil
@@ -3091,7 +3014,6 @@ PROTO[7572424] = function(G, x, z)
     B = false
     V = H[x[2]]
     J[V] = false
-  else
   end
   V = H[x[3]]
   M = "ActiveFunction"
@@ -3109,7 +3031,6 @@ PROTO[7572424] = function(G, x, z)
     V = "ActiveFunction"
     J = H[x[4]]
     J.ActiveFunction = nil
-  else
   end
   J = H[x[5]]
   V = "StopTween"
@@ -3171,7 +3092,6 @@ PROTO[6626597] = function(G, x, z)
     Y = true
     M = C == true
     V = M
-  else
   end
   B = nil
   H[x[2]] = V
@@ -3214,7 +3134,6 @@ PROTO[9590069] = function(G, x, z)
     Y = tostring
     S = { Y(B) }
     V = J(M, C, K(S))
-  else
   end
   V = {}
   B = nil
@@ -3242,11 +3161,9 @@ PROTO[3419372] = function(G, x, z)
       C = H[x[3]]
       Y = C()
       B = Y
-    else
     end
     J = M
     V = B
-  else
   end
   if V then
     V = "tick"
@@ -3262,7 +3179,6 @@ PROTO[3419372] = function(G, x, z)
     M = "ActivateAbility"
     B = J.FireServer
     B = J:FireServer("ActivateAbility")
-  else
   end
   V = {}
   return K(V)
@@ -3278,8 +3194,7 @@ PROTO[14973918] = function(G, x, z)
   M = J
   J = pairs
   U = J
-  if B then
-  else
+  if not (B) then
     R = {}
     S = R
   end
@@ -3301,7 +3216,6 @@ PROTO[14973918] = function(G, x, z)
       h = J(M, U)
       U = nil
       continue
-    else
     end
     V = { M }
     return K(V)
@@ -3426,7 +3340,6 @@ PROTO[1167557] = function(G, x, z)
       P = nil
       h = nil
       continue
-    else
     end
     h = "Remotes"
     R = "FindFirstChild"
@@ -3443,7 +3356,6 @@ PROTO[1167557] = function(G, x, z)
       R = U.FindFirstChild
       R = U:FindFirstChild("Redeem")
       S = R
-    else
     end
     U = y()
     J = 0
@@ -3474,7 +3386,6 @@ PROTO[1167557] = function(G, x, z)
           N = m
           if m then
             N = O
-          else
           end
           if N then
             E = true
@@ -3483,14 +3394,12 @@ PROTO[1167557] = function(G, x, z)
             N = J(O)
             L = O == true
             o = L
-            if L then
-            else
+            if not (L) then
               E = J
               q = "SUCCESS"
               D = O == "SUCCESS"
               L = D
-              if D then
-              else
+              if not (D) then
                 D = "lower"
                 W = "success"
                 D = N.lower
@@ -3507,10 +3416,8 @@ PROTO[1167557] = function(G, x, z)
               o = 1
               J = S + 1
               S = J
-            else
             end
             N = nil
-          else
           end
           L = "task"
           m = nil
@@ -3523,11 +3430,9 @@ PROTO[1167557] = function(G, x, z)
           f = X(f)
           o = N(0.08)
           continue
-        else
         end
         break
       end
-    else
     end
     C = nil
     S = nil
@@ -3622,12 +3527,10 @@ PROTO[12394368] = function(G, x, z)
     S = H[x[1]]
     C = Y == S
     V = C
-  else
   end
   if V then
     J = M
     H[B] = J
-  else
   end
   C = H[B]
   Y = nil
@@ -3635,7 +3538,6 @@ PROTO[12394368] = function(G, x, z)
   if V then
     V = true
     H[B] = true
-  else
   end
   C = H[x[1]]
   Y = "FastMode"
@@ -3661,7 +3563,6 @@ PROTO[13617081] = function(G, x, z)
     M = H[x[1]]
     B = M.SendNotify
     V = B
-  else
   end
   if V then
     C = 3
@@ -3671,7 +3572,6 @@ PROTO[13617081] = function(G, x, z)
     V = "SendNotify"
     V = J.SendNotify
     V = J:SendNotify("Rejoin", "Rejoining current server...", 3)
-  else
   end
   V = "pcall"
   B = s(9266087, { x[2] })
@@ -3691,14 +3591,12 @@ PROTO[10779398] = function(G, x, z)
     M = H[x[1]]
     B = M.StopHop
     V = B
-  else
   end
   if V then
     B = "StopHop"
     V = H[x[1]]
     J = V.StopHop
     V = J()
-  else
   end
   V = {}
   return K(V)
@@ -3734,11 +3632,9 @@ PROTO[3083723] = function(G, x, z)
         J[Y] = false
         Y = nil
         continue
-      else
       end
       break
     end
-  else
   end
   M = "ipairs"
   J = {}
@@ -3761,7 +3657,6 @@ PROTO[3083723] = function(G, x, z)
         J = H[x[3]]
         R = H[U]
         J[R] = false
-      else
       end
       h = H[x[4]]
       R = h
@@ -3788,27 +3683,22 @@ PROTO[3083723] = function(G, x, z)
             N = "Update"
             m = O.Update
             A = m
-          else
           end
           J = f
           h = A
-        else
         end
         J = P
         R = h
-      else
       end
       if R then
         R = "pcall"
         h = t(14004310, { x[4], U })
         J = pcall
         R = J(h)
-      else
       end
       S = nil
       U = X(U)
       continue
-    else
     end
     C = H[x[4]]
     M = C
@@ -3817,7 +3707,6 @@ PROTO[3083723] = function(G, x, z)
       Y = H[x[4]]
       C = Y.SendNotify
       M = C
-    else
     end
     if M then
       C = "AFK Farm"
@@ -3827,7 +3716,6 @@ PROTO[3083723] = function(G, x, z)
       J = H[x[4]]
       M = J.SendNotify
       M = J:SendNotify("AFK Farm", "AFK farm & server hop stopped.", 3)
-    else
     end
     B = nil
     V = {}
@@ -3884,7 +3772,6 @@ PROTO[8012116] = function(G, x, z)
       S = C - U
       Y = S < M
       V = Y
-    else
     end
     if V then
       V = {}
@@ -4558,7 +4445,6 @@ PROTO[10222780] = function(G, x, z)
     L = "Character"
     V = o.Character
     J = N(V)
-  else
   end
   KD = "StopTween"
   J = t(1052923, { x[3], x[2] })
@@ -4782,8 +4668,7 @@ PROTO[16350865] = function(G, x, z)
   sD = nD.FindFirstChild
   sD = sD(nD, "RE/ShootGunEvent")
   gD = sD
-  if sD then
-  else
+  if not (sD) then
     sD = "require"
     nD = require
     TD[1] = "Modules"
@@ -5267,7 +5152,6 @@ PROTO[9996707] = function(G, x, z)
       h = "ss"
       R = P ~= "ss"
       U = R
-    else
     end
     if U then
       R = "string"
@@ -5278,7 +5162,6 @@ PROTO[9996707] = function(G, x, z)
       R = 1
       U = J(M, 1, h)
       M = U
-    else
     end
     A = "string"
     P = string
@@ -5299,8 +5182,7 @@ PROTO[707512] = function(G, x, z)
   B = G[1]
   M = not B
   V = M
-  if M then
-  else
+  if not (M) then
     C = ""
     M = B == ""
     V = M
@@ -5354,7 +5236,6 @@ PROTO[707512] = function(G, x, z)
       h = ""
       R = M ~= ""
       U = R
-    else
     end
     if U then
       U = "^%l"
@@ -6598,12 +6479,10 @@ PROTO[12274791] = function(G, x, z)
     U = "Sea_3"
     Y = S.Sea_3
     M = Y
-  else
   end
   V = M
   J = C
-  if M then
-  else
+  if not (M) then
     S = J
     U = H[x[3]]
     Y = U
@@ -6613,12 +6492,10 @@ PROTO[12274791] = function(G, x, z)
       h = "Sea_2"
       U = R.Sea_2
       Y = U
-    else
     end
     M = Y
     J = S
-    if Y then
-    else
+    if not (Y) then
       S = J
       U = H[x[4]]
       Y = U
@@ -6627,7 +6504,6 @@ PROTO[12274791] = function(G, x, z)
         R = H[x[2]]
         U = R.Sea_1
         Y = U
-      else
       end
       M = Y
       J = S
@@ -7995,7 +7871,6 @@ PROTO[10416710] = function(G, x, z)
     Y = "Parent"
     C = B.Parent
     V = C
-  else
   end
   J = M
   J = not V
@@ -8120,8 +7995,7 @@ PROTO[16373034] = function(G, x, z)
   C = true
   M = Y == true
   V = M
-  if M then
-  else
+  if not (M) then
     R = "HalloweenActive"
     C = J
     U = "workspace"
@@ -8132,8 +8006,7 @@ PROTO[16373034] = function(G, x, z)
     S = true
     Y = U == true
     M = Y
-    if Y then
-    else
+    if not (Y) then
       P = "HalloweenEvent"
       h = "workspace"
       R = workspace
@@ -8144,8 +8017,7 @@ PROTO[16373034] = function(G, x, z)
       R = true
       U = h == true
       Y = U
-      if U then
-      else
+      if not (U) then
         A = "workspace"
         P = workspace
         R = J
@@ -8156,8 +8028,7 @@ PROTO[16373034] = function(G, x, z)
         P = true
         h = A == true
         U = h
-        if h then
-        else
+        if not (h) then
           f = "HalloweenJackMoon"
           A = "workspace"
           P = workspace
@@ -8196,8 +8067,7 @@ PROTO[16373034] = function(G, x, z)
     S = true
     C = Y == true
     V = C
-    if C then
-    else
+    if not (C) then
       Y = "GetAttribute"
       Y = M.GetAttribute
       S = "HalloweenActive"
@@ -8225,8 +8095,7 @@ PROTO[16373034] = function(G, x, z)
       U = true
       Y = S == true
       V = Y
-      if Y then
-      else
+      if not (Y) then
         U = "HalloweenJackMoon"
         S = "GetAttribute"
         S = C.GetAttribute
@@ -8268,24 +8137,21 @@ PROTO[16373034] = function(G, x, z)
               o = "Unbound Werewolf"
               O = N == "Unbound Werewolf"
               f = O
-              if O then
-              else
+              if not (O) then
                 N = J
                 E = "Name"
                 L = P.Name
                 E = "Jack o' Lantern"
                 o = L == "Jack o' Lantern"
                 O = o
-                if o then
-                else
+                if not (o) then
                   L = J
                   q = "Name"
                   D = P.Name
                   q = "Dapper Jack"
                   E = D == "Dapper Jack"
                   o = E
-                  if E then
-                  else
+                  if not (E) then
                     q = "Name"
                     D = P.Name
                     q = "Hellfire Gas"
@@ -8315,11 +8181,9 @@ PROTO[16373034] = function(G, x, z)
                   o = 0
                   O = N > 0
                   f = O
-                else
                 end
                 J = m
                 A = f
-              else
               end
               if A then
                 J = true
@@ -8341,8 +8205,7 @@ PROTO[16373034] = function(G, x, z)
           R = U.FindFirstChild
           R = U:FindFirstChild("GhostChase")
           S = R
-          if R then
-          else
+          if not (R) then
             R = "workspace"
             U = workspace
             h = "DapperJackGateway"
@@ -9327,11 +9190,9 @@ PROTO[5673735] = function(G, x, z)
         h = "Position"
         U = R.Position
         Y = U
-      else
       end
       J = S
       V = Y
-    else
     end
     Y = y()
     H[Y] = V
@@ -9354,7 +9215,6 @@ PROTO[5673735] = function(G, x, z)
           m = "Parent"
           f = P.Parent
           A = f
-        else
         end
         if A then
           O = "Name"
@@ -9362,8 +9222,7 @@ PROTO[5673735] = function(G, x, z)
           O = "PumpkinPatch"
           f = m == "PumpkinPatch"
           A = f
-          if f then
-          else
+          if not (f) then
             m = J
             N = "Name"
             O = P.Name
@@ -9372,8 +9231,7 @@ PROTO[5673735] = function(G, x, z)
             N = O.find
             N = O:find("PumpkinPatch")
             f = N
-            if N then
-            else
+            if not (N) then
               N = J
               E = "Cursed"
               L = "Name"
@@ -9382,8 +9240,7 @@ PROTO[5673735] = function(G, x, z)
               L = o.find
               L = o:find("Cursed")
               O = L
-              if L then
-              else
+              if not (L) then
                 L = "GetAttribute"
                 L = P.GetAttribute
                 E = "Cursed"
@@ -9407,8 +9264,7 @@ PROTO[5673735] = function(G, x, z)
             L = "Pumpkin"
             N = o == "Pumpkin"
             m = N
-            if N then
-            else
+            if not (N) then
               o = "Name"
               L = "Pumpkin"
               N = P.Name
@@ -9419,11 +9275,9 @@ PROTO[5673735] = function(G, x, z)
             end
             J = O
             f = m
-          else
           end
           m = A
-          if A then
-          else
+          if not (A) then
             m = f
           end
           if m then
@@ -9435,14 +9289,12 @@ PROTO[5673735] = function(G, x, z)
             m = J
             N = m == nil
             O = N
-            if N then
-            else
+            if not (N) then
               o = J
               E = "Idle"
               L = m == "Idle"
               N = L
-              if L then
-              else
+              if not (L) then
                 E = "Hit"
                 L = m == "Hit"
                 N = L
@@ -9456,19 +9308,15 @@ PROTO[5673735] = function(G, x, z)
               J = O + 1
               O = P
               M[J] = O
-            else
             end
             m = nil
-          else
           end
           f = nil
           A = nil
-        else
         end
         P = nil
         h = nil
         continue
-      else
       end
       U = H[Y]
       S = U
@@ -9477,7 +9325,6 @@ PROTO[5673735] = function(G, x, z)
         h = 1
         U = R > 1
         S = U
-      else
       end
       if S then
         U = "table"
@@ -9486,7 +9333,6 @@ PROTO[5673735] = function(G, x, z)
         J = S.sort
         U = s(4780921, { Y })
         S = J(M, U)
-      else
       end
       V = { M }
       return K(V)
@@ -9529,7 +9375,6 @@ PROTO[235631] = function(G, x, z)
         A = "ToolTip"
         P = B.ToolTip
         R = P
-      else
       end
       J = h
       h = "Weapon"
@@ -9578,12 +9423,10 @@ PROTO[5357471] = function(G, x, z)
       M = Y
       if Y then
         M = B
-      else
       end
       J = C
       V = M
-      if M then
-      else
+      if not (M) then
         M = { B }
         V = M
       end
@@ -9612,14 +9455,12 @@ PROTO[5357471] = function(G, x, z)
               O = "Tool"
               m = m(P, "Tool")
               A = m
-            else
             end
             J = f
             O = not A
             f = O
             m = J
-            if O then
-            else
+            if not (O) then
               L = "tooltip"
               o = "ToolTip"
               N = A.ToolTip
@@ -9656,7 +9497,6 @@ PROTO[5357471] = function(G, x, z)
                     W = h.tooltip
                     D = q == W
                     L = D
-                  else
                   end
                   J = E
                   if L then
@@ -9677,11 +9517,9 @@ PROTO[5357471] = function(G, x, z)
                     o = nil
                     continue
                   end
-                else
                 end
                 break
               end
-            else
             end
             o = H[x[1]]
             O = J
@@ -9706,12 +9544,10 @@ PROTO[5357471] = function(G, x, z)
             o = E
             if E then
               o = m
-            else
             end
             O = o
             J = L
-            if o then
-            else
+            if not (o) then
               o = { m }
               O = o
             end
@@ -9735,12 +9571,10 @@ PROTO[5357471] = function(G, x, z)
                 u = p
                 if p then
                   u = D
-                else
                 end
                 J = d
                 q = u
-                if u then
-                else
+                if not (u) then
                   Z = "Enum"
                   p = Enum
                   Z = "KeyCode"
@@ -9762,12 +9596,10 @@ PROTO[5357471] = function(G, x, z)
                     Q = "Name"
                     Z = D.Name
                     d = Z
-                  else
                   end
                   J = p
                   W = d
-                  if d then
-                  else
+                  if not (d) then
                     p = "tostring"
                     d = tostring
                     p = d(D)
@@ -9821,13 +9653,11 @@ PROTO[5357471] = function(G, x, z)
                   Z = "wait"
                   d = p.wait
                   p = d(f)
-                else
                 end
                 q = nil
                 E = nil
                 D = nil
                 continue
-              else
               end
               A = nil
               m = nil
@@ -9835,13 +9665,11 @@ PROTO[5357471] = function(G, x, z)
               f = nil
               break
             end
-          else
           end
           h = nil
           R = nil
           U = nil
           continue
-        else
         end
         V = {}
         B = nil
@@ -9901,8 +9729,7 @@ PROTO[694922] = function(G, x, z)
   M = B.CheckMon
   M = B:CheckMon("Diamond")
   V = M
-  if M then
-  else
+  if not (M) then
     Y = "CheckMon"
     M = J
     C = H[x[1]]
@@ -9910,8 +9737,7 @@ PROTO[694922] = function(G, x, z)
     Y = C.CheckMon
     Y = C:CheckMon("Orbitus")
     B = Y
-    if Y then
-    else
+    if not (Y) then
       Y = "CheckMon"
       C = H[x[1]]
       Y = C.CheckMon
@@ -9943,7 +9769,6 @@ PROTO[14106216] = function(G, x, z)
     V = J.InvokeServer
     M = "LoadItem"
     V = J:InvokeServer("LoadItem", B)
-  else
   end
   B = nil
   V = {}
@@ -10072,12 +9897,10 @@ PROTO[13517144] = function(G, x, z)
         m = R[2]
         A = "[ON] " .. m
         P = h(M, A)
-      else
       end
       U = nil
       R = nil
       continue
-    else
     end
     S = 0
     Y = #M
@@ -10142,7 +9965,6 @@ PROTO[7667939] = function(G, x, z)
       h = P.Dead
       R = J:ChangeState(h)
       continue
-    else
     end
     V = {}
     B = nil
@@ -10269,8 +10091,7 @@ PROTO[14167488] = function(G, x, z)
           P = R.GetAttribute
           P = R:GetAttribute("CFrame")
           h = P
-          if P then
-          else
+          if not (P) then
             m = "Model"
             f = "IsA"
             A = J
@@ -10282,7 +10103,6 @@ PROTO[14167488] = function(G, x, z)
               f = R.GetPivot
               f = f(R)
               P = f
-            else
             end
             J = A
             h = P
@@ -10326,11 +10146,9 @@ PROTO[14167488] = function(G, x, z)
                   q = "_BerryCFrame"
                   E = D == "_BerryCFrame"
                   o = E
-                else
                 end
                 N = o
                 J = L
-              else
               end
               if N then
                 J = "GetAttribute"
@@ -10346,11 +10164,9 @@ PROTO[14167488] = function(G, x, z)
                     D = h.ToWorldSpace
                     D = h:ToWorldSpace(N)
                     L = D
-                  else
                   end
                   J = E
                   o = L
-                else
                 end
                 if o then
                   E = "Name"
@@ -10368,8 +10184,7 @@ PROTO[14167488] = function(G, x, z)
                   W = H[E]
                   q = not W
                   D = q
-                  if q then
-                  else
+                  if not (q) then
                     u = H[E]
                     d = "Parent"
                     W = u.Parent
@@ -10440,15 +10255,13 @@ PROTO[14167488] = function(G, x, z)
                     d = d(u, "ESPquantumONYX")
                     W = not d
                     q = W
-                  else
                   end
                   if q then
                     u = H[x[5]]
                     d = H[O]
                     W = u[d]
                     q = W
-                    if W then
-                    else
+                    if not (W) then
                       W = H[x[6]]
                       q = W
                     end
@@ -10464,31 +10277,25 @@ PROTO[14167488] = function(G, x, z)
                     e = "Berry"
                     W = X(W)
                     q = J(u, d, p, nil, nil, "Berry")
-                  else
                   end
                   L = nil
                   E = X(E)
-                else
                 end
                 N = nil
                 o = nil
-              else
               end
               O = X(O)
               m = nil
               continue
-            else
             end
             h = nil
             break
           end
-        else
         end
         S = nil
         R = nil
         U = nil
         continue
-      else
       end
       M = "pairs"
       J = pairs
@@ -10514,24 +10321,20 @@ PROTO[14167488] = function(G, x, z)
               P = H[U]
               h = P.Parent
               R = h
-            else
             end
             if R then
               R = "pcall"
               J = pcall
               h = T(6054753, { U })
               R = J(h)
-            else
             end
             J = H[x[3]]
             R = nil
             J[S] = nil
-          else
           end
           U = X(U)
           S = nil
           continue
-        else
         end
         B = nil
         V = {}
@@ -10605,7 +10408,6 @@ PROTO[12925395] = function(G, x, z)
           f = f(A, "ESPquantumONYX")
           P = not f
           R = P
-        else
         end
         if R then
           J = "gsub"
@@ -10632,13 +10434,11 @@ PROTO[12925395] = function(G, x, z)
           f = T(1555263, { x[3], h, R })
           R = X(R)
           P = J(A, m, f, nil, nil, "RealFruit")
-        else
         end
         h = X(h)
         U = nil
         S = nil
         continue
-      else
       end
       M = "ipairs"
       J = ipairs
@@ -10671,8 +10471,7 @@ PROTO[12925395] = function(G, x, z)
             m = "Pineapple"
             A = f == "Pineapple"
             h = A
-            if A then
-            else
+            if not (A) then
               N = H[U]
               f = J
               o = "Name"
@@ -10680,8 +10479,7 @@ PROTO[12925395] = function(G, x, z)
               N = "Apple"
               m = O == "Apple"
               A = m
-              if m then
-              else
+              if not (m) then
                 N = H[U]
                 o = "Name"
                 O = N.Name
@@ -10694,7 +10492,6 @@ PROTO[12925395] = function(G, x, z)
             end
             R = h
             J = P
-          else
           end
           if R then
             P = "FindFirstChild"
@@ -10703,8 +10500,7 @@ PROTO[12925395] = function(G, x, z)
             P = h.FindFirstChild
             P = h:FindFirstChild("Handle")
             R = P
-            if P then
-            else
+            if not (P) then
               A = H[U]
               m = "BasePart"
               f = "IsA"
@@ -10715,7 +10511,6 @@ PROTO[12925395] = function(G, x, z)
               if f then
                 A = H[U]
                 h = A
-              else
               end
               J = P
               R = h
@@ -10740,11 +10535,9 @@ PROTO[12925395] = function(G, x, z)
                 O = m:FindFirstChild("ESPquantumONYX")
                 f = not O
                 P = f
-              else
               end
               R = P
               J = A
-            else
             end
             if R then
               R = "AddESP"
@@ -10763,15 +10556,12 @@ PROTO[12925395] = function(G, x, z)
               m = nil
               A = t(371098, { x[3], h, U })
               R = J(P, f, A, nil, nil, "RealFruit")
-            else
             end
             h = X(h)
-          else
           end
           S = nil
           U = X(U)
           continue
-        else
         end
         B = nil
         V = {}
@@ -10794,7 +10584,6 @@ PROTO[950900] = function(G, x, z)
     Y = "ESP_CursedSnowman"
     M = C.ESP_CursedSnowman
     V = M
-  else
   end
   J = B
   J = not V
@@ -10844,15 +10633,12 @@ PROTO[950900] = function(G, x, z)
                 o = "Pumpkin Snowman"
                 O = N == "Pumpkin Snowman"
                 f = O
-              else
               end
               J = m
               P = f
-            else
             end
             h = P
             J = A
-          else
           end
           if h then
             P = "FindFirstChild"
@@ -10862,14 +10648,12 @@ PROTO[950900] = function(G, x, z)
             B[R] = true
             P = R:FindFirstChild("HumanoidRootPart")
             h = P
-            if P then
-            else
+            if not (P) then
               m = "PrimaryPart"
               A = J
               f = R.PrimaryPart
               P = f
-              if f then
-              else
+              if not (f) then
                 f = "FindFirstChildWhichIsA"
                 m = "BasePart"
                 f = R.FindFirstChildWhichIsA
@@ -10894,16 +10678,13 @@ PROTO[950900] = function(G, x, z)
             A = { O(R, "Humanoid") }
             J = M(h, "Pumpkin Snowman", f, K(A))
             h = nil
-          else
           end
           R = nil
           U = nil
           continue
-        else
         end
         break
       end
-    else
     end
     Y = "PumpkinHunt"
     C = "workspace"
@@ -10943,8 +10724,7 @@ PROTO[950900] = function(G, x, z)
                 D = "PumpkinPatch"
                 L = E == "PumpkinPatch"
                 N = L
-                if L then
-                else
+                if not (L) then
                   E = "Name"
                   L = h.Name
                   E = "find"
@@ -10955,15 +10735,12 @@ PROTO[950900] = function(G, x, z)
                 end
                 m = N
                 J = o
-              else
               end
               J = O
               A = m
-            else
             end
             P = A
             J = f
-          else
           end
           if P then
             J = "GetAttribute"
@@ -10974,14 +10751,12 @@ PROTO[950900] = function(G, x, z)
             P = J
             f = P == nil
             A = f
-            if f then
-            else
+            if not (f) then
               m = J
               N = "Idle"
               O = P == "Idle"
               f = O
-              if O then
-              else
+              if not (O) then
                 N = "Hit"
                 O = P == "Hit"
                 f = O
@@ -10995,24 +10770,21 @@ PROTO[950900] = function(G, x, z)
               B[h] = true
               f = h.PrimaryPart
               A = f
-              if f then
-              else
+              if not (f) then
                 O = "FindFirstChild"
                 O = h.FindFirstChild
                 N = "RootPart"
                 m = J
                 O = h:FindFirstChild("RootPart")
                 f = O
-                if O then
-                else
+                if not (O) then
                   L = "Hitbox"
                   N = J
                   o = "FindFirstChild"
                   o = h.FindFirstChild
                   o = o(h, "Hitbox")
                   O = o
-                  if o then
-                  else
+                  if not (o) then
                     o = "FindFirstChildWhichIsA"
                     o = h.FindFirstChildWhichIsA
                     L = "BasePart"
@@ -11037,19 +10809,15 @@ PROTO[950900] = function(G, x, z)
               m = nil
               J = M(A, "Cursed Seed", O, nil)
               A = nil
-            else
             end
             P = nil
-          else
           end
           h = nil
           R = nil
           continue
-        else
         end
         break
       end
-    else
     end
     B = nil
     V = {}
@@ -11134,7 +10902,6 @@ PROTO[11577984] = function(G, x, z)
               A = P(f)
               h = A
             end
-          else
           end
           N = H[x[3]]
           f = J
@@ -11142,8 +10909,7 @@ PROTO[11577984] = function(G, x, z)
           O = N.Name
           m = h == O
           P = m
-          if m then
-          else
+          if not (m) then
             m = R
             O = J
             if R then
@@ -11152,7 +10918,6 @@ PROTO[11577984] = function(G, x, z)
               L = H[x[3]]
               N = o == L
               m = N
-            else
             end
             P = m
             J = O
@@ -11164,8 +10929,7 @@ PROTO[11577984] = function(G, x, z)
             N = H[U]
             O = N.PrimaryPart
             f = O
-            if O then
-            else
+            if not (O) then
               N = J
               E = "VehicleSeat"
               L = "FindFirstChildWhichIsA"
@@ -11173,8 +10937,7 @@ PROTO[11577984] = function(G, x, z)
               L = o.FindFirstChildWhichIsA
               L = o:FindFirstChildWhichIsA("VehicleSeat")
               O = L
-              if L then
-              else
+              if not (L) then
                 E = "BasePart"
                 o = H[U]
                 L = "FindFirstChildWhichIsA"
@@ -11199,7 +10962,6 @@ PROTO[11577984] = function(G, x, z)
               L = o:FindFirstChild("ESPquantumONYX")
               N = not L
               f = N
-            else
             end
             J = O
             if f then
@@ -11219,10 +10981,8 @@ PROTO[11577984] = function(G, x, z)
               E = nil
               o = r(15419227, { x[4], m, U })
               O = f(N, L, o, nil, nil, "MyBoat")
-            else
             end
             m = X(m)
-          else
           end
           S = nil
           R = nil
@@ -11230,7 +10990,6 @@ PROTO[11577984] = function(G, x, z)
           h = nil
           P = nil
           continue
-        else
         end
         B = nil
         V = {}
@@ -11253,7 +11012,6 @@ PROTO[10742024] = function(G, x, z)
     C = H[x[1]]
     M = C.ESP_Pumpkins
     V = M
-  else
   end
   J = B
   J = not V
@@ -11296,7 +11054,6 @@ PROTO[10742024] = function(G, x, z)
             P = "Parent"
             h = U.Parent
             R = h
-          else
           end
           if R then
             A = "Name"
@@ -11304,8 +11061,7 @@ PROTO[10742024] = function(G, x, z)
             A = "PumpkinPatch"
             h = P == "PumpkinPatch"
             R = h
-            if h then
-            else
+            if not (h) then
               P = "Name"
               h = U.Name
               P = "find"
@@ -11319,8 +11075,7 @@ PROTO[10742024] = function(G, x, z)
             f = "Pumpkin"
             P = A == "Pumpkin"
             h = P
-            if P then
-            else
+            if not (P) then
               A = "Name"
               f = "Pumpkin"
               P = U.Name
@@ -11330,8 +11085,7 @@ PROTO[10742024] = function(G, x, z)
               h = A
             end
             P = h
-            if h then
-            else
+            if not (h) then
               P = R
             end
             if P then
@@ -11343,14 +11097,12 @@ PROTO[10742024] = function(G, x, z)
               P = J
               f = P == nil
               A = f
-              if f then
-              else
+              if not (f) then
                 m = J
                 N = "Idle"
                 O = P == "Idle"
                 f = O
-                if O then
-                else
+                if not (O) then
                   N = "Hit"
                   O = P == "Hit"
                   f = O
@@ -11362,32 +11114,28 @@ PROTO[10742024] = function(G, x, z)
                 m = "PrimaryPart"
                 f = U.PrimaryPart
                 A = f
-                if f then
-                else
+                if not (f) then
                   N = "RootPart"
                   O = "FindFirstChild"
                   m = J
                   O = U.FindFirstChild
                   O = U:FindFirstChild("RootPart")
                   f = O
-                  if O then
-                  else
+                  if not (O) then
                     N = J
                     o = "FindFirstChild"
                     o = U.FindFirstChild
                     L = "Hitbox"
                     o = o(U, "Hitbox")
                     O = o
-                    if o then
-                    else
+                    if not (o) then
                       L = J
                       D = "Handle"
                       E = "FindFirstChild"
                       E = U.FindFirstChild
                       E = U:FindFirstChild("Handle")
                       o = E
-                      if E then
-                      else
+                      if not (E) then
                         D = "BasePart"
                         E = "FindFirstChildWhichIsA"
                         E = U.FindFirstChildWhichIsA
@@ -11415,7 +11163,6 @@ PROTO[10742024] = function(G, x, z)
                   N = O:FindFirstChild("ESPquantumONYX")
                   m = not N
                   A = m
-                else
                 end
                 if A then
                   N = "Cursed Seed"
@@ -11438,12 +11185,10 @@ PROTO[10742024] = function(G, x, z)
                     D = 180
                     E = L(180, 80, 255)
                     N = E
-                  else
                   end
                   A = N
                   J = o
-                  if N then
-                  else
+                  if not (N) then
                     L = "Color3"
                     o = Color3
                     E = 140
@@ -11468,22 +11213,17 @@ PROTO[10742024] = function(G, x, z)
                   D = nil
                   O = X(O)
                   N = A(o, L, E, nil, nil, "HalloweenPumpkin")
-                else
                 end
                 f = X(f)
-              else
               end
               P = nil
-            else
             end
             h = nil
             R = nil
-          else
           end
           S = nil
           U = nil
           continue
-        else
         end
         B = nil
         V = {}
@@ -11506,7 +11246,6 @@ PROTO[11393361] = function(G, x, z)
     Y = "ESP_HalloweenBossesPortal"
     M = C.ESP_HalloweenBossesPortal
     V = M
-  else
   end
   J = B
   J = not V
@@ -11552,11 +11291,9 @@ PROTO[11393361] = function(G, x, z)
           h = U
           h = nil
           continue
-        else
         end
         break
       end
-    else
     end
     S = "workspace"
     U = "SeaBeasts"
@@ -11582,11 +11319,9 @@ PROTO[11393361] = function(G, x, z)
           A = nil
           P = nil
           continue
-        else
         end
         break
       end
-    else
     end
     U = "ipairs"
     J = ipairs
@@ -11614,14 +11349,12 @@ PROTO[11393361] = function(G, x, z)
         H[m] = J
         N = A:FindFirstChild("HumanoidRootPart")
         O = N
-        if N then
-        else
+        if not (N) then
           o = J
           E = "PrimaryPart"
           L = A.PrimaryPart
           N = L
-          if L then
-          else
+          if not (L) then
             L = "FindFirstChildWhichIsA"
             E = "BasePart"
             L = A.FindFirstChildWhichIsA
@@ -11643,7 +11376,6 @@ PROTO[11393361] = function(G, x, z)
           E = L:FindFirstChild("ESPquantumONYX")
           o = not E
           O = o
-        else
         end
         if O then
           L = J
@@ -11663,12 +11395,10 @@ PROTO[11393361] = function(G, x, z)
             q = 255
             D = E(255, 50, 50)
             o = D
-          else
           end
           J = L
           O = o
-          if o then
-          else
+          if not (o) then
             D = J
             q = H[f]
             u = "Werewolf"
@@ -11687,12 +11417,10 @@ PROTO[11393361] = function(G, x, z)
               u = 160
               W = q(160, 90, 230)
               E = W
-            else
             end
             J = D
             o = E
-            if E then
-            else
+            if not (E) then
               q = "Color3"
               D = Color3
               q = "fromRGB"
@@ -11718,7 +11446,6 @@ PROTO[11393361] = function(G, x, z)
           E = H[o]
           o = X(o)
           O = J(L, E, D, nil, nil, "HalloweenBossPortal")
-        else
         end
         P = nil
         f = X(f)
@@ -11726,7 +11453,6 @@ PROTO[11393361] = function(G, x, z)
         m = X(m)
         N = X(N)
         continue
-      else
       end
       h = "workspace"
       P = "DapperJackGateway"
@@ -11735,8 +11461,7 @@ PROTO[11393361] = function(G, x, z)
       h = R.FindFirstChild
       h = h(R, "DapperJackGateway")
       U = h
-      if h then
-      else
+      if not (h) then
         h = J
         A = "workspace"
         f = "Map"
@@ -11755,7 +11480,6 @@ PROTO[11393361] = function(G, x, z)
           A = P.FindFirstChild
           A = P:FindFirstChild("DapperJackGateway")
           R = A
-        else
         end
         U = R
         J = h
@@ -11788,17 +11512,14 @@ PROTO[11393361] = function(G, x, z)
             N = "BasePart"
             O = m:IsA("BasePart")
             A = O
-          else
           end
           J = f
           P = A
-        else
         end
         if P then
           P = "Parent"
           J = h.Parent
           H[R] = J
-        else
         end
         A = J
         f = H[R]
@@ -11811,7 +11532,6 @@ PROTO[11393361] = function(G, x, z)
           O = m:FindFirstChild("ESPquantumONYX")
           f = not O
           P = f
-        else
         end
         J = A
         if P then
@@ -11831,11 +11551,9 @@ PROTO[11393361] = function(G, x, z)
           m = T(14555440, { x[2], R })
           o = nil
           A = P(f, O, m, nil, nil, "HalloweenBossPortal")
-        else
         end
         R = X(R)
         h = nil
-      else
       end
       P = J
       N = "GetHalloweenDoors"
@@ -11850,12 +11568,10 @@ PROTO[11393361] = function(G, x, z)
         O = m.GetHalloweenDoors
         O = m:GetHalloweenDoors()
         A = O
-      else
       end
       R = A
       J = f
-      if A then
-      else
+      if not (A) then
         A = {}
         R = A
       end
@@ -11864,8 +11580,7 @@ PROTO[11393361] = function(G, x, z)
       P = ipairs
       N = J
       O = h
-      if h then
-      else
+      if not (h) then
         o = {}
         O = o
       end
@@ -11884,7 +11599,6 @@ PROTO[11393361] = function(G, x, z)
             E = "Parent"
             L = O.Parent
             N = L
-          else
           end
           J = o
           if N then
@@ -11896,8 +11610,7 @@ PROTO[11393361] = function(G, x, z)
             D = "Jack"
             E = L:find("Jack")
             N = E
-            if E then
-            else
+            if not (E) then
               W = "BossDoor"
               q = "GetAttribute"
               E = J
@@ -11906,8 +11619,7 @@ PROTO[11393361] = function(G, x, z)
               W = true
               D = q == true
               L = D
-              if D then
-              else
+              if not (D) then
                 q = "GetAttribute"
                 q = O.GetAttribute
                 W = "ArenaDoor"
@@ -11927,14 +11639,12 @@ PROTO[11393361] = function(G, x, z)
               E = O.FindFirstChild
               E = O:FindFirstChild("Proximity")
               o = E
-              if E then
-              else
+              if not (E) then
                 D = J
                 W = "PrimaryPart"
                 q = O.PrimaryPart
                 E = q
-                if q then
-                else
+                if not (q) then
                   W = "BasePart"
                   q = "FindFirstChildWhichIsA"
                   q = O.FindFirstChildWhichIsA
@@ -11958,7 +11668,6 @@ PROTO[11393361] = function(G, x, z)
                 W = q:FindFirstChild("ESPquantumONYX")
                 D = not W
                 o = D
-              else
               end
               J = E
               if o then
@@ -11978,18 +11687,14 @@ PROTO[11393361] = function(G, x, z)
                 p = "HalloweenBossPortal"
                 d = nil
                 E = o(D, W, q, nil, nil, "HalloweenBossPortal")
-              else
               end
               L = X(L)
-            else
             end
             N = nil
-          else
           end
           O = nil
           P = nil
           continue
-        else
         end
         U = nil
         V = {}
@@ -12329,7 +12034,6 @@ PROTO[7581639] = function(G, x, z)
       A = nil
       f = nil
       continue
-    else
     end
     h = "_ChestTagged"
     P = y()
@@ -12526,7 +12230,6 @@ PROTO[1656237] = function(G, x, z)
     C = "BuyItem"
     B = M.BuyItem
     V = B
-  else
   end
   if V then
     V = H[x[2]]
@@ -12537,7 +12240,6 @@ PROTO[1656237] = function(G, x, z)
     B = M.BuyAbility
     M = "Ability"
     V = J(B, "Ability")
-  else
   end
   V = {}
   return K(V)
@@ -12599,7 +12301,6 @@ PROTO[10916415] = function(G, x, z)
     J = V.SetFastMode
     B = H[x[2]]
     V = J(B)
-  else
   end
   V = {}
   return K(V)
@@ -12638,7 +12339,6 @@ PROTO[7926937] = function(G, x, z)
     R = " | "
     U = " | " .. M
     Y = U
-  else
   end
   J = S
   S = ""
@@ -12693,16 +12393,13 @@ PROTO[12796530] = function(G, x, z)
       U = S.GetParsedInventory
       U = S:GetParsedInventory()
       C = U
-    else
     end
     J = Y
     B = C
-  else
   end
   V = B
   J = M
-  if B then
-  else
+  if not (B) then
     B = {}
     V = B
   end
@@ -12726,8 +12423,7 @@ PROTO[12796530] = function(G, x, z)
       f = true
       P = A == true
       h = P
-      if P then
-      else
+      if not (P) then
         A = J
         m = "Quantity"
         f = R.Quantity
@@ -12738,7 +12434,6 @@ PROTO[12796530] = function(G, x, z)
           O = 0
           f = m > 0
           P = f
-        else
         end
         h = P
         J = A
@@ -12764,8 +12459,7 @@ PROTO[12796530] = function(G, x, z)
         O = h.find
         O = h:find("PhysicalMoveset")
         f = O
-        if O then
-        else
+        if not (O) then
           O = "find"
           O = h.find
           N = "Fruit"
@@ -12780,8 +12474,7 @@ PROTO[12796530] = function(G, x, z)
           m = J
           O = P:match("^(.-)%-")
           f = O
-          if O then
-          else
+          if not (O) then
             f = P
           end
           J = m
@@ -12801,7 +12494,6 @@ PROTO[12796530] = function(G, x, z)
             d = A .. ")"
             W = " (x" .. d
             D = W
-          else
           end
           J = q
           q = ""
@@ -12850,7 +12542,6 @@ PROTO[12796530] = function(G, x, z)
                 o = " (" .. E
                 N = P .. o
                 m = f(O, N)
-              else
               end
             end
           end
@@ -12858,13 +12549,11 @@ PROTO[12796530] = function(G, x, z)
         h = nil
         A = nil
         P = nil
-      else
       end
       U = nil
       R = nil
       S = nil
       continue
-    else
     end
     B = nil
     V = {}
@@ -12944,7 +12633,6 @@ PROTO[15674354] = function(G, x, z)
     V = H[x[3]]
     M = B
     J[V] = M
-  else
   end
   J = H[x[2]]
   V = H[x[3]]
@@ -12963,7 +12651,6 @@ PROTO[15674354] = function(G, x, z)
     M = "callback"
     J = V.callback
     V = J(B)
-  else
   end
   V = {}
   B = nil
@@ -12998,19 +12685,15 @@ PROTO[1052923] = function(G, x, z)
           P = 0
           R = h > 0
           S = R
-        else
         end
         J = U
         C = S
-      else
       end
       J = Y
       B = C
-    else
     end
     J = M
     V = B
-  else
   end
   V = { V }
   return K(V)
@@ -13053,18 +12736,15 @@ PROTO[3386300] = function(G, x, z)
           h = "CanCollide"
           R = S.CanCollide
           U = R
-        else
         end
         if U then
           J = "CanCollide"
           U = false
           S.CanCollide = false
-        else
         end
         S = nil
         Y = nil
         continue
-      else
       end
       V = {}
       return K(V)
@@ -13078,8 +12758,7 @@ PROTO[1151034] = function(G, x, z)
   M = H[x[1]]
   B = not M
   V = B
-  if B then
-  else
+  if not (B) then
     M = "FindFirstChild"
     C = "PartVelocuty"
     B = H[x[1]]
@@ -13097,7 +12776,6 @@ PROTO[1151034] = function(G, x, z)
       V = "pcall"
       J = pcall
       V = J(B)
-    else
     end
     B = "Instance"
     M = "PartVelocuty"
@@ -13163,19 +12841,16 @@ PROTO[11541674] = function(G, x, z)
   M = Y
   if Y then
     M = B
-  else
   end
   V = M
   J = C
-  if M then
-  else
+  if not (M) then
     M = B
     C = J
     if B then
       S = "Position"
       Y = B.Position
       M = Y
-    else
     end
     V = M
     J = C
@@ -13221,12 +12896,10 @@ PROTO[11541674] = function(G, x, z)
           O = "X"
           f = m.X
           P = f
-        else
         end
         J = A
         V = P
-        if P then
-        else
+        if not (P) then
           m = J
           N = "BasePart"
           A = J
@@ -13240,7 +12913,6 @@ PROTO[11541674] = function(G, x, z)
             o = "X"
             O = N.X
             f = O
-          else
           end
           J = m
           m = 0
@@ -13261,7 +12933,6 @@ PROTO[11541674] = function(G, x, z)
           f = m.Magnitude
           A = f <= h
           V = A
-        else
         end
         J = P
         if V then
@@ -13297,19 +12968,16 @@ PROTO[5368389] = function(G, x, z)
   M = Y
   if Y then
     M = B
-  else
   end
   J = C
   V = M
-  if M then
-  else
+  if not (M) then
     M = B
     C = J
     if B then
       S = "Position"
       Y = B.Position
       M = Y
-    else
     end
     V = M
     J = C
@@ -13334,48 +13002,42 @@ PROTO[5368389] = function(G, x, z)
     Y = C.find
     Y = C:find("under")
     V = Y
-    if Y then
-    else
+    if not (Y) then
       R = "submerged"
       U = "find"
       S = J
       U = C.find
       U = C:find("submerged")
       Y = U
-      if U then
-      else
+      if not (U) then
         P = "sealed cavern"
         R = J
         h = "find"
         h = C.find
         h = h(C, "sealed cavern")
         U = h
-        if h then
-        else
+        if not (h) then
           P = J
           A = "find"
           f = "dimension"
           A = C.find
           A = C:find("dimension")
           h = A
-          if A then
-          else
+          if not (A) then
             f = J
             N = "X"
             O = M.X
             N = 50000
             m = O > 50000
             A = m
-            if m then
-            else
+            if not (m) then
               O = J
               L = "Z"
               o = M.Z
               L = 25000
               N = o > 25000
               m = N
-              if N then
-              else
+              if not (N) then
                 L = "Y"
                 o = M.Y
                 L = -500
@@ -13455,11 +13117,9 @@ PROTO[9079943] = function(G, x, z)
             R = "Value"
             S = U.Value
             C = S
-          else
           end
           J = Y
           B = C
-        else
         end
         U = 1500
         J = M
@@ -13475,12 +13135,10 @@ PROTO[9079943] = function(G, x, z)
           U = H[x[2]]
           S = U.Sea_3
           C = S
-        else
         end
         J = Y
         V = C
-        if C then
-        else
+        if not (C) then
           U = J
           Y = J
           h = 700
@@ -13491,12 +13149,10 @@ PROTO[9079943] = function(G, x, z)
             P = "Sea_2"
             R = h.Sea_2
             S = R
-          else
           end
           C = S
           J = U
-          if S then
-          else
+          if not (S) then
             R = "Sea_1"
             U = H[x[2]]
             S = U.Sea_1
@@ -13571,12 +13227,10 @@ PROTO[5627447] = function(G, x, z)
               U = "CFrame"
               Y = S.CFrame
               M = Y
-            else
             end
             V = M
             J = C
-            if M then
-            else
+            if not (M) then
               M = "GetPivot"
               M = B.GetPivot
               M = B:GetPivot()
@@ -13618,7 +13272,6 @@ PROTO[15439436] = function(G, x, z)
       U = H[x[2]]
       S = U.PosY
       C = S
-    else
     end
     J = Y
     M = B(C)
@@ -13685,7 +13338,6 @@ PROTO[16639976] = function(G, x, z)
     M = H[x[1]]
     B = M.Position
     V = B
-  else
   end
   C = "task"
   B = "tick"
@@ -13712,7 +13364,6 @@ PROTO[16639976] = function(G, x, z)
     S = "Position"
     C = Y.Position
     M = C
-  else
   end
   H[x[2]] = M
   V = {}
@@ -16561,8 +16212,7 @@ PROTO[3029819] = function(G, x, z)
   Y = C()
   M = not Y
   V = M
-  if M then
-  else
+  if not (M) then
     C = H[x[2]]
     M = not C
     V = M
@@ -16580,12 +16230,10 @@ PROTO[3029819] = function(G, x, z)
     M = Y
     if Y then
       M = B
-    else
     end
     J = C
     V = M
-    if M then
-    else
+    if not (M) then
       C = "Position"
       M = B.Position
       V = M
@@ -16619,12 +16267,10 @@ PROTO[3029819] = function(G, x, z)
           P = "Inside"
           h = C.Inside
           U = h
-        else
         end
         V = U
         J = R
-        if U then
-        else
+        if not (U) then
           R = "Outside"
           U = C.Outside
           V = U
@@ -16656,7 +16302,6 @@ PROTO[3029819] = function(G, x, z)
           P = 50
           R = h < 50
           V = R
-        else
         end
         if V then
           J = H[x[2]]
@@ -16674,7 +16319,6 @@ PROTO[3029819] = function(G, x, z)
           A = P(0, 10, 0)
           R = h + A
           J.CFrame = R
-        else
         end
         Y = nil
         B = nil
@@ -16734,7 +16378,6 @@ PROTO[3506956] = function(G, x, z)
         A = m.Name
         P = f ~= A
         V = P
-      else
       end
       J = h
       if V then
@@ -16754,13 +16397,11 @@ PROTO[3506956] = function(G, x, z)
         A = " [" .. m
         h = P .. A
         B[V] = h
-      else
       end
       R = nil
       U = nil
       S = nil
       continue
-    else
     end
     V = { B }
     return K(V)
@@ -17083,7 +16724,6 @@ PROTO[12148162] = function(G, x, z)
       Y = C.FindFirstChild
       Y = C:FindFirstChild("VehicleSeat")
       V = Y
-    else
     end
     Y = y()
     U = J
@@ -17101,12 +16741,10 @@ PROTO[12148162] = function(G, x, z)
       R = h.new
       h = R(M)
       S = h
-    else
     end
     V = S
     J = U
-    if S then
-    else
+    if not (S) then
       V = M
     end
     S = y()
@@ -17130,19 +16768,15 @@ PROTO[12148162] = function(G, x, z)
           if O then
             O = H[S]
             f = O
-          else
           end
           P = f
           J = m
-        else
         end
         R = P
         J = A
-      else
       end
       V = R
       J = h
-    else
     end
     J = U
     J = not V
@@ -17284,7 +16918,6 @@ PROTO[9984754] = function(G, x, z)
     J = B.InvokeServer
     M = H[x[3]]
     J = B:InvokeServer(V, M)
-  else
   end
   B = nil
   V = {}
@@ -17320,7 +16953,6 @@ PROTO[4674882] = function(G, x, z)
       S = Y.lower
       S = Y:lower()
       M = S
-    else
     end
     J = C
     C = ""
@@ -17348,11 +16980,9 @@ PROTO[4674882] = function(G, x, z)
         h = P.lower
         h = h(P)
         U = h
-      else
       end
       Y = U
       J = R
-    else
     end
     J = S
     S = ""
@@ -17395,8 +17025,7 @@ PROTO[4674882] = function(G, x, z)
             E = A.find
             E = A:find("quest")
             o = E
-            if E then
-            else
+            if not (E) then
               D = "giver"
               E = "find"
               E = A.find
@@ -17405,11 +17034,9 @@ PROTO[4674882] = function(G, x, z)
             end
             J = L
             O = o
-          else
           end
           J = N
           f = O
-        else
         end
         J = m
         if f then
@@ -17433,11 +17060,9 @@ PROTO[4674882] = function(G, x, z)
               L = A.find
               L = A:find(C, 1, true)
               N = L
-            else
             end
             m = N
             J = o
-          else
           end
           J = O
           if m then
@@ -17468,17 +17093,14 @@ PROTO[4674882] = function(G, x, z)
                 D = { d(q, "quest.*", "") }
                 E = A:find(K(D))
                 o = E
-              else
               end
               J = L
               O = o
-            else
             end
             J = N
             if O then
               O = true
               P = true
-            else
             end
           end
         end
@@ -17489,8 +17111,7 @@ PROTO[4674882] = function(G, x, z)
           L = h.FindFirstChild
           L = h:FindFirstChild("HumanoidRootPart")
           N = L
-          if L then
-          else
+          if not (L) then
             E = "PrimaryPart"
             L = h.PrimaryPart
             N = L
@@ -17551,11 +17172,9 @@ PROTO[813929] = function(G, x, z)
         U = H[x[2]]
         S = U.Sit
         C = S
-      else
       end
       J = Y
       V = C
-    else
     end
     if V then
       O = "CFrame"
@@ -17620,12 +17239,10 @@ PROTO[813929] = function(G, x, z)
         L = U.Unit
         o = L * S
         O = o
-      else
       end
       J = N
       f = O
-      if O then
-      else
+      if not (O) then
         o = "Vector3"
         N = Vector3
         o = "zero"
@@ -17642,8 +17259,7 @@ PROTO[813929] = function(G, x, z)
       m = 1
       f = R >= 1
       P = f
-      if f then
-      else
+      if not (f) then
         o = H[x[6]]
         L = "Position"
         D = "CFrame"
@@ -17685,7 +17301,6 @@ PROTO[813929] = function(G, x, z)
         A = P()
         continue
       end
-    else
     end
     Y = "Velocity"
     C = H[x[8]]
@@ -17729,7 +17344,6 @@ PROTO[10499249] = function(G, x, z)
     C = "UI"
     M = B:FindFirstChild("UI")
     V = M
-  else
   end
   M = V
   V = M
@@ -17739,7 +17353,6 @@ PROTO[10499249] = function(G, x, z)
     Y = "ConcentrationGame"
     C = M:FindFirstChild("ConcentrationGame")
     V = C
-  else
   end
   C = V
   V = "require"
@@ -17834,7 +17447,6 @@ PROTO[10976296] = function(G, x, z)
       U = "number"
       S = R == "number"
       V = S
-    else
     end
     if V then
       R = 1
@@ -17866,12 +17478,10 @@ PROTO[10976296] = function(G, x, z)
         if J then
           J = 0
           H[x[1]] = 0
-        else
         end
       end
     end
     Y = nil
-  else
   end
   B = nil
   M = nil
@@ -18024,7 +17634,6 @@ PROTO[14713338] = function(G, x, z)
     M = B.FindFirstChild
     M = B:FindFirstChild("Locations")
     V = M
-  else
   end
   B = V
   J = not B
@@ -18059,29 +17668,24 @@ PROTO[14713338] = function(G, x, z)
           f = 1700000000
           A = h > 1700000000
           P = A
-        else
         end
         if P then
           f = nil
           A = M == nil
           P = A
-          if A then
-          else
+          if not (A) then
             A = h < M
             P = A
           end
           if P then
             J = h
             M = J
-          else
           end
-        else
         end
         h = nil
         R = nil
         U = nil
         continue
-      else
       end
       V = { M }
       return K(V)
@@ -18120,12 +17724,10 @@ PROTO[5622316] = function(G, x, z)
       V = pcall
       S = s(7174277, { C })
       Y = V(S)
-    else
     end
     M = nil
     B = nil
     C = X(C)
-  else
   end
   V = {}
   return K(V)
@@ -18148,7 +17750,6 @@ PROTO[6202498] = function(G, x, z)
       J = I.ClearESP
       M = "HalloweenPumpkin"
       V = J("HalloweenPumpkin")
-    else
     end
   else
     Y = "ESPHalloween"
@@ -18159,13 +17760,11 @@ PROTO[6202498] = function(G, x, z)
       C = "HalloweenPumpkinsESP"
       M = I.HalloweenPumpkinsESP
       V = M
-    else
     end
     if V then
       V = "HalloweenPumpkinsESP"
       J = I.HalloweenPumpkinsESP
       V = J()
-    else
     end
   end
   V = {}
@@ -18198,14 +17797,12 @@ PROTO[7060439] = function(G, x, z)
       Y = tonumber
       S = Y(M)
       V = S
-    else
     end
     if V then
       V = "tonumber"
       J = tonumber
       V = J(M)
       B = V
-    else
     end
     R = "Checkelites"
     U = H[x[3]]
@@ -18217,7 +17814,6 @@ PROTO[7060439] = function(G, x, z)
       U = S.Checkelites
       U = S:Checkelites()
       Y = U
-    else
     end
     U = "string"
     S = string
@@ -18232,7 +17828,6 @@ PROTO[7060439] = function(G, x, z)
       f = tostring
       m = f(Y)
       P = m
-    else
     end
     J = A
     A = "None"
@@ -18293,13 +17888,11 @@ PROTO[3291802] = function(G, x, z)
       V = J(M)
       J = nil
       H[x[2]] = nil
-    else
     end
     C = t(158725, { x[4], x[1] })
     V = H[x[3]]
     M = V(C)
     H[x[2]] = M
-  else
   end
   V = {}
   B = nil
@@ -18325,13 +17918,11 @@ PROTO[3239795] = function(G, x, z)
       V = J(M)
       J = nil
       H[x[2]] = nil
-    else
     end
     V = H[x[3]]
     C = g(5518112, { x[1], x[4], x[5], x[6], x[7] })
     M = V(C)
     H[x[2]] = M
-  else
   end
   V = {}
   B = nil
@@ -18357,13 +17948,11 @@ PROTO[13869725] = function(G, x, z)
       V = J(M)
       J = nil
       H[x[2]] = nil
-    else
     end
     V = H[x[3]]
     C = b(7253138, { x[1], x[4] })
     M = V(C)
     H[x[2]] = M
-  else
   end
   V = {}
   B = nil
@@ -18380,7 +17969,6 @@ PROTO[3645465] = function(G, x, z)
     J = I.RemoveEffects
     V = J()
     J = V()
-  else
   end
   V = {}
   return K(V)
@@ -18403,7 +17991,6 @@ PROTO[6882967] = function(G, x, z)
       J = I.ClearESP
       M = "CursedSnowman"
       V = J("CursedSnowman")
-    else
     end
   else
     Y = "ESPHalloween"
@@ -18414,13 +18001,11 @@ PROTO[6882967] = function(G, x, z)
       C = "HalloweenCursedSnowmanESP"
       M = I.HalloweenCursedSnowmanESP
       V = M
-    else
     end
     if V then
       V = "HalloweenCursedSnowmanESP"
       J = I.HalloweenCursedSnowmanESP
       V = J()
-    else
     end
   end
   B = nil
@@ -18455,13 +18040,11 @@ PROTO[11608357] = function(G, x, z)
     M = V
     C = not M
     V = C
-    if C then
-    else
+    if not (C) then
       Y = J
       S = not B
       C = S
-      if S then
-      else
+      if not (S) then
         U = -1
         S = B == -1
         C = S
@@ -18543,7 +18126,6 @@ PROTO[16431999] = function(G, x, z)
           A = P(B, f)
           h = not A
           R = h
-        else
         end
         if R then
           P = "Name"
@@ -18553,16 +18135,13 @@ PROTO[16431999] = function(G, x, z)
           J = R.insert
           h = U.Name
           R = J(B, h)
-        else
         end
         S = nil
         U = nil
         continue
-      else
       end
       break
     end
-  else
   end
   V = { B }
   return K(V)
@@ -18582,7 +18161,6 @@ PROTO[1589760] = function(G, x, z)
     C = Y.BoatSelected
     M = B(C)
     V = M
-  else
   end
   M = "BuyBoat"
   J = H[x[2]]
@@ -18631,13 +18209,11 @@ PROTO[658330] = function(G, x, z)
     h = "%d+"
     R = U(P, "%d+")
     Y = R
-  else
   end
   J = S
   C = M(Y)
   V = C
-  if C then
-  else
+  if not (C) then
     C = J
     h = "VisionRadius"
     U = H[x[2]]
@@ -18653,7 +18229,6 @@ PROTO[658330] = function(G, x, z)
       h = "Value"
       U = R.Value
       Y = U
-    else
     end
     J = S
     S = 0
@@ -18685,8 +18260,7 @@ PROTO[658330] = function(G, x, z)
   R = J
   U = h and "Max"
   V = U
-  if U then
-  else
+  if not (U) then
     P = J
     f = 4500
     R = J
@@ -18694,8 +18268,7 @@ PROTO[658330] = function(G, x, z)
     f = "7"
     h = A and "7"
     U = h
-    if h then
-    else
+    if not (h) then
       f = J
       O = 3000
       m = M >= 3000
@@ -18703,8 +18276,7 @@ PROTO[658330] = function(G, x, z)
       O = "6"
       A = m and "6"
       h = A
-      if A then
-      else
+      if not (A) then
         f = J
         O = J
         o = 1800
@@ -18712,8 +18284,7 @@ PROTO[658330] = function(G, x, z)
         o = "5"
         m = N and "5"
         A = m
-        if m then
-        else
+        if not (m) then
           E = 900
           L = M >= 900
           E = "4"
@@ -18721,8 +18292,7 @@ PROTO[658330] = function(G, x, z)
           O = J
           N = L and "4"
           m = N
-          if N then
-          else
+          if not (N) then
             E = J
             o = J
             q = 300
@@ -18730,8 +18300,7 @@ PROTO[658330] = function(G, x, z)
             q = "3"
             L = D and "3"
             N = L
-            if L then
-            else
+            if not (L) then
               E = J
               u = 50
               W = M >= 50
@@ -18766,12 +18335,10 @@ PROTO[658330] = function(G, x, z)
   R = P
   if P then
     R = C
-  else
   end
   V = R
   J = h
-  if R then
-  else
+  if not (R) then
     A = J
     m = 4500
     h = J
@@ -18779,8 +18346,7 @@ PROTO[658330] = function(G, x, z)
     m = 8
     P = f and 8
     R = P
-    if P then
-    else
+    if not (P) then
       A = J
       N = 3000
       O = M >= 3000
@@ -18788,8 +18354,7 @@ PROTO[658330] = function(G, x, z)
       f = O and 7
       m = J
       P = f
-      if f then
-      else
+      if not (f) then
         L = 1800
         N = J
         o = M >= 1800
@@ -18797,8 +18362,7 @@ PROTO[658330] = function(G, x, z)
         L = 6
         O = o and 6
         f = O
-        if O then
-        else
+        if not (O) then
           N = J
           L = J
           D = 900
@@ -18806,8 +18370,7 @@ PROTO[658330] = function(G, x, z)
           D = 5
           o = E and 5
           O = o
-          if o then
-          else
+          if not (o) then
             W = 300
             L = J
             q = M >= 300
@@ -18815,8 +18378,7 @@ PROTO[658330] = function(G, x, z)
             W = 4
             E = q and 4
             o = E
-            if E then
-            else
+            if not (E) then
               D = J
               d = 50
               u = M >= 50
@@ -18872,8 +18434,7 @@ PROTO[9462255] = function(G, x, z)
     M = C.Character
     B = not M
     V = B
-    if B then
-    else
+    if not (B) then
       Y = "Character"
       C = H[x[2]]
       M = C.Character
@@ -18903,20 +18464,17 @@ PROTO[9462255] = function(G, x, z)
             R = B == 1
             U = J
             S = R
-            if R then
-            else
+            if not (R) then
               A = 2
               h = J
               P = B == 2
               R = P
-              if P then
-              else
+              if not (P) then
                 m = 3
                 A = J
                 f = B == 3
                 P = f
-                if f then
-                else
+                if not (f) then
                   m = 4
                   f = B == 4
                   P = f
@@ -18929,11 +18487,9 @@ PROTO[9462255] = function(G, x, z)
             end
             J = U
             C = S
-          else
           end
           V = C
           J = Y
-        else
         end
         if V then
           J = "Ready For Trial"
@@ -19027,8 +18583,7 @@ PROTO[9131328] = function(G, x, z)
   M = C.Character
   B = not M
   V = B
-  if B then
-  else
+  if not (B) then
     Y = "Character"
     C = H[x[1]]
     M = C.Character
@@ -19133,7 +18688,6 @@ PROTO[7280692] = function(G, x, z)
   C = M
   if M then
     C = B
-  else
   end
   J = Y
   Y = "Unknown"
@@ -19158,7 +18712,6 @@ PROTO[13733521] = function(G, x, z)
     V = J(M)
     J = nil
     H[x[4]] = nil
-  else
   end
   V = H[x[5]]
   C = s(997187, { x[2], B })
@@ -19204,12 +18757,10 @@ PROTO[15630316] = function(G, x, z)
         J = R.insert
         h = U.Name
         R = J(B, h)
-      else
       end
       U = nil
       S = nil
       continue
-    else
     end
     V = { B }
     return K(V)
@@ -19232,7 +18783,6 @@ PROTO[13362461] = function(G, x, z)
     V = J:Disconnect()
     J = nil
     H[x[2]] = nil
-  else
   end
   if B then
     C = "RenderStepped"
@@ -19243,7 +18793,6 @@ PROTO[13362461] = function(G, x, z)
     M = V.Connect
     M = V:Connect(C)
     H[x[2]] = M
-  else
   end
   V = {}
   B = nil
@@ -19335,11 +18884,9 @@ PROTO[11094676] = function(G, x, z)
       A = { P(B, "%d+") }
       h = R(K(A))
       S = h
-    else
     end
     J = U
     C = S
-  else
   end
   J = Y
   Y = nil
@@ -19391,7 +18938,6 @@ PROTO[5930108] = function(G, x, z)
     V = "StopTween"
     V = J.StopTween
     V = J:StopTween()
-  else
   end
   V = {}
   B = nil
@@ -19407,7 +18953,6 @@ PROTO[14890095] = function(G, x, z)
     V = "pcall"
     J = pcall
     V = J(B)
-  else
   end
   V = {}
   return K(V)
@@ -19422,8 +18967,7 @@ PROTO[4072729] = function(G, x, z)
   M = B.FindFirstChild
   M = B:FindFirstChild("FantasySky")
   V = M
-  if M then
-  else
+  if not (M) then
     C = "Sky"
     M = "FindFirstChild"
     B = H[x[1]]
@@ -19438,7 +18982,6 @@ PROTO[4072729] = function(G, x, z)
     S = "MoonTextureId"
     Y = B.MoonTextureId
     M = Y
-  else
   end
   J = C
   C = ""
@@ -19469,8 +19012,7 @@ PROTO[2973486] = function(G, x, z)
   C = J
   Y = C >= 18
   V = Y
-  if Y then
-  else
+  if not (Y) then
     S = 5.5
     Y = C <= 5.5
     V = Y
@@ -19492,8 +19034,7 @@ PROTO[2973486] = function(G, x, z)
     R = 5
     U = B == 5
     V = U
-    if U then
-    else
+    if not (U) then
       R = "9709149431"
       U = "find"
       U = M.find
@@ -19582,12 +19123,10 @@ PROTO[2437094] = function(G, x, z)
     P = "%dh %02dm %02ds"
     h = R("%dh %02dm %02ds", M, C, Y)
     S = h
-  else
   end
   V = S
   J = U
-  if S then
-  else
+  if not (S) then
     R = "string"
     U = string
     R = "format"
@@ -19641,11 +19180,9 @@ PROTO[2003331] = function(G, x, z)
           R = "Boss"
           U = M.Boss
           Y = U
-        else
         end
         J = S
         C = Y
-      else
       end
       if C then
         Y = "_fetchTick"
@@ -19662,7 +19199,6 @@ PROTO[2003331] = function(G, x, z)
       end
       M = nil
       B = nil
-    else
     end
     M = H[x[4]]
     B = not M
@@ -19690,8 +19226,7 @@ PROTO[2003331] = function(G, x, z)
       U = J
       R = Y == "Armed"
       S = R
-      if R then
-      else
+      if not (R) then
         h = "Triggered"
         R = Y == "Triggered"
         S = R
@@ -19764,7 +19299,6 @@ PROTO[2003331] = function(G, x, z)
               A = m._fetchTick
               P = f - A
               R = P
-            else
             end
             J = h
             h = 0
@@ -20440,7 +19974,6 @@ PROTO[11655889] = function(G, x, z)
       S = B(U)
       C = "Fist of Darkness: " .. S
       V = J(M, C)
-    else
     end
   end
   J = H[x[4]]
@@ -20454,7 +19987,6 @@ PROTO[11655889] = function(G, x, z)
     S = B(U)
     C = "Elite Hunter: " .. S
     V = J(M, C)
-  else
   end
   J = H[x[8]]
   if J then
@@ -20467,7 +19999,6 @@ PROTO[11655889] = function(G, x, z)
     S = B(U)
     C = "Next Secret Boss: " .. S
     V = J(M, C)
-  else
   end
   U = t(7926937, { x[10], x[11], x[12] })
   C = "table"
@@ -20600,14 +20131,12 @@ PROTO[14303746] = function(G, x, z)
       m = 3
       f = B[3]
       P = f
-      if f then
-      else
+      if not (f) then
         m = J
         N = "PurchasesLeft"
         O = B.PurchasesLeft
         f = O
-        if O then
-        else
+        if not (O) then
           N = "left"
           O = B.left
           f = O
@@ -20624,14 +20153,12 @@ PROTO[14303746] = function(G, x, z)
       m = B[4]
       R = V
       A = m
-      if m then
-      else
+      if not (m) then
         o = "WaitMinutes"
         N = B.WaitMinutes
         m = N
         O = J
-        if N then
-        else
+        if not (N) then
           o = "wait"
           N = B.wait
           m = N
@@ -20652,12 +20179,10 @@ PROTO[14303746] = function(G, x, z)
       f = J(Y)
       h = f
     end
-  else
   end
   O = not U
   m = O
-  if O then
-  else
+  if not (O) then
     O = not R
     m = O
   end
@@ -21266,7 +20791,6 @@ PROTO[3356112] = function(G, x, z)
       M = "HalloweenBossPortal"
       J = I.ClearESP
       V = J("HalloweenBossPortal")
-    else
     end
   else
     Y = "ESPHalloween"
@@ -21277,13 +20801,11 @@ PROTO[3356112] = function(G, x, z)
       C = "HalloweenBossPortalESP"
       M = I.HalloweenBossPortalESP
       V = M
-    else
     end
     if V then
       V = "HalloweenBossPortalESP"
       J = I.HalloweenBossPortalESP
       V = J()
-    else
     end
   end
   V = {}
@@ -21414,11 +20936,9 @@ PROTO[3706823] = function(G, x, z)
       R = "Position"
       S = U.Position
       C = S
-    else
     end
     V = C
     J = Y
-  else
   end
   C = V
   if C then
@@ -21451,7 +20971,6 @@ PROTO[3706823] = function(G, x, z)
           O = "Fruit"
           f = A(m, "Fruit")
           V = f
-        else
         end
         J = P
         if V then
@@ -21468,7 +20987,6 @@ PROTO[3706823] = function(G, x, z)
             f = P.IsA
             f = f(P, "BasePart")
             V = f
-          else
           end
           J = A
           if V then
@@ -21485,18 +21003,14 @@ PROTO[3706823] = function(G, x, z)
             if A then
               A = f
               M = A
-            else
             end
             f = nil
-          else
           end
           P = nil
-        else
         end
         R = nil
         h = nil
         continue
-      else
       end
       P = 0
       h = B > 0
@@ -21511,7 +21025,6 @@ PROTO[3706823] = function(G, x, z)
         f = "Fruits Found: %d\nPosition: %.2f Studs Away"
         P = h("Fruits Found: %d\nPosition: %.2f Studs Away", B, M)
         U = P
-      else
       end
       J = R
       R = "No fruits detected nearby."
@@ -21674,7 +21187,6 @@ PROTO[12633959] = function(G, x, z)
   V = C
   if C then
     V = M
-  else
   end
   if V then
     V = "next"
@@ -21700,12 +21212,10 @@ PROTO[12633959] = function(G, x, z)
           o = "Trinket"
           O = N == "Trinket"
           f = O
-        else
         end
         P = f
         J = m
-        if f then
-        else
+        if not (f) then
           m = J
           o = "Key"
           N = h.Key
@@ -21718,7 +21228,6 @@ PROTO[12633959] = function(G, x, z)
             o = "Trinket"
             O = N == "Trinket"
             f = O
-          else
           end
           P = f
           J = m
@@ -21735,18 +21244,14 @@ PROTO[12633959] = function(G, x, z)
             P = A.insert
             f = h.NetworkedUID
             A = P(B, f)
-          else
           end
-        else
         end
         R = nil
         h = nil
         continue
-      else
       end
       break
     end
-  else
   end
   V = { B }
   return K(V)
@@ -21868,11 +21373,9 @@ PROTO[2177152] = function(G, x, z)
       S = U.Value
       C = Y[S]
       B = C
-    else
     end
     V = B
     J = M
-  else
   end
   if V then
     J = H[x[3]]
@@ -21886,7 +21389,6 @@ PROTO[2177152] = function(G, x, z)
     C = Y.Value
     B = M[C]
     V = J:topos(B)
-  else
   end
   V = {}
   return K(V)
@@ -21908,7 +21410,6 @@ PROTO[14403539] = function(G, x, z)
     C = "Head"
     M = B:FindFirstChild("Head")
     V = M
-  else
   end
   if V then
     B = H[x[1]]
@@ -21919,7 +21420,6 @@ PROTO[14403539] = function(G, x, z)
     V = "Destroy"
     V = J.Destroy
     V = J:Destroy()
-  else
   end
   V = {}
   return K(V)
@@ -21938,7 +21438,6 @@ PROTO[1664806] = function(G, x, z)
     M = C[B]
     V = J.topos
     V = J:topos(M)
-  else
   end
   V = {}
   B = nil
@@ -22013,7 +21512,6 @@ PROTO[3252601] = function(G, x, z)
     J = H[x[1]]
     M = J(B)
     B = M
-  else
   end
   C = H[x[2]]
   Y = "__ServerBrowser"
@@ -22061,13 +21559,11 @@ PROTO[15107522] = function(G, x, z)
   C = "number"
   M = Y == "number"
   V = M
-  if M then
-  else
+  if not (M) then
     C = J
     Y = not B
     M = Y
-    if Y then
-    else
+    if not (Y) then
       S = ""
       Y = B == ""
       M = Y
@@ -22079,8 +21575,7 @@ PROTO[15107522] = function(G, x, z)
     C = H[x[2]]
     M = C[B]
     V = M
-    if M then
-    else
+    if not (M) then
       S = H[x[2]]
       U = 1
       C = J
@@ -22090,13 +21585,11 @@ PROTO[15107522] = function(G, x, z)
       V = M
     end
     B = V
-  else
   end
   Y = H[x[3]]
   C = Y[B]
   M = C
-  if C then
-  else
+  if not (C) then
     S = "Ripindra"
     C = B or "Ripindra"
     Y = J
@@ -22109,7 +21602,6 @@ PROTO[15107522] = function(G, x, z)
     Y = tostring
     S = { Y(M) }
     C = J(K(S))
-  else
   end
   M = nil
   V = {}
@@ -22134,11 +21626,9 @@ PROTO[16700342] = function(G, x, z)
       U = R[M]
       S = U[B]
       C = S
-    else
     end
     J = Y
     V = C
-  else
   end
   C = V
   J = not C
@@ -22149,14 +21639,12 @@ PROTO[16700342] = function(G, x, z)
     S = "Frags"
     Y = M == "Frags"
     V = Y
-    if Y then
-    else
+    if not (Y) then
       S = J
       R = "Ability"
       U = M == "Ability"
       Y = U
-      if U then
-      else
+      if not (U) then
         R = "Accessory"
         U = M == "Accessory"
         Y = U
@@ -22190,7 +21678,6 @@ PROTO[16700342] = function(G, x, z)
         U = h
         if h then
           U = C
-        else
         end
         J = R
         R = "BuyItem"
@@ -22239,7 +21726,6 @@ PROTO[16700342] = function(G, x, z)
             U = { S(C) }
             Y = V:InvokeServer(K(U))
           end
-        else
         end
       end
     end
@@ -22260,8 +21746,7 @@ PROTO[11242915] = function(G, x, z)
   B = J
   M = not B
   V = M
-  if M then
-  else
+  if not (M) then
     C = ""
     M = B == ""
     V = M
@@ -22292,7 +21777,6 @@ PROTO[11242915] = function(G, x, z)
       S = "table"
       Y = U == "table"
       V = Y
-    else
     end
     if V then
       S = M
@@ -22318,8 +21802,7 @@ PROTO[11242915] = function(G, x, z)
             N = o.Name
             O = N == B
             f = O
-            if O then
-            else
+            if not (O) then
               o = H[h]
               L = "Name"
               N = o.Name
@@ -22336,7 +21819,6 @@ PROTO[11242915] = function(G, x, z)
             end
             J = m
             P = f
-          else
           end
           J = A
           if P then
@@ -22463,7 +21945,6 @@ PROTO[9391990] = function(G, x, z)
     O = o .. N
     f = "Crafted " .. O
     P = f
-  else
   end
   S = "SendNotify"
   J = A
@@ -22529,11 +22010,9 @@ PROTO[16046317] = function(G, x, z)
       U = "Humanoid"
       S = Y:FindFirstChild("Humanoid")
       M = S
-    else
     end
     J = C
     V = M
-  else
   end
   if V then
     M = H[x[2]]
@@ -22559,7 +22038,6 @@ PROTO[16046317] = function(G, x, z)
     C = H[x[1]]
     M = C.WalkSpeed
     J.WalkSpeed = M
-  else
   end
   B = nil
   V = {}
@@ -22593,11 +22071,9 @@ PROTO[8103618] = function(G, x, z)
       S = Y.FindFirstChild
       S = Y:FindFirstChild("Humanoid")
       M = S
-    else
     end
     J = C
     V = M
-  else
   end
   if V then
     C = "Character"
@@ -22610,7 +22086,6 @@ PROTO[8103618] = function(G, x, z)
     C = H[x[1]]
     M = C.JumpPower
     J.JumpPower = M
-  else
   end
   V = {}
   B = nil
@@ -22662,11 +22137,9 @@ PROTO[1148516] = function(G, x, z)
           m = m(f, "Humanoid")
           A = not m
           h = A
-        else
         end
         J = P
         R = h
-      else
       end
       if R then
         f = 0.7
@@ -22677,12 +22150,10 @@ PROTO[1148516] = function(G, x, z)
         R = P or 0
         U.LocalTransparencyModifier = R
         h = "LocalTransparencyModifier"
-      else
       end
       S = nil
       U = nil
       continue
-    else
     end
     B = nil
     V = {}
@@ -22716,12 +22187,10 @@ PROTO[987911] = function(G, x, z)
     h = "huge"
     U = R.huge
     Y = U
-  else
   end
   M = Y
   J = S
-  if Y then
-  else
+  if not (Y) then
     Y = H[x[2]]
     M = Y
   end
@@ -22800,7 +22269,6 @@ PROTO[15806993] = function(G, x, z)
     V = 0
     J = "WaterTransparency"
     B.WaterTransparency = 0
-  else
   end
   V = "GlobalShadows"
   J = H[x[2]]
@@ -22839,32 +22307,28 @@ PROTO[15806993] = function(G, x, z)
       h = h(U, "Part")
       S = C
       R = h
-      if h then
-      else
+      if not (h) then
         P = J
         A = "IsA"
         f = "UnionOperation"
         A = U.IsA
         A = U:IsA("UnionOperation")
         h = A
-        if A then
-        else
+        if not (A) then
           O = "MeshPart"
           m = "IsA"
           m = U.IsA
           f = J
           m = m(U, "MeshPart")
           A = m
-          if m then
-          else
+          if not (m) then
             O = J
             N = "IsA"
             o = "CornerWedgePart"
             N = U.IsA
             N = U:IsA("CornerWedgePart")
             m = N
-            if N then
-            else
+            if not (N) then
               N = "IsA"
               o = "TrussPart"
               N = U.IsA
@@ -22902,8 +22366,7 @@ PROTO[15806993] = function(G, x, z)
           h = U.IsA
           h = h(U, "ParticleEmitter")
           R = h
-          if h then
-          else
+          if not (h) then
             h = "IsA"
             h = U.IsA
             P = "Trail"
@@ -22931,7 +22394,6 @@ PROTO[15806993] = function(G, x, z)
               R = 1
               J = "BlastRadius"
               U.BlastRadius = 1
-            else
             end
           end
         end
@@ -22939,7 +22401,6 @@ PROTO[15806993] = function(G, x, z)
       S = nil
       U = nil
       continue
-    else
     end
     M = "pairs"
     R = "GetDescendants"
@@ -22960,32 +22421,28 @@ PROTO[15806993] = function(G, x, z)
         h = U.IsA
         h = h(U, "BlurEffect")
         R = h
-        if h then
-        else
+        if not (h) then
           f = "SunRaysEffect"
           P = J
           A = "IsA"
           A = U.IsA
           A = U:IsA("SunRaysEffect")
           h = A
-          if A then
-          else
+          if not (A) then
             m = "IsA"
             m = U.IsA
             O = "ColorCorrectionEffect"
             f = J
             m = m(U, "ColorCorrectionEffect")
             A = m
-            if m then
-            else
+            if not (m) then
               N = "IsA"
               o = "BloomEffect"
               N = U.IsA
               O = J
               N = U:IsA("BloomEffect")
               m = N
-              if N then
-              else
+              if not (N) then
                 N = "IsA"
                 o = "DepthOfFieldEffect"
                 N = U.IsA
@@ -23005,12 +22462,10 @@ PROTO[15806993] = function(G, x, z)
           R = false
           J = "Enabled"
           U.Enabled = false
-        else
         end
         U = nil
         S = nil
         continue
-      else
       end
       M = "next"
       S = "GetChildren"
@@ -23035,8 +22490,7 @@ PROTO[15806993] = function(G, x, z)
           A = P.IsA
           A = P:IsA("ForceField")
           R = A
-          if A then
-          else
+          if not (A) then
             m = "IsA"
             f = H[U]
             A = J
@@ -23044,8 +22498,7 @@ PROTO[15806993] = function(G, x, z)
             O = "Sparkles"
             m = m(f, "Sparkles")
             P = m
-            if m then
-            else
+            if not (m) then
               O = H[U]
               m = J
               o = "Smoke"
@@ -23053,8 +22506,7 @@ PROTO[15806993] = function(G, x, z)
               N = O.IsA
               N = O:IsA("Smoke")
               f = N
-              if N then
-              else
+              if not (N) then
                 o = "Fire"
                 N = "IsA"
                 O = H[U]
@@ -23074,12 +22526,10 @@ PROTO[15806993] = function(G, x, z)
             R = pcall
             P = b(6124971, { U })
             h = R(P)
-          else
           end
           U = X(U)
           S = nil
           continue
-        else
         end
         V = {}
         B = nil
@@ -23111,7 +22561,6 @@ PROTO[13007977] = function(G, x, z)
     V = H[x[1]]
     J = V.CleanMemory
     V = J()
-  else
   end
   B = "Memory Cleaner"
   J = H[x[2]]
@@ -23151,7 +22600,6 @@ PROTO[15640023] = function(G, x, z)
     C = ""
     B = M ~= ""
     V = B
-  else
   end
   if V then
     M = "PostWebhook"
@@ -23161,7 +22609,6 @@ PROTO[15640023] = function(G, x, z)
       M = "WeeboLogs"
       B = I.WeeboLogs
       V = B
-    else
     end
     if V then
       V = "PostWebhook"
@@ -23185,7 +22632,6 @@ PROTO[15640023] = function(G, x, z)
       S = { ["Extra"] = "**Status:** Webhook connection is active & working properly!", ["Field2"] = P }
       C = { M("Test Notification", S) }
       V = J(B, K(C))
-    else
     end
     M = "Test webhook dispatched!"
     C = 4
@@ -23220,7 +22666,6 @@ PROTO[10616339] = function(G, x, z)
     M = "Triggered manually via UI button."
     V = J.SendDataLog
     V = J:SendDataLog("Quantum Onyx - Manual Data Log Request", "Triggered manually via UI button.")
-  else
   end
   V = "SendNotify"
   M = "Data Log webhook sent successfully!"
@@ -23258,7 +22703,6 @@ PROTO[6483571] = function(G, x, z)
       V = "ClearESP"
       J = I.ClearESP
       V = J("HalloweenBossPortal")
-    else
     end
   else
     M = H[x[1]]
@@ -23271,7 +22715,6 @@ PROTO[6483571] = function(G, x, z)
       M = true
       V = "ESP_CursedSnowman"
       J.ESP_CursedSnowman = true
-    else
     end
     M = H[x[1]]
     C = "ESP_Pumpkins"
@@ -23283,7 +22726,6 @@ PROTO[6483571] = function(G, x, z)
       J = H[x[1]]
       V = "ESP_Pumpkins"
       J.ESP_Pumpkins = true
-    else
     end
     M = H[x[1]]
     C = "ESP_HalloweenBossesPortal"
@@ -23295,7 +22737,6 @@ PROTO[6483571] = function(G, x, z)
       V = "ESP_HalloweenBossesPortal"
       J = H[x[1]]
       J.ESP_HalloweenBossesPortal = true
-    else
     end
     V = "HalloweenESP"
     J = I.HalloweenESP
@@ -23303,7 +22744,6 @@ PROTO[6483571] = function(G, x, z)
       V = "HalloweenESP"
       J = I.HalloweenESP
       V = J()
-    else
     end
   end
   V = {}
@@ -23321,14 +22761,12 @@ PROTO[10427877] = function(G, x, z)
     M = H[x[1]]
     B = M.UpdateSecretTracker
     V = B
-  else
   end
   if V then
     V = H[x[1]]
     B = "UpdateSecretTracker"
     J = V.UpdateSecretTracker
     V = J()
-  else
   end
   V = {}
   return K(V)
@@ -23461,7 +22899,6 @@ PROTO[2912875] = function(G, x, z)
     C = "table"
     M = Y == "table"
     V = M
-  else
   end
   if V then
     V = "next"
@@ -23491,7 +22928,6 @@ PROTO[2912875] = function(G, x, z)
           f = true
           P = A == true
           R = P
-        else
         end
         J = h
         if R then
@@ -23516,15 +22952,12 @@ PROTO[2912875] = function(G, x, z)
                 o = P.isOk
                 o = o(P)
                 O = o
-              else
               end
               J = N
               f = O
-            else
             end
             R = f
             J = m
-          else
           end
           J = A
           if R then
@@ -23544,11 +22977,9 @@ PROTO[2912875] = function(G, x, z)
                 L = "DebugLabel"
                 N = o.DebugLabel
                 m = N
-              else
               end
               A = m
               J = O
-            else
             end
             J = f
             if A then
@@ -23565,8 +22996,7 @@ PROTO[2912875] = function(G, x, z)
               N = "PhysicalMoveset"
               O = f:find("PhysicalMoveset")
               A = O
-              if O then
-              else
+              if not (O) then
                 N = "Fruit"
                 O = "find"
                 O = f.find
@@ -23581,8 +23011,7 @@ PROTO[2912875] = function(G, x, z)
                 O = f.match
                 O = f:match("^(.-)%s*%[")
                 A = O
-                if O then
-                else
+                if not (O) then
                   A = f
                 end
                 J = m
@@ -23592,8 +23021,7 @@ PROTO[2912875] = function(G, x, z)
                 N = A.match
                 N = A:match("^(.-)%-")
                 m = N
-                if N then
-                else
+                if not (N) then
                   m = A
                 end
                 o = "table"
@@ -23605,26 +23033,20 @@ PROTO[2912875] = function(G, x, z)
                 o = H[x[3]]
                 N = O(o, m)
                 m = nil
-              else
               end
               f = nil
-            else
             end
             R = nil
-          else
           end
           h = nil
           P = nil
-        else
         end
         S = nil
         U = X(U)
         continue
-      else
       end
       break
     end
-  else
   end
   V = {}
   B = nil
@@ -23668,16 +23090,14 @@ PROTO[14071786] = function(G, x, z)
     Y = J
     S = M:FindFirstChild("HumanoidRootPart")
     C = S
-    if S then
-    else
+    if not (S) then
       h = "Head"
       U = J
       R = "FindFirstChild"
       R = M.FindFirstChild
       R = M:FindFirstChild("Head")
       S = R
-      if R then
-      else
+      if not (R) then
         h = "PrimaryPart"
         R = M.PrimaryPart
         S = R
@@ -23687,7 +23107,6 @@ PROTO[14071786] = function(G, x, z)
     end
     V = C
     J = Y
-  else
   end
   C = V
   V = C
@@ -23695,7 +23114,6 @@ PROTO[14071786] = function(G, x, z)
     S = "Position"
     Y = C.Position
     V = Y
-  else
   end
   U = J
   B = V
@@ -23719,11 +23137,9 @@ PROTO[14071786] = function(G, x, z)
       f = m.Magnitude
       A = P(f)
       R = A
-    else
     end
     J = h
     S = R
-  else
   end
   J = U
   f = H[x[3]]
@@ -23740,7 +23156,6 @@ PROTO[14071786] = function(G, x, z)
     O = 0
     f = m > 0
     P = f
-  else
   end
   J = A
   R = P
@@ -23754,7 +23169,6 @@ PROTO[14071786] = function(G, x, z)
     f = m.Health
     A = P(f)
     R = A
-  else
   end
   J = h
   m = H[x[3]]
@@ -23771,7 +23185,6 @@ PROTO[14071786] = function(G, x, z)
     N = 0
     m = O > 0
     A = m
-  else
   end
   J = f
   h = A
@@ -23791,7 +23204,6 @@ PROTO[14071786] = function(G, x, z)
     m = 1
     f = A(O, 1)
     h = f
-  else
   end
   J = P
   m = 0
@@ -23809,7 +23221,6 @@ PROTO[14071786] = function(G, x, z)
     O = "\n<font color='rgb(255,80,80)'>[%d/%d HP]</font>"
     m = f("\n<font color='rgb(255,80,80)'>[%d/%d HP]</font>", S, U)
     P = m
-  else
   end
   J = A
   A = ""
@@ -23977,15 +23388,12 @@ PROTO[16196320] = function(G, x, z)
         P = "Name"
         h = M.Name
         U = h
-      else
       end
       Y = U
       J = R
-    else
     end
     V = Y
     J = S
-  else
   end
   if V then
     V = H[x[1]]
@@ -24023,12 +23431,10 @@ PROTO[16196320] = function(G, x, z)
             O = "Name"
             m = A.Name
             f = J(S, m)
-          else
           end
           A = nil
           P = nil
           continue
-        else
         end
         A = "Stored Fruit"
         U = "PostWebhook"
@@ -24061,7 +23467,6 @@ PROTO[16196320] = function(G, x, z)
           Q = ", "
           Z = p(S, ", ")
           u = Z
-        else
         end
         J = d
         d = "Empty"
@@ -24074,9 +23479,7 @@ PROTO[16196320] = function(G, x, z)
         S = nil
         break
       end
-    else
     end
-  else
   end
   C = nil
   B = nil
@@ -24101,11 +23504,9 @@ PROTO[15266091] = function(G, x, z)
       U = 1
       Y = S[1]
       M = Y
-    else
     end
     J = C
     V = M
-  else
   end
   if V then
     M = "SendWebhookRolledFruit"
@@ -24126,7 +23527,6 @@ PROTO[15266091] = function(G, x, z)
         Y = "DisplayName"
         C = M.DisplayName
         V = C
-      else
       end
       if V then
         A = "**Fruit:** "
@@ -24145,12 +23545,9 @@ PROTO[15266091] = function(G, x, z)
         R = { ["Extra"] = P }
         S = { Y("Rolled Fruit", R) }
         V = J(C, K(S))
-      else
       end
       M = nil
-    else
     end
-  else
   end
   V = {}
   B = nil
@@ -30478,8 +29875,7 @@ PROTO[1839109] = function(G, x, z)
   C = Y.Functions
   B = C
   M = J
-  if C then
-  else
+  if not (C) then
     C = {}
     B = C
   end
@@ -30492,8 +29888,7 @@ PROTO[1839109] = function(G, x, z)
   C = Y.FunctionList
   M = J
   B = C
-  if C then
-  else
+  if not (C) then
     C = {}
     B = C
   end
@@ -30802,8 +30197,7 @@ PROTO[1839109] = function(G, x, z)
   Z = H[x[6]]
   u = t(15526066, { x[2], x[28], x[1], x[13], x[17], x[4], x[29], x[9], x[7], x[5], x[6], x[30], x[19], x[3], x[8] })
   d = Z
-  if Z then
-  else
+  if not (Z) then
     Z = H[x[3]]
     d = Z
   end
@@ -31005,8 +30399,7 @@ PROTO[1839109] = function(G, x, z)
   i = "AutoSail"
   KD = H[x[6]]
   GD = KD
-  if KD then
-  else
+  if not (KD) then
     KD = H[x[3]]
     GD = KD
   end
@@ -31102,7 +30495,6 @@ PROTO[297450] = function(G, x, z)
     J = "SetupData"
     J = B.SetupData
     J = B:SetupData()
-  else
   end
   V = {}
   B = nil
@@ -31119,7 +30511,6 @@ PROTO[891364] = function(G, x, z)
     J = "LoadFunctions"
     J = B.LoadFunctions
     J = B:LoadFunctions()
-  else
   end
   V = {}
   B = nil
@@ -31136,7 +30527,6 @@ PROTO[4896052] = function(G, x, z)
     J = "LoadLoops"
     J = B.LoadLoops
     J = B:LoadLoops()
-  else
   end
   B = nil
   V = {}
@@ -31158,7 +30548,6 @@ PROTO[10914328] = function(G, x, z)
   if Y then
     V = H[x[1]]
     J = Y(V, K(M))
-  else
   end
   S = "tick"
   V = tick
@@ -31299,12 +30688,10 @@ PROTO[2456083] = function(G, x, z)
       R = 1000
       U = S(1000, 0, 1000, 1000)
       C = U
-    else
     end
     J = Y
     B = C
-    if C then
-    else
+    if not (C) then
       R = 1000
       U = 0
       S = "UDim2"
@@ -31318,7 +30705,6 @@ PROTO[2456083] = function(G, x, z)
     end
     J = M
     J[V] = B
-  else
   end
   V = {}
   return K(V)
@@ -31358,7 +30744,6 @@ PROTO[15646762] = function(G, x, z)
   if J then
     J = nil
     M = nil
-  else
   end
   V = {}
   Y = V
@@ -31374,12 +30759,10 @@ PROTO[15646762] = function(G, x, z)
     P = "RestockIn"
     h = M.RestockIn
     U = h
-  else
   end
   V = U
   J = R
-  if U then
-  else
+  if not (U) then
     m = 7200
     f = H[B]
     h = J
@@ -31433,15 +30816,13 @@ PROTO[15646762] = function(G, x, z)
           o = "OnSale"
           N = A.OnSale
           m = N
-          if N then
-          else
+          if not (N) then
             o = "InStock"
             N = A.InStock
             m = N
           end
           J = O
           V = m
-        else
         end
         J = f
         if V then
@@ -31473,16 +30854,13 @@ PROTO[15646762] = function(G, x, z)
           o = E or 0
           m = f("[*] %s \226\128\148 $%d", N, o)
           Y[V] = m
-        else
         end
         A = nil
         P = nil
         continue
-      else
       end
       break
     end
-  else
   end
   R = "math"
   A = 3600
@@ -31516,12 +30894,10 @@ PROTO[15646762] = function(G, x, z)
     N = "%dh %dm %ds"
     O = m("%dh %dm %ds", U, R, h)
     A = O
-  else
   end
   V = A
   J = f
-  if A then
-  else
+  if not (A) then
     o = 0
     O = J
     f = J
@@ -31535,12 +30911,10 @@ PROTO[15646762] = function(G, x, z)
       L = "%dm %ds"
       o = N("%dm %ds", R, h)
       m = o
-    else
     end
     J = O
     A = m
-    if m then
-    else
+    if not (m) then
       O = "s"
       m = h .. "s"
       A = m
@@ -31564,7 +30938,6 @@ PROTO[15646762] = function(G, x, z)
     o = "\n"
     N = O(Y, "\n")
     f = N
-  else
   end
   J = m
   m = "No fruits in stock"
@@ -31674,7 +31047,6 @@ PROTO[9410217] = function(G, x, z)
         if o then
           o = m < C
           V = o
-        else
         end
         if V then
           J = m
@@ -31683,18 +31055,15 @@ PROTO[9410217] = function(G, x, z)
           V = A
           M = V
           B = o
-        else
         end
         f = nil
         O = nil
         m = nil
         N = nil
-      else
       end
       A = nil
       P = nil
       continue
-    else
     end
     V = { M, B }
     return K(V)
@@ -31804,23 +31173,18 @@ PROTO[15663956] = function(G, x, z)
                   d = u(Z, "shadow")
                   W = not d
                   D = W
-                else
                 end
                 J = q
                 L = D
-              else
               end
               J = E
               N = L
-            else
             end
             m = N
             J = o
-          else
           end
           J = O
           f = m
-        else
         end
         if f then
           O = "math"
@@ -31855,16 +31219,13 @@ PROTO[15663956] = function(G, x, z)
             N = "insert"
             J = O.insert
             O = J(M, A)
-          else
           end
           m = nil
           f = nil
-        else
         end
         P = nil
         A = nil
         continue
-      else
       end
       V = { M }
       return K(V)
@@ -32227,11 +31588,9 @@ PROTO[4318431] = function(G, x, z)
         V = A.insert
         f = { m(M, P, P) }
         A = V(C, K(f))
-      else
       end
       P = nil
       continue
-    else
     end
     S = "table"
     V = table
@@ -32311,7 +31670,6 @@ PROTO[4318431] = function(G, x, z)
         A = nil
         m = nil
         continue
-      else
       end
       f = "table"
       A = table
@@ -32395,7 +31753,6 @@ PROTO[14019219] = function(G, x, z)
             f = nil
             A = h ~= nil
             V = A
-          else
           end
           if V then
             J = H[x[1]]
@@ -32441,8 +31798,7 @@ PROTO[1038748] = function(G, x, z)
   P = H[R]
   V = P
   h = G[8]
-  if P then
-  else
+  if not (P) then
     P = {}
     V = P
   end
@@ -32455,7 +31811,6 @@ PROTO[1038748] = function(G, x, z)
     A = S
     P = H[Y]
     J[P] = A
-  else
   end
   o = "save"
   N = H[R]
@@ -32467,7 +31822,6 @@ PROTO[1038748] = function(G, x, z)
   if m then
     m = H[Y]
     A = m
-  else
   end
   J = f
   f = nil
@@ -32498,8 +31852,7 @@ PROTO[9696108] = function(G, x, z)
   H[h] = G[8]
   P = H[h]
   V = P
-  if P then
-  else
+  if not (P) then
     P = {}
     V = P
   end
@@ -32512,7 +31865,6 @@ PROTO[9696108] = function(G, x, z)
     A = R
     P = H[Y]
     J[P] = A
-  else
   end
   o = "save"
   N = H[h]
@@ -32524,7 +31876,6 @@ PROTO[9696108] = function(G, x, z)
   if m then
     m = H[Y]
     A = m
-  else
   end
   N = "locked"
   J = f
@@ -32555,8 +31906,7 @@ PROTO[7700856] = function(G, x, z)
   C = G[3]
   V = U
   B = G[1]
-  if U then
-  else
+  if not (U) then
     U = {}
     V = U
   end
@@ -32574,7 +31924,6 @@ PROTO[7700856] = function(G, x, z)
     A = ""
     R = P or ""
     J[U] = R
-  else
   end
   m = H[S]
   R = J
@@ -32587,7 +31936,6 @@ PROTO[7700856] = function(G, x, z)
   if A then
     A = H[Y]
     h = A
-  else
   end
   f = "confirmText"
   J = P
@@ -32713,8 +32061,7 @@ PROTO[6643279] = function(G, x, z)
     C = J
     Y = B.canAccept
     M = Y
-    if Y then
-    else
+    if not (Y) then
       U = "IsInQuest"
       S = B.IsInQuest
       Y = not S
@@ -32722,7 +32069,6 @@ PROTO[6643279] = function(G, x, z)
     end
     V = M
     J = C
-  else
   end
   if V then
     M = "FishingNPC"
@@ -32732,7 +32078,6 @@ PROTO[6643279] = function(G, x, z)
     V = "InvokeServer"
     V = J.InvokeServer
     V = J:InvokeServer("FishingNPC", "Angler", "AskQuest")
-  else
   end
   V = {}
   B = nil
@@ -32754,16 +32099,14 @@ PROTO[12719903] = function(G, x, z)
     Y = B.FindFirstChild
     Y = B:FindFirstChild("HumanoidRootPart")
     M = Y
-    if Y then
-    else
+    if not (Y) then
       R = "Head"
       U = "FindFirstChild"
       S = J
       U = B.FindFirstChild
       U = B:FindFirstChild("Head")
       Y = U
-      if U then
-      else
+      if not (U) then
         R = "PrimaryPart"
         U = B.PrimaryPart
         Y = U
@@ -32773,7 +32116,6 @@ PROTO[12719903] = function(G, x, z)
     end
     V = M
     J = C
-  else
   end
   M = V
   V = M
@@ -32781,7 +32123,6 @@ PROTO[12719903] = function(G, x, z)
     Y = "Position"
     C = M.Position
     V = C
-  else
   end
   S = J
   C = V
@@ -32805,11 +32146,9 @@ PROTO[12719903] = function(G, x, z)
       A = f.Magnitude
       P = h(A)
       U = P
-    else
     end
     Y = U
     J = R
-  else
   end
   J = S
   U = J
@@ -32827,7 +32166,6 @@ PROTO[12719903] = function(G, x, z)
     P = 0
     R = h > 0
     V = R
-  else
   end
   J = U
   if V then
@@ -32860,7 +32198,6 @@ PROTO[12719903] = function(G, x, z)
     A = { h(m, 1) }
     U = V("\n<font color='rgb(255,100,100)'>[%d/%d HP]</font>", P, K(A))
     S = U
-  else
   end
   h = "string"
   R = string
@@ -32914,8 +32251,7 @@ PROTO[7926030] = function(G, x, z)
   R = "Nearest"
   S = U == "Nearest"
   C = S
-  if S then
-  else
+  if not (S) then
     h = "SelectPlayer"
     R = H[x[1]]
     U = R.SelectPlayer
@@ -32930,12 +32266,10 @@ PROTO[7926030] = function(G, x, z)
     Y = C.GetNearestPlayer
     Y = C:GetNearestPlayer()
     B = Y
-  else
   end
   V = B
   J = M
-  if B then
-  else
+  if not (B) then
     B = H[x[3]]
     Y = H[x[1]]
     S = "SelectPlayer"
@@ -32960,19 +32294,16 @@ PROTO[7926030] = function(G, x, z)
       S = Y.FindFirstChildOfClass
       S = Y:FindFirstChildOfClass("Humanoid")
       M = S
-    else
     end
     V = M
     J = C
-  else
   end
   Y = H[x[4]]
   S = "CurrentCamera"
   C = Y.CurrentCamera
   M = V
   V = C
-  if C then
-  else
+  if not (C) then
     S = "Camera"
     Y = H[x[4]]
     C = Y.Camera
@@ -32987,7 +32318,6 @@ PROTO[7926030] = function(G, x, z)
       U = 0
       Y = S > 0
       V = Y
-    else
     end
     if V then
       V = M
@@ -33007,18 +32337,15 @@ PROTO[7926030] = function(G, x, z)
         S = Y.FindFirstChildOfClass
         S = Y:FindFirstChildOfClass("Humanoid")
         V = S
-      else
       end
       Y = V
       if Y then
         J = "CameraSubject"
         V = Y
         C.CameraSubject = V
-      else
       end
       Y = nil
     end
-  else
   end
   C = nil
   B = nil
@@ -33143,7 +32470,6 @@ PROTO[1132733] = function(G, x, z)
   if V then
     V = nil
     H[x[3]] = nil
-  else
   end
   S = H[x[9]]
   Y = not S
@@ -33152,7 +32478,6 @@ PROTO[1132733] = function(G, x, z)
   if Y then
     Y = H[x[10]]
     M = Y
-  else
   end
   J = C
   if M then
@@ -33166,7 +32491,6 @@ PROTO[1132733] = function(G, x, z)
     if Y then
       Y = H[x[13]]
       M = Y
-    else
     end
     J = C
     if M then
@@ -33179,14 +32503,12 @@ PROTO[1132733] = function(G, x, z)
         M = "Destroy"
         M = C.Destroy
         M = C:Destroy()
-      else
       end
       Y = "pcall"
       C = nil
       M = pcall
       S = t(8472529, { x[13] })
       Y = M(S)
-    else
     end
   end
   M = false
@@ -33235,8 +32557,7 @@ PROTO[10037267] = function(G, x, z)
   C = "MysticIsland"
   M = B:FindFirstChild("MysticIsland")
   V = M
-  if M then
-  else
+  if not (M) then
     M = H[x[2]]
     C = "Locations"
     B = M.Locations
@@ -33278,8 +32599,7 @@ PROTO[1272137] = function(G, x, z)
   M = B.FindFirstChild
   M = B:FindFirstChild("PrehistoricIsland")
   V = M
-  if M then
-  else
+  if not (M) then
     C = "Locations"
     M = H[x[2]]
     B = M.Locations
@@ -33302,7 +32622,6 @@ PROTO[1272137] = function(G, x, z)
       V = "Sit"
       J = H[x[4]]
       J.Sit = false
-    else
     end
     B = H[x[5]]
     M = "_FindPrehistoricIsland"
@@ -33345,7 +32664,6 @@ PROTO[1587103] = function(G, x, z)
     M = B.FindFirstChild
     M = B:FindFirstChild("Part")
     V = M
-  else
   end
   if V then
     J = H[x[2]]
@@ -33356,7 +32674,6 @@ PROTO[1587103] = function(G, x, z)
     V = J.topos
     M = C.CFrame
     V = J:topos(M)
-  else
   end
   V = {}
   B = nil
@@ -34413,16 +33730,13 @@ PROTO[16768054] = function(G, x, z)
       P = true
       R = h == true
       S = R
-    else
     end
     C = S
     J = U
-  else
   end
   V = C
   J = Y
-  if C then
-  else
+  if not (C) then
     C = not B
     V = C
   end
@@ -34443,11 +33757,9 @@ PROTO[16768054] = function(G, x, z)
         f = 2
         P = A == 2
         R = P
-      else
       end
       S = R
       J = h
-    else
     end
     J = U
     U = "Omega"
@@ -34521,13 +33833,11 @@ PROTO[16768054] = function(G, x, z)
         h = nil
         A = V(f)
         continue
-      else
       end
       Y = nil
       C = nil
       break
     end
-  else
   end
   V = {}
   M = nil
@@ -34577,11 +33887,9 @@ PROTO[195871] = function(G, x, z)
       U = 10
       Y = S <= 10
       M = Y
-    else
     end
     V = M
     J = C
-  else
   end
   if V then
     C = "_AutoTrialDracoToggle"
@@ -34601,7 +33909,6 @@ PROTO[195871] = function(G, x, z)
       M = B.IsA
       M = B:IsA("Part")
       V = M
-    else
     end
     if V then
       Y = "CFrame"
@@ -34628,7 +33935,6 @@ PROTO[195871] = function(G, x, z)
       C = M(Y)
       M = true
       V = J:topos(C, true)
-    else
     end
     B = nil
     V = {}
@@ -34674,11 +33980,9 @@ PROTO[5149274] = function(G, x, z)
           f = 300
           A = U < 300
           h = A
-        else
         end
         J = P
         R = h
-      else
       end
       if R then
         J = H[x[1]]
@@ -34694,7 +33998,6 @@ PROTO[5149274] = function(G, x, z)
         Y = nil
         continue
       end
-    else
     end
     M = "ActiveSword"
     B = H[x[1]]
@@ -34719,7 +34022,6 @@ PROTO[5149274] = function(G, x, z)
         S = "ActiveSword"
         C = Y.ActiveSword
         B = J:InvokeServer("LoadItem", C)
-      else
       end
       J = H[x[2]]
       C = "Water Fighter"
@@ -34774,21 +34076,18 @@ PROTO[5149274] = function(G, x, z)
         U = 300
         S = B >= 300
         Y = S
-      else
       end
       S = M
       if M then
         R = 300
         U = M >= 300
         S = U
-      else
       end
       U = C
       if C then
         h = 300
         R = C >= 300
         U = R
-      else
       end
       R = Y
       if Y then
@@ -34796,11 +34095,9 @@ PROTO[5149274] = function(G, x, z)
         P = J
         if S then
           h = U
-        else
         end
         R = h
         J = P
-      else
       end
       if R then
         h = "MysteriousMan"
@@ -34862,8 +34159,7 @@ PROTO[11258658] = function(G, x, z)
   S = "SkippedDoors"
   C = Y.SkippedDoors
   B = C
-  if C then
-  else
+  if not (C) then
     C = {}
     B = C
   end
@@ -34882,14 +34178,12 @@ PROTO[11258658] = function(G, x, z)
       C = "StopTween"
       B = M.StopTween
       V = B
-    else
     end
     if V then
       J = H[x[2]]
       V = "StopTween"
       V = J.StopTween
       V = J:StopTween()
-    else
     end
     B = "task"
     V = task
@@ -34913,8 +34207,7 @@ PROTO[11258658] = function(G, x, z)
     C = M.FindFirstChild
     C = M:FindFirstChild("HalloweenFunction")
     V = C
-    if C then
-    else
+    if not (C) then
       C = "FindFirstChild"
       M = H[x[3]]
       Y = "Func"
@@ -34971,7 +34264,6 @@ PROTO[11258658] = function(G, x, z)
     if J then
       J = nil
       H[R] = nil
-    else
     end
     S = "pcall"
     V = pcall
@@ -34984,14 +34276,12 @@ PROTO[11258658] = function(G, x, z)
     h = J
     A = not S
     V = A
-    if A then
-    else
+    if not (A) then
       O = H[P]
       m = not O
       A = m
       f = J
-      if m then
-      else
+      if not (m) then
         o = "IsInitialized"
         N = H[P]
         O = N.IsInitialized
@@ -35005,7 +34295,6 @@ PROTO[11258658] = function(G, x, z)
     if V then
       V = nil
       H[P] = nil
-    else
     end
     f = "pcall"
     h = nil
@@ -35051,12 +34340,10 @@ PROTO[11258658] = function(G, x, z)
       p = Q
       if Q then
         p = q
-      else
       end
       J = Z
       W = p
-      if p then
-      else
+      if not (p) then
         Z = "Position"
         p = q.Position
         W = p
@@ -35069,8 +34356,7 @@ PROTO[11258658] = function(G, x, z)
       p = p(d, W)
       Q = not p
       d = Q
-      if Q then
-      else
+      if not (Q) then
         e = 12
         Q = p > 12
         d = Q
@@ -35130,9 +34416,7 @@ PROTO[11258658] = function(G, x, z)
             Q = I.fireproximityprompt
             e = H[u]
             Z = d(Q, e)
-          else
           end
-        else
         end
         d = H[B]
         if d then
@@ -35140,7 +34424,6 @@ PROTO[11258658] = function(G, x, z)
           Q = g(4851772, { B })
           d = pcall
           Z = d(Q)
-        else
         end
         Q = "task"
         Z = task
@@ -35180,24 +34463,21 @@ PROTO[11258658] = function(G, x, z)
             zD = "Hellfire Gas"
             JD = KD == "Hellfire Gas"
             cD = JD
-            if JD then
-            else
+            if not (JD) then
               KD = J
               jD = "Name"
               VD = e.Name
               jD = "Unbound Werewolf"
               zD = VD == "Unbound Werewolf"
               JD = zD
-              if zD then
-              else
+              if not (zD) then
                 VD = J
                 BD = "Name"
                 HD = e.Name
                 BD = "Jack o' Lantern"
                 jD = HD == "Jack o' Lantern"
                 zD = jD
-                if jD then
-                else
+                if not (jD) then
                   BD = "Name"
                   HD = e.Name
                   BD = "Dapper Jack"
@@ -35221,11 +34501,9 @@ PROTO[11258658] = function(G, x, z)
                 zD = 0
                 JD = KD > 0
                 cD = JD
-              else
               end
               J = GD
               ID = cD
-            else
             end
             J = i
             if ID then
@@ -35240,11 +34518,9 @@ PROTO[11258658] = function(G, x, z)
               d = nil
               continue
             end
-          else
           end
           break
         end
-      else
       end
       d = W
       p = J
@@ -35252,7 +34528,6 @@ PROTO[11258658] = function(G, x, z)
         Q = "Parent"
         Z = W.Parent
         d = Z
-      else
       end
       J = p
       if d then
@@ -35291,7 +34566,6 @@ PROTO[11258658] = function(G, x, z)
           Q = p.FindFirstChildOfClass
           Q = p:FindFirstChildOfClass("Model")
           d = Q
-        else
         end
         J = Z
         Q = J
@@ -35300,7 +34574,6 @@ PROTO[11258658] = function(G, x, z)
           xD = "Parent"
           e = d.Parent
           Z = e
-        else
         end
         J = Q
         if Z then
@@ -35312,7 +34585,6 @@ PROTO[11258658] = function(G, x, z)
             xD = H[x[5]]
             e = xD.Character
             Z = e
-          else
           end
           J = Q
           e = J
@@ -35323,7 +34595,6 @@ PROTO[11258658] = function(G, x, z)
             xD = Z.FindFirstChild
             xD = xD(Z, "HumanoidRootPart")
             Q = xD
-          else
           end
           J = e
           i = H[A]
@@ -35335,11 +34606,9 @@ PROTO[11258658] = function(G, x, z)
             if Q then
               GD = H[B]
               i = GD
-            else
             end
             J = cD
             e = i
-          else
           end
           J = xD
           if e then
@@ -35356,7 +34625,6 @@ PROTO[11258658] = function(G, x, z)
               KD = "Pickup"
               GD = JD.Pickup
               i = GD
-            else
             end
             xD = nil
             J = cD
@@ -35376,8 +34644,7 @@ PROTO[11258658] = function(G, x, z)
             KD = "ipairs"
             cD = ipairs
             jD = JD
-            if JD then
-            else
+            if not (JD) then
               BD = {}
               jD = BD
             end
@@ -35396,7 +34663,6 @@ PROTO[11258658] = function(G, x, z)
                   MD = "Parent"
                   yD = jD.Parent
                   HD = yD
-                else
                 end
                 J = BD
                 if HD then
@@ -35411,7 +34677,6 @@ PROTO[11258658] = function(G, x, z)
                     yD = MD.readState
                     MD = yD(jD)
                     HD = MD
-                  else
                   end
                   J = BD
                   yD = "Fleeing"
@@ -35449,11 +34714,9 @@ PROTO[11258658] = function(G, x, z)
                             rD = bD.isCandyAttribute
                             bD = rD(BD)
                             nD = bD
-                          else
                           end
                           J = sD
                           gD = nD
-                        else
                         end
                         J = XD
                         if gD then
@@ -35468,7 +34731,6 @@ PROTO[11258658] = function(G, x, z)
                             nD = sD.candyId
                             sD = nD(BD)
                             gD = sD
-                          else
                           end
                           J = XD
                           XD = y()
@@ -35493,31 +34755,24 @@ PROTO[11258658] = function(G, x, z)
                                 sD = gD
                                 i = sD
                                 xD = nD
-                              else
                               end
                             end
                             gD = nil
-                          else
                           end
                           XD = X(XD)
-                        else
                         end
                         YD = nil
                         BD = nil
                         continue
-                      else
                       end
                       break
                     end
-                  else
                   end
                   HD = nil
-                else
                 end
                 jD = nil
                 cD = nil
                 continue
-              else
               end
               if xD then
                 KD = "topos"
@@ -35568,8 +34823,7 @@ PROTO[11258658] = function(G, x, z)
             i = i(xD, e)
             GD = not i
             xD = GD
-            if GD then
-            else
+            if not (GD) then
               JD = 10
               GD = i > 10
               xD = GD
@@ -35770,7 +35024,6 @@ PROTO[11258658] = function(G, x, z)
               KD = "Parent"
               GD = JD.Parent
               i = GD
-            else
             end
             Z = not i
             J = cD
@@ -35856,12 +35109,10 @@ PROTO[11258658] = function(G, x, z)
                     zD = cD.FindFirstChildWhichIsA
                     zD = zD(cD, "ProximityPrompt")
                     JD = zD
-                  else
                   end
                   J = KD
                   Z = JD
-                  if JD then
-                  else
+                  if not (JD) then
                     JD = H[xD]
                     VD = true
                     zD = "ProximityPrompt"
@@ -35878,8 +35129,7 @@ PROTO[11258658] = function(G, x, z)
                   JD = GD:GetDistance(i)
                   zD = not JD
                   GD = zD
-                  if zD then
-                  else
+                  if not (zD) then
                     VD = 12
                     zD = JD > 12
                     GD = zD
@@ -35936,7 +35186,6 @@ PROTO[11258658] = function(G, x, z)
                       GD = zD.wait
                       VD = 0.15
                       zD = GD(0.15)
-                    else
                     end
                     if Z then
                       zD = "fireproximityprompt"
@@ -35956,9 +35205,7 @@ PROTO[11258658] = function(G, x, z)
                         GD = pcall
                         VD = I.fireproximityprompt
                         zD = GD(VD, Z)
-                      else
                       end
-                    else
                     end
                     zD = H[M]
                     GD = false
@@ -35975,17 +35222,14 @@ PROTO[11258658] = function(G, x, z)
                         yD = false
                         BD = jD ~= false
                         zD = BD
-                      else
                       end
                       J = HD
                       if zD then
                         zD = true
                         GD = true
-                      else
                       end
                       VD = nil
                       jD = nil
-                    else
                     end
                     jD = "FindFirstChild"
                     VD = H[x[3]]
@@ -36002,7 +35246,6 @@ PROTO[11258658] = function(G, x, z)
                       MD = H[M]
                       BD = yD ~= MD
                       jD = BD
-                    else
                     end
                     J = HD
                     if jD then
@@ -36018,17 +35261,14 @@ PROTO[11258658] = function(G, x, z)
                         CD = false
                         MD = BD ~= false
                         jD = MD
-                      else
                       end
                       J = yD
                       if jD then
                         jD = true
                         GD = true
-                      else
                       end
                       HD = nil
                       BD = nil
-                    else
                     end
                     yD = b(10428185, { x[9], xD })
                     BD = "pcall"
@@ -36045,14 +35285,12 @@ PROTO[11258658] = function(G, x, z)
                       CD = MD.IsOpen
                       CD = MD:IsOpen()
                       BD = CD
-                    else
                     end
                     J = yD
                     if BD then
                       BD = H[N]
                       MD = 20
                       yD = BD(20)
-                    else
                     end
                     BD = H[B]
                     if BD then
@@ -36070,7 +35308,6 @@ PROTO[11258658] = function(G, x, z)
                       yD = "pcall"
                       BD = pcall
                       yD = BD(MD)
-                    else
                     end
                     gD = "AutoRecallDoorMobs"
                     yD = J
@@ -36082,7 +35319,6 @@ PROTO[11258658] = function(G, x, z)
                     if MD then
                       MD = H[B]
                       BD = MD
-                    else
                     end
                     J = yD
                     if BD then
@@ -36096,7 +35332,6 @@ PROTO[11258658] = function(G, x, z)
                       BD = pcall
                       MD = b(3437195, { B, xD })
                       yD = BD(MD)
-                    else
                     end
                     yD = H[xD]
                     MD = "GetAttribute"
@@ -36109,7 +35344,6 @@ PROTO[11258658] = function(G, x, z)
                       MD = 15
                       yD = H[xD]
                       BD = E(yD, 15)
-                    else
                     end
                     YD = "GetAttribute"
                     gD = "DoorOpen"
@@ -36120,8 +35354,7 @@ PROTO[11258658] = function(G, x, z)
                     CD = true
                     MD = YD == true
                     BD = MD
-                    if MD then
-                    else
+                    if not (MD) then
                       MD = H[xD]
                       YD = "CooldownUntil"
                       CD = "GetAttribute"
@@ -36143,12 +35376,10 @@ PROTO[11258658] = function(G, x, z)
                     aD = BD
                     gD = gD(YD)
                     TD[1] = J
-                    if BD then
-                    else
+                    if not (BD) then
                       TD[3] = J
                       TD[2] = HD
-                      if HD then
-                      else
+                      if not (HD) then
                         TD[2] = GD
                       end
                       J = TD[3]
@@ -36182,7 +35413,6 @@ PROTO[11258658] = function(G, x, z)
               GD = "StopTween"
               i = cD.StopTween
               Z = i
-            else
             end
             J = xD
             if Z then
@@ -36190,7 +35420,6 @@ PROTO[11258658] = function(G, x, z)
               Z = H[x[2]]
               xD = Z.StopTween
               xD = xD(Z)
-            else
             end
             i = "task"
             f = X(f)
@@ -36239,8 +35468,7 @@ PROTO[3013031] = function(G, x, z)
   B = G[1]
   M = B.PrimaryPart
   V = M
-  if M then
-  else
+  if not (M) then
     C = "HumanoidRootPart"
     M = "FindFirstChild"
     M = B.FindFirstChild
@@ -36250,14 +35478,12 @@ PROTO[3013031] = function(G, x, z)
   M = V
   C = not M
   V = C
-  if C then
-  else
+  if not (C) then
     Y = J
     U = H[x[1]]
     S = not U
     C = S
-    if S then
-    else
+    if not (S) then
       P = "Position"
       h = M.Position
       P = H[x[1]]
@@ -36280,24 +35506,21 @@ PROTO[3013031] = function(G, x, z)
     Y = "UpperTorso"
     C = B:FindFirstChild("UpperTorso")
     V = C
-    if C then
-    else
+    if not (C) then
       U = "Torso"
       Y = J
       S = "FindFirstChild"
       S = B.FindFirstChild
       S = B:FindFirstChild("Torso")
       C = S
-      if S then
-      else
+      if not (S) then
         h = "Head"
         U = J
         R = "FindFirstChild"
         R = B.FindFirstChild
         R = B:FindFirstChild("Head")
         S = R
-        if R then
-        else
+        if not (R) then
           S = M
         end
         J = U
@@ -36316,7 +35539,6 @@ PROTO[3013031] = function(G, x, z)
       U = 70
       Y = S ~= 70
       V = Y
-    else
     end
     if V then
       J = "Size"
@@ -36338,7 +35560,6 @@ PROTO[3013031] = function(G, x, z)
       J = "Massless"
       V = true
       C.Massless = true
-    else
     end
     Y = H[x[2]]
     V = Y
@@ -36349,14 +35570,12 @@ PROTO[3013031] = function(G, x, z)
       U = H[x[3]]
       Y = S == U
       V = Y
-    else
     end
     if V then
       V = "pcall"
       Y = t(14181744, { x[2] })
       J = pcall
       V = J(Y)
-    else
     end
     Y = "CombatController"
     V = H[x[4]]
@@ -36466,12 +35685,10 @@ PROTO[7349868] = function(G, x, z)
     C = Y.GetPlayerList
     Y = C()
     B = Y
-  else
   end
   V = B
   J = M
-  if B then
-  else
+  if not (B) then
     M = "Nearest"
     B = { "Nearest" }
     V = B
@@ -36490,7 +35707,6 @@ PROTO[5148908] = function(G, x, z)
     C = "Refresh"
     B = M.Refresh
     V = B
-  else
   end
   if V then
     J = H[x[1]]
@@ -36499,7 +35715,6 @@ PROTO[5148908] = function(G, x, z)
     M = { B() }
     V = J.Refresh
     V = J:Refresh(K(M))
-  else
   end
   V = {}
   return K(V)
@@ -36575,7 +35790,6 @@ PROTO[2220951] = function(G, x, z)
     Y = 25000
     M = C >= 25000
     V = M
-  else
   end
   if V then
     V = "InvokeServer"
@@ -36603,7 +35817,6 @@ PROTO[2220951] = function(G, x, z)
       Y = C:FindFirstChild("HasBuso")
       M = not Y
       V = M
-    else
     end
     if V then
       J = H[x[3]]
@@ -36611,7 +35824,6 @@ PROTO[2220951] = function(G, x, z)
       V = J.InvokeServer
       M = "Buso"
       V = J:InvokeServer("Buso")
-    else
     end
   end
   B = nil
@@ -37116,8 +36328,7 @@ PROTO[13279051] = function(G, x, z)
   M = G[2]
   V = M
   B = G[1]
-  if M then
-  else
+  if not (M) then
     S = "SelectWeapon"
     Y = H[x[1]]
     C = Y.SelectWeapon
@@ -37131,7 +36342,6 @@ PROTO[13279051] = function(G, x, z)
     S = H[x[2]]
     Y = S.Backpack
     V = Y
-  else
   end
   Y = V
   V = "ipairs"
@@ -37161,11 +36371,9 @@ PROTO[13279051] = function(G, x, z)
           N = P.ToolTip
           O = N == C
           f = O
-        else
         end
         J = m
         A = f
-      else
       end
       if A then
         J = "EquipTool"
@@ -37204,8 +36412,7 @@ PROTO[4996540] = function(G, x, z)
   M = V
   C = not M
   V = C
-  if C then
-  else
+  if not (C) then
     C = not B
     V = C
   end
@@ -37242,8 +36449,7 @@ PROTO[4996540] = function(G, x, z)
         f = J
         m = C[P]
         A = m
-        if m then
-        else
+        if not (m) then
           O = "ItemId"
           o = "ItemId"
           N = h.ItemId
@@ -37270,13 +36476,11 @@ PROTO[4996540] = function(G, x, z)
           f = h.Key
           m = h.Value
           A[f] = m
-        else
         end
         R = nil
         P = nil
         h = nil
         continue
-      else
       end
       U = "next"
       R = C
@@ -37307,11 +36511,9 @@ PROTO[4996540] = function(G, x, z)
               E = O.isOk
               E = O:isOk()
               o = E
-            else
             end
             J = L
             f = o
-          else
           end
           J = N
           if f then
@@ -37331,11 +36533,9 @@ PROTO[4996540] = function(G, x, z)
                 W = "DebugLabel"
                 D = q.DebugLabel
                 L = D
-              else
               end
               J = E
               N = L
-            else
             end
             J = o
             if N then
@@ -37347,10 +36547,8 @@ PROTO[4996540] = function(G, x, z)
               L = E.DebugLabel
               o = N(L)
               A = o
-            else
             end
             f = nil
-          else
           end
           N = J
           f = A
@@ -37361,13 +36559,11 @@ PROTO[4996540] = function(G, x, z)
             q = "^(.-)%s*%["
             D = A:match("^(.-)%s*%[")
             L = D
-            if D then
-            else
+            if not (D) then
               L = A
             end
             J = E
             f = L
-          else
           end
           J = N
           if f then
@@ -37377,7 +36573,6 @@ PROTO[4996540] = function(G, x, z)
             N = f.gsub
             N = f:gsub("^%-%-%s*", "")
             f = N
-          else
           end
           D = A
           q = J
@@ -37391,7 +36586,6 @@ PROTO[4996540] = function(G, x, z)
             p = ""
             W = d or ""
             D = W
-          else
           end
           J = q
           q = ""
@@ -37431,7 +36625,6 @@ PROTO[4996540] = function(G, x, z)
           L = nil
           D = E(Y, q)
           continue
-        else
         end
         V = { Y }
         return K(V)
@@ -38300,8 +37493,7 @@ PROTO[13145196] = function(G, x, z)
             o = h.Name
             O = N[o]
             f = O
-            if O then
-            else
+            if not (O) then
               O = {}
               f = O
             end
@@ -38320,17 +37512,14 @@ PROTO[13145196] = function(G, x, z)
             O = "CFrame"
             m = h.CFrame
             A = P(f, m)
-          else
           end
           h = nil
           R = nil
           continue
-        else
         end
         C = nil
         break
       end
-    else
     end
     S = H[x[1]]
     U = "SpawnCache"
@@ -38340,8 +37529,7 @@ PROTO[13145196] = function(G, x, z)
     U = not C
     S = J
     Y = U
-    if U then
-    else
+    if not (U) then
       R = #C
       h = 0
       U = R == 0
@@ -38469,7 +37657,6 @@ PROTO[5534359] = function(G, x, z)
       U = S.FindFirstChild
       U = S:FindFirstChild("HumanoidRootPart")
       V = U
-    else
     end
     U = V
     V = U
@@ -38480,7 +37667,6 @@ PROTO[5534359] = function(G, x, z)
       h = h(B, Y)
       R = h <= 25
       V = R
-    else
     end
     if V then
       R = "StartQuest"
@@ -38563,13 +37749,11 @@ PROTO[12528136] = function(G, x, z)
   S = V
   U = not S
   V = U
-  if U then
-  else
+  if not (U) then
     R = J
     h = not Y
     U = h
-    if h then
-    else
+    if not (h) then
       A = "type"
       P = type
       A = P(Y)
@@ -38609,19 +37793,16 @@ PROTO[12528136] = function(G, x, z)
           o = true
           O = N == true
           m = O
-        else
         end
         if m then
           m = "ItemId"
           J = f.ItemId
           m = true
           U[J] = true
-        else
         end
         f = nil
         A = nil
         continue
-      else
       end
       J = nil
       P = "math"
@@ -38663,15 +37844,12 @@ PROTO[12528136] = function(G, x, z)
                 W = N.isOk
                 W = N:isOk()
                 D = W
-              else
               end
               L = D
               J = q
-            else
             end
             o = L
             J = E
-          else
           end
           if o then
             J = "unwrap"
@@ -38692,11 +37870,9 @@ PROTO[12528136] = function(G, x, z)
                 u = "PhysicalMoveset"
                 q = W == "PhysicalMoveset"
                 E = q
-              else
               end
               L = E
               J = D
-            else
             end
             if L then
               L = "tostring"
@@ -38707,8 +37883,7 @@ PROTO[12528136] = function(G, x, z)
               u = "DebugLabel"
               q = W.DebugLabel
               E = q
-              if q then
-              else
+              if not (q) then
                 p = "Index"
                 W = J
                 d = o.Index
@@ -38725,8 +37900,7 @@ PROTO[12528136] = function(G, x, z)
               D = L.match
               D = L:match("^(.-)%s*%[")
               E = D
-              if D then
-              else
+              if not (D) then
                 E = L
               end
               p = "Index"
@@ -38737,8 +37911,7 @@ PROTO[12528136] = function(G, x, z)
               p = "StorageKey"
               u = d.StorageKey
               q = u
-              if u then
-              else
+              if not (u) then
                 q = E
               end
               J = W
@@ -38748,8 +37921,7 @@ PROTO[12528136] = function(G, x, z)
               W = E.match
               W = E:match("^(.-)%-")
               q = W
-              if W then
-              else
+              if not (W) then
                 q = E
               end
               u = "match"
@@ -38757,27 +37929,23 @@ PROTO[12528136] = function(G, x, z)
               d = "%-(.+)$"
               u = u(E, "%-(.+)$")
               W = u
-              if u then
-              else
+              if not (u) then
                 W = E
               end
               p = H[x[3]]
               d = p[E]
               u = d
-              if d then
-              else
+              if not (d) then
                 p = J
                 Q = H[x[3]]
                 Z = Q[D]
                 d = Z
-                if Z then
-                else
+                if not (Z) then
                   Q = J
                   xD = H[x[3]]
                   e = xD[q]
                   Z = e
-                  if e then
-                  else
+                  if not (e) then
                     xD = H[x[3]]
                     e = xD[W]
                     Z = e
@@ -38807,8 +37975,7 @@ PROTO[12528136] = function(G, x, z)
                     ID = E.find
                     ID = E:find(Q, 1, true)
                     xD = ID
-                    if ID then
-                    else
+                    if not (ID) then
                       i = J
                       JD = true
                       GD = 1
@@ -38816,8 +37983,7 @@ PROTO[12528136] = function(G, x, z)
                       cD = Q.find
                       cD = cD(Q, E, 1, true)
                       ID = cD
-                      if cD then
-                      else
+                      if not (cD) then
                         GD = 1
                         JD = true
                         cD = "find"
@@ -38838,11 +38004,9 @@ PROTO[12528136] = function(G, x, z)
                       Q = nil
                       continue
                     end
-                  else
                   end
                   break
                 end
-              else
               end
               if u then
                 p = J
@@ -38852,12 +38016,10 @@ PROTO[12528136] = function(G, x, z)
                   xD = 19
                   e = u >= 19
                   Z = e
-                else
                 end
                 d = Z
                 J = Q
-                if Z then
-                else
+                if not (Z) then
                   Q = J
                   e = not M
                   Z = e
@@ -38865,7 +38027,6 @@ PROTO[12528136] = function(G, x, z)
                     xD = 18
                     e = u <= 18
                     Z = e
-                  else
                   end
                   d = Z
                   J = Q
@@ -38876,7 +38037,6 @@ PROTO[12528136] = function(G, x, z)
                 if d then
                   Q = u < h
                   p = Q
-                else
                 end
                 J = Z
                 if p then
@@ -38890,10 +38050,8 @@ PROTO[12528136] = function(G, x, z)
                   e = "RawName"
                   Z = { ["Name"] = E, ["RawName"] = E, ["StorageKey"] = D, ["ItemId"] = i, ["Rank"] = u }
                   R = Z
-                else
                 end
                 d = nil
-              else
               end
               q = nil
               E = nil
@@ -38901,16 +38059,13 @@ PROTO[12528136] = function(G, x, z)
               W = nil
               u = nil
               L = nil
-            else
             end
             o = nil
-          else
           end
           O = nil
           m = X(m)
           N = nil
           continue
-        else
         end
         V = { R }
         return K(V)
@@ -38945,8 +38100,7 @@ PROTO[346913] = function(G, x, z)
   J = nil
   C = nil
   V = M
-  if M then
-  else
+  if not (M) then
     U = "math"
     S = math
     U = "huge"
@@ -38966,15 +38120,13 @@ PROTO[346913] = function(G, x, z)
     h = S.FindFirstChild
     h = h(S, "HumanoidRootPart")
     U = h
-    if h then
-    else
+    if not (h) then
       P = "PrimaryPart"
       h = S.PrimaryPart
       U = h
     end
     J = R
     V = U
-  else
   end
   U = V
   J = not U
@@ -39006,8 +38158,7 @@ PROTO[346913] = function(G, x, z)
         N = m.FindFirstChild
         N = m:FindFirstChild("HumanoidRootPart")
         O = N
-        if N then
-        else
+        if not (N) then
           o = "PrimaryPart"
           N = m.PrimaryPart
           O = N
@@ -39027,11 +38178,9 @@ PROTO[346913] = function(G, x, z)
             W = 0
             D = q > 0
             L = D
-          else
           end
           o = L
           J = E
-        else
         end
         if o then
           E = "Position"
@@ -39051,24 +38200,20 @@ PROTO[346913] = function(G, x, z)
           if E then
             E = o < Y
             L = E
-          else
           end
           if L then
             J = o
             L = m
             C = L
             Y = J
-          else
           end
           o = nil
-        else
         end
         m = nil
         O = nil
         N = nil
         f = nil
         continue
-      else
       end
       V = { C }
       return K(V)
@@ -39099,15 +38244,13 @@ PROTO[14935618] = function(G, x, z)
     R = Y.FindFirstChild
     R = Y:FindFirstChild("HumanoidRootPart")
     S = R
-    if R then
-    else
+    if not (R) then
       h = "PrimaryPart"
       R = Y.PrimaryPart
       S = R
     end
     V = S
     J = U
-  else
   end
   S = V
   J = not S
@@ -39153,15 +38296,12 @@ PROTO[14935618] = function(G, x, z)
               q = "Parent"
               E = D.Parent
               o = E
-            else
             end
             J = L
             O = o
-          else
           end
           m = O
           J = N
-        else
         end
         if m then
           O = "Humanoid"
@@ -39177,8 +38317,7 @@ PROTO[14935618] = function(G, x, z)
           o = N.FindFirstChild
           o = o(N, "HumanoidRootPart")
           O = o
-          if o then
-          else
+          if not (o) then
             L = "Character"
             o = f.Character
             L = "PrimaryPart"
@@ -39201,15 +38340,12 @@ PROTO[14935618] = function(G, x, z)
                 u = W(f)
                 q = not u
                 E = q
-              else
               end
               o = E
               J = D
-            else
             end
             N = o
             J = L
-          else
           end
           if N then
             L = "Position"
@@ -39224,19 +38360,15 @@ PROTO[14935618] = function(G, x, z)
               J = N
               M = o
               C = J
-            else
             end
             N = nil
-          else
           end
           m = nil
           O = nil
-        else
         end
         f = nil
         A = nil
         continue
-      else
       end
       V = { M }
       return K(V)
@@ -39268,15 +38400,13 @@ PROTO[7911763] = function(G, x, z)
       S = "All"
       Y = B == "All"
       M = Y
-      if Y then
-      else
+      if not (Y) then
         S = ""
         Y = B == ""
         M = Y
       end
       V = M
       J = C
-    else
     end
     if V then
       J = true
@@ -39314,7 +38444,6 @@ PROTO[7911763] = function(G, x, z)
               h = true
               J = "Diamond"
               M.Diamond = true
-            else
             end
             h = "Gold"
             J = R == "Gold"
@@ -39322,7 +38451,6 @@ PROTO[7911763] = function(G, x, z)
               h = true
               J = "Gold"
               M.Gold = true
-            else
             end
             h = "Silver"
             J = R == "Silver"
@@ -39330,12 +38458,10 @@ PROTO[7911763] = function(G, x, z)
               J = "Silver"
               h = true
               M.Silver = true
-            else
             end
             R = nil
             U = nil
             continue
-          else
           end
           S = "Diamond"
           Y = M.Diamond
@@ -39349,11 +38475,9 @@ PROTO[7911763] = function(G, x, z)
               R = "Silver"
               U = M.Silver
               Y = U
-            else
             end
             J = S
             C = Y
-          else
           end
           if C then
             J = true
@@ -39384,8 +38508,7 @@ PROTO[7285339] = function(G, x, z)
   C = H[B]
   M = not C
   V = M
-  if M then
-  else
+  if not (M) then
     Y = "IsA"
     C = H[B]
     S = "Instance"
@@ -39461,7 +38584,6 @@ PROTO[14248827] = function(G, x, z)
     C = "Value"
     B = M.Value
     V = B
-  else
   end
   if V then
     B = H[x[1]]
@@ -39491,8 +38613,7 @@ PROTO[14248827] = function(G, x, z)
         U = H[x[3]]
         S = U.AutoWebhook
         C = S
-        if S then
-        else
+        if not (S) then
           R = "SendWebhookDataLog"
           U = H[x[3]]
           S = U.SendWebhookDataLog
@@ -39500,7 +38621,6 @@ PROTO[14248827] = function(G, x, z)
         end
         V = C
         J = Y
-      else
       end
       J = M
       if V then
@@ -39521,7 +38641,6 @@ PROTO[14248827] = function(G, x, z)
         U = h .. R
         Y = "**New Level Reached:** " .. U
         M = V:SendDataLog("Level Up Detected!", Y)
-      else
       end
       B = nil
     else
@@ -39535,10 +38654,8 @@ PROTO[14248827] = function(G, x, z)
         B = H[x[1]]
         V = B.Value
         H[x[2]] = V
-      else
       end
     end
-  else
   end
   Y = H[x[3]]
   S = "SendWebhookDataLog"
@@ -39551,8 +38668,7 @@ PROTO[14248827] = function(G, x, z)
     S = U.AutoWebhook
     C = S
     Y = J
-    if S then
-    else
+    if not (S) then
       P = "DataLogWebhookUrl"
       U = J
       h = H[x[3]]
@@ -39565,14 +38681,12 @@ PROTO[14248827] = function(G, x, z)
         P = ""
         R = h ~= ""
         S = R
-      else
       end
       J = U
       C = S
     end
     J = Y
     B = C
-  else
   end
   J = M
   if B then
@@ -39607,10 +38721,8 @@ PROTO[14248827] = function(G, x, z)
       C = "SendDataLog"
       C = B.SendDataLog
       C = B:SendDataLog("Quantum Onyx - Periodic Farm Data Log")
-    else
     end
     M = nil
-  else
   end
   V = {}
   return K(V)
@@ -39629,7 +38741,6 @@ PROTO[15975156] = function(G, x, z)
     B = "ClearDebris"
     J = V.ClearDebris
     V = J()
-  else
   end
   B = H[x[1]]
   M = "AutoAggressiveGC"
@@ -39641,7 +38752,6 @@ PROTO[15975156] = function(G, x, z)
     V = H[x[2]]
     J = V.CleanMemory
     V = J()
-  else
   end
   V = {}
   return K(V)
@@ -39674,15 +38784,13 @@ PROTO[15713149] = function(G, x, z)
   C = "SendWebhookPrehistoric"
   B = M.SendWebhookPrehistoric
   V = B
-  if B then
-  else
+  if not (B) then
     M = J
     S = "SendWebhookKitsune"
     Y = H[x[1]]
     C = Y.SendWebhookKitsune
     B = C
-    if C then
-    else
+    if not (C) then
       Y = H[x[1]]
       S = "SendWebhookMirage"
       C = Y.SendWebhookMirage
@@ -39730,7 +38838,6 @@ PROTO[15713149] = function(G, x, z)
             f = m[S]
             A = not f
             R = A
-          else
           end
           J = P
           if R then
@@ -39759,21 +38866,17 @@ PROTO[15713149] = function(G, x, z)
               P = false
               R = H[x[3]]
               R[S] = false
-            else
             end
           end
           h = nil
-        else
         end
         U = nil
         S = nil
         continue
-      else
       end
       B = nil
       break
     end
-  else
   end
   M = H[x[4]]
   B = not M
@@ -39806,7 +38909,6 @@ PROTO[15713149] = function(G, x, z)
     Y = "Connect"
     Y = C.Connect
     Y = C:Connect(S)
-  else
   end
   V = {}
   return K(V)
@@ -39857,18 +38959,15 @@ PROTO[8529942] = function(G, x, z)
         S = "function"
         Y = U == "function"
         M = Y
-      else
       end
       J = C
       B = M
-    else
     end
     if B then
       M = t(11103778, { x[2] })
       B = "pcall"
       J = pcall
       B = J(M)
-    else
     end
     V = {}
     return K(V)
@@ -39891,7 +38990,6 @@ PROTO[9712383] = function(G, x, z)
     J = pcall
     M = s(6643279, { B })
     V = J(M)
-  else
   end
   B = X(B)
   V = {}
@@ -39942,8 +39040,7 @@ PROTO[345016] = function(G, x, z)
   M = C.AutoBuyFruitDealer
   B = not M
   V = B
-  if B then
-  else
+  if not (B) then
     Y = "SelectFruitDealerFruit"
     C = H[x[1]]
     M = C.SelectFruitDealerFruit
@@ -39971,8 +39068,7 @@ PROTO[345016] = function(G, x, z)
       B = J
       M = not B
       V = M
-      if M then
-      else
+      if not (M) then
         C = ""
         M = B == ""
         V = M
@@ -39996,7 +39092,6 @@ PROTO[345016] = function(G, x, z)
           S = "table"
           Y = U == "table"
           V = Y
-        else
         end
         if V then
           V = "next"
@@ -40022,8 +39117,7 @@ PROTO[345016] = function(G, x, z)
                 m = J
                 O = N == B
                 f = O
-                if O then
-                else
+                if not (O) then
                   L = "Name"
                   o = H[h]
                   N = o.Name
@@ -40040,7 +39134,6 @@ PROTO[345016] = function(G, x, z)
                 end
                 J = m
                 P = f
-              else
               end
               J = A
               if P then
@@ -40059,7 +39152,6 @@ PROTO[345016] = function(G, x, z)
                     N = H[x[4]]
                     O = N.Value
                     f = O
-                  else
                   end
                   J = m
                   m = 0
@@ -40107,8 +39199,7 @@ PROTO[345016] = function(G, x, z)
                       L = H[x[1]]
                       o = L.SendWebhookStoreFruit
                       f = o
-                      if o then
-                      else
+                      if not (o) then
                         L = H[x[1]]
                         E = "AutoWebhook"
                         o = L.AutoWebhook
@@ -40130,7 +39221,6 @@ PROTO[345016] = function(G, x, z)
                           u = ""
                           q = W ~= ""
                           E = q
-                        else
                         end
                         J = D
                         o = E
@@ -40139,12 +39229,10 @@ PROTO[345016] = function(G, x, z)
                           q = "DataLogWebhookUrl"
                           E = D.DataLogWebhookUrl
                           o = E
-                        else
                         end
                         f = o
                         J = L
-                        if o then
-                        else
+                        if not (o) then
                           L = H[x[1]]
                           E = "Webhook"
                           o = L.Webhook
@@ -40157,7 +39245,6 @@ PROTO[345016] = function(G, x, z)
                           E = ""
                           L = f ~= ""
                           N = L
-                        else
                         end
                         J = o
                         if N then
@@ -40194,7 +39281,6 @@ PROTO[345016] = function(G, x, z)
                             HD = H[x[4]]
                             jD = HD.Value
                             zD = jD
-                          else
                           end
                           J = VD
                           VD = 0
@@ -40206,19 +39292,14 @@ PROTO[345016] = function(G, x, z)
                           q = { [W] = u, [d] = p }
                           E = { L(D, q) }
                           o = N(f, K(E))
-                        else
                         end
                         f = nil
-                      else
                       end
-                    else
                     end
                     O = nil
-                  else
                   end
                   A = nil
                   P = nil
-                else
                 end
                 h = X(h)
                 R = nil
@@ -40227,11 +39308,9 @@ PROTO[345016] = function(G, x, z)
                 R = nil
                 continue
               end
-            else
             end
             break
           end
-        else
         end
         B = nil
         M = nil
@@ -40388,11 +39467,9 @@ PROTO[230629] = function(G, x, z)
       S = "RaceTransformed"
       Y = C:FindFirstChild("RaceTransformed")
       B = Y
-    else
     end
     V = B
     J = M
-  else
   end
   if V then
     U = "Character"
@@ -40415,7 +39492,6 @@ PROTO[230629] = function(G, x, z)
       M = C.Value
       B = not M
       V = B
-    else
     end
     if V then
       C = "Backpack"
@@ -40431,9 +39507,7 @@ PROTO[230629] = function(G, x, z)
       V = J.InvokeServer
       B = { [1] = true }
       V = J:InvokeServer(B)
-    else
     end
-  else
   end
   V = {}
   return K(V)
@@ -40465,11 +39539,9 @@ PROTO[10307351] = function(G, x, z)
       S = "Sit"
       C = Y.Sit
       B = C
-    else
     end
     J = M
     V = B
-  else
   end
   if V then
     M = H[x[1]]
@@ -40487,7 +39559,6 @@ PROTO[10307351] = function(G, x, z)
       M = B.IsA
       M = B:IsA("VehicleSeat")
       V = M
-    else
     end
     if V then
       J = "MaxSpeed"
@@ -40527,8 +39598,7 @@ PROTO[10307351] = function(G, x, z)
           P = U.FindFirstChildWhichIsA
           P = U:FindFirstChildWhichIsA("VehicleSeat")
           R = P
-          if P then
-          else
+          if not (P) then
             P = "FindFirstChild"
             P = U.FindFirstChild
             A = "VehicleSeat"
@@ -40554,19 +39624,16 @@ PROTO[10307351] = function(G, x, z)
             P = 5
             h = "TurnSpeed"
             R.TurnSpeed = 5
-          else
           end
           S = nil
           U = nil
           R = nil
           continue
-        else
         end
         break
       end
     end
     B = nil
-  else
   end
   V = {}
   return K(V)
@@ -40696,7 +39763,6 @@ PROTO[12971836] = function(G, x, z)
               L = "Fruit"
               N = O(o, "Fruit")
               m = N
-            else
             end
             if m then
               O = "GetAttribute"
@@ -40704,8 +39770,7 @@ PROTO[12971836] = function(G, x, z)
               N = "OriginalName"
               O = f:GetAttribute("OriginalName")
               m = O
-              if O then
-              else
+              if not (O) then
                 N = J
                 L = "Name"
                 o = f.Name
@@ -40714,8 +39779,7 @@ PROTO[12971836] = function(G, x, z)
                 L = o.match
                 L = o:match("^(.-)%-")
                 O = L
-                if L then
-                else
+                if not (L) then
                   L = "Name"
                   o = f.Name
                   O = o
@@ -40753,16 +39817,14 @@ PROTO[12971836] = function(G, x, z)
                 D = f:IsDescendantOf(q)
                 E = not D
                 N = E
-                if E then
-                else
+                if not (E) then
                   D = J
                   u = "Parent"
                   W = f.Parent
                   u = nil
                   q = W == nil
                   E = q
-                  if q then
-                  else
+                  if not (q) then
                     W = true
                     q = o == true
                     E = q
@@ -40788,7 +39850,6 @@ PROTO[12971836] = function(G, x, z)
                       q = ""
                       D = N ~= ""
                       L = D
-                    else
                     end
                     J = E
                     if L then
@@ -40823,10 +39884,8 @@ PROTO[12971836] = function(G, x, z)
                       d = { ["Extra"] = Z, ["Field2"] = e }
                       W = { q("Stored Fruit", d) }
                       D = L(N, K(W))
-                    else
                     end
                     N = nil
-                  else
                   end
                 else
                   N = H[x[3]]
@@ -40836,25 +39895,20 @@ PROTO[12971836] = function(G, x, z)
                   N[m] = E
                 end
                 o = nil
-              else
               end
               m = nil
               O = nil
-            else
             end
             f = nil
             A = nil
             continue
-          else
           end
           break
         end
-      else
       end
       U = nil
       S = nil
       continue
-    else
     end
     V = {}
     B = nil
@@ -40889,7 +39943,6 @@ PROTO[12536183] = function(G, x, z)
     J = V.wait
     M = 1.5
     V = J(1.5)
-  else
   end
   V = {}
   B = nil
@@ -40913,7 +39966,6 @@ PROTO[13884155] = function(G, x, z)
     M = T(4499831, { x[4], x[3] })
     J = pcall
     V = J(M)
-  else
   end
   V = {}
   B = X(B)
@@ -40964,18 +40016,15 @@ PROTO[12500023] = function(G, x, z)
       Y = H[x[2]]
       C = Y.Attack
       B = C
-    else
     end
     V = B
     J = M
-  else
   end
   if V then
     B = "Attack"
     V = H[x[2]]
     J = V.Attack
     V = J()
-  else
   end
   V = {}
   return K(V)
@@ -41033,7 +40082,6 @@ PROTO[430424] = function(G, x, z)
           V = "Destroy"
           V = J.Destroy
           V = J:Destroy()
-        else
         end
       end
     end
@@ -41063,8 +40111,7 @@ PROTO[430424] = function(G, x, z)
           h = U.IsA
           h = h(U, "Atmosphere")
           R = h
-          if h then
-          else
+          if not (h) then
             P = "Sky"
             h = "IsA"
             h = U.IsA
@@ -41075,19 +40122,15 @@ PROTO[430424] = function(G, x, z)
             J = "Destroy"
             J = U.Destroy
             J = U:Destroy()
-          else
           end
           U = nil
           S = nil
           continue
-        else
         end
         break
       end
-    else
     end
     B = nil
-  else
   end
   V = {}
   return K(V)
@@ -41118,7 +40161,6 @@ PROTO[4571206] = function(G, x, z)
     M = B.RemoteFunction
     M = B:RemoteFunction("GachaNetworkRF")
     V = M
-  else
   end
   B = V
   if B then
@@ -41154,8 +40196,7 @@ PROTO[6574554] = function(G, x, z)
   U = H[B]
   S = not U
   V = S
-  if S then
-  else
+  if not (S) then
     R = "type"
     U = type
     h = H[C]
@@ -41200,9 +40241,7 @@ PROTO[6574554] = function(G, x, z)
         S = nil
         V = "Thread"
         J.Thread = nil
-      else
       end
-    else
     end
     V = "Name"
     h = J
@@ -41265,7 +40304,6 @@ PROTO[6048433] = function(G, x, z)
     J = V.SetFastMode
     B = true
     V = J(true)
-  else
   end
   V = {}
   return K(V)
@@ -41302,7 +40340,6 @@ PROTO[11804639] = function(G, x, z)
       J = B.Stop
       J = B:Stop()
       B = nil
-    else
     end
   else
     J = H[x[2]]
@@ -41317,7 +40354,6 @@ PROTO[11804639] = function(G, x, z)
       B = J(M, C)
       J = nil
       H[x[2]] = nil
-    else
     end
   end
   V = {}
@@ -41540,7 +40576,6 @@ PROTO[11731656] = function(G, x, z)
     V = "InvokeServer"
     V = J.InvokeServer
     V = J:InvokeServer("teleport", M)
-  else
   end
   V = {}
   return K(V)
@@ -41558,7 +40593,6 @@ PROTO[8683422] = function(G, x, z)
     M = B.FindFirstChild
     M = B:FindFirstChild("PlayerGui")
     V = M
-  else
   end
   B = V
   V = B
@@ -41568,7 +40602,6 @@ PROTO[8683422] = function(G, x, z)
     M = B.FindFirstChild
     M = B:FindFirstChild("Main")
     V = M
-  else
   end
   M = V
   V = M
@@ -41578,7 +40611,6 @@ PROTO[8683422] = function(G, x, z)
     Y = "SettingsMenu"
     C = M:FindFirstChild("SettingsMenu")
     V = C
-  else
   end
   C = V
   V = C
@@ -41588,7 +40620,6 @@ PROTO[8683422] = function(G, x, z)
     Y = C.FindFirstChild
     Y = C:FindFirstChild("Content")
     V = Y
-  else
   end
   Y = V
   V = Y
@@ -41598,7 +40629,6 @@ PROTO[8683422] = function(G, x, z)
     S = Y.FindFirstChild
     S = Y:FindFirstChild("ScrollingFrame")
     V = S
-  else
   end
   S = V
   V = S
@@ -41608,7 +40638,6 @@ PROTO[8683422] = function(G, x, z)
     R = "FastMode"
     U = S:FindFirstChild("FastMode")
     V = U
-  else
   end
   U = V
   if U then
@@ -41621,12 +40650,10 @@ PROTO[8683422] = function(G, x, z)
       A = "FirstButton"
       P = U:FindFirstChild("FirstButton")
       R = P
-    else
     end
     J = h
     V = R
-    if R then
-    else
+    if not (R) then
       h = "SecondButton"
       R = "FindFirstChild"
       R = U.FindFirstChild
@@ -41641,7 +40668,6 @@ PROTO[8683422] = function(G, x, z)
       h = R.IsA
       h = h(R, "GuiButton")
       V = h
-    else
     end
     if V then
       V = "firesignal"
@@ -41652,12 +40678,9 @@ PROTO[8683422] = function(G, x, z)
         P = "Activated"
         h = R.Activated
         V = J(h)
-      else
       end
-    else
     end
     R = nil
-  else
   end
   V = {}
   C = nil
@@ -41741,8 +40764,7 @@ PROTO[10346923] = function(G, x, z)
       Y = J
       S = M:FindFirstChild("HumanoidRootPart")
       V = S
-      if S then
-      else
+      if not (S) then
         U = "PrimaryPart"
         S = M.PrimaryPart
         V = S
@@ -41767,11 +40789,9 @@ PROTO[10346923] = function(G, x, z)
             A = 0
             h = P <= 0
             U = h
-          else
           end
           V = U
           J = R
-        else
         end
         if V then
           V = {}
@@ -41809,7 +40829,6 @@ PROTO[10346923] = function(G, x, z)
                 h = P / 100
                 U = R > h
                 V = U
-              else
               end
               if V then
                 J = nil
@@ -41862,7 +40881,6 @@ PROTO[10346923] = function(G, x, z)
               m = "BringMonster"
               A = f.BringMonster
               h = A
-            else
             end
             J = P
             if h then
@@ -41870,9 +40888,7 @@ PROTO[10346923] = function(G, x, z)
               P = "BringEnemies"
               P = h.BringEnemies
               P = h:BringEnemies(M)
-            else
             end
-          else
           end
           C = nil
           B = nil
@@ -41905,12 +40921,10 @@ PROTO[6951933] = function(G, x, z)
     Y = "Position"
     C = S.Position
     B = C
-  else
   end
   V = B
   J = M
-  if B then
-  else
+  if not (B) then
     C = "Vector3"
     M = Vector3
     C = "zero"
@@ -41953,8 +40967,7 @@ PROTO[6951933] = function(G, x, z)
         m = f.find
         m = m(f, "Boat Dealer")
         A = m
-        if m then
-        else
+        if not (m) then
           O = "Luxury Boat"
           m = "Name"
           f = P.Name
@@ -41980,26 +40993,21 @@ PROTO[6951933] = function(G, x, z)
             C = J
             m = A
             M = m
-          else
           end
           A = nil
           f = nil
-        else
         end
         P = nil
         h = nil
         continue
-      else
       end
       break
     end
-  else
   end
   R = not M
   S = R
   U = J
-  if R then
-  else
+  if not (R) then
     h = 15000
     R = C > 15000
     S = R
@@ -42212,23 +41220,19 @@ PROTO[6951933] = function(G, x, z)
           E = D.new
           D = E(N)
           M = D
-        else
         end
         o = nil
         P = nil
         N = nil
         continue
-      else
       end
       S = nil
       break
     end
-  else
   end
   S = M
   P = J
-  if M then
-  else
+  if not (M) then
     o = H[x[3]]
     O = o
     N = J
@@ -42243,12 +41247,10 @@ PROTO[6951933] = function(G, x, z)
       q = -16927.451
       E = o(q, 9.086, 433.864)
       O = E
-    else
     end
     J = N
     A = O
-    if O then
-    else
+    if not (O) then
       E = J
       N = J
       q = H[x[4]]
@@ -42263,12 +41265,10 @@ PROTO[6951933] = function(G, x, z)
         p = -714
         W = q(u, 5, p)
         o = W
-      else
       end
       J = E
       O = o
-      if o then
-      else
+      if not (o) then
         q = "CFrame"
         W = 5
         E = CFrame
@@ -42295,8 +41295,7 @@ PROTO[4765443] = function(G, x, z)
   local __S = {}
   B = G[1]
   V = B
-  if B then
-  else
+  if not (B) then
     Y = "BoatSelected"
     C = H[x[1]]
     M = C.BoatSelected
@@ -42320,11 +41319,9 @@ PROTO[4765443] = function(G, x, z)
       R = "BoatsList"
       S = U.BoatsList
       C = S
-    else
     end
     J = Y
     V = C
-  else
   end
   if V then
     Y = "Data"
@@ -42333,7 +41330,6 @@ PROTO[4765443] = function(G, x, z)
     V = C.BoatsList
     J = V[M]
     M = J
-  else
   end
   U = "typeof"
   S = typeof
@@ -42342,8 +41338,7 @@ PROTO[4765443] = function(G, x, z)
   S = "string"
   Y = U ~= "string"
   V = Y
-  if Y then
-  else
+  if not (Y) then
     S = ""
     Y = M == ""
     V = Y
@@ -42358,7 +41353,6 @@ PROTO[4765443] = function(G, x, z)
     V = Y or "PirateBrigade"
     C = J
     M = V
-  else
   end
   U = J
   Y = J
@@ -42378,11 +41372,9 @@ PROTO[4765443] = function(G, x, z)
       f = m.Team
       A = P(f)
       R = A
-    else
     end
     J = h
     S = R
-  else
   end
   R = "string"
   J = U
@@ -42400,8 +41392,7 @@ PROTO[4765443] = function(G, x, z)
     h = "PirateSloop"
     R = M == "PirateSloop"
     S = R
-    if R then
-    else
+    if not (R) then
       h = "Sloop"
       R = M == "Sloop"
       S = R
@@ -42416,8 +41407,7 @@ PROTO[4765443] = function(G, x, z)
       h = "PirateBrigade"
       R = M == "PirateBrigade"
       S = R
-      if R then
-      else
+      if not (R) then
         h = "Brigade"
         R = M == "Brigade"
         S = R
@@ -42432,8 +41422,7 @@ PROTO[4765443] = function(G, x, z)
         U = J
         R = M == "PirateGrandBrigade"
         S = R
-        if R then
-        else
+        if not (R) then
           h = "Grand Brigade"
           R = M == "Grand Brigade"
           S = R
@@ -42454,8 +41443,7 @@ PROTO[4765443] = function(G, x, z)
     R = M == "MarineSloop"
     U = J
     S = R
-    if R then
-    else
+    if not (R) then
       h = "Sloop"
       R = M == "Sloop"
       S = R
@@ -42470,8 +41458,7 @@ PROTO[4765443] = function(G, x, z)
       h = "MarineBrigade"
       R = M == "MarineBrigade"
       S = R
-      if R then
-      else
+      if not (R) then
         h = "Brigade"
         R = M == "Brigade"
         S = R
@@ -42486,8 +41473,7 @@ PROTO[4765443] = function(G, x, z)
         R = M == "MarineGrandBrigade"
         U = J
         S = R
-        if R then
-        else
+        if not (R) then
           h = "Grand Brigade"
           R = M == "Grand Brigade"
           S = R
@@ -42522,7 +41508,6 @@ PROTO[4828691] = function(G, x, z)
     S = "Humanoid"
     Y = C:FindFirstChildOfClass("Humanoid")
     V = Y
-  else
   end
   Y = V
   V = C
@@ -42533,34 +41518,29 @@ PROTO[4828691] = function(G, x, z)
     R = C.FindFirstChild
     R = C:FindFirstChild("HumanoidRootPart")
     S = R
-    if R then
-    else
+    if not (R) then
       h = "PrimaryPart"
       R = C.PrimaryPart
       S = R
     end
     J = U
     V = S
-  else
   end
   U = not C
   S = V
   V = U
-  if U then
-  else
+  if not (U) then
     h = not Y
     R = J
     U = h
-    if h then
-    else
+    if not (h) then
       m = "Health"
       P = J
       f = Y.Health
       m = 0
       A = f <= 0
       h = A
-      if A then
-      else
+      if not (A) then
         A = not S
         h = A
       end
@@ -42586,8 +41566,7 @@ PROTO[4828691] = function(G, x, z)
     R = false
     h = not U
     V = h
-    if h then
-    else
+    if not (h) then
       A = "IsBoatAlive"
       P = I.IsBoatAlive
       A = P(U)
@@ -42615,7 +41594,6 @@ PROTO[4828691] = function(G, x, z)
       if V then
         V = true
         R = true
-      else
       end
       h = nil
       P = nil
@@ -42639,12 +41617,10 @@ PROTO[4828691] = function(G, x, z)
         N = "Position"
         O = P.Position
         f = O
-      else
       end
       h = f
       J = m
-      if f then
-      else
+      if not (f) then
         O = "Vector3"
         o = 435.4
         m = Vector3
@@ -42718,8 +41694,7 @@ PROTO[4828691] = function(G, x, z)
       A = U.FindFirstChildWhichIsA
       A = U:FindFirstChildWhichIsA("VehicleSeat", true)
       h = A
-      if A then
-      else
+      if not (A) then
         f = J
         O = "VehicleSeat"
         m = "FindFirstChild"
@@ -42727,8 +41702,7 @@ PROTO[4828691] = function(G, x, z)
         N = true
         m = m(U, "VehicleSeat", true)
         A = m
-        if m then
-        else
+        if not (m) then
           N = true
           m = "FindFirstChildWhichIsA"
           O = "Seat"
@@ -42751,7 +41725,6 @@ PROTO[4828691] = function(G, x, z)
         m = f.AutoRepairBoat
         m = m(f, U)
         P = m
-      else
       end
       J = A
       if P then
@@ -42778,7 +41751,6 @@ PROTO[4828691] = function(G, x, z)
             f = h.IsA
             f = f(h, "BasePart")
             P = f
-          else
           end
           J = A
           if P then
@@ -42803,7 +41775,6 @@ PROTO[4828691] = function(G, x, z)
             P = A.wait
             f = 0.3
             A = P(0.3)
-          else
           end
           V = {}
           return K(V)
@@ -42811,8 +41782,7 @@ PROTO[4828691] = function(G, x, z)
           m = J
           P = H[x[2]]
           f = M
-          if M then
-          else
+          if not (M) then
             O = H[x[6]]
             N = "CheckSeaLevel"
             N = O.CheckSeaLevel
@@ -42855,7 +41825,6 @@ PROTO[97583] = function(G, x, z)
     Y = C.FindFirstChildOfClass
     Y = C:FindFirstChildOfClass("Humanoid")
     V = Y
-  else
   end
   S = J
   Y = V
@@ -42869,11 +41838,9 @@ PROTO[97583] = function(G, x, z)
       A = 0
       h = P > 0
       U = h
-    else
     end
     V = U
     J = R
-  else
   end
   J = S
   J = not V
@@ -42895,7 +41862,6 @@ PROTO[97583] = function(G, x, z)
       U = S.FindFirstChild
       U = S:FindFirstChild("Main")
       V = U
-    else
     end
     U = V
     V = U
@@ -42905,7 +41871,6 @@ PROTO[97583] = function(G, x, z)
       h = "BottomHUDList"
       R = U:FindFirstChild("BottomHUDList")
       V = R
-    else
     end
     R = V
     V = R
@@ -42915,7 +41880,6 @@ PROTO[97583] = function(G, x, z)
       h = R.FindFirstChild
       h = h(R, "ShipHealthBar")
       V = h
-    else
     end
     P = J
     h = V
@@ -42924,7 +41888,6 @@ PROTO[97583] = function(G, x, z)
       f = "Visible"
       A = h.Visible
       V = A
-    else
     end
     J = P
     J = not V
@@ -42944,7 +41907,6 @@ PROTO[97583] = function(G, x, z)
         m = "Text"
         f = P.Text
         V = f
-      else
       end
       J = A
       J = not V
@@ -42989,11 +41951,9 @@ PROTO[97583] = function(G, x, z)
           if m then
             E = O < m
             o = E
-          else
           end
           V = o
           J = L
-        else
         end
         J = N
         J = not V
@@ -43003,8 +41963,7 @@ PROTO[97583] = function(G, x, z)
           return K(V)
         else
           V = M
-          if M then
-          else
+          if not (M) then
             o = "GetSelectedBoat"
             N = I.GetSelectedBoat
             o = N()
@@ -43020,16 +41979,14 @@ PROTO[97583] = function(G, x, z)
             L = "PrimaryPart"
             o = M.PrimaryPart
             N = o
-            if o then
-            else
+            if not (o) then
               D = "VehicleSeat"
               L = false
               E = "FindFirstChild"
               E = M.FindFirstChild
               E = M:FindFirstChild("VehicleSeat")
               o = E
-              if E then
-              else
+              if not (E) then
                 E = "FindFirstChildWhichIsA"
                 D = "BasePart"
                 E = M.FindFirstChildWhichIsA
@@ -43096,10 +42053,8 @@ PROTO[97583] = function(G, x, z)
                           J = D.wait
                           q = 0.5
                           D = J(0.5)
-                        else
                         end
                         E = nil
-                      else
                       end
                     end
                     L = nil
@@ -43118,7 +42073,6 @@ PROTO[97583] = function(G, x, z)
                       W = u.Backpack
                       D = q == W
                       E = D
-                    else
                     end
                     if E then
                       J = "EquipTool"
@@ -43143,7 +42097,6 @@ PROTO[97583] = function(G, x, z)
                         q = E.FindFirstChild
                         q = q(E, "UseSubclass")
                         D = q
-                      else
                       end
                       if D then
                         W = "Action"
@@ -43158,7 +42111,6 @@ PROTO[97583] = function(G, x, z)
                         J = q.wait
                         W = 3
                         q = J(3)
-                      else
                       end
                       D = nil
                       E = nil
@@ -43604,8 +42556,7 @@ PROTO[11015756] = function(G, x, z)
   M = G[2]
   C = not M
   V = C
-  if C then
-  else
+  if not (C) then
     S = "Parent"
     Y = M.Parent
     C = not Y
@@ -43630,7 +42581,6 @@ PROTO[11015756] = function(G, x, z)
       Y = C.FindFirstChild
       Y = C:FindFirstChild("Net")
       V = Y
-    else
     end
     S = "_RegisterAttack"
     Y = H[B]
@@ -43648,11 +42598,9 @@ PROTO[11015756] = function(G, x, z)
         U = C.FindFirstChild
         U = C:FindFirstChild("RE/RegisterAttack")
         Y = U
-      else
       end
       J = S
       J[V] = Y
-    else
     end
     S = "_RegisterHit"
     Y = H[B]
@@ -43669,11 +42617,9 @@ PROTO[11015756] = function(G, x, z)
         U = C.FindFirstChild
         U = C:FindFirstChild("RE/RegisterHit")
         Y = U
-      else
       end
       J = S
       J[V] = Y
-    else
     end
     R = "BasePart"
     S = J
@@ -43683,42 +42629,36 @@ PROTO[11015756] = function(G, x, z)
     Y = U
     if U then
       Y = M
-    else
     end
     V = Y
     J = S
-    if Y then
-    else
+    if not (Y) then
       S = J
       R = "PrimaryPart"
       U = M.PrimaryPart
       Y = U
-      if U then
-      else
+      if not (U) then
         R = J
         h = "FindFirstChild"
         P = "RootPart"
         h = M.FindFirstChild
         h = h(M, "RootPart")
         U = h
-        if h then
-        else
+        if not (h) then
           P = J
           A = "FindFirstChild"
           A = M.FindFirstChild
           f = "Hitbox"
           A = M:FindFirstChild("Hitbox")
           h = A
-          if A then
-          else
+          if not (A) then
             O = "Handle"
             f = J
             m = "FindFirstChild"
             m = M.FindFirstChild
             m = m(M, "Handle")
             A = m
-            if m then
-            else
+            if not (m) then
               O = "BasePart"
               m = "FindFirstChildWhichIsA"
               m = M.FindFirstChildWhichIsA
@@ -43753,14 +42693,12 @@ PROTO[11015756] = function(G, x, z)
         U = H[x[2]]
         S = U.CurrentTarget
         V = S
-      else
       end
       if V then
         S = "CurrentTarget"
         V = H[x[2]]
         J = V.CurrentTarget
         V = J(M)
-      else
       end
       S = H[x[2]]
       V = S
@@ -43769,14 +42707,12 @@ PROTO[11015756] = function(G, x, z)
         U = H[x[2]]
         S = U.Attack
         V = S
-      else
       end
       if V then
         S = "Attack"
         V = H[x[2]]
         J = V.Attack
         V = J()
-      else
       end
       V = H[B]
       S = "_RegisterAttack"
@@ -43786,7 +42722,6 @@ PROTO[11015756] = function(G, x, z)
         S = g(15678769, { B })
         J = pcall
         V = J(S)
-      else
       end
       V = H[B]
       S = "_RegisterHit"
@@ -43796,7 +42731,6 @@ PROTO[11015756] = function(G, x, z)
         V = "pcall"
         J = pcall
         V = J(S)
-      else
       end
       V = {}
       B = X(B)
@@ -43835,7 +42769,6 @@ PROTO[5896388] = function(G, x, z)
     M = { B() }
     V = J.RefreshDesc
     V = J:RefreshDesc(K(M))
-  else
   end
   V = {}
   return K(V)
@@ -43880,8 +42813,7 @@ PROTO[14052571] = function(G, x, z)
   C = "HumanoidRootPart"
   M = B:FindFirstChild("HumanoidRootPart")
   V = M
-  if M then
-  else
+  if not (M) then
     M = H[x[1]]
     C = "PrimaryPart"
     B = M.PrimaryPart
@@ -43896,8 +42828,7 @@ PROTO[14052571] = function(G, x, z)
   V = J:FindFirstChildOfClass("Humanoid")
   M = V
   V = C
-  if C then
-  else
+  if not (C) then
     C = not M
     V = C
   end
@@ -43965,7 +42896,6 @@ PROTO[14052571] = function(G, x, z)
       J = H[Y]
       U = B
       J.Parent = U
-    else
     end
     S = y()
     J = {}
@@ -43998,12 +42928,10 @@ PROTO[14052571] = function(G, x, z)
           J = f.insert
           m = H[S]
           f = J(m, A)
-        else
         end
         P = nil
         A = nil
         continue
-      else
       end
       R = "tick"
       U = tick
@@ -44052,23 +42980,18 @@ PROTO[14052571] = function(G, x, z)
                   W = q()
                   D = W < U
                   L = D
-                else
                 end
                 J = E
                 N = L
-              else
               end
               m = N
               J = o
-            else
             end
             J = O
             A = m
-          else
           end
           P = A
           J = f
-        else
         end
         if P then
           P = "tick"
@@ -44085,7 +43008,6 @@ PROTO[14052571] = function(G, x, z)
             O = "HumanoidRootPart"
             m = m(A, "HumanoidRootPart")
             f = m
-          else
           end
           o = "BringCache"
           N = H[x[6]]
@@ -44097,7 +43019,6 @@ PROTO[14052571] = function(G, x, z)
             N = o.BringCache
             O = N[C]
             m = O
-          else
           end
           o = "tonumber"
           D = "BringMonsterRadius"
@@ -44111,7 +43032,6 @@ PROTO[14052571] = function(G, x, z)
           N = f
           if f then
             N = m
-          else
           end
           J = o
           if N then
@@ -44127,12 +43047,10 @@ PROTO[14052571] = function(G, x, z)
               q = "Position"
               D = m.Position
               L = D
-            else
             end
             N = L
             J = E
-            if L then
-            else
+            if not (L) then
               N = m
             end
             D = "Position"
@@ -44187,23 +43105,19 @@ PROTO[14052571] = function(G, x, z)
                       xD = "CanCollide"
                       e = p.CanCollide
                       Z = e
-                    else
                     end
                     J = Q
                     if Z then
                       Z = "CanCollide"
                       Q = false
                       p.CanCollide = false
-                    else
                     end
                     D = nil
                     p = nil
                     continue
-                  else
                   end
                   break
                 end
-              else
               end
               p = "Position"
               d = H[Y]
@@ -44218,7 +43132,6 @@ PROTO[14052571] = function(G, x, z)
                 D = H[Y]
                 q = "Position"
                 D.Position = W
-              else
               end
             else
               q = 1
@@ -44254,7 +43167,6 @@ PROTO[14052571] = function(G, x, z)
             m = nil
             continue
           end
-        else
         end
         B = nil
         P = H[x[2]]
@@ -44364,22 +43276,19 @@ PROTO[77269] = function(G, x, z)
       M = H[x[2]]
       B = not M
       V = B
-      if B then
-      else
+      if not (B) then
         M = J
         S = H[x[2]]
         U = "Parent"
         Y = S.Parent
         C = not Y
         B = C
-        if C then
-        else
+        if not (C) then
           Y = J
           U = H[x[3]]
           S = not U
           C = S
-          if S then
-          else
+          if not (S) then
             h = "Parent"
             R = H[x[3]]
             U = R.Parent
@@ -44417,11 +43326,9 @@ PROTO[77269] = function(G, x, z)
               U = H[x[6]]
               S = B ~= U
               C = S
-            else
             end
             V = C
             J = Y
-          else
           end
           if V then
             J = B
@@ -44430,11 +43337,9 @@ PROTO[77269] = function(G, x, z)
             C = "Text"
             Y = B
             V.Text = Y
-          else
           end
           M = nil
           B = nil
-        else
         end
         V = H[x[8]]
         if V then
@@ -44453,11 +43358,9 @@ PROTO[77269] = function(G, x, z)
               R = H[x[9]]
               U = M ~= R
               Y = U
-            else
             end
             J = S
             V = Y
-          else
           end
           J = C
           if V then
@@ -44471,7 +43374,6 @@ PROTO[77269] = function(G, x, z)
               U = "rbxassetid://0"
               S = M ~= "rbxassetid://0"
               C = S
-            else
             end
             J = Y
             if C then
@@ -44557,10 +43459,8 @@ PROTO[77269] = function(G, x, z)
                 R = "Center"
                 S = U.Center
                 C.TextXAlignment = S
-              else
               end
             end
-          else
           end
           M = nil
           B = nil
@@ -44609,9 +43509,7 @@ PROTO[77269] = function(G, x, z)
               S = "Center"
               C = Y.Center
               B.TextXAlignment = C
-            else
             end
-          else
           end
         end
         M = J
@@ -44620,7 +43518,6 @@ PROTO[77269] = function(G, x, z)
         if C then
           C = H[x[14]]
           B = C
-        else
         end
         J = M
         if B then
@@ -44639,7 +43536,6 @@ PROTO[77269] = function(G, x, z)
           B = M
           if M then
             B = C
-          else
           end
           J = P
           if B then
@@ -44674,7 +43570,6 @@ PROTO[77269] = function(G, x, z)
               B = H[x[16]]
               P = "Color"
               B.Color = A
-            else
             end
             B = H[x[17]]
             f = J
@@ -44688,7 +43583,6 @@ PROTO[77269] = function(G, x, z)
               B = H[x[14]]
               P = "Visible"
               B.Visible = false
-            else
             end
           end
           P = J
@@ -44699,11 +43593,9 @@ PROTO[77269] = function(G, x, z)
             if U then
               m = H[x[18]]
               A = m
-            else
             end
             B = A
             J = f
-          else
           end
           J = P
           if B then
@@ -44738,7 +43630,6 @@ PROTO[77269] = function(G, x, z)
               A = R
               B = H[x[20]]
               B.Color = A
-            else
             end
             B = H[x[21]]
             P = "Text"
@@ -44752,7 +43643,6 @@ PROTO[77269] = function(G, x, z)
             if M then
               A = H[x[18]]
               B = A
-            else
             end
             J = P
             if B then
@@ -44760,7 +43650,6 @@ PROTO[77269] = function(G, x, z)
               P = "Visible"
               B = H[x[18]]
               B.Visible = false
-            else
             end
           end
           S = nil
@@ -44770,11 +43659,9 @@ PROTO[77269] = function(G, x, z)
           R = nil
           Y = nil
           C = nil
-        else
         end
         continue
       end
-    else
     end
     V = {}
     return K(V)
@@ -44789,8 +43676,7 @@ PROTO[7214325] = function(G, x, z)
   B = G[1]
   Y = C(B)
   V = Y
-  if Y then
-  else
+  if not (Y) then
     Y = "GetPivot"
     Y = B.GetPivot
     S = "Position"
@@ -44802,8 +43688,7 @@ PROTO[7214325] = function(G, x, z)
   Y = H[x[1]]
   S = Y(M)
   V = S
-  if S then
-  else
+  if not (S) then
     U = "Position"
     S = "GetPivot"
     S = M.GetPivot
@@ -44842,16 +43727,14 @@ PROTO[2921813] = function(G, x, z)
     S = M.FindFirstChild
     S = M:FindFirstChild("HumanoidRootPart")
     C = S
-    if S then
-    else
+    if not (S) then
       R = "FindFirstChild"
       R = M.FindFirstChild
       U = J
       h = "Head"
       R = M:FindFirstChild("Head")
       S = R
-      if R then
-      else
+      if not (R) then
         h = "PrimaryPart"
         R = M.PrimaryPart
         S = R
@@ -44861,7 +43744,6 @@ PROTO[2921813] = function(G, x, z)
     end
     V = C
     J = Y
-  else
   end
   C = V
   V = C
@@ -44869,7 +43751,6 @@ PROTO[2921813] = function(G, x, z)
     S = "Position"
     Y = C.Position
     V = Y
-  else
   end
   U = J
   B = V
@@ -44893,11 +43774,9 @@ PROTO[2921813] = function(G, x, z)
       f = m.Magnitude
       A = P(f)
       R = A
-    else
     end
     J = h
     S = R
-  else
   end
   R = "string"
   J = U
@@ -44933,7 +43812,6 @@ PROTO[10841216] = function(G, x, z)
       C = H[x[2]]
       M = C[3]
       V = J(M)
-    else
     end
   else
     V = H[x[2]]
@@ -44944,7 +43822,6 @@ PROTO[10841216] = function(G, x, z)
       M = 4
       J = V[4]
       V = J()
-    else
     end
   end
   V = {}
@@ -45009,7 +43886,6 @@ PROTO[8581644] = function(G, x, z)
     J = "FireServer"
     J = M.FireServer
     J = M:FireServer(0.3)
-  else
   end
   V = "RegisterHit"
   C = true
@@ -45030,7 +43906,6 @@ PROTO[8581644] = function(G, x, z)
     J = C.FireServer
     V = H[x[2]]
     J = C:FireServer(V)
-  else
   end
   B = nil
   V = {}
@@ -45081,7 +43956,6 @@ PROTO[7254867] = function(G, x, z)
     V = "pcall"
     J = pcall
     V = J(M)
-  else
   end
   V = H[B]
   J = not V
@@ -45146,14 +44020,12 @@ PROTO[7254867] = function(G, x, z)
               if m then
                 m = A
                 C = m
-              else
               end
             end
           end
           f = nil
           A = nil
           continue
-        else
         end
         U = Y
         if Y then
@@ -45161,11 +44033,9 @@ PROTO[7254867] = function(G, x, z)
           h = J
           if S then
             R = C
-          else
           end
           J = h
           U = R
-        else
         end
         if U then
           U = "GunIndices"
@@ -45199,7 +44069,6 @@ PROTO[7254867] = function(G, x, z)
         M = nil
         break
       end
-    else
     end
     A = 5
     R = 2
@@ -45253,8 +44122,7 @@ PROTO[7254867] = function(G, x, z)
     O = "number"
     f = N ~= "number"
     A = f
-    if f then
-    else
+    if not (f) then
       O = J
       L = "type"
       o = type
@@ -45262,8 +44130,7 @@ PROTO[7254867] = function(G, x, z)
       o = "number"
       N = L ~= "number"
       f = N
-      if N then
-      else
+      if not (N) then
         D = "type"
         o = J
         E = type
@@ -45271,8 +44138,7 @@ PROTO[7254867] = function(G, x, z)
         E = "number"
         L = D ~= "number"
         N = L
-        if L then
-        else
+        if not (L) then
           E = J
           W = "type"
           q = type
@@ -45280,8 +44146,7 @@ PROTO[7254867] = function(G, x, z)
           q = "number"
           D = W ~= "number"
           L = D
-          if D then
-          else
+          if not (D) then
             d = "type"
             q = J
             u = type
@@ -45289,8 +44154,7 @@ PROTO[7254867] = function(G, x, z)
             u = "number"
             W = d ~= "number"
             D = W
-            if W then
-            else
+            if not (W) then
               d = "type"
               u = type
               d = u(h)
@@ -45414,7 +44278,6 @@ PROTO[14654434] = function(G, x, z)
       C = M.IsA
       C = M:IsA("BasePart")
       V = C
-    else
     end
     if V then
       V = { M }
@@ -45425,16 +44288,14 @@ PROTO[14654434] = function(G, x, z)
       C = B.FindFirstChild
       C = B:FindFirstChild("UpperTorso")
       V = C
-      if C then
-      else
+      if not (C) then
         U = "Torso"
         Y = J
         S = "FindFirstChild"
         S = B.FindFirstChild
         S = B:FindFirstChild("Torso")
         C = S
-        if S then
-        else
+        if not (S) then
           U = "LowerTorso"
           S = "FindFirstChild"
           S = B.FindFirstChild
@@ -45452,7 +44313,6 @@ PROTO[14654434] = function(G, x, z)
         Y = C.IsA
         Y = C:IsA("BasePart")
         V = Y
-      else
       end
       if V then
         V = { C }
@@ -45493,7 +44353,6 @@ PROTO[14654434] = function(G, x, z)
               A = P.IsA
               A = P:IsA("BasePart")
               V = A
-            else
             end
             if V then
               V = { P }
@@ -45509,8 +44368,7 @@ PROTO[14654434] = function(G, x, z)
             Y = B.FindFirstChildOfClass
             Y = B:FindFirstChildOfClass("MeshPart")
             V = Y
-            if Y then
-            else
+            if not (Y) then
               Y = "FindFirstChildWhichIsA"
               Y = B.FindFirstChildWhichIsA
               S = "BasePart"
@@ -45525,7 +44383,6 @@ PROTO[14654434] = function(G, x, z)
               R = "HumanoidRootPart"
               S = U ~= "HumanoidRootPart"
               V = S
-            else
             end
             if V then
               V = { Y }
@@ -45534,8 +44391,7 @@ PROTO[14654434] = function(G, x, z)
               U = "PrimaryPart"
               S = B.PrimaryPart
               V = S
-              if S then
-              else
+              if not (S) then
                 S = "FindFirstChild"
                 S = B.FindFirstChild
                 U = "HumanoidRootPart"
@@ -46350,12 +45206,10 @@ PROTO[9572620] = function(G, x, z)
     A = "Character"
     h = P.Character
     U = h
-  else
   end
   J = R
   Y = U
-  if U then
-  else
+  if not (U) then
     U = H[x[3]]
     Y = U
   end
@@ -46370,20 +45224,17 @@ PROTO[9572620] = function(G, x, z)
     f = Y.FindFirstChild
     f = f(Y, "HumanoidRootPart")
     P = f
-    if f then
-    else
+    if not (f) then
       m = "PrimaryPart"
       f = Y.PrimaryPart
       P = f
     end
     J = A
     R = P
-  else
   end
   J = h
   S = R
-  if R then
-  else
+  if not (R) then
     R = H[x[4]]
     S = R
   end
@@ -46397,8 +45248,7 @@ PROTO[9572620] = function(G, x, z)
     U = S.Position
     h = J
     R = M
-    if M then
-    else
+    if not (M) then
       f = "attackmobs"
       A = H[x[5]]
       P = A.attackmobs
@@ -46415,7 +45265,6 @@ PROTO[9572620] = function(G, x, z)
         A = P.GetChildren
         A = P:GetChildren()
         R = A
-      else
       end
       J = h
       if R then
@@ -46451,7 +45300,6 @@ PROTO[9572620] = function(G, x, z)
               E = O:GetAttribute("IsBoat")
               L = not E
               N = L
-            else
             end
             J = o
             if N then
@@ -46459,8 +45307,7 @@ PROTO[9572620] = function(G, x, z)
               E = "PrimaryPart"
               L = O.PrimaryPart
               N = L
-              if L then
-              else
+              if not (L) then
                 L = "FindFirstChild"
                 L = O.FindFirstChild
                 E = "HumanoidRootPart"
@@ -46485,11 +45332,9 @@ PROTO[9572620] = function(G, x, z)
                   W = q.IsReady
                   W = q:IsReady(O)
                   E = W
-                else
                 end
                 o = E
                 J = D
-              else
               end
               J = L
               if o then
@@ -46505,15 +45350,13 @@ PROTO[9572620] = function(G, x, z)
                 W = u.Characters
                 D = q ~= W
                 o = D
-                if D then
-                else
+                if not (D) then
                   q = J
                   D = L
                   if L then
                     W = H[x[10]]
                     u = W(L)
                     D = u
-                  else
                   end
                   J = q
                   o = D
@@ -46529,30 +45372,23 @@ PROTO[9572620] = function(G, x, z)
                   D = q.Hits
                   q = { O, N }
                   E = o(D, q)
-                else
                 end
                 L = nil
-              else
               end
               N = nil
-            else
             end
             h = nil
             O = nil
             continue
-          else
           end
           break
         end
-      else
       end
       R = nil
-    else
     end
     h = J
     R = M
-    if M then
-    else
+    if not (M) then
       m = H[x[5]]
       O = "attackplayers"
       f = m.attackplayers
@@ -46566,7 +45402,6 @@ PROTO[9572620] = function(G, x, z)
         O = m:GetAttribute("PvpDisabled")
         f = not O
         P = f
-      else
       end
       R = P
       J = A
@@ -46588,7 +45423,6 @@ PROTO[9572620] = function(G, x, z)
         A = P.GetChildren
         A = P:GetChildren()
         R = A
-      else
       end
       J = h
       if R then
@@ -46622,8 +45456,7 @@ PROTO[9572620] = function(G, x, z)
               L = O.FindFirstChild
               L = O:FindFirstChild("HumanoidRootPart")
               N = L
-              if L then
-              else
+              if not (L) then
                 E = "PrimaryPart"
                 L = O.PrimaryPart
                 N = L
@@ -46639,7 +45472,6 @@ PROTO[9572620] = function(G, x, z)
                 D = q.Magnitude
                 E = D <= B
                 o = E
-              else
               end
               J = L
               if o then
@@ -46655,15 +45487,13 @@ PROTO[9572620] = function(G, x, z)
                   W = u.AutoKillPlayerinTrial
                   q = J
                   D = W
-                  if W then
-                  else
+                  if not (W) then
                     W = H[x[10]]
                     u = W(L)
                     D = u
                   end
                   J = q
                   o = D
-                else
                 end
                 J = E
                 if o then
@@ -46676,25 +45506,19 @@ PROTO[9572620] = function(G, x, z)
                   D = q.Hits
                   q = { O, N }
                   E = o(D, q)
-                else
                 end
                 L = nil
-              else
               end
               N = nil
-            else
             end
             h = nil
             O = nil
             continue
-          else
           end
           break
         end
-      else
       end
       R = nil
-    else
     end
     if C then
       R = H[x[11]]
@@ -46731,16 +45555,14 @@ PROTO[9572620] = function(G, x, z)
             L = O.FindFirstChildOfClass
             L = O:FindFirstChildOfClass("MeshPart")
             N = L
-            if L then
-            else
+            if not (L) then
               E = J
               q = "BasePart"
               D = "FindFirstChildWhichIsA"
               D = O.FindFirstChildWhichIsA
               D = O:FindFirstChildWhichIsA("BasePart")
               L = D
-              if D then
-              else
+              if not (D) then
                 q = "PrimaryPart"
                 D = O.PrimaryPart
                 L = D
@@ -46766,11 +45588,9 @@ PROTO[9572620] = function(G, x, z)
                 W = q.IsReady
                 W = q:IsReady(O)
                 E = W
-              else
               end
               J = D
               o = E
-            else
             end
             J = L
             if o then
@@ -46783,18 +45603,15 @@ PROTO[9572620] = function(G, x, z)
               E = D.Hits
               D = { O, N }
               L = o(E, D)
-            else
             end
             N = nil
             O = nil
             R = nil
             continue
-          else
           end
           h = nil
           break
         end
-      else
       end
       R = H[x[6]]
       if R then
@@ -46835,16 +45652,14 @@ PROTO[9572620] = function(G, x, z)
               L = O.FindFirstChildOfClass
               L = O:FindFirstChildOfClass("MeshPart")
               N = L
-              if L then
-              else
+              if not (L) then
                 E = J
                 q = "BasePart"
                 D = "FindFirstChildWhichIsA"
                 D = O.FindFirstChildWhichIsA
                 D = O:FindFirstChildWhichIsA("BasePart")
                 L = D
-                if D then
-                else
+                if not (D) then
                   q = "PrimaryPart"
                   D = O.PrimaryPart
                   L = D
@@ -46870,11 +45685,9 @@ PROTO[9572620] = function(G, x, z)
                   W = q.IsReady
                   W = q:IsReady(O)
                   E = W
-                else
                 end
                 o = E
                 J = D
-              else
               end
               J = L
               if o then
@@ -46887,22 +45700,17 @@ PROTO[9572620] = function(G, x, z)
                 E = D.Hits
                 D = { O, N }
                 L = o(E, D)
-              else
               end
               N = nil
-            else
             end
             R = nil
             O = nil
             continue
-          else
           end
           h = nil
           break
         end
-      else
       end
-    else
     end
     S = nil
     U = nil
@@ -47638,12 +46446,10 @@ PROTO[16407022] = function(G, x, z)
       A = "ShootType"
       h = P.ShootType
       U = h
-    else
     end
     J = R
     V = U
-    if U then
-    else
+    if not (U) then
       R = J
       f = "ShootStyles"
       A = H[x[1]]
@@ -47676,21 +46482,18 @@ PROTO[16407022] = function(G, x, z)
       R = "pcall"
       V = pcall
       R = V(h)
-    else
     end
     P = "Custom"
     R = J
     h = U == "Custom"
     V = h
-    if h then
-    else
+    if not (h) then
       m = "Skull Guitar"
       f = H[Y]
       P = J
       A = f == "Skull Guitar"
       h = A
-      if A then
-      else
+      if not (A) then
         m = "Soul Guitar"
         f = H[Y]
         A = f == "Soul Guitar"
@@ -47717,7 +46520,6 @@ PROTO[16407022] = function(G, x, z)
         P = h.FindFirstChild
         P = h:FindFirstChild("ShootSoulGuitar")
         V = P
-      else
       end
       J = R
       R = y()
@@ -47732,7 +46534,6 @@ PROTO[16407022] = function(G, x, z)
         A = P.IsA
         A = P:IsA("BindableFunction")
         V = A
-      else
       end
       J = h
       if V then
@@ -47748,7 +46549,6 @@ PROTO[16407022] = function(G, x, z)
           f = H[x[1]]
           A = f.ShootGun
           V = A
-        else
         end
         J = P
         if V then
@@ -47759,7 +46559,6 @@ PROTO[16407022] = function(G, x, z)
           P = "FireServer"
           P = V.FireServer
           P = V:FireServer(A)
-        else
         end
         h = nil
       else
@@ -47787,7 +46586,6 @@ PROTO[16407022] = function(G, x, z)
             P = H[M]
             h = V.FireServer
             h = h(V, P)
-          else
           end
         end
       end
@@ -47798,15 +46596,13 @@ PROTO[16407022] = function(G, x, z)
       P = "Projectile"
       h = U == "Projectile"
       V = h
-      if h then
-      else
+      if not (h) then
         P = J
         f = H[Y]
         m = "Cannon"
         A = f == "Cannon"
         h = A
-        if A then
-        else
+        if not (A) then
           f = H[Y]
           m = "Bazooka"
           A = f == "Bazooka"
@@ -47828,7 +46624,6 @@ PROTO[16407022] = function(G, x, z)
           R = "FireServer"
           R = V.FireServer
           R = V:FireServer(h)
-        else
         end
         V = {}
         return K(V)
@@ -47837,8 +46632,7 @@ PROTO[16407022] = function(G, x, z)
         P = "HitscanBurst"
         h = U == "HitscanBurst"
         V = h
-        if h then
-        else
+        if not (h) then
           P = H[Y]
           A = "Dual Flintlock"
           h = P == "Dual Flintlock"
@@ -47860,12 +46654,10 @@ PROTO[16407022] = function(G, x, z)
             if C then
               O = { C }
               f = O
-            else
             end
             P = f
             J = m
-            if f then
-            else
+            if not (f) then
               f = {}
               P = f
             end
@@ -47888,7 +46680,6 @@ PROTO[16407022] = function(G, x, z)
             O = { m(K(o)) }
             f = { A(K(O)) }
             R = V:FireServer(h, P, K(f))
-          else
           end
           V = {}
           return K(V)
@@ -47907,24 +46698,20 @@ PROTO[16407022] = function(G, x, z)
             h = A
             if A then
               h = C
-            else
             end
             J = P
             V = h
-            if h then
-            else
+            if not (h) then
               P = J
               A = C
               f = J
               if C then
                 m = { C }
                 A = m
-              else
               end
               J = f
               h = A
-              if A then
-              else
+              if not (A) then
                 A = {}
                 h = A
               end
@@ -47941,7 +46728,6 @@ PROTO[16407022] = function(G, x, z)
             h = V.FireServer
             h = h(V, P, R)
             R = nil
-          else
           end
           B = nil
           M = X(M)
@@ -49492,8 +48278,7 @@ PROTO[12809092] = function(G, x, z)
   M = G[2]
   C = not M
   V = C
-  if C then
-  else
+  if not (C) then
     Y = "FindFirstChild"
     S = "LeftClickRemote"
     Y = M.FindFirstChild
@@ -49514,7 +48299,6 @@ PROTO[12809092] = function(G, x, z)
       Y = C.FindFirstChild
       Y = C:FindFirstChild("HumanoidRootPart")
       V = Y
-    else
     end
     C = V
     J = not C
@@ -49564,8 +48348,7 @@ PROTO[12809092] = function(G, x, z)
               O = "PrimaryPart"
               m = f.PrimaryPart
               V = m
-              if m then
-              else
+              if not (m) then
                 m = "FindFirstChild"
                 m = f.FindFirstChild
                 O = "HumanoidRootPart"
@@ -49590,11 +48373,9 @@ PROTO[12809092] = function(G, x, z)
                   L = o.IsReady
                   L = o:IsReady(f)
                   O = L
-                else
                 end
                 J = N
                 V = O
-              else
               end
               if V then
                 V = "LeftClickRemote"
@@ -49607,20 +48388,16 @@ PROTO[12809092] = function(G, x, z)
                 V = J.FireServer
                 O = N.Unit
                 V = J:FireServer(O, B)
-              else
               end
               m = nil
-            else
             end
             f = nil
             A = nil
             continue
-          else
           end
           S = nil
           break
         end
-      else
       end
       R = "attackplayers"
       U = H[x[4]]
@@ -49642,11 +48419,9 @@ PROTO[12809092] = function(G, x, z)
           h = R.FindFirstChild
           h = h(R, "Characters")
           S = h
-        else
         end
         V = S
         J = U
-      else
       end
       if V then
         V = H[x[6]]
@@ -49663,7 +48438,6 @@ PROTO[12809092] = function(G, x, z)
           R = H[x[5]]
           U = R.Character
           V = U
-        else
         end
         R = #S
         U = V
@@ -49696,8 +48470,7 @@ PROTO[12809092] = function(G, x, z)
               O = m.FindFirstChild
               O = m:FindFirstChild("HumanoidRootPart")
               V = O
-              if O then
-              else
+              if not (O) then
                 N = "PrimaryPart"
                 O = m.PrimaryPart
                 V = O
@@ -49713,7 +48486,6 @@ PROTO[12809092] = function(G, x, z)
                 L = 65
                 N = o <= 65
                 V = N
-              else
               end
               if V then
                 V = "GetPlayerFromCharacter"
@@ -49728,15 +48500,13 @@ PROTO[12809092] = function(G, x, z)
                   q = "AutoKillPlayerinTrial"
                   E = D.AutoKillPlayerinTrial
                   o = E
-                  if E then
-                  else
+                  if not (E) then
                     E = H[x[8]]
                     D = E(N)
                     o = D
                   end
                   V = o
                   J = L
-                else
                 end
                 if V then
                   D = "Position"
@@ -49749,24 +48519,19 @@ PROTO[12809092] = function(G, x, z)
                   E = "Unit"
                   o = L.Unit
                   V = J:FireServer(o, B)
-                else
                 end
                 N = nil
-              else
               end
               O = nil
-            else
             end
             m = nil
             f = nil
             continue
-          else
           end
           U = nil
           S = nil
           break
         end
-      else
       end
       J = H[x[9]]
       if J then
@@ -49803,8 +48568,7 @@ PROTO[12809092] = function(G, x, z)
             m = f.FindFirstChildOfClass
             m = m(f, "MeshPart")
             V = m
-            if m then
-            else
+            if not (m) then
               O = "PrimaryPart"
               m = f.PrimaryPart
               V = m
@@ -49827,11 +48591,9 @@ PROTO[12809092] = function(G, x, z)
                 L = o.IsReady
                 L = o:IsReady(f)
                 O = L
-              else
               end
               V = O
               J = N
-            else
             end
             if V then
               V = "LeftClickRemote"
@@ -49849,18 +48611,15 @@ PROTO[12809092] = function(G, x, z)
               V = J.FireServer
               O = 1
               V = J:FireServer(N, 1, true)
-            else
             end
             f = nil
             A = nil
             m = nil
             continue
-          else
           end
           S = nil
           break
         end
-      else
       end
       B = nil
       V = {}
@@ -51152,8 +49911,7 @@ PROTO[9739225] = function(G, x, z)
   M = 1
   B = C == 1
   V = B
-  if B then
-  else
+  if not (B) then
     M = H[x[2]]
     C = H[x[3]]
     B = M == C
@@ -51184,11 +49942,9 @@ PROTO[9739225] = function(G, x, z)
       C = H[x[6]]
       M = C == B
       V = M
-    else
     end
     B = nil
     H[x[5]] = V
-  else
   end
   J = H[x[7]]
   if J then
@@ -51197,7 +49953,6 @@ PROTO[9739225] = function(G, x, z)
     J = error
     M = H[x[8]]
     B = J(M, 0)
-  else
   end
   M = 1
   C = H[x[9]]
@@ -51229,7 +49984,6 @@ PROTO[9739225] = function(G, x, z)
       B[M] = R
       M = nil
       continue
-    else
     end
     J = H[x[10]]
     M = H[x[11]]
@@ -51291,7 +50045,6 @@ PROTO[997187] = function(G, x, z)
         B = "Melee"
         J = H[x[2]]
         V = J("Melee")
-      else
       end
       V = H[x[1]]
       B = "Defense"
@@ -51300,7 +50053,6 @@ PROTO[997187] = function(G, x, z)
         B = "Defense"
         J = H[x[2]]
         V = J("Defense")
-      else
       end
       B = "Sword"
       V = H[x[1]]
@@ -51309,7 +50061,6 @@ PROTO[997187] = function(G, x, z)
         B = "Sword"
         J = H[x[2]]
         V = J("Sword")
-      else
       end
       B = "Gun"
       V = H[x[1]]
@@ -51318,7 +50069,6 @@ PROTO[997187] = function(G, x, z)
         B = "Gun"
         J = H[x[2]]
         V = J("Gun")
-      else
       end
       B = "DemonFruit"
       V = H[x[1]]
@@ -51327,10 +50077,8 @@ PROTO[997187] = function(G, x, z)
         J = H[x[2]]
         B = "Demon Fruit"
         V = J("Demon Fruit")
-      else
       end
       continue
-    else
     end
     V = {}
     return K(V)
@@ -51374,7 +50122,6 @@ PROTO[10429164] = function(G, x, z)
     M = true
     B = C == true
     V = B
-  else
   end
   H[x[2]] = V
   V = {}
@@ -51397,7 +50144,6 @@ PROTO[13602019] = function(G, x, z)
   if B then
     B = H[x[2]]
     V = B
-  else
   end
   if V then
     B = "ChangeQuest"
@@ -51405,7 +50151,6 @@ PROTO[13602019] = function(G, x, z)
     J = V.ChangeQuest
     B = H[x[2]]
     V = J(B)
-  else
   end
   V = {}
   return K(V)
@@ -51434,7 +50179,6 @@ PROTO[15728245] = function(G, x, z)
       J = pcall
       M = I.PlayerESP
       V = J(M)
-    else
     end
     M = "ESPIsland"
     V = H[x[3]]
@@ -51445,7 +50189,6 @@ PROTO[15728245] = function(G, x, z)
       J = pcall
       M = I.IslandESP
       V = J(M)
-    else
     end
     M = "DevilFruitESP"
     V = H[x[3]]
@@ -51456,7 +50199,6 @@ PROTO[15728245] = function(G, x, z)
       J = pcall
       M = I.FruitESP
       V = J(M)
-    else
     end
     V = H[x[3]]
     M = "ESPChest"
@@ -51467,7 +50209,6 @@ PROTO[15728245] = function(G, x, z)
       J = pcall
       M = I.ChestESP
       V = J(M)
-    else
     end
     M = "ESP_Berries"
     V = H[x[3]]
@@ -51478,7 +50219,6 @@ PROTO[15728245] = function(G, x, z)
       J = pcall
       M = I.BerryESP
       V = J(M)
-    else
     end
     V = H[x[3]]
     M = "ESP_RealFruits"
@@ -51489,7 +50229,6 @@ PROTO[15728245] = function(G, x, z)
       J = pcall
       M = I.RealFruitESP
       V = J(M)
-    else
     end
     V = H[x[3]]
     M = "ESPMyBoat"
@@ -51500,7 +50239,6 @@ PROTO[15728245] = function(G, x, z)
       J = pcall
       M = I.MyBoatESP
       V = J(M)
-    else
     end
     V = H[x[3]]
     M = "ESPHalloween"
@@ -51511,7 +50249,6 @@ PROTO[15728245] = function(G, x, z)
       J = pcall
       M = I.HalloweenESP
       V = J(M)
-    else
     end
   else
     V = H[x[3]]
@@ -51523,7 +50260,6 @@ PROTO[15728245] = function(G, x, z)
       J = pcall
       M = I.PlayerESP
       V = J(M)
-    else
     end
   end
   B = nil
@@ -51592,15 +50328,13 @@ PROTO[2157582] = function(G, x, z)
   C = not M
   V = C
   B = G[1]
-  if C then
-  else
+  if not (C) then
     Y = J
     R = "Parent"
     U = M.Parent
     S = not U
     C = S
-    if S then
-    else
+    if not (S) then
       R = H[x[1]]
       U = "IsDescendantOf"
       U = M.IsDescendantOf
@@ -51630,16 +50364,14 @@ PROTO[2157582] = function(G, x, z)
       S = H[x[2]]
       C = Y == S
       V = C
-      if C then
-      else
+      if not (C) then
         Y = false
         U = "IsBoat"
         S = "GetAttribute"
         S = M.GetAttribute
         S = M:GetAttribute("IsBoat")
         C = S
-        if S then
-        else
+        if not (S) then
           h = "Name"
           R = M.Name
           U = false
@@ -51648,8 +50380,7 @@ PROTO[2157582] = function(G, x, z)
           h = R.find
           h = h(R, "Brigade")
           S = h
-          if h then
-          else
+          if not (h) then
             h = J
             f = "Boat"
             A = "Name"
@@ -51658,8 +50389,7 @@ PROTO[2157582] = function(G, x, z)
             A = P.find
             A = P:find("Boat")
             R = A
-            if A then
-            else
+            if not (A) then
               f = "Ship"
               A = "Name"
               P = M.Name
@@ -51698,12 +50428,10 @@ PROTO[2157582] = function(G, x, z)
             A = 0
             h = P <= 0
             U = h
-          else
           end
           Y = U
           J = R
-          if U then
-          else
+          if not (U) then
             R = J
             m = "Value"
             A = "type"
@@ -51719,14 +50447,12 @@ PROTO[2157582] = function(G, x, z)
               A = 0
               h = P <= 0
               U = h
-            else
             end
             J = R
             Y = U
           end
           J = S
           V = Y
-        else
         end
         if V then
           J = false
@@ -51738,8 +50464,7 @@ PROTO[2157582] = function(G, x, z)
           Y = M.FindFirstChildOfClass
           Y = M:FindFirstChildOfClass("Humanoid")
           V = Y
-          if Y then
-          else
+          if not (Y) then
             Y = "FindFirstChild"
             S = "Humanoid"
             Y = M.FindFirstChild
@@ -51762,12 +50487,10 @@ PROTO[2157582] = function(G, x, z)
               f = 0
               P = A <= 0
               R = P
-            else
             end
             S = R
             J = h
-            if R then
-            else
+            if not (R) then
               h = J
               P = "IsA"
               P = Y.IsA
@@ -51780,14 +50503,12 @@ PROTO[2157582] = function(G, x, z)
                 f = 0
                 P = A <= 0
                 R = P
-              else
               end
               J = h
               S = R
             end
             J = U
             V = S
-          else
           end
           if V then
             J = false
@@ -51801,8 +50522,7 @@ PROTO[2157582] = function(G, x, z)
             R = true
             S = U == true
             V = S
-            if S then
-            else
+            if not (S) then
               R = "Sunk"
               U = "GetAttribute"
               U = M.GetAttribute
@@ -51821,14 +50541,12 @@ PROTO[2157582] = function(G, x, z)
               U = "Engine"
               S = M:FindFirstChild("Engine")
               V = S
-              if S then
-              else
+              if not (S) then
                 h = "PrimaryPart"
                 R = M.PrimaryPart
                 S = R
                 U = false
-                if R then
-                else
+                if not (R) then
                   R = "FindFirstChildWhichIsA"
                   R = M.FindFirstChildWhichIsA
                   h = "BasePart"
@@ -51841,8 +50559,7 @@ PROTO[2157582] = function(G, x, z)
               S = V
               U = not S
               V = U
-              if U then
-              else
+              if not (U) then
                 P = "Position"
                 h = S.Position
                 P = "Y"
@@ -51881,7 +50598,6 @@ PROTO[2157582] = function(G, x, z)
             U = 0
             Y = S > 0
             V = Y
-          else
           end
           V = { V }
           return K(V)
@@ -51896,8 +50612,7 @@ PROTO[2157582] = function(G, x, z)
           C = J
           Y = M:FindFirstChild("HumanoidRootPart")
           V = Y
-          if Y then
-          else
+          if not (Y) then
             S = "PrimaryPart"
             Y = M.PrimaryPart
             V = Y
@@ -51913,11 +50628,9 @@ PROTO[2157582] = function(G, x, z)
             S = R
             if R then
               S = Y
-            else
             end
             V = S
             J = U
-          else
           end
           if V then
             J = true
@@ -52055,7 +50768,6 @@ PROTO[10103754] = function(G, x, z)
       M = g(3419372, { x[1], B, x[2], x[3] })
       V = J(M)
       continue
-    else
     end
     V = {}
     B = X(B)
@@ -52466,7 +51178,6 @@ PROTO[11091008] = function(G, x, z)
     V = "RefreshDesc"
     V = J.RefreshDesc
     V = J:RefreshDesc(K(M))
-  else
   end
   V = {}
   return K(V)
@@ -52487,7 +51198,6 @@ PROTO[3617123] = function(G, x, z)
     V = J.RefreshDesc
     M = { B() }
     V = J:RefreshDesc(K(M))
-  else
   end
   V = {}
   return K(V)
@@ -52527,8 +51237,7 @@ PROTO[1188692] = function(G, x, z)
   local __S = {}
   B = H[x[1]]
   V = B
-  if B then
-  else
+  if not (B) then
     M = H[x[2]]
     C = "_CancelHop"
     B = M._CancelHop
@@ -52553,7 +51262,6 @@ PROTO[1188692] = function(G, x, z)
       Y = "table"
       C = S == "table"
       V = C
-    else
     end
     if V then
       V = "pairs"
@@ -52608,23 +51316,18 @@ PROTO[1188692] = function(G, x, z)
                     q = W.JobId
                     E = D ~= q
                     o = E
-                  else
                   end
                   O = o
                   J = L
-                else
                 end
                 f = O
                 J = N
-              else
               end
               J = m
               P = f
-            else
             end
             J = A
             h = P
-          else
           end
           if h then
             J = true
@@ -52637,7 +51340,6 @@ PROTO[1188692] = function(G, x, z)
               m = "SendNotify"
               A = f.SendNotify
               h = A
-            else
             end
             J = P
             if h then
@@ -52650,22 +51352,18 @@ PROTO[1188692] = function(G, x, z)
               P = h.SendNotify
               A = "Hopping"
               P = h:SendNotify("Hopping", "Server found! Teleporting...", 5, nil, "ServerHop")
-            else
             end
             P = "pcall"
             A = t(11731656, { x[2], x[3], U })
             h = pcall
             P = h(A)
-          else
           end
           R = nil
           U = X(U)
           continue
-        else
         end
         break
       end
-    else
     end
     B = nil
     V = {}
@@ -52709,7 +51407,6 @@ PROTO[7486414] = function(G, x, z)
   Y = C
   if C then
     Y = M
-  else
   end
   J = S
   S = "Error"
@@ -52753,8 +51450,7 @@ PROTO[12603192] = function(G, x, z)
   Y = 1
   M = C == 1
   V = M
-  if M then
-  else
+  if not (M) then
     U = "os"
     S = os
     U = "date"
@@ -52827,11 +51523,9 @@ PROTO[12603192] = function(G, x, z)
           E = m.FindFirstChild
           E = m:FindFirstChild("Handle")
           o = E
-        else
         end
         J = L
         O = o
-      else
       end
       J = N
       if O then
@@ -52848,20 +51542,17 @@ PROTO[12603192] = function(G, x, z)
         W = "Spawned Fruit"
         E = q and "Spawned Fruit"
         o = E
-        if E then
-        else
+        if not (E) then
           D = "Name"
           E = m.Name
           o = E
         end
         N = O(R, o)
         J = L
-      else
       end
       f = nil
       m = nil
       continue
-    else
     end
     P = #R
     A = 0
@@ -52917,7 +51608,6 @@ PROTO[14820788] = function(G, x, z)
     V = "Destroy"
     V = J.Destroy
     V = J:Destroy()
-  else
   end
   V = {}
   return K(V)
@@ -52969,7 +51659,6 @@ PROTO[5618518] = function(G, x, z)
     Y = true
     M = C == true
     V = M
-  else
   end
   H[x[2]] = V
   B = nil
@@ -52992,11 +51681,9 @@ PROTO[955107] = function(G, x, z)
       Y = H[x[2]]
       S = Y(B)
       M = S
-    else
     end
     J = C
     V = M
-  else
   end
   if V then
     J = H[x[1]]
@@ -53008,7 +51695,6 @@ PROTO[955107] = function(G, x, z)
     J = V.insert
     M = H[x[3]]
     V = J(M, B)
-  else
   end
   B = nil
   V = {}
@@ -53090,8 +51776,7 @@ PROTO[13809506] = function(G, x, z)
       P = "BoatProtectBP"
       R = h == "BoatProtectBP"
       U = R
-      if R then
-      else
+      if not (R) then
         P = "Name"
         h = S.Name
         P = "BoatProtectBV"
@@ -53102,12 +51787,10 @@ PROTO[13809506] = function(G, x, z)
         J = "Destroy"
         J = S.Destroy
         J = S:Destroy()
-      else
       end
       S = nil
       Y = nil
       continue
-    else
     end
     V = {}
     return K(V)
@@ -53142,11 +51825,9 @@ PROTO[11434991] = function(G, x, z)
       U = 0
       S = M ~= 0
       C = S
-    else
     end
     V = C
     J = Y
-  else
   end
   if V then
     C = "GunValidator"
@@ -53155,7 +51836,6 @@ PROTO[11434991] = function(G, x, z)
     V = "FireServer"
     V = J.FireServer
     V = J:FireServer(M, B)
-  else
   end
   V = {}
   B = nil
@@ -53218,7 +51898,6 @@ PROTO[2578790] = function(G, x, z)
     M = H[x[2]]
     B = J.Refresh
     B = J:Refresh(M)
-  else
   end
   V = {}
   return K(V)
@@ -53369,7 +52048,6 @@ PROTO[10699857] = function(G, x, z)
   V = C
   if C then
     V = M
-  else
   end
   if V then
     V = "next"
@@ -53395,12 +52073,10 @@ PROTO[10699857] = function(G, x, z)
           o = "Trinket"
           O = N == "Trinket"
           f = O
-        else
         end
         P = f
         J = m
-        if f then
-        else
+        if not (f) then
           o = "Key"
           m = J
           N = h.Key
@@ -53413,7 +52089,6 @@ PROTO[10699857] = function(G, x, z)
             o = "Trinket"
             O = N == "Trinket"
             f = O
-          else
           end
           P = f
           J = m
@@ -53431,18 +52106,14 @@ PROTO[10699857] = function(G, x, z)
             O = "NetworkedUID"
             m = h.NetworkedUID
             A = P(f, m)
-          else
           end
-        else
         end
         R = nil
         h = nil
         continue
-      else
       end
       break
     end
-  else
   end
   U = H[B]
   S = #U
@@ -53453,7 +52124,6 @@ PROTO[10699857] = function(G, x, z)
     U = r(6473806, { x[2], B })
     Y = pcall
     S = Y(U)
-  else
   end
   U = "task"
   S = task
@@ -53480,12 +52150,10 @@ PROTO[16679975] = function(G, x, z)
     C = I.GetPlayerTrinketUIDs
     Y = C()
     B = Y
-  else
   end
   J = M
   V = B
-  if B then
-  else
+  if not (B) then
     B = {}
     V = B
   end
@@ -53533,7 +52201,6 @@ PROTO[16679975] = function(G, x, z)
         V = J(h, P)
         R = nil
         continue
-      else
       end
       C = H[M]
       V = #C
@@ -53544,12 +52211,10 @@ PROTO[16679975] = function(G, x, z)
         C = T(5451290, { x[1], M })
         J = pcall
         V = J(C)
-      else
       end
       M = X(M)
       break
     end
-  else
   end
   M = "task"
   V = task
@@ -54526,18 +53191,14 @@ PROTO[3967776] = function(G, x, z)
             h = "CFrame"
             R = S.CFrame
             U = J:topos(R)
-          else
           end
           Y = nil
           S = nil
           continue
-        else
         end
         break
       end
-    else
     end
-  else
   end
   V = {}
   return K(V)
@@ -54570,11 +53231,9 @@ PROTO[16767839] = function(G, x, z)
       U = 10
       Y = S > 10
       M = Y
-    else
     end
     J = C
     V = M
-  else
   end
   if V then
     J = H[x[2]]
@@ -54603,8 +53262,7 @@ PROTO[16767839] = function(G, x, z)
     C = Y.CurrentQuest
     M = not C
     V = M
-    if M then
-    else
+    if not (M) then
       C = "TaskDone"
       M = H[x[3]]
       C = M.TaskDone
@@ -54633,7 +53291,6 @@ PROTO[16767839] = function(G, x, z)
         O = "Progress"
         A = { ["HasQuest"] = S, ["Mobs"] = M, ["Progress"] = C, ["QuestType"] = Y }
         h = A
-      else
       end
       J = P
       S = nil
@@ -54643,7 +53300,6 @@ PROTO[16767839] = function(G, x, z)
       U = h or nil
       M = nil
       J[V] = U
-    else
     end
     Y = "CurrentQuest"
     C = H[x[3]]
@@ -54684,8 +53340,7 @@ PROTO[16767839] = function(G, x, z)
         R = "Hydra Enforcer"
         S = U == "Hydra Enforcer"
         C = S
-        if S then
-        else
+        if not (S) then
           h = H[x[3]]
           P = "CurrentQuest"
           R = h.CurrentQuest
@@ -54697,7 +53352,6 @@ PROTO[16767839] = function(G, x, z)
         end
         J = Y
         V = C
-      else
       end
       J = M
       if V then
@@ -54794,7 +53448,6 @@ PROTO[16767839] = function(G, x, z)
             C = tick
             Y = C()
             H[x[6]] = Y
-          else
           end
           P = "Character"
           S = H[x[7]]
@@ -54812,7 +53465,6 @@ PROTO[16767839] = function(G, x, z)
             P = "HumanoidRootPart"
             h = h(R, "HumanoidRootPart")
             S = h
-          else
           end
           J = U
           U = not S
@@ -54888,12 +53540,10 @@ PROTO[16767839] = function(G, x, z)
                   o = "Gun"
                   O = N == "Gun"
                   f = O
-                else
                 end
                 A = not f
                 J = m
                 h = A
-              else
               end
               J = P
               if h then
@@ -54915,7 +53565,6 @@ PROTO[16767839] = function(G, x, z)
                   f = A.FindFirstChild
                   f = f(A, "Humanoid")
                   h = f
-                else
                 end
                 J = P
                 if h then
@@ -54942,7 +53591,6 @@ PROTO[16767839] = function(G, x, z)
                 h = P.wait
                 A = 0.05
                 P = h(0.05)
-              else
               end
               h = H[x[4]]
               A = "Gun"
@@ -54964,7 +53612,6 @@ PROTO[16767839] = function(G, x, z)
                 P = nil
                 A = "Aimbot"
                 I.Aimbot = nil
-              else
               end
               R = nil
               C = nil
@@ -55032,8 +53679,7 @@ PROTO[3958780] = function(G, x, z)
           f = "PrimaryPart"
           A = h.PrimaryPart
           V = A
-          if A then
-          else
+          if not (A) then
             A = "FindFirstChildOfClass"
             f = "MeshPart"
             A = h.FindFirstChildOfClass
@@ -55041,7 +53687,6 @@ PROTO[3958780] = function(G, x, z)
             V = A
           end
           P = V
-        else
         end
         if P then
           A = H[x[2]]
@@ -55161,7 +53806,6 @@ PROTO[8376222] = function(G, x, z)
     C = "RaceTransformed"
     M = B:FindFirstChild("RaceTransformed")
     V = M
-  else
   end
   if V then
     S = H[x[1]]
@@ -55184,7 +53828,6 @@ PROTO[8376222] = function(G, x, z)
       M = C.Value
       B = not M
       V = B
-    else
     end
     if V then
       M = H[x[1]]
@@ -55200,9 +53843,7 @@ PROTO[8376222] = function(G, x, z)
       B = { [1] = true }
       V = J.InvokeServer
       V = J:InvokeServer(B)
-    else
     end
-  else
   end
   C = "Race"
   M = H[x[2]]
@@ -55338,7 +53979,6 @@ PROTO[12878935] = function(G, x, z)
           P = U.IsA
           P = U:IsA("MeshPart")
           R = P
-        else
         end
         J = h
         if R then
@@ -55348,16 +53988,13 @@ PROTO[12878935] = function(G, x, z)
           P = U.CFrame
           h = R.topos
           h = h(R, P)
-        else
         end
         U = nil
         S = nil
         continue
-      else
       end
       break
     end
-  else
   end
   V = {}
   B = nil
@@ -56939,7 +55576,6 @@ PROTO[3007165] = function(G, x, z)
       C = M:CheckToolName("Microchip")
       B = not C
       V = B
-    else
     end
     if V then
       J = H[x[4]]
@@ -56964,7 +55600,6 @@ PROTO[3007165] = function(G, x, z)
         M = B.CheckToolName
         M = B:CheckToolName("Microchip")
         V = M
-      else
       end
       if V then
         B = "Vector3"
@@ -57008,7 +55643,6 @@ PROTO[3007165] = function(G, x, z)
           Y = "ClickDetector"
           M = C.ClickDetector
           V = J(M)
-        else
         end
         B = nil
       else
@@ -57028,7 +55662,6 @@ PROTO[3007165] = function(G, x, z)
           V = "SendNotify"
           V = J.SendNotify
           V = J:SendNotify("Auto Law Raid", "Not Enough Frags", 8)
-        else
         end
       end
     end
@@ -57049,7 +55682,6 @@ PROTO[1857283] = function(G, x, z)
     C = Y.SelectMelee
     B = M[C]
     V = B
-  else
   end
   B = V
   J = not B
@@ -57062,16 +55694,14 @@ PROTO[1857283] = function(G, x, z)
     Y = H[x[3]]
     M = Y and 1
     V = M
-    if M then
-    else
+    if not (M) then
       R = 2
       U = H[x[4]]
       Y = U and 2
       C = J
       S = J
       M = Y
-      if Y then
-      else
+      if not (Y) then
         R = J
         P = 3
         h = H[x[5]]
@@ -57093,7 +55723,6 @@ PROTO[1857283] = function(G, x, z)
       Y = B.Sea
       C = Y ~= M
       V = C
-    else
     end
     if V then
       V = {}
@@ -57112,7 +55741,6 @@ PROTO[1857283] = function(G, x, z)
         Y = C.FindFirstChild
         Y = C:FindFirstChild("HumanoidRootPart")
         V = Y
-      else
       end
       C = V
       J = not C
@@ -57136,14 +55764,12 @@ PROTO[1857283] = function(G, x, z)
           S = Y.FindFirstChild
           S = Y:FindFirstChild("HumanoidRootPart")
           V = S
-          if S then
-          else
+          if not (S) then
             U = J
             h = "PrimaryPart"
             R = Y.PrimaryPart
             S = R
-            if R then
-            else
+            if not (R) then
               h = "BasePart"
               R = "FindFirstChildWhichIsA"
               R = Y.FindFirstChildWhichIsA
@@ -57224,7 +55850,6 @@ PROTO[1857283] = function(G, x, z)
                       N = 0.15
                       O = m(0.15)
                       continue
-                    else
                     end
                     break
                   end
@@ -57237,7 +55862,6 @@ PROTO[1857283] = function(G, x, z)
                   A = { P(U) }
                   h = h(R, K(A))
                 end
-              else
               end
               P = "task"
               h = task
@@ -57277,7 +55901,6 @@ PROTO[414269] = function(G, x, z)
     C = "Enabled"
     M = B.Enabled
     V = M
-  else
   end
   if V then
     J = "FindFirstChild"
@@ -57292,7 +55915,6 @@ PROTO[414269] = function(G, x, z)
       C = M.FindFirstChild
       C = M:FindFirstChild("GreenZone")
       V = C
-    else
     end
     C = V
     V = M
@@ -57302,7 +55924,6 @@ PROTO[414269] = function(G, x, z)
       Y = M.FindFirstChild
       Y = M:FindFirstChild("Tick")
       V = Y
-    else
     end
     Y = V
     V = "SlapButton"
@@ -57326,15 +55947,12 @@ PROTO[414269] = function(G, x, z)
           m = 0.1
           A = f >= 0.1
           h = A
-        else
         end
         J = P
         U = h
-      else
       end
       J = R
       V = U
-    else
     end
     if V then
       R = "AbsolutePosition"
@@ -57388,20 +56006,16 @@ PROTO[414269] = function(G, x, z)
           J = I.firesignal
           A = S.Activated
           P = J(A)
-        else
         end
-      else
       end
       R = nil
       h = nil
       U = nil
-    else
     end
     C = nil
     M = nil
     Y = nil
     S = nil
-  else
   end
   V = {}
   B = nil
@@ -57976,7 +56590,6 @@ PROTO[15330251] = function(G, x, z)
             J = I.VerifyQuest
             V = J("50")
             S = V
-          else
           end
           if S then
             J = H[x[3]]
@@ -58171,7 +56784,6 @@ PROTO[13937160] = function(G, x, z)
     M = "Call"
     J = V.Call
     V = J()
-  else
   end
   V = H[x[3]]
   C = "Fruit Bowl"
@@ -58225,12 +56837,10 @@ PROTO[13937160] = function(G, x, z)
             h = "wait"
             J = R.wait
             R = J()
-          else
           end
           S = nil
           U = nil
           continue
-        else
         end
         break
       end
@@ -58279,12 +56889,10 @@ PROTO[13937160] = function(G, x, z)
               h = "wait"
               J = R.wait
               R = J()
-            else
             end
             S = nil
             U = nil
             continue
-          else
           end
           break
         end
@@ -58328,16 +56936,13 @@ PROTO[13937160] = function(G, x, z)
                 A = f.Position
                 P = { h(A) }
                 R = J:topos(K(P))
-              else
               end
               S = nil
               U = nil
               continue
-            else
             end
             break
           end
-        else
         end
       end
     end
@@ -58362,11 +56967,9 @@ PROTO[13937160] = function(G, x, z)
         U = S.CheckToolName
         U = S:CheckToolName("Pineapple")
         C = U
-      else
       end
       J = Y
       M = C
-    else
     end
     if M then
       S = "CFrame"
@@ -58387,9 +56990,7 @@ PROTO[13937160] = function(G, x, z)
       M = "InvokeServer"
       M = J.InvokeServer
       M = J:InvokeServer("CitizenQuestProgress", "Citizen")
-    else
     end
-  else
   end
   C = "Fruit Bowl"
   J = H[x[3]]
@@ -58433,7 +57034,6 @@ PROTO[13937160] = function(G, x, z)
     M = J.InvokeServer
     C = "KenTalk2"
     M = J:InvokeServer("KenTalk2", "Buy")
-  else
   end
   B = nil
   V = {}
@@ -58460,8 +57060,7 @@ PROTO[5086734] = function(G, x, z)
     B = V
     M = not B
     V = M
-    if M then
-    else
+    if not (M) then
       S = "Level"
       Y = B.Level
       S = "Value"
@@ -58490,7 +57089,6 @@ PROTO[5086734] = function(G, x, z)
         Y = 400
         M = C < 400
         V = M
-      else
       end
       if V then
         C = "Arctic Warrior"
@@ -58643,8 +57241,7 @@ PROTO[5051418] = function(G, x, z)
     B = V
     M = not B
     V = M
-    if M then
-    else
+    if not (M) then
       S = "Level"
       Y = B.Level
       S = "Value"
@@ -58673,7 +57270,6 @@ PROTO[5051418] = function(G, x, z)
         Y = 400
         M = C < 400
         V = M
-      else
       end
       if V then
         V = "GetEnemies"
@@ -58772,8 +57368,7 @@ PROTO[10946449] = function(G, x, z)
     B = V
     M = not B
     V = M
-    if M then
-    else
+    if not (M) then
       S = "Level"
       Y = B.Level
       S = "Value"
@@ -58802,7 +57397,6 @@ PROTO[10946449] = function(G, x, z)
         Y = 400
         M = C < 400
         V = M
-      else
       end
       if V then
         V = "GetEnemies"
@@ -58919,11 +57513,9 @@ PROTO[7549136] = function(G, x, z)
           O = "Fruit1"
           f = m ~= "Fruit1"
           P = f
-        else
         end
         J = A
         h = P
-      else
       end
       if h then
         A = "Handle"
@@ -58931,8 +57523,7 @@ PROTO[7549136] = function(G, x, z)
         P = R.FindFirstChild
         P = R:FindFirstChild("Handle")
         h = P
-        if P then
-        else
+        if not (P) then
           A = "BasePart"
           P = "FindFirstChildWhichIsA"
           P = R.FindFirstChildWhichIsA
@@ -58953,7 +57544,6 @@ PROTO[7549136] = function(G, x, z)
             N = "Magnitude"
             m = O.Magnitude
             A = m
-          else
           end
           J = f
           f = 0
@@ -58964,18 +57554,14 @@ PROTO[7549136] = function(G, x, z)
             A = P
             M = A
             B = f
-          else
           end
           P = nil
-        else
         end
         h = nil
-      else
       end
       U = nil
       R = nil
       continue
-    else
     end
     if B then
       U = "CFrame"
@@ -58993,7 +57579,6 @@ PROTO[7549136] = function(G, x, z)
         C = H[x[5]]
         Y = C.ServerHop
         Y = C:ServerHop()
-      else
       end
     end
     M = nil
@@ -59044,7 +57629,6 @@ PROTO[6780819] = function(G, x, z)
         m = A.IsDescendantOf
         m = m(A, O)
         f = m
-      else
       end
       if f then
         m = "GetAttribute"
@@ -59052,8 +57636,7 @@ PROTO[6780819] = function(G, x, z)
         m = A.GetAttribute
         m = m(A, "CFrame")
         f = m
-        if m then
-        else
+        if not (m) then
           o = "Model"
           N = "IsA"
           O = J
@@ -59065,7 +57648,6 @@ PROTO[6780819] = function(G, x, z)
             N = A.GetPivot
             N = A:GetPivot()
             m = N
-          else
           end
           f = m
           J = O
@@ -59104,11 +57686,9 @@ PROTO[6780819] = function(G, x, z)
                 d = "_BerryCFrame"
                 W = u == "_BerryCFrame"
                 D = W
-              else
               end
               E = D
               J = q
-            else
             end
             if E then
               D = f
@@ -59124,11 +57704,9 @@ PROTO[6780819] = function(G, x, z)
                   u = f.ToWorldSpace
                   u = u(f, E)
                   q = u
-                else
                 end
                 J = W
                 D = q
-              else
               end
               if D then
                 d = H[x[3]]
@@ -59144,7 +57722,6 @@ PROTO[6780819] = function(G, x, z)
                   Z = "Magnitude"
                   d = p.Magnitude
                   W = d
-                else
                 end
                 J = u
                 u = 0
@@ -59159,30 +57736,24 @@ PROTO[6780819] = function(G, x, z)
                   B = p
                   H[M] = u
                   H[C] = d
-                else
                 end
                 q = nil
-              else
               end
               E = nil
               D = nil
-            else
             end
             o = nil
             L = nil
             continue
-          else
           end
           f = nil
           break
         end
-      else
       end
       P = nil
       h = nil
       A = nil
       continue
-    else
     end
     U = J
     R = H[M]
@@ -59193,11 +57764,9 @@ PROTO[6780819] = function(G, x, z)
       R = P
       if P then
         R = B
-      else
       end
       J = h
       S = R
-    else
     end
     J = U
     if S then
@@ -59222,14 +57791,12 @@ PROTO[6780819] = function(G, x, z)
         A = 60
         h = P <= 60
         U = h
-      else
       end
       J = R
       if U then
         U = H[x[6]]
         h = b(9984754, { x[7], M, C })
         R = U(h)
-      else
       end
     else
       R = H[x[8]]
@@ -59264,7 +57831,6 @@ PROTO[6780819] = function(G, x, z)
               O = N.HopDelay
               m = f(O)
               P = m
-            else
             end
             J = A
             A = 10
@@ -59277,7 +57843,6 @@ PROTO[6780819] = function(G, x, z)
               f = H[x[9]]
               A = f.SendNotify
               h = A
-            else
             end
             J = P
             if h then
@@ -59309,7 +57874,6 @@ PROTO[6780819] = function(G, x, z)
               N = 5
               O = { m(o, 5) }
               P = h:SendNotify("Berry Farm", f, K(O))
-            else
             end
             h = H[x[10]]
             P = "ServerHop"
@@ -59323,7 +57887,6 @@ PROTO[6780819] = function(G, x, z)
             A = U + 5
             P = h(A)
             U = nil
-          else
           end
         end
       else
@@ -60993,7 +59556,6 @@ PROTO[11333906] = function(G, x, z)
     V = H[x[3]]
     M = B
     J[V] = M
-  else
   end
   J = H[x[2]]
   V = H[x[3]]
@@ -61012,7 +59574,6 @@ PROTO[11333906] = function(G, x, z)
     V = H[x[1]]
     J = V.callback
     V = J(B)
-  else
   end
   B = nil
   V = {}
@@ -61041,11 +59602,9 @@ PROTO[6036226] = function(G, x, z)
       U = 0
       S = M ~= 0
       C = S
-    else
     end
     J = Y
     V = C
-  else
   end
   if V then
     V = H[x[2]]
@@ -61054,7 +59613,6 @@ PROTO[6036226] = function(G, x, z)
     V = "FireServer"
     V = J.FireServer
     V = J:FireServer(M, B)
-  else
   end
   V = {}
   B = nil
@@ -61074,7 +59632,6 @@ PROTO[124709] = function(G, x, z)
     C = "Parent"
     M = B.Parent
     V = M
-  else
   end
   if V then
     C = "HumanoidRootPart"
@@ -61082,16 +59639,14 @@ PROTO[124709] = function(G, x, z)
     M = B.FindFirstChild
     M = B:FindFirstChild("HumanoidRootPart")
     V = M
-    if M then
-    else
+    if not (M) then
       Y = "FindFirstChild"
       S = "Head"
       Y = B.FindFirstChild
       Y = B:FindFirstChild("Head")
       M = Y
       C = J
-      if Y then
-      else
+      if not (Y) then
         S = "PrimaryPart"
         Y = B.PrimaryPart
         M = Y
@@ -61108,7 +59663,6 @@ PROTO[124709] = function(G, x, z)
       S = "Parent"
       C = Y.Parent
       V = C
-    else
     end
     if V then
       V = "pcall"
@@ -61121,7 +59675,6 @@ PROTO[124709] = function(G, x, z)
       C = S[2]
       if Y then
         V = C
-      else
       end
       if V then
         V = { C }
@@ -61155,8 +59708,7 @@ PROTO[2298314] = function(G, x, z)
   C = H[B]
   M = not C
   V = M
-  if M then
-  else
+  if not (M) then
     Y = H[B]
     S = "Parent"
     C = Y.Parent
@@ -61186,8 +59738,7 @@ PROTO[2298314] = function(G, x, z)
       Y = V
       S = not Y
       V = S
-      if S then
-      else
+      if not (S) then
         S = not C
         V = S
       end
@@ -61233,8 +59784,7 @@ PROTO[3055151] = function(G, x, z)
       U = R
       R = P
       h = J
-      if P then
-      else
+      if not (P) then
         m = "Category"
         f = H[U]
         A = f.Category
@@ -61255,7 +59805,6 @@ PROTO[3055151] = function(G, x, z)
           f = "Parent"
           P = A.Parent
           R = P
-        else
         end
         J = h
         if R then
@@ -61263,19 +59812,16 @@ PROTO[3055151] = function(G, x, z)
           R = pcall
           P = s(3753324, { U })
           h = R(P)
-        else
         end
         h = H[x[1]]
         P = "_ActiveESPs"
         R = h._ActiveESPs
         h = nil
         R[S] = nil
-      else
       end
       S = nil
       U = X(U)
       continue
-    else
     end
     V = {}
     B = nil
@@ -61329,11 +59875,9 @@ PROTO[14940483] = function(G, x, z)
             f = "Parent"
             P = A.Parent
             R = P
-          else
           end
           U = R
           J = h
-        else
         end
         if U then
           P = "Character"
@@ -61344,8 +59888,7 @@ PROTO[14940483] = function(G, x, z)
           P = "Head"
           h = h(R, "Head")
           U = h
-          if h then
-          else
+          if not (h) then
             P = "Character"
             h = H[S]
             R = h.Character
@@ -61384,15 +59927,12 @@ PROTO[14940483] = function(G, x, z)
                 o = o(N, "ESPquantumONYX")
                 O = not o
                 f = O
-              else
               end
               J = m
               P = f
-            else
             end
             h = P
             J = A
-          else
           end
           if h then
             m = "Team"
@@ -61418,11 +59958,9 @@ PROTO[14940483] = function(G, x, z)
                 O = N.Team
                 f = m == O
                 P = f
-              else
               end
               J = A
               h = P
-            else
             end
             f = J
             P = y()
@@ -61439,12 +59977,10 @@ PROTO[14940483] = function(G, x, z)
               N = 0
               O = m(0, 255, 140)
               A = O
-            else
             end
             J = f
             h = A
-            if A then
-            else
+            if not (A) then
               m = "Color3"
               f = Color3
               m = "fromRGB"
@@ -61465,16 +60001,13 @@ PROTO[14940483] = function(G, x, z)
             P = X(P)
             A = J(f, h, m, O, N, "Player")
             h = nil
-          else
           end
           U = nil
           R = X(R)
-        else
         end
         Y = nil
         S = X(S)
         continue
-      else
       end
       V = {}
       return K(V)
@@ -62381,8 +60914,7 @@ PROTO[14884381] = function(G, x, z)
   U = H[B]
   S = not U
   V = S
-  if S then
-  else
+  if not (S) then
     P = "type"
     U = J
     h = type
@@ -62391,8 +60923,7 @@ PROTO[14884381] = function(G, x, z)
     h = "function"
     R = P ~= "function"
     S = R
-    if R then
-    else
+    if not (R) then
       R = not C
       S = R
     end
@@ -62417,7 +60948,6 @@ PROTO[14884381] = function(G, x, z)
         S = true
         V = "_StopFlag"
         J._StopFlag = true
-      else
       end
       S = "task"
       V = task
@@ -62431,7 +60961,6 @@ PROTO[14884381] = function(G, x, z)
       V = H[B]
       S = nil
       J[V] = nil
-    else
     end
     N = false
     D = g(4737852, { x[4], M })
@@ -62482,7 +61011,6 @@ PROTO[14884381] = function(G, x, z)
           A = nil
           continue
         end
-      else
       end
       U = not S
       if U then
@@ -62497,7 +61025,6 @@ PROTO[14884381] = function(G, x, z)
         O = H[M]
         P = { ["Name"] = f, ["Func"] = O }
         R = U(h, P)
-      else
       end
       U = H[x[1]]
       R = H[B]
@@ -62516,7 +61043,6 @@ PROTO[14884381] = function(G, x, z)
         A = H[B]
         h = P[A]
         U = h
-      else
       end
       J = R
       if U then
@@ -62526,7 +61052,6 @@ PROTO[14884381] = function(G, x, z)
         h = true
         R = "Running"
         U.Running = true
-      else
       end
       S = nil
       C = nil
@@ -62553,7 +61078,6 @@ PROTO[11584574] = function(G, x, z)
     C = M("Demonic Soul")
     B = not C
     V = B
-  else
   end
   if V then
     U = 172
@@ -63017,12 +61541,10 @@ PROTO[10374546] = function(G, x, z)
           h = h(R, S)
         end
         U = nil
-      else
       end
       S = nil
       Y = nil
       continue
-    else
     end
     V = {}
     return K(V)
@@ -63047,7 +61569,6 @@ PROTO[5440885] = function(G, x, z)
     V = "topos"
     V = J.topos
     V = J:topos(K(M))
-  else
   end
   B = nil
   V = {}
@@ -63065,8 +61586,7 @@ PROTO[4635399] = function(G, x, z)
   R = "Nearest"
   S = U == "Nearest"
   C = S
-  if S then
-  else
+  if not (S) then
     R = H[x[1]]
     h = "SelectPlayer"
     U = R.SelectPlayer
@@ -63081,12 +61601,10 @@ PROTO[4635399] = function(G, x, z)
     Y = C.GetNearestPlayer
     Y = C:GetNearestPlayer()
     B = Y
-  else
   end
   V = B
   J = M
-  if B then
-  else
+  if not (B) then
     S = "SelectPlayer"
     M = "FindFirstChild"
     B = H[x[3]]
@@ -63107,11 +61625,9 @@ PROTO[4635399] = function(G, x, z)
       S = "Character"
       Y = B.Character
       M = Y
-    else
     end
     J = C
     V = M
-  else
   end
   if V then
     Y = "HumanoidRootPart"
@@ -63121,8 +61637,7 @@ PROTO[4635399] = function(G, x, z)
     C = M.FindFirstChild
     C = M:FindFirstChild("HumanoidRootPart")
     V = C
-    if C then
-    else
+    if not (C) then
       Y = "Character"
       C = B.Character
       Y = "PrimaryPart"
@@ -63147,11 +61662,9 @@ PROTO[4635399] = function(G, x, z)
         h = 0
         U = R > 0
         Y = U
-      else
       end
       V = Y
       J = S
-    else
     end
     if V then
       J = H[x[5]]
@@ -63160,11 +61673,9 @@ PROTO[4635399] = function(G, x, z)
       S = "CFrame"
       Y = M.CFrame
       V = J:topos(Y)
-    else
     end
     M = nil
     C = nil
-  else
   end
   V = {}
   B = nil
@@ -63180,15 +61691,13 @@ PROTO[5041680] = function(G, x, z)
   B = V
   M = not B
   V = M
-  if M then
-  else
+  if not (M) then
     U = 1
     C = J
     S = B[1]
     Y = not S
     M = Y
-    if Y then
-    else
+    if not (Y) then
       U = 1
       S = B[1]
       U = ""
@@ -63235,7 +61744,6 @@ PROTO[5041680] = function(G, x, z)
       P = h.find
       P = h:find("submerged")
       V = P
-    else
     end
     J = R
     R = V
@@ -63249,11 +61757,9 @@ PROTO[5041680] = function(G, x, z)
         m = "Nearest"
         f = U ~= "Nearest"
         P = f
-      else
       end
       V = P
       J = A
-    else
     end
     J = h
     if V then
@@ -63338,7 +61844,6 @@ PROTO[5041680] = function(G, x, z)
               N = nil
               V = o:InvokeServer("TravelToSubmergedIsland")
               continue
-            else
             end
             V = {}
             return K(V)
@@ -63896,16 +62401,13 @@ PROTO[5769373] = function(G, x, z)
           U = "topos"
           U = J.topos
           U = J:topos(R, true)
-        else
         end
         S = nil
         Y = nil
         continue
-      else
       end
       break
     end
-  else
   end
   V = {}
   return K(V)
@@ -63958,16 +62460,13 @@ PROTO[13464004] = function(G, x, z)
           R = h * A
           h = true
           U = J:topos(R, true)
-        else
         end
         S = nil
         Y = nil
         continue
-      else
       end
       break
     end
-  else
   end
   V = {}
   return K(V)
@@ -64020,16 +62519,13 @@ PROTO[2146491] = function(G, x, z)
           U = "topos"
           U = J.topos
           U = J:topos(R, true)
-        else
         end
         Y = nil
         S = nil
         continue
-      else
       end
       break
     end
-  else
   end
   V = {}
   return K(V)
@@ -64191,7 +62687,6 @@ PROTO[15799834] = function(G, x, z)
                     V = "Attack"
                     V = J.Attack
                     V = J:Attack(C)
-                  else
                   end
                   C = nil
                 end
@@ -64204,10 +62699,8 @@ PROTO[15799834] = function(G, x, z)
                 V = J()
               end
               M = nil
-            else
             end
           end
-        else
         end
         B = nil
         V = {}
@@ -64239,17 +62732,14 @@ PROTO[15799834] = function(G, x, z)
             U = "string"
             S = R == "string"
             V = S
-          else
           end
           J = Y
           if V then
             V = C
             H[x[10]] = V
-          else
           end
           C = nil
           M = nil
-        else
         end
         Y = "string"
         C = string
@@ -64421,7 +62911,6 @@ PROTO[16404786] = function(G, x, z)
         Y = S.Sea_3
         C = Y[B]
         M = C
-      else
       end
     end
   end
@@ -64432,7 +62921,6 @@ PROTO[16404786] = function(G, x, z)
     R = #M
     U = R > 0
     Y = U
-  else
   end
   J = S
   if Y then
@@ -64479,7 +62967,6 @@ PROTO[10634388] = function(G, x, z)
     Y = 700
     M = C >= 700
     V = M
-  else
   end
   J = B
   J = not V
@@ -64579,7 +63066,6 @@ PROTO[10634388] = function(G, x, z)
             V = J.topos
             M = C.CFrame
             V = J:topos(M)
-          else
           end
         end
         B = nil
@@ -65365,7 +63851,6 @@ PROTO[16527511] = function(G, x, z)
       V = "Torches"
       J = { ["Torches"] = M }
       B = J
-    else
     end
     M = "OpenedDoor"
     V = B.OpenedDoor
@@ -65406,8 +63891,7 @@ PROTO[16527511] = function(G, x, z)
       S = "rip_indra True Form"
       Y = C:CheckMon("rip_indra True Form")
       V = Y
-      if Y then
-      else
+      if not (Y) then
         C = H[x[1]]
         S = "Holy Torch"
         Y = "CheckToolName"
@@ -65448,8 +63932,7 @@ PROTO[16527511] = function(G, x, z)
           M = J
           C = B.Torches
           V = C
-          if C then
-          else
+          if not (C) then
             C = {}
             V = C
           end
@@ -65485,11 +63968,9 @@ PROTO[16527511] = function(G, x, z)
                 P = "TushitaProgress"
                 h = V.InvokeServer
                 h = h(V, "TushitaProgress", "Torch", R)
-              else
               end
               R = nil
               continue
-            else
             end
             V = true
             V = { true }
@@ -65697,7 +64178,6 @@ PROTO[1269901] = function(G, x, z)
         Y = C.FindFirstChild
         Y = C:FindFirstChild("SealedKatana")
         V = Y
-      else
       end
       J = M
       C = J
@@ -65709,7 +64189,6 @@ PROTO[1269901] = function(G, x, z)
         Y = M.FindFirstChild
         Y = M:FindFirstChild("Hitbox")
         V = Y
-      else
       end
       J = C
       C = V
@@ -65745,8 +64224,7 @@ PROTO[1269901] = function(G, x, z)
           S = C.FindFirstChildOfClass
           S = C:FindFirstChildOfClass("ClickDetector")
           V = S
-          if S then
-          else
+          if not (S) then
             U = "ClickDetector"
             R = true
             S = "FindFirstChildWhichIsA"
@@ -65760,7 +64238,6 @@ PROTO[1269901] = function(G, x, z)
             S = "fireclickdetector"
             V = I.fireclickdetector
             S = V(Y)
-          else
           end
           Y = nil
         end
@@ -66075,7 +64552,6 @@ PROTO[2693946] = function(G, x, z)
     V = J.Connect
     M = n(10976296, { x[2] })
     V = J:Connect(M)
-  else
   end
   V = {}
   B = nil
@@ -66090,8 +64566,7 @@ PROTO[6002743] = function(G, x, z)
   C = H[B]
   M = not C
   V = M
-  if M then
-  else
+  if not (M) then
     S = "BasePart"
     C = H[B]
     Y = "IsA"
@@ -66129,21 +64604,18 @@ PROTO[6002743] = function(G, x, z)
           S = H[x[2]]
           Y = S.EquipWeapon
           V = Y
-        else
         end
         if V then
           J = H[x[2]]
           V = "EquipWeapon"
           V = J.EquipWeapon
           V = J:EquipWeapon()
-        else
         end
         J = "FindFirstChildOfClass"
         J = M.FindFirstChildOfClass
         V = "Tool"
         J = M:FindFirstChildOfClass("Tool")
         H[C] = J
-      else
       end
       V = H[C]
       if V then
@@ -66151,7 +64623,6 @@ PROTO[6002743] = function(G, x, z)
         Y = "pcall"
         V = pcall
         Y = V(S)
-      else
       end
       M = nil
       S = g(8581644, { x[3], B })
@@ -66171,8 +64642,7 @@ PROTO[9913278] = function(G, x, z)
   local __S = {}
   B = G[1]
   V = B
-  if B then
-  else
+  if not (B) then
     M = H[x[1]]
     C = M()
     V = C
@@ -66214,12 +64684,10 @@ PROTO[9913278] = function(G, x, z)
         N = "Name"
         O = P.Name
         f = A(m, O)
-      else
       end
       P = nil
       h = nil
       continue
-    else
     end
     R = "math"
     U = math
@@ -66242,7 +64710,6 @@ PROTO[9913278] = function(G, x, z)
       P = H[x[3]]
       h = P.SecretTrackerLabel
       U = h
-    else
     end
     J = R
     if U then
@@ -66250,7 +64717,6 @@ PROTO[9913278] = function(G, x, z)
       R = "pcall"
       U = pcall
       R = U(h)
-    else
     end
     h = H[x[3]]
     R = J
@@ -66260,7 +64726,6 @@ PROTO[9913278] = function(G, x, z)
       P = H[x[3]]
       h = P.SecretTrackerDropdown
       U = h
-    else
     end
     J = R
     if U then
@@ -66268,7 +64733,6 @@ PROTO[9913278] = function(G, x, z)
       U = pcall
       h = r(13657428, { C, x[3] })
       R = U(h)
-    else
     end
     U = H[Y]
     R = H[C]
@@ -66293,14 +64757,12 @@ PROTO[7686163] = function(G, x, z)
     M = H[x[1]]
     B = M.UpdateSecretTracker
     V = B
-  else
   end
   if V then
     B = "UpdateSecretTracker"
     V = H[x[1]]
     J = V.UpdateSecretTracker
     V = J()
-  else
   end
   V = {}
   return K(V)
@@ -70009,7 +68471,6 @@ PROTO[16685585] = function(G, x, z)
               P = "TouchInterest"
               h = h(R, "TouchInterest")
               V = h
-            else
             end
             J = U
             if V then
@@ -70021,12 +68482,10 @@ PROTO[16685585] = function(G, x, z)
               R = h.CFrame
               U = V.topos
               U = V:topos(R)
-            else
             end
             S = nil
             Y = nil
             continue
-          else
           end
           break
         end
@@ -70066,7 +68525,6 @@ PROTO[16685585] = function(G, x, z)
             C = 1
             M = Y ~= 1
             V = M
-          else
           end
           J = B
           if V then
@@ -70188,7 +68646,6 @@ PROTO[16685585] = function(G, x, z)
                 C = M.FindFirstChild
                 C = M:FindFirstChild("TouchInterest")
                 V = C
-              else
               end
               J = B
               if V then
@@ -70211,7 +68668,6 @@ PROTO[16685585] = function(G, x, z)
                 V = H[x[4]]
                 B = V.InvokeServer
                 B = V:InvokeServer("ProQuestProgress", "SickMan")
-              else
               end
               V = {}
               return K(V)
@@ -70320,7 +68776,6 @@ PROTO[16685585] = function(G, x, z)
                   C = { M((-1405), 30, 5) }
                   B = V:topos(K(C))
                 end
-              else
               end
               V = {}
               return K(V)
@@ -70348,7 +68803,6 @@ PROTO[16685585] = function(G, x, z)
             Y = "CanCollide"
             M = C.CanCollide
             V = M
-          else
           end
           J = B
           if V then
@@ -70535,11 +68989,9 @@ PROTO[12623309] = function(G, x, z)
           S = "Visible"
           C = Y.Visible
           B = C
-        else
         end
         J = M
         V = B
-      else
       end
       if V then
         B = "Swan Pirate"
@@ -70783,7 +69235,6 @@ PROTO[12623309] = function(G, x, z)
             M = "Quest Completed"
             V = J.SendNotify
             V = J:SendNotify("Bartilo Quest", "Quest Completed", 8)
-          else
           end
         end
         V = {}
@@ -70874,10 +69325,8 @@ PROTO[913043] = function(G, x, z)
         U = C + 5
         C = nil
         S = Y(U)
-      else
       end
       M = nil
-    else
     end
     V = {}
     return K(V)
@@ -70896,7 +69345,6 @@ PROTO[913043] = function(G, x, z)
       S = Y.FindFirstChild
       S = Y:FindFirstChild("HumanoidRootPart")
       M = S
-    else
     end
     J = C
     C = not M
@@ -70923,7 +69371,6 @@ PROTO[913043] = function(G, x, z)
         C = H[x[1]]
         Y = "ChestNearTime"
         C.ChestNearTime = 0
-      else
       end
       Y = J
       U = J
@@ -70936,12 +69383,10 @@ PROTO[913043] = function(G, x, z)
         h = "CFrame"
         R = B.CFrame
         S = R
-      else
       end
       J = U
       C = S
-      if S then
-      else
+      if not (S) then
         U = J
         h = "Model"
         R = "IsA"
@@ -70960,12 +69405,10 @@ PROTO[913043] = function(G, x, z)
             O = "CFrame"
             f = m.CFrame
             P = f
-          else
           end
           J = A
           R = P
-          if P then
-          else
+          if not (P) then
             P = "GetPivot"
             P = B.GetPivot
             P = B:GetPivot()
@@ -70973,7 +69416,6 @@ PROTO[913043] = function(G, x, z)
           end
           S = R
           J = h
-        else
         end
         J = U
         C = S
@@ -71002,8 +69444,7 @@ PROTO[913043] = function(G, x, z)
           P = true
           R = h == true
           S = R
-          if R then
-          else
+          if not (R) then
             f = "Collected"
             h = J
             A = "GetAttribute"
@@ -71012,8 +69453,7 @@ PROTO[913043] = function(G, x, z)
             f = true
             P = A == true
             R = P
-            if P then
-            else
+            if not (P) then
               N = true
               A = J
               O = "TouchTransmitter"
@@ -71022,8 +69462,7 @@ PROTO[913043] = function(G, x, z)
               m = m(B, "TouchTransmitter", true)
               f = not m
               P = f
-              if f then
-              else
+              if not (f) then
                 N = "workspace"
                 m = "IsDescendantOf"
                 m = B.IsDescendantOf
@@ -71123,7 +69562,6 @@ PROTO[913043] = function(G, x, z)
                 R = H[x[7]]
                 h = R.StopTween
                 h = h(R)
-              else
               end
             end
             V = {}
@@ -71194,8 +69632,7 @@ PROTO[913043] = function(G, x, z)
             f = "StopChest"
             P = A.StopChest
             S = P
-            if P then
-            else
+            if not (P) then
               A = H[x[2]]
               f = "StopHopChestIfChalice"
               P = A.StopHopChestIfChalice
@@ -71210,8 +69647,7 @@ PROTO[913043] = function(G, x, z)
               A = P.CheckToolName
               A = P:CheckToolName("God's Chalice")
               S = A
-              if A then
-              else
+              if not (A) then
                 m = "CheckToolName"
                 O = "Fist of Darkness"
                 A = J
@@ -71219,8 +69655,7 @@ PROTO[913043] = function(G, x, z)
                 m = f.CheckToolName
                 m = m(f, "Fist of Darkness")
                 P = m
-                if m then
-                else
+                if not (m) then
                   m = "CheckToolName"
                   O = "Sweet Chalice"
                   f = H[x[5]]
@@ -71241,9 +69676,7 @@ PROTO[913043] = function(G, x, z)
                 P = false
                 S = H[x[2]]
                 S.AutoHopChest = false
-              else
               end
-            else
             end
             M = nil
             R = nil
@@ -71331,7 +69764,6 @@ PROTO[11534303] = function(G, x, z)
           f = 0
           P = A > 0
           h = P
-        else
         end
         if h then
           h = U
@@ -71359,26 +69791,20 @@ PROTO[11534303] = function(G, x, z)
               O = 700
               f = m < 700
               P = f
-            else
             end
             J = A
             h = P
-          else
           end
           if h then
             J = U
             B = J
-          else
           end
-        else
         end
         R = nil
-      else
       end
       U = nil
       S = nil
       continue
-    else
     end
     if B then
       Y = true
@@ -72964,7 +71390,6 @@ PROTO[5713231] = function(G, x, z)
     M = H[x[2]]
     B = M.BuyItem
     V = B
-  else
   end
   if V then
     V = H[x[2]]
@@ -72975,7 +71400,6 @@ PROTO[5713231] = function(G, x, z)
     B = M.BuyAccessories
     M = "Accessory"
     V = J(B, "Accessory")
-  else
   end
   V = {}
   return K(V)
@@ -72996,16 +71420,14 @@ PROTO[1401974] = function(G, x, z)
     Y = B.FindFirstChild
     Y = B:FindFirstChild("HumanoidRootPart")
     M = Y
-    if Y then
-    else
+    if not (Y) then
       S = J
       U = "FindFirstChild"
       U = B.FindFirstChild
       R = "Head"
       U = B:FindFirstChild("Head")
       Y = U
-      if U then
-      else
+      if not (U) then
         R = "PrimaryPart"
         U = B.PrimaryPart
         Y = U
@@ -73015,7 +71437,6 @@ PROTO[1401974] = function(G, x, z)
     end
     J = C
     V = M
-  else
   end
   M = V
   V = M
@@ -73023,7 +71444,6 @@ PROTO[1401974] = function(G, x, z)
     Y = "Position"
     C = M.Position
     V = C
-  else
   end
   S = J
   C = V
@@ -73047,11 +71467,9 @@ PROTO[1401974] = function(G, x, z)
       A = f.Magnitude
       P = h(A)
       U = P
-    else
     end
     J = R
     Y = U
-  else
   end
   J = S
   S = 0
@@ -73190,7 +71608,6 @@ PROTO[9057276] = function(G, x, z)
     V = "InvokeServer"
     V = J.InvokeServer
     V = J:InvokeServer("Zipline Repair", "Throw", "Grappling Hook", M)
-  else
   end
   M = nil
   B = nil
@@ -73220,11 +71637,9 @@ PROTO[11168681] = function(G, x, z)
       S = "HalloweenLocal"
       Y = C:FindFirstChild("HalloweenLocal")
       B = Y
-    else
     end
     J = M
     V = B
-  else
   end
   B = V
   V = B
@@ -73237,7 +71652,6 @@ PROTO[11168681] = function(G, x, z)
     Y = { U(B, "GhostChase") }
     C = M(K(Y))
     V = C
-  else
   end
   B = nil
   H[x[2]] = V
@@ -73524,7 +71938,6 @@ PROTO[8601036] = function(G, x, z)
     C = "Active"
     B = M.Active
     V = B
-  else
   end
   V = { V }
   return K(V)
@@ -73540,8 +71953,7 @@ PROTO[392136] = function(G, x, z)
   M = B.FindFirstChild
   M = B:FindFirstChild("DapperJackGateway")
   V = M
-  if M then
-  else
+  if not (M) then
     M = J
     S = "Map"
     Y = "workspace"
@@ -73560,7 +71972,6 @@ PROTO[392136] = function(G, x, z)
       Y = C.FindFirstChild
       Y = C:FindFirstChild("DapperJackGateway")
       B = Y
-    else
     end
     J = M
     V = B
@@ -73593,20 +72004,16 @@ PROTO[392136] = function(G, x, z)
           A = "Parent"
           P = M.Parent
           R = P
-        else
         end
         J = h
         S = R
-      else
       end
       C = S
       J = U
-    else
     end
     J = Y
     V = C
-    if C then
-    else
+    if not (C) then
       Y = J
       U = "BasePart"
       R = true
@@ -73614,8 +72021,7 @@ PROTO[392136] = function(G, x, z)
       S = B.FindFirstChildWhichIsA
       S = B:FindFirstChildWhichIsA("BasePart", true)
       C = S
-      if S then
-      else
+      if not (S) then
         C = B
       end
       V = C
@@ -73651,7 +72057,6 @@ PROTO[392136] = function(G, x, z)
         Y = true
         C = S == true
         V = C
-      else
       end
       if V then
         J = nil
@@ -73725,7 +72130,6 @@ PROTO[1903632] = function(G, x, z)
     M = B.FindFirstChild
     M = B:FindFirstChild("PlayerGui")
     V = M
-  else
   end
   B = V
   J = not B
@@ -73739,16 +72143,14 @@ PROTO[1903632] = function(G, x, z)
     C = "Dialogue"
     M = B:FindFirstChild("Dialogue")
     V = M
-    if M then
-    else
+    if not (M) then
       Y = "FindFirstChild"
       S = "DialogueGui"
       Y = B.FindFirstChild
       Y = B:FindFirstChild("DialogueGui")
       M = Y
       C = false
-      if Y then
-      else
+      if not (Y) then
         S = "Conversation"
         Y = "FindFirstChild"
         Y = B.FindFirstChild
@@ -73764,7 +72166,6 @@ PROTO[1903632] = function(G, x, z)
       Y = "Enabled"
       C = M.Enabled
       V = C
-    else
     end
     if V then
       V = "ipairs"
@@ -73790,7 +72191,6 @@ PROTO[1903632] = function(G, x, z)
             A = "Visible"
             P = R.Visible
             h = P
-          else
           end
           if h then
             h = "Text"
@@ -73889,8 +72289,7 @@ PROTO[4348970] = function(G, x, z)
         P = R.FindFirstChild
         P = R:FindFirstChild("HumanoidRootPart")
         h = P
-        if P then
-        else
+        if not (P) then
           A = "PrimaryPart"
           P = R.PrimaryPart
           h = P
@@ -73919,15 +72318,12 @@ PROTO[4348970] = function(G, x, z)
               L = E.Magnitude
               o = L <= M
               O = o
-            else
             end
             f = O
             J = N
-          else
           end
           J = m
           A = f
-        else
         end
         if A then
           V = { R }
@@ -74650,7 +73046,6 @@ PROTO[373574] = function(G, x, z)
     S = "Parent"
     Y = B.Parent
     V = Y
-  else
   end
   J = C
   J = not V
@@ -74681,14 +73076,12 @@ PROTO[373574] = function(G, x, z)
         J = V.wait
         Y = 0.1
         V = J(0.1)
-      else
       end
       J = H[x[2]]
       V = J()
       if V then
         J = H[x[3]]
         V = J()
-      else
       end
       Y = H[x[4]]
       V = Y
@@ -74698,13 +73091,11 @@ PROTO[373574] = function(G, x, z)
         S = Y.IsOpen
         S = Y:IsOpen()
         V = S
-      else
       end
       if V then
         Y = 20
         J = H[x[5]]
         V = J(20)
-      else
       end
       S = B
       U = J
@@ -74721,17 +73112,14 @@ PROTO[373574] = function(G, x, z)
           f = true
           P = A == true
           R = P
-        else
         end
         S = R
         J = h
-      else
       end
       Y = not S
       V = Y
       J = U
-      if Y then
-      else
+      if not (Y) then
         h = "os"
         R = os
         h = "clock"
@@ -74744,8 +73132,7 @@ PROTO[373574] = function(G, x, z)
         R = J
         V = Y
       end
-      if V then
-      else
+      if not (V) then
         continue
       end
       M = nil
@@ -74869,14 +73256,12 @@ PROTO[8706972] = function(G, x, z)
     Y = H[x[2]]
     M = C == Y
     V = M
-  else
   end
   if V then
     V = "ActiveFunction"
     J = H[x[4]]
     M = nil
     J.ActiveFunction = nil
-  else
   end
   M = "type"
   S = "callback"
@@ -74891,7 +73276,6 @@ PROTO[8706972] = function(G, x, z)
     V = H[x[5]]
     J = V.callback
     V = J(B)
-  else
   end
   V = {}
   B = nil
@@ -74956,12 +73340,10 @@ PROTO[2944733] = function(G, x, z)
           U = "CFrame"
           Y = S.CFrame
           M = Y
-        else
         end
         V = M
         J = C
-        if M then
-        else
+        if not (M) then
           M = "GetPivot"
           M = B.GetPivot
           M = B:GetPivot()
@@ -74991,7 +73373,6 @@ PROTO[16470431] = function(G, x, z)
     U = "Position"
     S = M.Position
     C = S
-  else
   end
   J = Y
   Y = nil
@@ -75006,8 +73387,7 @@ PROTO[4045473] = function(G, x, z)
   B = G[1]
   M = not B
   V = M
-  if M then
-  else
+  if not (M) then
     Y = "Parent"
     C = B.Parent
     M = not C
@@ -75042,7 +73422,6 @@ PROTO[4045473] = function(G, x, z)
         C = B:IsA("Model")
         M = not C
         V = M
-      else
       end
       if V then
         J = false
@@ -75060,7 +73439,6 @@ PROTO[4045473] = function(G, x, z)
           C = S[B]
           M = Y < C
           V = M
-        else
         end
         if V then
           J = false
@@ -75074,8 +73452,7 @@ PROTO[4045473] = function(G, x, z)
           Y = true
           M = C == true
           V = M
-          if M then
-          else
+          if not (M) then
             Y = "Collected"
             C = "GetAttribute"
             C = B.GetAttribute
@@ -75097,18 +73474,15 @@ PROTO[4045473] = function(G, x, z)
             M = Y
             if Y then
               M = B
-            else
             end
             J = C
             V = M
-            if M then
-            else
+            if not (M) then
               S = "PrimaryPart"
               C = J
               Y = B.PrimaryPart
               M = Y
-              if Y then
-              else
+              if not (Y) then
                 Y = "FindFirstChildWhichIsA"
                 S = "BasePart"
                 Y = B.FindFirstChildWhichIsA
@@ -75159,14 +73533,12 @@ PROTO[3388481] = function(G, x, z)
   M = J
   C = M == "Chest3"
   V = C
-  if C then
-  else
+  if not (C) then
     Y = J
     U = "DiamondChest"
     S = M == "DiamondChest"
     C = S
-    if S then
-    else
+    if not (S) then
       R = "diamond"
       U = "find"
       S = "lower"
@@ -75187,14 +73559,12 @@ PROTO[3388481] = function(G, x, z)
     Y = "Chest2"
     C = M == "Chest2"
     V = C
-    if C then
-    else
+    if not (C) then
       U = "GoldChest"
       S = M == "GoldChest"
       C = S
       Y = "Diamond"
-      if S then
-      else
+      if not (S) then
         S = "lower"
         S = M.lower
         R = "gold"
@@ -75215,14 +73585,12 @@ PROTO[3388481] = function(G, x, z)
       Y = "Chest1"
       C = M == "Chest1"
       V = C
-      if C then
-      else
+      if not (C) then
         Y = "Gold"
         U = "SilverChest"
         S = M == "SilverChest"
         C = S
-        if S then
-        else
+        if not (S) then
           R = "lower"
           h = "find"
           P = "silver"
@@ -75232,8 +73600,7 @@ PROTO[3388481] = function(G, x, z)
           h = R.find
           h = h(R, "silver")
           S = h
-          if h then
-          else
+          if not (h) then
             f = "bronze"
             h = J
             A = "find"
@@ -75243,8 +73610,7 @@ PROTO[3388481] = function(G, x, z)
             A = P.find
             A = P:find("bronze")
             R = A
-            if A then
-            else
+            if not (A) then
               A = "Gold"
               f = "lower"
               f = M.lower
@@ -75254,8 +73620,7 @@ PROTO[3388481] = function(G, x, z)
               m = f.find
               m = m(f, "wood")
               P = m
-              if m then
-              else
+              if not (m) then
                 f = "lower"
                 m = "find"
                 O = "normal"
@@ -75316,24 +73681,21 @@ PROTO[3388481] = function(G, x, z)
               Y = C.find
               Y = C:find("silver")
               V = Y
-              if Y then
-              else
+              if not (Y) then
                 R = "bronze"
                 S = "Gold"
                 U = "find"
                 U = C.find
                 U = C:find("bronze")
                 Y = U
-                if U then
-                else
+                if not (U) then
                   P = "wood"
                   h = "find"
                   h = C.find
                   R = "Gold"
                   h = h(C, "wood")
                   U = h
-                  if h then
-                  else
+                  if not (h) then
                     h = "find"
                     h = C.find
                     P = "normal"
@@ -76222,7 +74584,6 @@ PROTO[10151857] = function(G, x, z)
     Y = C.match
     Y = C:match("Island (%d+)")
     V = Y
-  else
   end
   if V then
     Y = "Name"
@@ -76286,8 +74647,7 @@ PROTO[9098741] = function(G, x, z)
           f = true
           P = A == true
           V = P
-          if P then
-          else
+          if not (P) then
             A = "GetAttribute"
             f = "Speed"
             A = R.GetAttribute
@@ -76350,8 +74710,7 @@ PROTO[7638359] = function(G, x, z)
       P = R.FindFirstChild
       P = R:FindFirstChild("HumanoidRootPart")
       h = P
-      if P then
-      else
+      if not (P) then
         A = "PrimaryPart"
         P = R.PrimaryPart
         h = P
@@ -76415,27 +74774,21 @@ PROTO[7638359] = function(G, x, z)
                   p = "Blank Buddy"
                   u = d ~= "Blank Buddy"
                   q = u
-                else
                 end
                 E = q
                 J = W
-              else
               end
               J = D
               o = E
-            else
             end
             O = o
             J = L
-          else
           end
           f = O
           J = N
-        else
         end
         A = f
         J = m
-      else
       end
       if A then
         V = { R }
@@ -76464,8 +74817,7 @@ PROTO[9305889] = function(G, x, z)
   C = M.Checkfruit
   C = M:Checkfruit()
   V = C
-  if C then
-  else
+  if not (C) then
     C = J
     S = "CheckToolName"
     U = "Microchip"
@@ -76473,8 +74825,7 @@ PROTO[9305889] = function(G, x, z)
     S = Y.CheckToolName
     S = Y:CheckToolName("Microchip")
     M = S
-    if S then
-    else
+    if not (S) then
       S = J
       U = H[x[1]]
       R = "CheckToolName"
@@ -76482,8 +74833,7 @@ PROTO[9305889] = function(G, x, z)
       R = U.CheckToolName
       R = U:CheckToolName("Special Microchip")
       Y = R
-      if R then
-      else
+      if not (R) then
         P = "CheckToolName"
         h = H[x[1]]
         R = J
@@ -76491,8 +74841,7 @@ PROTO[9305889] = function(G, x, z)
         A = "Fist of Darkness"
         P = h:CheckToolName("Fist of Darkness")
         U = P
-        if P then
-        else
+        if not (P) then
           f = "CheckToolName"
           A = H[x[1]]
           f = A.CheckToolName
@@ -76500,8 +74849,7 @@ PROTO[9305889] = function(G, x, z)
           m = "God's Chalice"
           f = f(A, "God's Chalice")
           h = f
-          if f then
-          else
+          if not (f) then
             D = "PlayerGui"
             f = J
             E = H[x[2]]
@@ -76515,8 +74863,7 @@ PROTO[9305889] = function(G, x, z)
             N = "Visible"
             m = O.Visible
             A = m
-            if m then
-            else
+            if not (m) then
               N = "IslandRaiding"
               m = H[x[2]]
               O = "GetAttribute"
@@ -76640,7 +74987,6 @@ PROTO[7038023] = function(G, x, z)
           if o then
             o = m < S
             V = o
-          else
           end
           if V then
             o = A
@@ -76649,17 +74995,14 @@ PROTO[7038023] = function(G, x, z)
             J = m
             Y = V
             S = J
-          else
           end
           O = nil
           m = nil
           N = nil
-        else
         end
         f = nil
         A = nil
         continue
-      else
       end
       J = not Y
       if J then
@@ -76695,7 +75038,6 @@ PROTO[7038023] = function(G, x, z)
             P = h.FindFirstChild
             P = h:FindFirstChild("Root")
             R = P
-          else
           end
           if R then
             h = "ExitTeleporter"
@@ -76801,15 +75143,12 @@ PROTO[16161980] = function(G, x, z)
                     u = "HazeESP"
                     W = N:FindFirstChild("HazeESP")
                     D = W
-                  else
                   end
                   J = q
                   L = D
-                else
                 end
                 o = L
                 J = E
-              else
               end
               if o then
                 D = "HumanoidRootPart"
@@ -76829,15 +75168,12 @@ PROTO[16161980] = function(G, x, z)
                   J = o
                   C = L
                   Y = J
-                else
                 end
                 o = nil
-              else
               end
               N = nil
               O = nil
               continue
-            else
             end
             A = not C
             if A then
@@ -76876,7 +75212,6 @@ PROTO[16161980] = function(G, x, z)
                     W = o:FindFirstChild("Ignored")
                     q = not W
                     E = q
-                  else
                   end
                   J = D
                   if E then
@@ -76895,15 +75230,12 @@ PROTO[16161980] = function(G, x, z)
                       C = q
                       W = o
                       A = W
-                    else
                     end
                     D = nil
-                  else
                   end
                   o = nil
                   f = nil
                   continue
-                else
                 end
                 f = A
                 m = J
@@ -76911,7 +75243,6 @@ PROTO[16161980] = function(G, x, z)
                   N = 100
                   O = Y <= 100
                   f = O
-                else
                 end
                 J = m
                 if f then
@@ -76962,7 +75293,6 @@ PROTO[16161980] = function(G, x, z)
                           p = "Ignored"
                           d = d(o, "Ignored")
                           D = d
-                        else
                         end
                         J = u
                         if D then
@@ -76971,31 +75301,25 @@ PROTO[16161980] = function(G, x, z)
                           u = "Destroy"
                           u = D.Destroy
                           u = u(D)
-                        else
                         end
                         f = nil
                         o = nil
                         continue
-                      else
                       end
                       break
                     end
-                  else
                   end
                 end
                 A = nil
                 break
               end
-            else
             end
             break
           end
-        else
         end
         h = nil
         P = nil
         continue
-      else
       end
       V = { C }
       return K(V)
@@ -77112,27 +75436,21 @@ PROTO[3888166] = function(G, x, z)
                           xD = e.IsReady
                           xD = xD(e, N)
                           Z = xD
-                        else
                         end
                         d = Z
                         J = Q
-                      else
                       end
                       J = p
                       W = d
-                    else
                     end
                     J = u
                     D = W
-                  else
                   end
                   L = D
                   J = q
-                else
                 end
                 o = L
                 J = E
-              else
               end
               if o then
                 J = H[x[1]]
@@ -77149,24 +75467,19 @@ PROTO[3888166] = function(G, x, z)
                   L = N
                   C = L
                   Y = J
-                else
                 end
                 o = nil
-              else
               end
               O = nil
               N = nil
               continue
-            else
             end
             break
           end
-        else
         end
         P = nil
         h = nil
         continue
-      else
       end
       V = { C }
       return K(V)
@@ -77229,15 +75542,12 @@ PROTO[1868455] = function(G, x, z)
             L = o("Lime green")
             O = N ~= L
             f = O
-          else
           end
           P = f
           J = m
-        else
         end
         J = A
         R = P
-      else
       end
       J = h
       if R then
@@ -77281,8 +75591,7 @@ PROTO[9742330] = function(G, x, z)
       h = U.IsA
       h = h(U, "Tool")
       V = h
-      if h then
-      else
+      if not (h) then
         f = "Model"
         A = "IsA"
         P = J
@@ -77299,7 +75608,6 @@ PROTO[9742330] = function(G, x, z)
           O = "Fruit"
           f = A(m, "Fruit")
           h = f
-        else
         end
         V = h
         J = P
@@ -77350,7 +75658,6 @@ PROTO[4057768] = function(G, x, z)
     P = "Text"
     R = h.Text
     V = R
-  else
   end
   if V then
     V = "tostring"
@@ -77365,8 +75672,7 @@ PROTO[4057768] = function(G, x, z)
     h = R.find
     h = h(R, "Destroy")
     V = h
-    if h then
-    else
+    if not (h) then
       h = "find"
       h = R.find
       P = "Tree"
@@ -77398,24 +75704,21 @@ PROTO[4057768] = function(G, x, z)
       m = R.find
       m = m(R, "Defeat")
       A = m
-      if m then
-      else
+      if not (m) then
         N = "find"
         O = true
         N = R.find
         o = "Enforcer"
         N = R:find("Enforcer")
         m = N
-        if N then
-        else
+        if not (N) then
           E = "Assailant"
           L = "find"
           o = J
           L = R.find
           L = R:find("Assailant")
           N = L
-          if L then
-          else
+          if not (L) then
             E = "Venomous"
             L = "find"
             L = R.find
@@ -77463,8 +75766,7 @@ PROTO[4057768] = function(G, x, z)
             W = R.find
             W = R:find(E)
             D = W
-            if W then
-            else
+            if not (W) then
               W = "find"
               Z = "gsub"
               d = " "
@@ -77486,7 +75788,6 @@ PROTO[4057768] = function(G, x, z)
               O = nil
               continue
             end
-          else
           end
           O = not S
           if O then
@@ -77496,8 +75797,7 @@ PROTO[4057768] = function(G, x, z)
             o = o(R, "Venomous")
             O = o
             N = J
-            if o then
-            else
+            if not (o) then
               L = "Assailant"
               o = "find"
               o = R.find
@@ -77512,15 +75812,12 @@ PROTO[4057768] = function(G, x, z)
               N = "Hydra Enforcer"
               S = "Hydra Enforcer"
             end
-          else
           end
           break
         end
-      else
       end
     end
     R = nil
-  else
   end
   V = { C, S, U, Y }
   return K(V)
@@ -77676,16 +75973,14 @@ PROTO[1945882] = function(G, x, z)
       P = R.find
       P = R:find("sharkslam")
       h = P
-      if P then
-      else
+      if not (P) then
         f = "find"
         f = R.find
         A = J
         m = "spin"
         f = f(R, "spin")
         P = f
-        if f then
-        else
+        if not (f) then
           m = "chargemodel"
           f = "find"
           f = R.find
@@ -77753,8 +76048,7 @@ PROTO[10208264] = function(G, x, z)
             f = H[x[4]]
             A = f[R]
             P = A
-            if A then
-            else
+            if not (A) then
               P = R
             end
             f = "table"
@@ -77777,14 +76071,12 @@ PROTO[10208264] = function(G, x, z)
               f = "string"
               A = m == "string"
               P = A
-            else
             end
             if P then
               f = H[x[4]]
               A = f[h]
               P = A
-              if A then
-              else
+              if not (A) then
                 P = h
               end
               f = "table"
@@ -77793,13 +76085,11 @@ PROTO[10208264] = function(G, x, z)
               J = A.insert
               A = J(C, P)
               P = nil
-            else
             end
           end
           R = nil
           h = nil
           continue
-        else
         end
         break
       end
@@ -77813,8 +76103,7 @@ PROTO[10208264] = function(G, x, z)
         U = H[x[4]]
         S = U[M]
         Y = S
-        if S then
-        else
+        if not (S) then
           Y = M
         end
         U = "table"
@@ -77823,7 +76112,6 @@ PROTO[10208264] = function(G, x, z)
         J = S.insert
         S = J(C, Y)
         Y = nil
-      else
       end
     end
     V = { C }
@@ -77850,7 +76138,6 @@ PROTO[10690324] = function(G, x, z)
     C = M.FindFirstChild
     C = M:FindFirstChild("IslandModel")
     V = C
-  else
   end
   M = V
   J = not M
@@ -77872,7 +76159,6 @@ PROTO[10690324] = function(G, x, z)
       Y = C.FindFirstChild
       Y = C:FindFirstChild("E")
       V = Y
-    else
     end
     U = "Eye3"
     Y = "Eye1"
@@ -77913,18 +76199,15 @@ PROTO[10690324] = function(G, x, z)
           N = 0
           m = O == 0
           f = m
-        else
         end
         if f then
           f = 1
           J = S + 1
           S = J
-        else
         end
         P = nil
         A = nil
         continue
-      else
       end
       V = { S }
       return K(V)
@@ -78024,19 +76307,16 @@ PROTO[12329835] = function(G, x, z)
     U = "Level 6"
     V = S or "Level 6"
     Y = V
-  else
   end
   R = C[Y]
   S = R
   U = J
-  if R then
-  else
+  if not (R) then
     h = J
     A = "Level 6"
     P = C["Level 6"]
     R = P
-    if P then
-    else
+    if not (P) then
       A = "Level 1"
       P = C["Level 1"]
       R = P
@@ -78250,7 +76530,6 @@ PROTO[14153872] = function(G, x, z)
     M = B.RemoteFunction
     M = B:RemoteFunction("GachaNetworkRF")
     V = M
-  else
   end
   B = V
   if B then
@@ -78282,7 +76561,6 @@ PROTO[14153872] = function(G, x, z)
           A = "RequirementsMet"
           P = R.RequirementsMet
           h = P
-        else
         end
         if h then
           f = "BoxName"
@@ -78302,7 +76580,6 @@ PROTO[14153872] = function(G, x, z)
             m = "SendNotify"
             A = f.SendNotify
             h = A
-          else
           end
           J = P
           if h then
@@ -78316,7 +76593,6 @@ PROTO[14153872] = function(G, x, z)
             P = h.SendNotify
             m = 5
             P = h:SendNotify("Spooky Gacha", f, 5)
-          else
           end
           S = nil
           A = "task"
@@ -78337,11 +76613,9 @@ PROTO[14153872] = function(G, x, z)
           S = nil
           continue
         end
-      else
       end
       break
     end
-  else
   end
   V = {}
   B = nil
@@ -78376,8 +76650,7 @@ PROTO[158725] = function(G, x, z)
   C = "Map"
   M = B:FindFirstChild("Map")
   V = M
-  if M then
-  else
+  if not (M) then
     B = H[x[1]]
     Y = 5
     C = "Map"
@@ -78395,8 +76668,7 @@ PROTO[158725] = function(G, x, z)
     Y = B.FindFirstChild
     Y = B:FindFirstChild("WaterBase-Plane")
     M = Y
-    if Y then
-    else
+    if not (Y) then
       S = "WaterBase-Plane"
       U = 5
       Y = "WaitForChild"
@@ -78406,7 +76678,6 @@ PROTO[158725] = function(G, x, z)
     end
     V = M
     J = C
-  else
   end
   M = V
   while true do
@@ -78425,7 +76696,6 @@ PROTO[158725] = function(G, x, z)
         Y = 1000
         C = V(1000, 113, 1000)
         M.Size = C
-      else
       end
       C = "task"
       V = task
@@ -78434,7 +76704,6 @@ PROTO[158725] = function(G, x, z)
       C = 0.5
       V = J(0.5)
       continue
-    else
     end
     if M then
       U = 1000
@@ -78447,7 +76716,6 @@ PROTO[158725] = function(G, x, z)
       J = "Size"
       C = V(1000, 80, 1000)
       M.Size = C
-    else
     end
     B = nil
     M = nil
@@ -78505,7 +76773,6 @@ PROTO[4634103] = function(G, x, z)
     M = B.FindFirstChildWhichIsA
     M = B:FindFirstChildWhichIsA("ProximityPrompt", true)
     V = M
-  else
   end
   M = V
   Y = nil
@@ -78515,7 +76782,6 @@ PROTO[4634103] = function(G, x, z)
     Y = "Enabled"
     C = M.Enabled
     V = C
-  else
   end
   V = { V }
   return K(V)
@@ -78545,8 +76811,7 @@ PROTO[11525187] = function(G, x, z)
   Y = J
   S = U == "Nearest"
   C = S
-  if S then
-  else
+  if not (S) then
     h = "SelectPlayer"
     R = H[x[1]]
     U = R.SelectPlayer
@@ -78561,12 +76826,10 @@ PROTO[11525187] = function(G, x, z)
     Y = C.GetNearestPlayer
     Y = C:GetNearestPlayer()
     B = Y
-  else
   end
   J = M
   V = B
-  if B then
-  else
+  if not (B) then
     M = "FindFirstChild"
     S = "SelectPlayer"
     B = H[x[3]]
@@ -78582,7 +76845,6 @@ PROTO[11525187] = function(G, x, z)
     C = "Character"
     M = B.Character
     V = M
-  else
   end
   M = V
   V = M
@@ -78592,7 +76854,6 @@ PROTO[11525187] = function(G, x, z)
     C = M.FindFirstChildOfClass
     C = M:FindFirstChildOfClass("Humanoid")
     V = C
-  else
   end
   C = V
   V = M
@@ -78603,16 +76864,14 @@ PROTO[11525187] = function(G, x, z)
     U = M:FindFirstChild("Head")
     Y = U
     S = J
-    if U then
-    else
+    if not (U) then
       h = "FindFirstChild"
       R = J
       h = M.FindFirstChild
       P = "HumanoidRootPart"
       h = h(M, "HumanoidRootPart")
       U = h
-      if h then
-      else
+      if not (h) then
         P = "PrimaryPart"
         h = M.PrimaryPart
         U = h
@@ -78622,7 +76881,6 @@ PROTO[11525187] = function(G, x, z)
     end
     V = Y
     J = S
-  else
   end
   Y = V
   V = Y
@@ -78635,19 +76893,16 @@ PROTO[11525187] = function(G, x, z)
       P = 0
       R = h > 0
       S = R
-    else
     end
     V = S
     J = U
-  else
   end
   if V then
     U = H[x[4]]
     R = "CurrentCamera"
     S = U.CurrentCamera
     V = S
-    if S then
-    else
+    if not (S) then
       U = H[x[4]]
       R = "Camera"
       S = U.Camera
@@ -78668,10 +76923,8 @@ PROTO[11525187] = function(G, x, z)
       h = Y.Position
       U = V(R, h)
       S.CFrame = U
-    else
     end
     S = nil
-  else
   end
   V = {}
   M = nil
@@ -78789,7 +77042,6 @@ PROTO[11042594] = function(G, x, z)
           A = "Blur"
           h = P == "Blur"
           V = h
-        else
         end
         J = R
         if V then
@@ -78809,20 +77061,17 @@ PROTO[11042594] = function(G, x, z)
             A = "ColorCorrection"
             h = P == "ColorCorrection"
             V = h
-          else
           end
           J = R
           if V then
             V = "Enabled"
             R = false
             U.Enabled = false
-          else
           end
         end
         S = nil
         U = nil
         continue
-      else
       end
       C = "workspace"
       M = workspace
@@ -78859,28 +77108,23 @@ PROTO[11042594] = function(G, x, z)
               A = f.find
               A = f:find("ken")
               h = A
-            else
             end
             J = P
             if h then
               P = 1
               h = "Transparency"
               R.Transparency = 1
-            else
             end
             U = nil
             R = nil
             continue
-          else
           end
           break
         end
-      else
       end
       M = nil
       break
     end
-  else
   end
   B = nil
   V = {}
@@ -78932,7 +77176,6 @@ PROTO[5517010] = function(G, x, z)
     M = B.FindFirstChild
     M = B:FindFirstChild("Temple of Time")
     V = M
-  else
   end
   if V then
     M = "MapStash"
@@ -78947,7 +77190,6 @@ PROTO[5517010] = function(G, x, z)
     M = B.FindFirstChild
     M = B:FindFirstChild("Map")
     J.Parent = M
-  else
   end
   V = {}
   return K(V)
@@ -78982,7 +77224,6 @@ PROTO[434980] = function(G, x, z)
     S = "Data"
     Y = C.Data
     V = Y
-  else
   end
   if V then
     V = "Data"
@@ -78996,7 +77237,6 @@ PROTO[434980] = function(G, x, z)
       R = "UpdateSecretTracker"
       S = U.UpdateSecretTracker
       V = S
-    else
     end
     J = Y
     if V then
@@ -79005,9 +77245,7 @@ PROTO[434980] = function(G, x, z)
       V = Y.UpdateSecretTracker
       S = H[x[2]]
       Y = V(S)
-    else
     end
-  else
   end
   C = nil
   B = nil
@@ -79047,7 +77285,6 @@ PROTO[15419227] = function(G, x, z)
     h = M.Value
     U = S(" [%d HP]", h)
     C = U
-  else
   end
   S = "string"
   J = Y
@@ -79111,7 +77348,6 @@ PROTO[7863037] = function(G, x, z)
       C = 0.5
       M = B(0.5)
       V = M
-    else
     end
     if V then
       U = -0.584473014
@@ -79166,11 +77402,9 @@ PROTO[7863037] = function(G, x, z)
           U = 5
           Y = S <= 5
           M = Y
-        else
         end
         V = M
         J = C
-      else
       end
       if V then
         U = "Upgrade"
@@ -79188,11 +77422,9 @@ PROTO[7863037] = function(G, x, z)
         V = "InvokeServer"
         V = J.InvokeServer
         V = J:InvokeServer(M)
-      else
       end
       B = nil
       continue
-    else
     end
     V = {}
     return K(V)
@@ -79206,8 +77438,7 @@ PROTO[9107681] = function(G, x, z)
   C = "CurrentCamera"
   B = M.CurrentCamera
   V = B
-  if B then
-  else
+  if not (B) then
     M = H[x[1]]
     C = "Camera"
     B = M.Camera
@@ -79227,19 +77458,16 @@ PROTO[9107681] = function(G, x, z)
     C = M.FindFirstChildOfClass
     C = M:FindFirstChildOfClass("Humanoid")
     V = C
-  else
   end
   M = V
   V = B
   if B then
     V = M
-  else
   end
   if V then
     V = M
     J = "CameraSubject"
     B.CameraSubject = V
-  else
   end
   B = nil
   V = {}
@@ -79290,11 +77518,9 @@ PROTO[8608539] = function(G, x, z)
       U = R[B]
       S = not U
       C = S
-    else
     end
     V = C
     J = Y
-  else
   end
   J = M
   J = not V
@@ -79308,50 +77534,43 @@ PROTO[8608539] = function(G, x, z)
     M = J
     C = M == "Dapper Jack"
     V = C
-    if C then
-    else
+    if not (C) then
       Y = J
       S = "find"
       S = M.find
       U = "Dapper Jack"
       S = M:find("Dapper Jack")
       C = S
-      if S then
-      else
+      if not (S) then
         h = "Jack o' Lantern"
         U = J
         R = M == "Jack o' Lantern"
         S = R
-        if R then
-        else
+        if not (R) then
           A = "Jack o"
           h = J
           P = "find"
           P = M.find
           P = M:find("Jack o")
           R = P
-          if P then
-          else
+          if not (P) then
             m = "Unbound Werewolf"
             f = M == "Unbound Werewolf"
             A = J
             P = f
-            if f then
-            else
+            if not (f) then
               m = J
               O = "find"
               O = M.find
               N = "Werewolf"
               O = M:find("Werewolf")
               f = O
-              if O then
-              else
+              if not (O) then
                 L = "Hellfire Gas"
                 o = M == "Hellfire Gas"
                 N = J
                 O = o
-                if o then
-                else
+                if not (o) then
                   o = "find"
                   L = "Hellfire Gas"
                   o = M.find
@@ -79386,7 +77605,6 @@ PROTO[8608539] = function(G, x, z)
       J = V.insert
       C = H[x[2]]
       V = J(C, B)
-    else
     end
     B = nil
     M = nil
@@ -79415,7 +77633,6 @@ PROTO[1042772] = function(G, x, z)
       M = B.FindFirstChild
       M = B:FindFirstChild("Locations")
       V = M
-    else
     end
     B = V
     J = not B
@@ -79462,11 +77679,9 @@ PROTO[1042772] = function(G, x, z)
               m = m(f, "ESPquantumONYX")
               A = not m
               h = A
-            else
             end
             J = P
             R = h
-          else
           end
           if R then
             f = "Color3"
@@ -79485,12 +77700,10 @@ PROTO[1042772] = function(G, x, z)
             P = T(13068613, { x[3], U })
             m = nil
             R = J(h, A, P, nil, nil, "Island")
-          else
           end
           U = X(U)
           S = nil
           continue
-        else
         end
         B = nil
         V = {}
@@ -79548,11 +77761,9 @@ PROTO[16679971] = function(G, x, z)
             f = "Fruit1"
             P = A ~= "Fruit1"
             R = P
-          else
           end
           J = h
           U = R
-        else
         end
         if U then
           R = "FindFirstChild"
@@ -79560,14 +77771,12 @@ PROTO[16679971] = function(G, x, z)
           R = S.FindFirstChild
           R = S:FindFirstChild("Handle")
           U = R
-          if R then
-          else
+          if not (R) then
             A = "PrimaryPart"
             P = S.PrimaryPart
             h = J
             R = P
-            if P then
-            else
+            if not (P) then
               A = "BasePart"
               P = "FindFirstChildWhichIsA"
               P = S.FindFirstChildWhichIsA
@@ -79589,7 +77798,6 @@ PROTO[16679971] = function(G, x, z)
             A = P:FindFirstChild("ESPquantumONYX")
             h = not A
             U = h
-          else
           end
           if U then
             P = J
@@ -79600,8 +77808,7 @@ PROTO[16679971] = function(G, x, z)
             f = "Spawned Fruit"
             h = A and "Spawned Fruit"
             U = h
-            if h then
-            else
+            if not (h) then
               P = "Name"
               h = S.Name
               U = h
@@ -79625,15 +77832,12 @@ PROTO[16679971] = function(G, x, z)
             N = "Fruit"
             U = J(P, f, A, nil, nil, "Fruit")
             h = X(h)
-          else
           end
           R = X(R)
-        else
         end
         S = nil
         Y = nil
         continue
-      else
       end
       V = {}
       return K(V)
@@ -79682,8 +77886,7 @@ PROTO[13705613] = function(G, x, z)
           h = U.FindFirstChild
           h = h(U, "RootPart")
           R = h
-          if h then
-          else
+          if not (h) then
             P = "PrimaryPart"
             h = U.PrimaryPart
             R = h
@@ -79700,7 +77903,6 @@ PROTO[13705613] = function(G, x, z)
             f = f(A, "ESPquantumONYX")
             P = not f
             R = P
-          else
           end
           if R then
             A = "Color3"
@@ -79780,7 +77982,6 @@ PROTO[13705613] = function(G, x, z)
                   q = "Diamond Chest"
                   H[P] = "rbxassetid://103232045481498"
                   H[f] = "Diamond Chest"
-                else
                 end
               end
             end
@@ -79797,13 +77998,11 @@ PROTO[13705613] = function(G, x, z)
             A = X(A)
             u = W(d, p, Z, Q, nil, "Chest")
             f = X(f)
-          else
           end
           h = X(h)
           U = nil
           S = nil
           continue
-        else
         end
         B = nil
         V = {}
@@ -79976,7 +78175,6 @@ PROTO[11103778] = function(G, x, z)
     V = "RefreshDesc"
     V = J.RefreshDesc
     V = J:RefreshDesc(B)
-  else
   end
   B = nil
   V = {}
@@ -80009,7 +78207,6 @@ PROTO[10001766] = function(G, x, z)
     M = B
     V = H[x[3]]
     J[V] = M
-  else
   end
   J = H[x[2]]
   S = "callback"
@@ -80028,7 +78225,6 @@ PROTO[10001766] = function(G, x, z)
     V = H[x[1]]
     J = V.callback
     V = J(B)
-  else
   end
   B = nil
   V = {}
@@ -80043,8 +78239,7 @@ PROTO[2042570] = function(G, x, z)
   Y = C(B)
   M = G[2]
   V = Y
-  if Y then
-  else
+  if not (Y) then
     Y = "GetPivot"
     Y = B.GetPivot
     Y = B:GetPivot()
@@ -80056,8 +78251,7 @@ PROTO[2042570] = function(G, x, z)
   C = V
   S = Y(M)
   V = S
-  if S then
-  else
+  if not (S) then
     U = "Position"
     S = "GetPivot"
     S = M.GetPivot
@@ -80122,7 +78316,6 @@ PROTO[7612350] = function(G, x, z)
     Y = "Parent"
     C = B.Parent
     V = C
-  else
   end
   J = M
   J = not V
@@ -80138,8 +78331,7 @@ PROTO[7612350] = function(G, x, z)
     M = J
     C = not M
     V = C
-    if C then
-    else
+    if not (C) then
       S = "Health"
       Y = M.Health
       S = 0
@@ -80195,12 +78387,10 @@ PROTO[7612350] = function(G, x, z)
         A = 0
         P = h(0, 255, 140)
         U = P
-      else
       end
       J = R
       V = U
-      if U then
-      else
+      if not (U) then
         A = 100
         h = "Color3"
         R = Color3
@@ -80235,7 +78425,6 @@ PROTO[7612350] = function(G, x, z)
         O = nil
         f = m ~= nil
         V = f
-      else
       end
       if V then
         f = "math"
@@ -80301,15 +78490,12 @@ PROTO[7612350] = function(G, x, z)
               W = q.FindFirstChild
               W = q:FindFirstChild("Level")
               E = W
-            else
             end
             o = E
             J = D
-          else
           end
           J = L
           f = o
-        else
         end
         J = N
         if f then
@@ -80334,7 +78520,6 @@ PROTO[7612350] = function(G, x, z)
           P = f
           N = P
           h = N
-        else
         end
         O = nil
       end
@@ -80401,7 +78586,6 @@ PROTO[127955] = function(G, x, z)
     M = B.RemoteFunction
     M = B:RemoteFunction("RequestNextRaidHint")
     V = M
-  else
   end
   B = V
   if B then
@@ -80441,7 +78625,6 @@ PROTO[15819238] = function(G, x, z)
     B = "step"
     J = I.collectgarbage
     V = J("step", 200)
-  else
   end
   V = {}
   return K(V)
@@ -80457,14 +78640,12 @@ PROTO[1143079] = function(G, x, z)
     C = H[x[1]]
     M = C.AutoStats
     V = M
-  else
   end
   if V then
     V = H[x[1]]
     M = "AutoStats"
     J = V.AutoStats
     V = J()
-  else
   end
   B = nil
   V = {}
@@ -80494,10 +78675,8 @@ PROTO[10958824] = function(G, x, z)
         V = J.RefreshDesc
         M = { B() }
         V = J:RefreshDesc(K(M))
-      else
       end
       continue
-    else
     end
     V = {}
     return K(V)
@@ -80517,7 +78696,6 @@ PROTO[3026994] = function(G, x, z)
     M = "Frags"
     B = "Race Rerol"
     V = J("Race Rerol", "Frags")
-  else
   end
   V = {}
   return K(V)
@@ -80536,7 +78714,6 @@ PROTO[8629647] = function(G, x, z)
     B = "Reset Stats"
     M = "Frags"
     V = J("Reset Stats", "Frags")
-  else
   end
   V = {}
   return K(V)
@@ -80567,7 +78744,6 @@ PROTO[7253138] = function(G, x, z)
         B = t(1530573, { x[2] })
         J = pcall
         V = J(B)
-      else
       end
       B = "task"
       V = task
@@ -80576,7 +78752,6 @@ PROTO[7253138] = function(G, x, z)
       B = 300
       V = J(300)
       continue
-    else
     end
     V = {}
     return K(V)
@@ -80597,7 +78772,6 @@ PROTO[2967419] = function(G, x, z)
       C = B._StopFlag
       M = not C
       V = M
-    else
     end
     if V then
       M = H[x[3]]
@@ -80607,7 +78781,6 @@ PROTO[2967419] = function(G, x, z)
         Y = H[x[2]]
         M = C[Y]
         V = M
-      else
       end
       if V then
         V = "NoLock"
@@ -80644,7 +78817,6 @@ PROTO[2967419] = function(G, x, z)
               S = H[x[2]]
               C = Y == S
               V = C
-            else
             end
             if V then
               J = "Running"
@@ -80667,7 +78839,6 @@ PROTO[2967419] = function(G, x, z)
                 V = false
                 J = "Running"
                 B.Running = false
-              else
               end
               C = "task"
               V = task
@@ -80687,7 +78858,6 @@ PROTO[2967419] = function(G, x, z)
                 J = "Running"
                 V = false
                 B.Running = false
-              else
               end
               M = "task"
               V = task
@@ -80702,8 +78872,7 @@ PROTO[2967419] = function(G, x, z)
               Y = nil
               M = C == nil
               V = M
-              if M then
-              else
+              if not (M) then
                 S = "ActiveFunction"
                 Y = H[x[6]]
                 C = Y.ActiveFunction
@@ -80740,7 +78909,6 @@ PROTO[2967419] = function(G, x, z)
                   J = "Running"
                   V = false
                   B.Running = false
-                else
                 end
                 M = "task"
                 V = task
@@ -80763,7 +78931,6 @@ PROTO[2967419] = function(G, x, z)
           J = H[x[6]]
           V = "ActiveFunction"
           J.ActiveFunction = nil
-        else
         end
         V = "Running"
         J = B.Running
@@ -80771,7 +78938,6 @@ PROTO[2967419] = function(G, x, z)
           J = "Running"
           V = false
           B.Running = false
-        else
         end
         M = "task"
         V = task
@@ -80781,7 +78947,6 @@ PROTO[2967419] = function(G, x, z)
         V = J(0.5)
       end
       continue
-    else
     end
     C = "ActiveFunction"
     M = H[x[6]]
@@ -80793,7 +78958,6 @@ PROTO[2967419] = function(G, x, z)
       M = nil
       J = H[x[6]]
       J.ActiveFunction = nil
-    else
     end
     V = {}
     B = nil
@@ -80817,7 +78981,6 @@ PROTO[6419756] = function(G, x, z)
       V = J:Disconnect()
       J = nil
       H[x[2]] = nil
-    else
     end
     V = {}
     return K(V)

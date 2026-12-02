@@ -435,6 +435,94 @@ def structure_proto(decls, states, entry):
     return body
 
 
+def _indent(line):
+    return len(line) - len(line.lstrip(" "))
+
+
+def _trim(body):
+    while body and not body[0].strip():
+        body = body[1:]
+    while body and not body[-1].strip():
+        body = body[:-1]
+    return body
+
+
+def tidy_conditionals(lines, depth=0):
+    """Remove empty if/else arms by inverting the condition (recursive)."""
+    out = []
+    index = 0
+    total = len(lines)
+    while index < total:
+        line = lines[index]
+        stripped = line.strip()
+        if not (stripped.startswith("if ") and stripped.endswith(" then")):
+            out.append(line)
+            index += 1
+            continue
+
+        indent = _indent(line)
+        cond = stripped[3:-5]
+
+        # locate else / end of this if at the same indentation
+        depth = 0
+        else_at = None
+        end_at = None
+        for j in range(index + 1, total):
+            text = lines[j].strip()
+            level = _indent(lines[j])
+            if level == indent:
+                if text == "end":
+                    end_at = j
+                    break
+                if text == "else":
+                    else_at = j
+                    continue
+            if text.startswith("if ") and text.endswith(" then"):
+                depth += 1
+            elif text == "end" and level > indent:
+                depth -= 1
+
+        if end_at is None:
+            out.append(line)
+            index += 1
+            continue
+
+        then_body = lines[index + 1:(else_at if else_at is not None else end_at)]
+        else_body = lines[else_at + 1:end_at] if else_at is not None else []
+        if depth < 24:
+            then_body = tidy_conditionals(then_body, depth + 1)
+            else_body = tidy_conditionals(else_body, depth + 1)
+
+        has_then = any(l.strip() for l in then_body)
+        has_else = any(l.strip() for l in else_body)
+
+        if not has_then and has_else:
+            out.append(" " * indent + "if not (" + cond + ") then")
+            out.extend(_trim(else_body))
+            out.append(" " * indent + "end")
+            index = end_at + 1
+            continue
+
+        if has_then and not has_else:
+            out.append(line)
+            out.extend(_trim(then_body))
+            out.append(" " * indent + "end")
+            index = end_at + 1
+            continue
+
+        if not has_then and not has_else:
+            index = end_at + 1
+            continue
+
+        out.append(line)
+        out.extend(_trim(then_body))
+        out.append(" " * indent + "else")
+        out.extend(_trim(else_body))
+        out.append(" " * indent + "end")
+        index = end_at + 1
+    return out
+
+
 def process(text, limit=0):
     """Run the structural pass over a whole file and return (text, stats)."""
     lines = text.split("\n")
@@ -477,6 +565,7 @@ def process(text, limit=0):
             out.extend(block)
 
     out.extend(tail)
+    out = tidy_conditionals(out)
     return "\n".join(out), {"converted": ok, "total": len(protos), "failed": failed}
 
 
