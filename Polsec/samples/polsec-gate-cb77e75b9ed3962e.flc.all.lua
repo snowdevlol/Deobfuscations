@@ -19,8 +19,8 @@
 -- engine: Fulcrum (polsec.net)
 -- confidence: high (banner, vendor, numericSweep, registerTriples, decoderCalls, fenvProbe)
 -- status: budget; body decoded: no
--- stop: loop budget after 200001 instrumented steps (budget 200000, wall 25000 ms, 273 loops instrumented, 32 dispatch sites traced) — POLSEC_LOOP_BUDGET
--- dispatch: 33 distinct steps after collapsing repeats; 32 fetch sites; 19 state groups; 82 statements lifted; 16 steps selected no branch; every step was decided from the trace
+-- stop: loop budget after 200001 instrumented steps (budget 200000, wall 25000 ms, 273 loops instrumented, 40 dispatch sites traced) — POLSEC_LOOP_BUDGET
+-- dispatch: 33 distinct steps after collapsing repeats; 40 fetch sites; 19 state groups; 82 statements lifted; 16 steps selected no branch; every step was decided from the trace
 -- literals: 14 decoded by the wrapper
 -- gate.subscription: 1877729079e77f27:dced58f1da1e6b93
 -- gate.digest: 1cda2d6ede765025ace6c34802500902b97f4e9c650ad35ed74bd78a178cc25e
@@ -10096,3 +10096,4885 @@ if x > 1696219 and not (x >= 1696845) then
     return;
   end
 end
+-- ==== range-dispatched loops (no state variable) ====
+-- 379 leaves in 8 loops that branch on the halves themselves
+-- each leaf is headed by the conditions that lead to it; nothing here was executed
+
+-- site 1000: J = h * 8388608 + x, no state — branches on a range of x and h, 5 leaves
+-- when 187776>=x and x~=187777 and h>26 and not(h>=28)
+Z = W[32][aV];
+B = function(...)
+  local iG = function(...) local L, aI, aM, aF, ab, W, aO, aS, aE, o, Y for j = 85, 190, 7 do if j <= 120 then if not (j < 120) then if 120 >= j then ab = j ~= 169 end else if not (j >= 106) then if j < 92 then L = j - j + 0 else if j >= 99 then if j <= 99 then W = {} end else if 92 >= j then L = j - j + 0 end end end else if not (j < 113) then if not (j > 113) then W[(j - j) + 868] = j + 7240 end else if j ~= 107 then L = j + 491 end end end end else if j > 141 then if not (j < 183) then if j > 183 then if j ~= 191 then return aO(...) end else if not (j > 183) then aO = ab end end else if 162 >= j then if j > 155 then if j <= 162 then W[j + 582] = j + 488 end else if j < 155 then if j <= 148 then W[(742 + 343) - 343] = j ~= 99 end else if 155 <= j then W[j - 8] = j == j end end end else if j >= 176 then if j ~= 177 then ab = function(...) local m = bit32.bxor; local ee, fm, fW, gg, fk, eb, fr, fF, fY local o, Y, u, Z, l, b, B, H, c, I, S, y, e, X, C, O, q, t, k, U, i, d, K, g, R, M, V, T, z, N, p, n = nil, nil, {}, nil, nil, nil, nil, {}, nil, nil, {}, nil, nil, nil, nil, {}, nil, nil, nil, nil, {}, nil, nil, nil, {}, nil, nil, nil, nil, nil, nil, {} W[524] = {}; for ak = 1, 8 do W[524][ak] = {} end; local ao, ay, aC, ax, ba, aa, bm, be, bp, bx, bB, ac, bg, bP, bo, cc, co, cP, db, ap, cf, dd, al, dZ = ... local v, w = 2934067120, 0x36ef151c while true do local J = m(v, w); local x = J % 134217728; local h = J // 134217728; if 419869 < x then if 1013270 > x then if x < 500395 then if x < 468427 then if not (16 ~= h) then while W[69] do W[1076] = W[176] end; do local P; X = l; R[1] = k; k = I; I = t; P = y; y = T; T = V; V = P; P = c; c = q; q = P end; w = m(w, 0x78000000) elseif not (11 ~= h) then d = aY; W[524][5][1] = d; c = W[524][5][1]; do local P; I = t; P = T; T = y; y = P; P = q; q = c; c = P end; w = m(w, 0xa0000000) elseif not (31 ~= h) then H[1][z] = q; y = bT; z = y; X = ao[1]; H[1][z] = X; z = fW; X = W[67][cq]; W[524][6][1] = cL; W[524][4][1] = X[W[524][6][1]]; W[524][6][1], l, e, W[524][7][1], N, c = W[524][7][1], R[1], N, W[524][6][1], c, e; v = m(0xb8000000, v) elseif h == 8 then y = (533321 + (85866679)); K = y; i[1] = W[67][cq]; q = fY; d = i[1][q]; y = (860006 + (-860006)); I = y; N = W[67][cq]; V = fm; W[524][2][1] = N[V]; W[524][6][1], X, O[1], Z, e, y, i[1], U, K = X, W[524][6][1], z, i[1], y, e, W[524][5][1], K, U; w = m(w, 3489660928) elseif not (h <= 17 or h >= 19) then g = W[67][bk]; e = bj; Y = e; n[1] = g[Y]; C = n[1](); y = dZ[1]; W[524][8][1] = C - y; l = 1000; B = W[524][8][1] * l; X = W[524][4][1](U, d(I, W[524][2][1](B))); H[1][O[1]] = X; O[1] = gg; W[524][6][1] = bP[1]; H[1][O[1]] = W[524][6][1]; p, n[1], U, N = n[1], p, N, U; v = m(v, 3623923307) end else if not (468427 ~= x) then if not (h <= 27 or h >= 30) then if fY == nil then W[524][1][1] = {(121 - 5) + 5, (51 - 8) + 8, 58}; V = (3896602824 - J); d = {(3892782640 - J), (3893813992 - J), (J - 3892782304), (J - 3889837678), (J - 3892782344), (3892782624 - J), (3892844400 - J)}; W[524][3][1] = '' end; do local P; P = l; l = Z; Z = P end; w = m(w, 1744830464) elseif not (h ~= 16) then if fY == nil then W[524][3][1] = af(V, W[524][1][1], d); fY = W[524][3][1] end; C, V, t, S[1], W[524][5][1], W[524][8][1], W[524][6][1] = U, W[524][6][1], S[1], p, W[524][8][1], W[524][5][1], V; v = m(v, 2550792958) end end end else if x < 875180 then if 576819 >= x then if x >= 576819 then if h == 29 then repeat if fW == nil then n[1] = {(3892891102 - J), (3894349680 - J), (J - 3892890748), (3893823072 - J), (3892891104 - J), (J - 3892890746), (3892901636 - J)}; W[524][3][1] = ''; C = (J - 3882766690); W[524][1][1] = {(63 - 25) + 25} end; T, V, N, K = K, N, V, T; v = m(v, 3355443200) until W[147] elseif not (4 ~= h) then if fW == nil then W[524][3][1] = af(C, W[524][1][1], n[1]); fW = W[524][3][1] end; l, U, y, n[1], k, t, g, N = o, g, c, N, t, k, U, n[1]; w = m(w, 2147483648) elseif not (20 ~= h) then u[1] = co[1]; V = fk; T = bp[1]; q = bO; b = T[q]; H[1] = {}; I = aU; i[1] = I; l = cc[1]; X, n[1], O[1], z, d, W[524][8][1], c = d, W[524][8][1], S[1], i[1], X, n[1], p; v = m(v, 2013265920) elseif h == 27 then H[1][z] = l; z = aL; l = cf[1]; H[1][z] = l; z = bq; l = ba[1]; H[1][z] = l; I = bf; z = I; l = al[1]; H[1][z] = l; z = bd; do local P; i[1] = B; B = Y end; v = m(0x70118a86, v) end else if not (x > 500395) then if not (h >= 25) and not (h <= 23) then if bT == nil then W[524][3][1] = af(e, W[524][1][1], C); bT = W[524][3][1] end; i[1], k, W[524][5][1], T, C, p, W[524][8][1], y, c, O[1], Z, V = c, y, W[524][8][1], O[1], Z, V, p, q, i[1], t, C, e; v, w = w, m(3088211036, v) end end end else if 690169 >= x then if x ~= 690170 then if not (h <= 3 or h >= 5) then repeat if fm == nil then W[524][5][1] = (545384988 - J); W[524][3][1] = ''; y = {(J - 537561002), (540255254 - J), (J - 537561052), (J - 536017870), (J - 537561058), (537561252 - J), (537593104 - J)}; W[524][1][1] = {(206 + 9) - 9, 77, 172, 192, 147} end; do local P; z = O[1]; P = H[1]; H[1] = n[1]; n[1] = P; P = d; d = t; t = P; P = C; C = N; N = P end; v = m(268435456, v) until W[147] elseif not (7 <= h or 5 >= h) then if fm == nil then W[524][3][1] = af(W[524][5][1], W[524][1][1], y); fm = W[524][3][1] end; X, z, b, c, T = b, T, X, n[1], z; w = m(w, 0xe0000000) elseif h == 26 then if bd == nil then W[524][5][1] = (J - 3487267193); y = {(3492385064 - J), (J - 3490350918), (3490351164 - J), (3492600522 - J), (3490351258 - J), (J - 3490315976), (3490351180 - J)}; W[524][1][1] = {176}; W[524][3][1] = '' end; do local P; n[1] = y; P = W[524][6][1]; W[524][6][1] = u[1]; u[1] = P end; v = m(1073741824, v) elseif not (h ~= 18) then if bd == nil then W[524][3][1] = ae(W[524][5][1], W[524][1][1], n[1]); bd = W[524][3][1] end; do local P; Z = K; K = b; b = I; P = W[524][8][1]; W[524][8][1] = R[1]; R[1] = P end; v = m(0x20000000, v) elseif not (h >= 23) and 21 < h then if cL == nil then W[524][5][1] = (J - 2948878222); n[1] = {(J - 2953479978), (2953480286 - J), (2955520362 - J), (J - 2953450048), (2953804766 - J), (2953480266 - J), (J - 2953480050)}; W[524][3][1] = ''; W[524][1][1] = {17, 96, 203} end; do local P; p = d; d = l; P = q; q = Z; Z = P end; v = m(v, 1746815423) end end else if 862005 <= x then if h == 3 then if bq == nil then W[524][1][1] = {(174 + 18) - 18}; d = {(J - 403515004), (405217104 - J), (J - 403491118), (403515268 - J), (403515362 - J), (403682814 - J), (403515388 - J)}; W[524][3][1] = ''; W[524][6][1] = (413090604 - J) end; S[1], u[1], O[1], y, t, T, U = y, T, t, S[1], O[1], u[1], W[524][7][1]; v, w = w, m(3088785439, v) end else if 11 < h and h < 13 then if eb == nil then d = {(1611411252 - J), (J - 1611411030), (J - 1608633396), (1611420074 - J), (1613246884 - J), (J - 1611411094), (J - 1611411138)}; k = (1625558048 - J); W[524][1][1] = {165}; W[524][3][1] = '' end; do local P; t = K; W[524][5][1] = y; C = o; P = I; I = V; V = P end; v = m(v, 2417680258) elseif not (31 <= h or 29 >= h) then if eb == nil then W[524][3][1] = ad(d, W[524][1][1], k); eb = W[524][3][1] end; U, W[524][6][1], y, p, M = W[524][6][1], U, I, M, p; v, w = m(2283462530, w), v elseif not (16 <= h or 14 >= h) then if ee == nil then W[524][3][1] = ''; k = (2015441567 - J); d = {(J - 2014064210), (2014064504 - J), (2016671178 - J), (J - 2014009018), (2015435108 - J), (2014064468 - J), (2014064578 - J)}; W[524][1][1] = {(196 - 12) + 12, 223, (186 + 8) - 8, 233, 248, (39 - 7) + 7, 150, 32, 131, 110} end; do local P; o = H[1]; H[1] = M; I = t; P = W[524][7][1]; W[524][7][1] = k; k = P end; w = m(w, 0x401adf82) elseif not (7 ~= h) then if ee == nil then W[524][3][1] = ad(d, W[524][1][1], W[524][7][1]); ee = W[524][3][1] end; N, k, l, W[524][6][1], K, I, V, W[524][7][1] = l, W[524][6][1], N, k, I, C, W[524][7][1], V; v, w = m(3490384656, w), v end end end end else if x == 875180 then if not (19 ~= h) then W[67] = getfenv(); W[231] = string; W[81] = string.char; c, W[524][8][1], H[1], X, I = X, b, I, c, H[1]; w = m(w, 536870912) elseif 23 == h then W[28] = W[81](((39 + 256 - 193) - (((39 + 256 - 193)) // 256) * 256), ((158 + 256 - 47) - (((158 + 256 - 47)) // 256) * 256), ((225 + 256 - 111) - (((225 + 256 - 111)) // 256) * 256), ((169 + 256 - 60) - (((169 + 256 - 60)) // 256) * 256), ((159 + 256 - 62) - (((159 + 256 - 62)) // 256) * 256), ((139 + 256 - 23) - (((139 + 256 - 23)) // 256) * 256)); W[128] = W[231][W[28]]; b, X, e, Y, V, p, S[1] = e, V, S[1], p, X, Y, k; w = m(2281701376, w) elseif 7 > h and h > 5 then if bT == nil then W[524][1][1] = {222}; C = {(J - 806181389), (806656273 - J), (806181749 - J), (808931977 - J), (806181593 - J), (806181775 - J), (806205641 - J)}; W[524][3][1] = ''; K = (J - 794066615) end; do local P; W[524][6][1] = T; P = i[1]; i[1] = S[1]; S[1] = P; P = e; e = K; K = o; o = P end; v = m(0xf0022cba, v) end end end end else if not (x >= 1656757) then if 1443626 <= x then if x <= 1443626 then if x == 1443626 then if not (20 ~= h) then if W[176] == 621356 then if bq == nil then W[524][3][1] = ah(W[524][6][1], d, W[524][1][1]); bq = W[524][3][1] end; do local P; W[524][7][1] = K; K = O[1]; P = d; d = N; N = P; P = Y; Y = R[1]; R[1] = P end; v = m(3489660928, v) else W[1019] = W[176] end elseif 14 == h then if W[176] == 621356 then if fr == nil then W[524][1][1] = {226}; W[524][3][1] = ''; W[524][6][1] = (1893362887 - J); N = {(J - 1880491583), (J - 1880491667), (J - 1877196337), (1880507191 - J), (1883960067 - J), (1880491871 - J), (1880491977 - J)} end; u[1], d, K, B, Z = d, u[1], Z, Y, K; v, w = m(1207959552, w), v else W[1034] = W[176] end elseif not (7 ~= h) then repeat if fr == nil then W[524][3][1] = ad(N, W[524][1][1], W[524][6][1]); fr = W[524][3][1] end; Y, p, t, y, i[1] = i[1], I, y, t, T; v = m(0x10000000, v) until W[147] elseif 5 == h then if bk == nil then W[524][6][1] = (J - 658403970); W[524][1][1] = {140, 252}; N = {(J - 668589845), (J - 672532111), (672532355 - J), (675734075 - J), (672532305 - J), (J - 672504989), (672532303 - J)}; W[524][3][1] = '' end; do local P; I = W[524][7][1]; P = V; V = y; y = P end; w = m(w, 2415919104) elseif not (h ~= 23) then while W[69] do W[1088] = W[176] end; if bk == nil then W[524][3][1] = ae(W[524][6][1], W[524][1][1], N); bk = W[524][3][1] end; W[524][7][1], H[1], n[1], O[1] = u[1], n[1], H[1], W[524][6][1]; v = m(4027435550, v) end end else if 1503577 < x then if not (x < 1574444) then if 13 == h then if aL == nil then W[524][3][1] = ah(k, N, W[524][1][1]); aL = W[524][3][1] end; T, U = U, T; v = m(v, 2013265920) elseif h == 2 then if bf == nil then k = (J - 268942894); W[524][1][1] = {217}; N = {(J - 270009825), (J - 267159623), (270012195 - J), (J - 270009835), (270010115 - J), (272040893 - J), (270010035 - J)}; W[524][3][1] = '' end; o, i[1], C, p, W[524][8][1], W[524][6][1] = i[1], o, T, W[524][8][1], p, g; v, w = m(0xd0000000, w), v elseif h == 24 then if bf == nil then W[524][3][1] = ah(k, N, W[524][1][1]); bf = W[524][3][1] end; do local P; T = W[524][5][1]; P = n[1]; n[1] = V; V = k; k = P; P = R[1]; R[1] = l; l = P end; v = m(0xf0000000, v) elseif 6 == h then if fk == nil then W[524][3][1] = ''; N = {(J - 803860571), (J - 806880811), (J - 806880717), (809304757 - J), (J - 806880747), (806918881 - J), (806880965 - J)}; W[524][1][1] = {112, 189, 211, 207, 192, 14, 235, (249 - 7) + 7, 139, 117, 79, (61 - 4) + 4, 195, (48 + 3) - 3, 178, 100, (48 - 14) + 14, (140 + 25) - 25, 242, 101, 84, 115, 58, 226, 240, 68, 85, (23 + 25) - 25, 139, 57, (210 + 13) - 13, 152, 37, (103 - 23) + 23, 38, 33, 113, 78, (183 - 16) + 16, (5 + 29) - 29, 209, 105, 115, 209, 147, 190, 66, (55 - 25) + 25}; V = (J - 795702565) end; do local P; W[524][5][1] = V; P = W[524][6][1]; W[524][6][1] = d; d = P end; w = m(0x78000000, w) elseif h == 9 then if fk == nil then W[524][3][1] = ae(W[524][5][1], W[524][1][1], N); fk = W[524][3][1] end; do local P; g = p; V = O[1]; O[1] = z; P = i[1]; i[1] = b; b = P; P = y; y = N; N = Y; Y = P end; w = m(1746043349, w) end end else if not (x < 1503577) then if not (12 ~= h) then while W[69] do W[1031] = W[176] end; if eb == nil then W[524][3][1] = ''; k = (J - 1597969428); W[524][1][1] = {(165 + 28) - 28}; d = {(1612116402 - J), (1612116446 - J), (J - 1609338546), (1612125224 - J), (1613952034 - J), (J - 1612116244), (1612116338 - J)} end; do local P; W[524][5][1] = y; C = o; t = K; P = I; I = V; V = P end; v, w = w, m(v, 0x90000000) elseif not (h <= 29 or h >= 31) then if eb == nil then W[524][3][1] = ad(d, W[524][1][1], k); eb = W[524][3][1] end; do local P; y = I; P = M; M = p; p = P; P = W[524][6][1]; W[524][6][1] = U; U = P end; v = m(v, 2281701376) elseif not (15 ~= h) then if ee == nil then k = (J - 2013392277); d = {(2014769634 - J), (J - 2014769340), (2017376328 - J), (J - 2014714168), (2016140258 - J), (2014769618 - J), (J - 2014769266)}; W[524][3][1] = ''; W[524][1][1] = {196, (223 + 16) - 16, 186, 233, 248, 39, 150, 32, 131, (110 + 3) - 3} end; do local P; o = H[1]; I = t; H[1] = M; P = W[524][7][1]; W[524][7][1] = k; k = P end; v = m(v, 1073741824) elseif not (h ~= 7) then if ee == nil then W[524][3][1] = ad(d, W[524][1][1], W[524][7][1]); ee = W[524][3][1] end; do local P; K = I; I = C; P = l; l = N; N = P; P = k; k = W[524][6][1]; W[524][6][1] = P; P = W[524][7][1]; W[524][7][1] = V; V = P end; w = m(w, 3490829458) end end end end else if x >= 1363526 then if x <= 1363526 then if h == 27 then if cL == nil then W[524][3][1] = ad(n[1], W[524][1][1], W[524][5][1]); cL = W[524][3][1] end; do local P; I = H[1]; H[1] = S[1]; P = Z; Z = W[524][8][1]; W[524][8][1] = C; C = P end; v = m(3221225472, v) elseif not (3 ~= h) then while W[69] do W[984] = W[176] end; if cq == nil then n[1] = {(404016767 - J), (404055839 - J), (404016727 - J), (J - 401524537), (J - 404016605), (J - 404016539), (404033477 - J)}; W[524][5][1] = (416960486 - J); W[524][1][1] = {147, (182 - 7) + 7, 83, 220}; W[524][3][1] = '' end; d, W[524][5][1], S[1], X, t, C, M = X, C, z, d, M, W[524][5][1], t; w = m(3623878656, w) elseif not (h >= 25) and 23 < h then if cq == nil then W[524][3][1] = af(C, W[524][1][1], n[1]); cq = W[524][3][1] end; do local P; P = Z; Z = b; b = P end; v = m(0x281c0375, v) end else if 1441527 <= x then if h == 15 then if aY == nil then W[524][3][1] = ''; V = (2024406314 - J); Z = {(J - 2014707266), (2014864996 - J), (J - 2014645606), (J - 2014707232), (2014707700 - J), (2017406608 - J), (J - 2014707220)}; W[524][1][1] = {} end; do local P; q = k; t = N; N = z; P = i[1]; i[1] = V; V = K; K = P end; w = m(2147483648, w) elseif not (h ~= 31) then if aY == nil then W[524][3][1] = ah(i[1], Z, W[524][1][1]); aY = W[524][3][1] end; e, R[1], W[524][7][1], z, S[1], W[524][5][1] = W[524][5][1], S[1], M, N, R[1], c; w = m(w, 536870912) elseif not (h ~= 27) then if aU == nil then i[1] = (J - 3611834521); W[524][3][1] = ''; Z = {(3625320294 - J), (3626180274 - J), (J - 3625267694), (J - 3625319946), (J - 3625320016), (3628953384 - J), (3625320382 - J)}; W[524][1][1] = {7} end; do local P; k = O[1]; O[1] = W[524][5][1]; P = e; e = l; l = P; P = z; z = K; K = P end; w = m(w, 3221225472) elseif 3 == h then if aU == nil then W[524][3][1] = ah(i[1], Z, W[524][1][1]); aU = W[524][3][1] end; do local P; W[524][5][1] = B; c = t; t = H[1]; H[1] = C end; v = m(v, 1612110954) end end end else if x ~= 1013271 then if 24 == h then if bT == nil then W[524][3][1] = af(e, W[524][1][1], C); bT = W[524][3][1] end; i[1], k, W[524][5][1], T, C, p, W[524][8][1], y, c, O[1], Z, V = c, y, W[524][8][1], O[1], Z, V, p, q, i[1], t, C, e; w = m(3088746721, w) end end end end else if not (x > 1709923) then if not (x > 1656757) then if x >= 1656757 then if 21 == h then l = bB[1]; t = l; R[1] = t; if not l then do local P; S[1] = M; o = q; q = c; p = O[1]; P = g; g = U; U = P; P = N; N = e; e = P; P = i[1]; i[1] = T; T = P end; w = m(0x28000000, w) else do local P; p = O[1]; o = q; q = c; S[1] = M; P = U; U = g; g = P end; v = m(v, 402653184) end elseif 22 == h then do local P; c = W[524][6][1]; M = o; o = S[1]; W[524][6][1] = R[1]; P = N; N = e; e = P; P = I; I = b; b = P; P = i[1]; i[1] = T; T = P; P = C; C = W[524][7][1]; W[524][7][1] = P end; v = m(941489162, v) elseif 16 == h then do local P; c = W[524][6][1]; M = o; o = S[1]; Y = U; W[524][6][1] = R[1]; P = t; t = C; C = W[524][7][1]; W[524][7][1] = W[524][5][1]; W[524][5][1] = P; P = b; b = I; I = T; T = P end; w = m(w, 0x701a92a8) end end else if 20 == h then W[972] = W[176] + 880; if bj == nil then W[524][3][1] = ae(u[1], W[524][1][1], Z); bj = W[524][3][1] end; Z, M, o = o, d, Z; v = m(v, 2147483648) elseif not (4 ~= h) then if fF == nil then o = {(538580856 - J), (538580968 - J), (541278670 - J), (J - 538577050), (538987092 - J), (J - 538580772), (J - 538580666)}; W[524][1][1] = {1}; u[1] = (550219672 - J); W[524][3][1] = '' end; do local P; d = H[1]; N = t; P = u[1]; u[1] = k; k = P end; v = m(v, 0xf0000000) elseif not (h <= 24 or h >= 27) then repeat if fF == nil then W[524][3][1] = ad(o, W[524][1][1], k); fF = W[524][3][1] end; l, H[1], o, d = W[524][5][1], l, d, o; w = m(0xb00ce63a, w) until W[147] end end else if not (x ~= 1822004) then if not (h ~= 9) then if gg == nil then W[524][1][1] = {47}; W[524][3][1] = ''; O[1] = (1224194018 - J); N = {(J - 1206314801), (1209781561 - J), (1209781607 - J), (1211791237 - J), (J - 1209781421), (J - 1209727529), (1209781647 - J)} end; do local P; P = C; C = c; c = P; P = k; k = O[1]; O[1] = P; P = t; t = V; V = P end; v, w = m(w, 1879048192), v elseif not (7 ~= h) then repeat if gg == nil then W[524][3][1] = ae(k, W[524][1][1], N); gg = W[524][3][1] end; l, U, b, H[1] = b, H[1], l, U; v = m(v, 134217728) until W[147] elseif 6 == h then if bO == nil then W[524][3][1] = ''; W[524][1][1] = {33, 201, 230, (240 - 18) + 18, (144 + 13) - 13, 197, 63, 19, 74, 204}; N = {(807144145 - J), (807128399 - J), (807128425 - J), (810947653 - J), (807128381 - J), (807185305 - J), (807128419 - J)}; k = (813316894 - J) end; do local P; P = I; I = H[1]; H[1] = P; P = W[524][5][1]; W[524][5][1] = C; C = P; P = o; o = q; q = P end; v = m(0xa01f8ff1, v) end end end end end else if not (x > 309654) then if 205469 >= x then if x > 202161 then if not (x > 205469) then if not (h <= 14 or h >= 16) then if bj == nil then W[524][3][1] = ''; W[524][1][1] = {236, (174 + 11) - 11, 109, 209, (35 + 26) - 26}; Z = {(2016718248 - J), (2013471490 - J), (J - 2013471374), (2016261130 - J), (2013471610 - J), (2013528814 - J), (2013471554 - J)}; i[1] = (J - 2011598231) end; do local P; P = i[1]; i[1] = u[1]; u[1] = P end; v = m(3625530878, v) end end else if not (x > 202161) then if h == 17 then n[1][O[1]] = c; O[1] = o(T, b(k, n[1])); return end end end else if x >= 309654 then if x ~= 309655 then if not (h ~= 18) then if bO == nil then W[524][3][1] = ae(k, W[524][1][1], N); bO = W[524][3][1] end; p, W[524][8][1], O[1], M, T = O[1], W[524][5][1], p, V, W[524][8][1]; v = m(0x18000000, v) elseif h == 17 then if aL == nil then k = (2294784991 - J); W[524][3][1] = ''; W[524][1][1] = {(32 - 4) + 4}; N = {(J - 2282010999), (2282288237 - J), (2282057241 - J), (2282011189 - J), (J - 2282010811), (2282508259 - J), (J - 2282010913)} end; i[1], W[524][5][1], u[1], V, p, z = z, c, p, Z, C, i[1]; v = m(v, 3759980474) end end else if 279237 <= x then if x ~= 279238 then if not (18 ~= h) then if bO == nil then W[524][3][1] = ae(k, W[524][1][1], N); bO = W[524][3][1] end; p, W[524][8][1], O[1], M, T = O[1], W[524][5][1], p, V, W[524][8][1]; w = m(402717523, w) elseif not (17 ~= h) then if aL == nil then k = (2294754574 - J); W[524][3][1] = ''; N = {(2281980644 - J), (2282257820 - J), (J - 2281934402), (2281980772 - J), (J - 2281980394), (2282477842 - J), (2281980730 - J)}; W[524][1][1] = {(32 - 25) + 25} end; i[1], W[524][5][1], u[1], V, p, z = z, c, p, Z, C, i[1]; w = m(w, 3759949033) end end else if x <= 251165 then if 30 == h then W[524][5][1] = W[524][6][1]; c = W[524][5][1]; k = not W[524][6][1]; if not k then do local P; S[1] = Z; U = t; t = X; P = o; o = u[1]; u[1] = P; P = b; b = T; T = P; P = i[1]; i[1] = I; I = P; P = p; p = k; k = P end; w = m(1879380843, w) else do local P; U = t; P = k; k = p; p = P end; v = m(v, 0x68000000) end elseif not (19 ~= h) then X, t, R[1], b, k, y, o, i[1], V, T, u[1], S[1] = l, X, k, T, i[1], V, u[1], I, y, b, o, Z; w = m(0xc005136b, w) end end end end end else if x >= 419869 then if x ~= 419870 then if not (h ~= 9) then while W[69] do W[936] = W[176] end; O[1] = eb; W[524][6][1] = bx[1]; H[1][O[1]] = W[524][6][1]; O[1] = fr; W[524][6][1] = ax[1]; H[1][O[1]] = W[524][6][1]; O[1] = fF; W[524][6][1] = dd[1]; i[1] = W[524][6][1]; W[524][7][1] = i[1]; if W[524][6][1] then K, N, R[1], H[1], X = X, H[1], y, N, K; v, w = m(0xf8000000, w), v else K, z, N, R[1], c, H[1], W[524][7][1], X = X, q, H[1], y, W[524][7][1], N, c, K; v = m(0x50000000, v) end elseif not (h ~= 22) then W[524][5][1], N, n[1], i[1], z, R[1], c, l, W[524][7][1], y, Y = l, q, N, R[1], n[1], i[1], W[524][7][1], Y, c, X, S[1]; v = m(939883948, v) elseif 3 == h then do local P; W[524][5][1] = l; P = i[1]; i[1] = R[1]; R[1] = P end; v = m(1207959552, v) elseif not (10 ~= h) then while W[69] do W[955] = W[176] end; W[524][4][1] = ee; R[1] = W[524][4][1]; c = R[1]; N, n[1], z, l, y, Y = z, N, n[1], Y, X, S[1]; w = m(w, 0xd8057dac) end end else if h == 17 then W[524][4][1] = bB[1]; K = aY; T = W[524][4][1] .. K; t = T; W[524][6][1] = t; do local P; Y = U; P = t; t = W[524][7][1]; W[524][7][1] = W[524][5][1]; W[524][5][1] = P; P = I; I = T; T = P end; w = m(0x78076ea2, w) end end end end end end end else if not (j ~= 169) then W[j + 676] = j + 4388 end end end end else if not (j > 134) then if 127 >= j then W[(j - j) + 176] = 621356 else if j ~= 135 then W[j - 65] = false end end else if j >= 141 then W[(j - j) + 644] = j + 4369 end end end end end end;
+  return iG(q, t, k, U, i, d, K, g, R, M, V, T, z, N, p, n, v, F, aT, bb, w, aR, aX, ao, ...);
+end
+H = Z(B);
+return;
+-- when else and not(x>=1434146) and not(x<568515) and not(h~=28)
+if aV == nil then
+  b = {244, 108, 59, 191, 104};
+  c = (J - 231982192);
+  B = {(J - 235449506), (J - 233994112), (235501116 - J), (235449782 - J), (235449588 - J), (238264272 - J), (J - 235449466)};
+  Y = '';
+end
+do
+  local P;
+  W[470][3][1] = u;
+  P = o;
+  o = H;
+  H = P;
+end
+X = m(0x6000000, X);
+-- when else and not(x>=1434146) and not(x<568515) and not(h~=16)
+if aV == nil then
+  Y = ah(c, B, b);
+  aV = Y;
+end
+B, c, l = l, B, c;
+I = m(I, 0x58a7143);
+-- when else and else and x<=1434146 and not(h~=26)
+W[32] = getfenv();
+W[52] = string;
+W[13] = string.char;
+do
+  local P;
+  P = Y;
+  Y = Z;
+  Z = P;
+  P = b;
+  b = c;
+  c = P;
+end
+X = m(X, 0x3800000);
+-- when else and else and x<=1434146 and h==29
+repeat
+  W[44] = W[13](((243 + 256 - 141) - (((243 + 256 - 141)) // 256) * 256), ((203 + 256 - 92) - (((203 + 256 - 92)) // 256) * 256), ((253 + 256 - 139) - (((253 + 256 - 139)) // 256) * 256), ((254 + 256 - 145) - (((254 + 256 - 145)) // 256) * 256), ((247 + 256 - 150) - (((247 + 256 - 150)) // 256) * 256), ((29 + 256 - 169) - (((29 + 256 - 169)) // 256) * 256));
+  W[55] = W[52][W[44]];
+  o, Z, B, H, u, Y = Z, o, Y, u, H, B;
+  I = m(10309345, I);
+until W[68]
+
+-- site 1001: J = h * 134217728 + x, no state — branches on a range of x and h, 71 leaves
+-- when 419869<x and 1013270>x and x<500395 and x<468427 and not(16~=h)
+while W[69] do
+  W[1076] = W[176];
+end
+do
+  local P;
+  X = l;
+  R[1] = k;
+  k = I;
+  I = t;
+  P = y;
+  y = T;
+  T = V;
+  V = P;
+  P = c;
+  c = q;
+  q = P;
+end
+w = m(w, 0x78000000);
+-- when 419869<x and 1013270>x and x<500395 and x<468427 and not(11~=h)
+d = aY;
+W[524][5][1] = d;
+c = W[524][5][1];
+do
+  local P;
+  I = t;
+  P = T;
+  T = y;
+  y = P;
+  P = q;
+  q = c;
+  c = P;
+end
+w = m(w, 0xa0000000);
+-- when 419869<x and 1013270>x and x<500395 and x<468427 and not(31~=h)
+H[1][z] = q;
+y = bT;
+z = y;
+X = ao[1];
+H[1][z] = X;
+z = fW;
+X = W[67][cq];
+W[524][6][1] = cL;
+W[524][4][1] = X[W[524][6][1]];
+W[524][6][1], l, e, W[524][7][1], N, c = W[524][7][1], R[1], N, W[524][6][1], c, e;
+v = m(0xb8000000, v);
+-- when 419869<x and 1013270>x and x<500395 and x<468427 and h==8
+y = (533321 + (85866679));
+K = y;
+i[1] = W[67][cq];
+q = fY;
+d = i[1][q];
+y = (860006 + (-860006));
+I = y;
+N = W[67][cq];
+V = fm;
+W[524][2][1] = N[V];
+W[524][6][1], X, O[1], Z, e, y, i[1], U, K = X, W[524][6][1], z, i[1], y, e, W[524][5][1], K, U;
+w = m(w, 3489660928);
+-- when 419869<x and 1013270>x and x<500395 and x<468427 and not(h<=17 or h>=19)
+g = W[67][bk];
+e = bj;
+Y = e;
+n[1] = g[Y];
+C = n[1]();
+y = dZ[1];
+W[524][8][1] = C - y;
+l = 1000;
+B = W[524][8][1] * l;
+X = W[524][4][1](U, d(I, W[524][2][1](B)));
+H[1][O[1]] = X;
+O[1] = gg;
+W[524][6][1] = bP[1];
+H[1][O[1]] = W[524][6][1];
+p, n[1], U, N = n[1], p, N, U;
+v = m(v, 3623923307);
+-- when 419869<x and 1013270>x and x<500395 and else and not(468427~=x) and not(h<=27 or h>=30)
+if fY == nil then
+  W[524][1][1] = {(121 - 5) + 5, (51 - 8) + 8, 58};
+  V = (3896602824 - J);
+  d = {(3892782640 - J), (3893813992 - J), (J - 3892782304), (J - 3889837678), (J - 3892782344), (3892782624 - J), (3892844400 - J)};
+  W[524][3][1] = '';
+end
+do
+  local P;
+  P = l;
+  l = Z;
+  Z = P;
+end
+w = m(w, 1744830464);
+-- when 419869<x and 1013270>x and x<500395 and else and not(468427~=x) and not(h~=16)
+if fY == nil then
+  W[524][3][1] = af(V, W[524][1][1], d);
+  fY = W[524][3][1];
+end
+C, V, t, S[1], W[524][5][1], W[524][8][1], W[524][6][1] = U, W[524][6][1], S[1], p, W[524][8][1], W[524][5][1], V;
+v = m(v, 2550792958);
+-- when 419869<x and 1013270>x and else and x<875180 and 576819>=x and x>=576819 and h==29
+repeat
+  if fW == nil then
+    n[1] = {(3892891102 - J), (3894349680 - J), (J - 3892890748), (3893823072 - J), (3892891104 - J), (J - 3892890746), (3892901636 - J)};
+    W[524][3][1] = '';
+    C = (J - 3882766690);
+    W[524][1][1] = {(63 - 25) + 25};
+  end
+  T, V, N, K = K, N, V, T;
+  v = m(v, 3355443200);
+until W[147]
+-- when 419869<x and 1013270>x and else and x<875180 and 576819>=x and x>=576819 and not(4~=h)
+if fW == nil then
+  W[524][3][1] = af(C, W[524][1][1], n[1]);
+  fW = W[524][3][1];
+end
+l, U, y, n[1], k, t, g, N = o, g, c, N, t, k, U, n[1];
+w = m(w, 2147483648);
+-- when 419869<x and 1013270>x and else and x<875180 and 576819>=x and x>=576819 and not(20~=h)
+u[1] = co[1];
+V = fk;
+T = bp[1];
+q = bO;
+b = T[q];
+H[1] = {};
+I = aU;
+i[1] = I;
+l = cc[1];
+X, n[1], O[1], z, d, W[524][8][1], c = d, W[524][8][1], S[1], i[1], X, n[1], p;
+v = m(v, 2013265920);
+-- when 419869<x and 1013270>x and else and x<875180 and 576819>=x and x>=576819 and h==27
+H[1][z] = l;
+z = aL;
+l = cf[1];
+H[1][z] = l;
+z = bq;
+l = ba[1];
+H[1][z] = l;
+I = bf;
+z = I;
+l = al[1];
+H[1][z] = l;
+z = bd;
+do
+  local P;
+  i[1] = B;
+  B = Y;
+end
+v = m(0x70118a86, v);
+-- when 419869<x and 1013270>x and else and x<875180 and 576819>=x and else and not(x>500395) and not(h>=25)and not(h<=23)
+if bT == nil then
+  W[524][3][1] = af(e, W[524][1][1], C);
+  bT = W[524][3][1];
+end
+i[1], k, W[524][5][1], T, C, p, W[524][8][1], y, c, O[1], Z, V = c, y, W[524][8][1], O[1], Z, V, p, q, i[1], t, C, e;
+v, w = w, m(3088211036, v);
+-- when 419869<x and 1013270>x and else and x<875180 and else and 690169>=x and x~=690170 and not(h<=3 or h>=5)
+repeat
+  if fm == nil then
+    W[524][5][1] = (545384988 - J);
+    W[524][3][1] = '';
+    y = {(J - 537561002), (540255254 - J), (J - 537561052), (J - 536017870), (J - 537561058), (537561252 - J), (537593104 - J)};
+    W[524][1][1] = {(206 + 9) - 9, 77, 172, 192, 147};
+  end
+  do
+    local P;
+    z = O[1];
+    P = H[1];
+    H[1] = n[1];
+    n[1] = P;
+    P = d;
+    d = t;
+    t = P;
+    P = C;
+    C = N;
+    N = P;
+  end
+  v = m(268435456, v);
+until W[147]
+-- when 419869<x and 1013270>x and else and x<875180 and else and 690169>=x and x~=690170 and not(7<=h or 5>=h)
+if fm == nil then
+  W[524][3][1] = af(W[524][5][1], W[524][1][1], y);
+  fm = W[524][3][1];
+end
+X, z, b, c, T = b, T, X, n[1], z;
+w = m(w, 0xe0000000);
+-- when 419869<x and 1013270>x and else and x<875180 and else and 690169>=x and x~=690170 and h==26
+if bd == nil then
+  W[524][5][1] = (J - 3487267193);
+  y = {(3492385064 - J), (J - 3490350918), (3490351164 - J), (3492600522 - J), (3490351258 - J), (J - 3490315976), (3490351180 - J)};
+  W[524][1][1] = {176};
+  W[524][3][1] = '';
+end
+do
+  local P;
+  n[1] = y;
+  P = W[524][6][1];
+  W[524][6][1] = u[1];
+  u[1] = P;
+end
+v = m(1073741824, v);
+-- when 419869<x and 1013270>x and else and x<875180 and else and 690169>=x and x~=690170 and not(h~=18)
+if bd == nil then
+  W[524][3][1] = ae(W[524][5][1], W[524][1][1], n[1]);
+  bd = W[524][3][1];
+end
+do
+  local P;
+  Z = K;
+  K = b;
+  b = I;
+  P = W[524][8][1];
+  W[524][8][1] = R[1];
+  R[1] = P;
+end
+v = m(0x20000000, v);
+-- when 419869<x and 1013270>x and else and x<875180 and else and 690169>=x and x~=690170 and not(h>=23)and 21<h
+if cL == nil then
+  W[524][5][1] = (J - 2948878222);
+  n[1] = {(J - 2953479978), (2953480286 - J), (2955520362 - J), (J - 2953450048), (2953804766 - J), (2953480266 - J), (J - 2953480050)};
+  W[524][3][1] = '';
+  W[524][1][1] = {17, 96, 203};
+end
+do
+  local P;
+  p = d;
+  d = l;
+  P = q;
+  q = Z;
+  Z = P;
+end
+v = m(v, 1746815423);
+-- when 419869<x and 1013270>x and else and x<875180 and else and else and 862005<=x and h==3
+if bq == nil then
+  W[524][1][1] = {(174 + 18) - 18};
+  d = {(J - 403515004), (405217104 - J), (J - 403491118), (403515268 - J), (403515362 - J), (403682814 - J), (403515388 - J)};
+  W[524][3][1] = '';
+  W[524][6][1] = (413090604 - J);
+end
+S[1], u[1], O[1], y, t, T, U = y, T, t, S[1], O[1], u[1], W[524][7][1];
+v, w = w, m(3088785439, v);
+-- when 419869<x and 1013270>x and else and x<875180 and else and else and else and 11<h and h<13
+if eb == nil then
+  d = {(1611411252 - J), (J - 1611411030), (J - 1608633396), (1611420074 - J), (1613246884 - J), (J - 1611411094), (J - 1611411138)};
+  k = (1625558048 - J);
+  W[524][1][1] = {165};
+  W[524][3][1] = '';
+end
+do
+  local P;
+  t = K;
+  W[524][5][1] = y;
+  C = o;
+  P = I;
+  I = V;
+  V = P;
+end
+v = m(v, 2417680258);
+-- when 419869<x and 1013270>x and else and x<875180 and else and else and else and not(31<=h or 29>=h)
+if eb == nil then
+  W[524][3][1] = ad(d, W[524][1][1], k);
+  eb = W[524][3][1];
+end
+U, W[524][6][1], y, p, M = W[524][6][1], U, I, M, p;
+v, w = m(2283462530, w), v;
+-- when 419869<x and 1013270>x and else and x<875180 and else and else and else and not(16<=h or 14>=h)
+if ee == nil then
+  W[524][3][1] = '';
+  k = (2015441567 - J);
+  d = {(J - 2014064210), (2014064504 - J), (2016671178 - J), (J - 2014009018), (2015435108 - J), (2014064468 - J), (2014064578 - J)};
+  W[524][1][1] = {(196 - 12) + 12, 223, (186 + 8) - 8, 233, 248, (39 - 7) + 7, 150, 32, 131, 110};
+end
+do
+  local P;
+  o = H[1];
+  H[1] = M;
+  I = t;
+  P = W[524][7][1];
+  W[524][7][1] = k;
+  k = P;
+end
+w = m(w, 0x401adf82);
+-- when 419869<x and 1013270>x and else and x<875180 and else and else and else and not(7~=h)
+if ee == nil then
+  W[524][3][1] = ad(d, W[524][1][1], W[524][7][1]);
+  ee = W[524][3][1];
+end
+N, k, l, W[524][6][1], K, I, V, W[524][7][1] = l, W[524][6][1], N, k, I, C, W[524][7][1], V;
+v, w = m(3490384656, w), v;
+-- when 419869<x and 1013270>x and else and else and x==875180 and not(19~=h)
+W[67] = getfenv();
+W[231] = string;
+W[81] = string.char;
+c, W[524][8][1], H[1], X, I = X, b, I, c, H[1];
+w = m(w, 536870912);
+-- when 419869<x and 1013270>x and else and else and x==875180 and 23==h
+W[28] = W[81](((39 + 256 - 193) - (((39 + 256 - 193)) // 256) * 256), ((158 + 256 - 47) - (((158 + 256 - 47)) // 256) * 256), ((225 + 256 - 111) - (((225 + 256 - 111)) // 256) * 256), ((169 + 256 - 60) - (((169 + 256 - 60)) // 256) * 256), ((159 + 256 - 62) - (((159 + 256 - 62)) // 256) * 256), ((139 + 256 - 23) - (((139 + 256 - 23)) // 256) * 256));
+W[128] = W[231][W[28]];
+b, X, e, Y, V, p, S[1] = e, V, S[1], p, X, Y, k;
+w = m(2281701376, w);
+-- when 419869<x and 1013270>x and else and else and x==875180 and 7>h and h>5
+if bT == nil then
+  W[524][1][1] = {222};
+  C = {(J - 806181389), (806656273 - J), (806181749 - J), (808931977 - J), (806181593 - J), (806181775 - J), (806205641 - J)};
+  W[524][3][1] = '';
+  K = (J - 794066615);
+end
+do
+  local P;
+  W[524][6][1] = T;
+  P = i[1];
+  i[1] = S[1];
+  S[1] = P;
+  P = e;
+  e = K;
+  K = o;
+  o = P;
+end
+v = m(0xf0022cba, v);
+-- when 419869<x and else and not(x>=1656757) and 1443626<=x and x<=1443626 and x==1443626 and not(20~=h) and W[176]==621356
+if bq == nil then
+  W[524][3][1] = ah(W[524][6][1], d, W[524][1][1]);
+  bq = W[524][3][1];
+end
+do
+  local P;
+  W[524][7][1] = K;
+  K = O[1];
+  P = d;
+  d = N;
+  N = P;
+  P = Y;
+  Y = R[1];
+  R[1] = P;
+end
+v = m(3489660928, v);
+-- when 419869<x and else and not(x>=1656757) and 1443626<=x and x<=1443626 and x==1443626 and not(20~=h) and else
+W[1019] = W[176];
+-- when 419869<x and else and not(x>=1656757) and 1443626<=x and x<=1443626 and x==1443626 and 14==h and W[176]==621356
+if fr == nil then
+  W[524][1][1] = {226};
+  W[524][3][1] = '';
+  W[524][6][1] = (1893362887 - J);
+  N = {(J - 1880491583), (J - 1880491667), (J - 1877196337), (1880507191 - J), (1883960067 - J), (1880491871 - J), (1880491977 - J)};
+end
+u[1], d, K, B, Z = d, u[1], Z, Y, K;
+v, w = m(1207959552, w), v;
+-- when 419869<x and else and not(x>=1656757) and 1443626<=x and x<=1443626 and x==1443626 and 14==h and else
+W[1034] = W[176];
+-- when 419869<x and else and not(x>=1656757) and 1443626<=x and x<=1443626 and x==1443626 and not(7~=h)
+repeat
+  if fr == nil then
+    W[524][3][1] = ad(N, W[524][1][1], W[524][6][1]);
+    fr = W[524][3][1];
+  end
+  Y, p, t, y, i[1] = i[1], I, y, t, T;
+  v = m(0x10000000, v);
+until W[147]
+-- when 419869<x and else and not(x>=1656757) and 1443626<=x and x<=1443626 and x==1443626 and 5==h
+if bk == nil then
+  W[524][6][1] = (J - 658403970);
+  W[524][1][1] = {140, 252};
+  N = {(J - 668589845), (J - 672532111), (672532355 - J), (675734075 - J), (672532305 - J), (J - 672504989), (672532303 - J)};
+  W[524][3][1] = '';
+end
+do
+  local P;
+  I = W[524][7][1];
+  P = V;
+  V = y;
+  y = P;
+end
+w = m(w, 2415919104);
+-- when 419869<x and else and not(x>=1656757) and 1443626<=x and x<=1443626 and x==1443626 and not(h~=23)
+while W[69] do
+  W[1088] = W[176];
+end
+if bk == nil then
+  W[524][3][1] = ae(W[524][6][1], W[524][1][1], N);
+  bk = W[524][3][1];
+end
+W[524][7][1], H[1], n[1], O[1] = u[1], n[1], H[1], W[524][6][1];
+v = m(4027435550, v);
+-- when 419869<x and else and not(x>=1656757) and 1443626<=x and else and 1503577<x and not(x<1574444) and 13==h
+if aL == nil then
+  W[524][3][1] = ah(k, N, W[524][1][1]);
+  aL = W[524][3][1];
+end
+T, U = U, T;
+v = m(v, 2013265920);
+-- when 419869<x and else and not(x>=1656757) and 1443626<=x and else and 1503577<x and not(x<1574444) and h==2
+if bf == nil then
+  k = (J - 268942894);
+  W[524][1][1] = {217};
+  N = {(J - 270009825), (J - 267159623), (270012195 - J), (J - 270009835), (270010115 - J), (272040893 - J), (270010035 - J)};
+  W[524][3][1] = '';
+end
+o, i[1], C, p, W[524][8][1], W[524][6][1] = i[1], o, T, W[524][8][1], p, g;
+v, w = m(0xd0000000, w), v;
+-- when 419869<x and else and not(x>=1656757) and 1443626<=x and else and 1503577<x and not(x<1574444) and h==24
+if bf == nil then
+  W[524][3][1] = ah(k, N, W[524][1][1]);
+  bf = W[524][3][1];
+end
+do
+  local P;
+  T = W[524][5][1];
+  P = n[1];
+  n[1] = V;
+  V = k;
+  k = P;
+  P = R[1];
+  R[1] = l;
+  l = P;
+end
+v = m(0xf0000000, v);
+-- when 419869<x and else and not(x>=1656757) and 1443626<=x and else and 1503577<x and not(x<1574444) and 6==h
+if fk == nil then
+  W[524][3][1] = '';
+  N = {(J - 803860571), (J - 806880811), (J - 806880717), (809304757 - J), (J - 806880747), (806918881 - J), (806880965 - J)};
+  W[524][1][1] = {
+    112,
+    189,
+    211,
+    207,
+    192,
+    14,
+    235,
+    (249 - 7) + 7,
+    139,
+    117,
+    79,
+    (61 - 4) + 4,
+    195,
+    (48 + 3) - 3,
+    178,
+    100,
+    (48 - 14) + 14,
+    (140 + 25) - 25,
+    242,
+    101,
+    84,
+    115,
+    58,
+    226,
+    240,
+    68,
+    85,
+    (23 + 25) - 25,
+    139,
+    57,
+    (210 + 13) - 13,
+    152,
+    37,
+    (103 - 23) + 23,
+    38,
+    33,
+    113,
+    78,
+    (183 - 16) + 16,
+    (5 + 29) - 29,
+    209,
+    105,
+    115,
+    209,
+    147,
+    190,
+    66,
+    (55 - 25) + 25
+  };
+  V = (J - 795702565);
+end
+do
+  local P;
+  W[524][5][1] = V;
+  P = W[524][6][1];
+  W[524][6][1] = d;
+  d = P;
+end
+w = m(0x78000000, w);
+-- when 419869<x and else and not(x>=1656757) and 1443626<=x and else and 1503577<x and not(x<1574444) and h==9
+if fk == nil then
+  W[524][3][1] = ae(W[524][5][1], W[524][1][1], N);
+  fk = W[524][3][1];
+end
+do
+  local P;
+  g = p;
+  V = O[1];
+  O[1] = z;
+  P = i[1];
+  i[1] = b;
+  b = P;
+  P = y;
+  y = N;
+  N = Y;
+  Y = P;
+end
+w = m(1746043349, w);
+-- when 419869<x and else and not(x>=1656757) and 1443626<=x and else and else and not(x<1503577) and not(12~=h)
+while W[69] do
+  W[1031] = W[176];
+end
+if eb == nil then
+  W[524][3][1] = '';
+  k = (J - 1597969428);
+  W[524][1][1] = {(165 + 28) - 28};
+  d = {(1612116402 - J), (1612116446 - J), (J - 1609338546), (1612125224 - J), (1613952034 - J), (J - 1612116244), (1612116338 - J)};
+end
+do
+  local P;
+  W[524][5][1] = y;
+  C = o;
+  t = K;
+  P = I;
+  I = V;
+  V = P;
+end
+v, w = w, m(v, 0x90000000);
+-- when 419869<x and else and not(x>=1656757) and 1443626<=x and else and else and not(x<1503577) and not(h<=29 or h>=31)
+if eb == nil then
+  W[524][3][1] = ad(d, W[524][1][1], k);
+  eb = W[524][3][1];
+end
+do
+  local P;
+  y = I;
+  P = M;
+  M = p;
+  p = P;
+  P = W[524][6][1];
+  W[524][6][1] = U;
+  U = P;
+end
+v = m(v, 2281701376);
+-- when 419869<x and else and not(x>=1656757) and 1443626<=x and else and else and not(x<1503577) and not(15~=h)
+if ee == nil then
+  k = (J - 2013392277);
+  d = {(2014769634 - J), (J - 2014769340), (2017376328 - J), (J - 2014714168), (2016140258 - J), (2014769618 - J), (J - 2014769266)};
+  W[524][3][1] = '';
+  W[524][1][1] = {196, (223 + 16) - 16, 186, 233, 248, 39, 150, 32, 131, (110 + 3) - 3};
+end
+do
+  local P;
+  o = H[1];
+  I = t;
+  H[1] = M;
+  P = W[524][7][1];
+  W[524][7][1] = k;
+  k = P;
+end
+v = m(v, 1073741824);
+-- when 419869<x and else and not(x>=1656757) and 1443626<=x and else and else and not(x<1503577) and not(h~=7)
+if ee == nil then
+  W[524][3][1] = ad(d, W[524][1][1], W[524][7][1]);
+  ee = W[524][3][1];
+end
+do
+  local P;
+  K = I;
+  I = C;
+  P = l;
+  l = N;
+  N = P;
+  P = k;
+  k = W[524][6][1];
+  W[524][6][1] = P;
+  P = W[524][7][1];
+  W[524][7][1] = V;
+  V = P;
+end
+w = m(w, 3490829458);
+-- when 419869<x and else and not(x>=1656757) and else and x>=1363526 and x<=1363526 and h==27
+if cL == nil then
+  W[524][3][1] = ad(n[1], W[524][1][1], W[524][5][1]);
+  cL = W[524][3][1];
+end
+do
+  local P;
+  I = H[1];
+  H[1] = S[1];
+  P = Z;
+  Z = W[524][8][1];
+  W[524][8][1] = C;
+  C = P;
+end
+v = m(3221225472, v);
+-- when 419869<x and else and not(x>=1656757) and else and x>=1363526 and x<=1363526 and not(3~=h)
+while W[69] do
+  W[984] = W[176];
+end
+if cq == nil then
+  n[1] = {(404016767 - J), (404055839 - J), (404016727 - J), (J - 401524537), (J - 404016605), (J - 404016539), (404033477 - J)};
+  W[524][5][1] = (416960486 - J);
+  W[524][1][1] = {147, (182 - 7) + 7, 83, 220};
+  W[524][3][1] = '';
+end
+d, W[524][5][1], S[1], X, t, C, M = X, C, z, d, M, W[524][5][1], t;
+w = m(3623878656, w);
+-- when 419869<x and else and not(x>=1656757) and else and x>=1363526 and x<=1363526 and not(h>=25)and 23<h
+if cq == nil then
+  W[524][3][1] = af(C, W[524][1][1], n[1]);
+  cq = W[524][3][1];
+end
+do
+  local P;
+  P = Z;
+  Z = b;
+  b = P;
+end
+v = m(0x281c0375, v);
+-- when 419869<x and else and not(x>=1656757) and else and x>=1363526 and else and 1441527<=x and h==15
+if aY == nil then
+  W[524][3][1] = '';
+  V = (2024406314 - J);
+  Z = {(J - 2014707266), (2014864996 - J), (J - 2014645606), (J - 2014707232), (2014707700 - J), (2017406608 - J), (J - 2014707220)};
+  W[524][1][1] = {};
+end
+do
+  local P;
+  q = k;
+  t = N;
+  N = z;
+  P = i[1];
+  i[1] = V;
+  V = K;
+  K = P;
+end
+w = m(2147483648, w);
+-- when 419869<x and else and not(x>=1656757) and else and x>=1363526 and else and 1441527<=x and not(h~=31)
+if aY == nil then
+  W[524][3][1] = ah(i[1], Z, W[524][1][1]);
+  aY = W[524][3][1];
+end
+e, R[1], W[524][7][1], z, S[1], W[524][5][1] = W[524][5][1], S[1], M, N, R[1], c;
+w = m(w, 536870912);
+-- when 419869<x and else and not(x>=1656757) and else and x>=1363526 and else and 1441527<=x and not(h~=27)
+if aU == nil then
+  i[1] = (J - 3611834521);
+  W[524][3][1] = '';
+  Z = {(3625320294 - J), (3626180274 - J), (J - 3625267694), (J - 3625319946), (J - 3625320016), (3628953384 - J), (3625320382 - J)};
+  W[524][1][1] = {7};
+end
+do
+  local P;
+  k = O[1];
+  O[1] = W[524][5][1];
+  P = e;
+  e = l;
+  l = P;
+  P = z;
+  z = K;
+  K = P;
+end
+w = m(w, 3221225472);
+-- when 419869<x and else and not(x>=1656757) and else and x>=1363526 and else and 1441527<=x and 3==h
+if aU == nil then
+  W[524][3][1] = ah(i[1], Z, W[524][1][1]);
+  aU = W[524][3][1];
+end
+do
+  local P;
+  W[524][5][1] = B;
+  c = t;
+  t = H[1];
+  H[1] = C;
+end
+v = m(v, 1612110954);
+-- when 419869<x and else and not(x>=1656757) and else and else and x~=1013271 and 24==h
+if bT == nil then
+  W[524][3][1] = af(e, W[524][1][1], C);
+  bT = W[524][3][1];
+end
+i[1], k, W[524][5][1], T, C, p, W[524][8][1], y, c, O[1], Z, V = c, y, W[524][8][1], O[1], Z, V, p, q, i[1], t, C, e;
+w = m(3088746721, w);
+-- when 419869<x and else and else and not(x>1709923) and not(x>1656757) and x>=1656757 and 21==h
+l = bB[1];
+t = l;
+R[1] = t;
+if not l then
+  do
+    local P;
+    S[1] = M;
+    o = q;
+    q = c;
+    p = O[1];
+    P = g;
+    g = U;
+    U = P;
+    P = N;
+    N = e;
+    e = P;
+    P = i[1];
+    i[1] = T;
+    T = P;
+  end
+  w = m(0x28000000, w);
+else
+  do
+    local P;
+    p = O[1];
+    o = q;
+    q = c;
+    S[1] = M;
+    P = U;
+    U = g;
+    g = P;
+  end
+  v = m(v, 402653184);
+end
+-- when 419869<x and else and else and not(x>1709923) and not(x>1656757) and x>=1656757 and 22==h
+do
+  local P;
+  c = W[524][6][1];
+  M = o;
+  o = S[1];
+  W[524][6][1] = R[1];
+  P = N;
+  N = e;
+  e = P;
+  P = I;
+  I = b;
+  b = P;
+  P = i[1];
+  i[1] = T;
+  T = P;
+  P = C;
+  C = W[524][7][1];
+  W[524][7][1] = P;
+end
+v = m(941489162, v);
+-- when 419869<x and else and else and not(x>1709923) and not(x>1656757) and x>=1656757 and 16==h
+do
+  local P;
+  c = W[524][6][1];
+  M = o;
+  o = S[1];
+  Y = U;
+  W[524][6][1] = R[1];
+  P = t;
+  t = C;
+  C = W[524][7][1];
+  W[524][7][1] = W[524][5][1];
+  W[524][5][1] = P;
+  P = b;
+  b = I;
+  I = T;
+  T = P;
+end
+w = m(w, 0x701a92a8);
+-- when 419869<x and else and else and not(x>1709923) and else and 20==h
+W[972] = W[176] + 880;
+if bj == nil then
+  W[524][3][1] = ae(u[1], W[524][1][1], Z);
+  bj = W[524][3][1];
+end
+Z, M, o = o, d, Z;
+v = m(v, 2147483648);
+-- when 419869<x and else and else and not(x>1709923) and else and not(4~=h)
+if fF == nil then
+  o = {(538580856 - J), (538580968 - J), (541278670 - J), (J - 538577050), (538987092 - J), (J - 538580772), (J - 538580666)};
+  W[524][1][1] = {1};
+  u[1] = (550219672 - J);
+  W[524][3][1] = '';
+end
+do
+  local P;
+  d = H[1];
+  N = t;
+  P = u[1];
+  u[1] = k;
+  k = P;
+end
+v = m(v, 0xf0000000);
+-- when 419869<x and else and else and not(x>1709923) and else and not(h<=24 or h>=27)
+repeat
+  if fF == nil then
+    W[524][3][1] = ad(o, W[524][1][1], k);
+    fF = W[524][3][1];
+  end
+  l, H[1], o, d = W[524][5][1], l, d, o;
+  w = m(0xb00ce63a, w);
+until W[147]
+-- when 419869<x and else and else and else and not(x~=1822004) and not(h~=9)
+if gg == nil then
+  W[524][1][1] = {47};
+  W[524][3][1] = '';
+  O[1] = (1224194018 - J);
+  N = {(J - 1206314801), (1209781561 - J), (1209781607 - J), (1211791237 - J), (J - 1209781421), (J - 1209727529), (1209781647 - J)};
+end
+do
+  local P;
+  P = C;
+  C = c;
+  c = P;
+  P = k;
+  k = O[1];
+  O[1] = P;
+  P = t;
+  t = V;
+  V = P;
+end
+v, w = m(w, 1879048192), v;
+-- when 419869<x and else and else and else and not(x~=1822004) and not(7~=h)
+repeat
+  if gg == nil then
+    W[524][3][1] = ae(k, W[524][1][1], N);
+    gg = W[524][3][1];
+  end
+  l, U, b, H[1] = b, H[1], l, U;
+  v = m(v, 134217728);
+until W[147]
+-- when 419869<x and else and else and else and not(x~=1822004) and 6==h
+if bO == nil then
+  W[524][3][1] = '';
+  W[524][1][1] = {33, 201, 230, (240 - 18) + 18, (144 + 13) - 13, 197, 63, 19, 74, 204};
+  N = {(807144145 - J), (807128399 - J), (807128425 - J), (810947653 - J), (807128381 - J), (807185305 - J), (807128419 - J)};
+  k = (813316894 - J);
+end
+do
+  local P;
+  P = I;
+  I = H[1];
+  H[1] = P;
+  P = W[524][5][1];
+  W[524][5][1] = C;
+  C = P;
+  P = o;
+  o = q;
+  q = P;
+end
+v = m(0xa01f8ff1, v);
+-- when else and not(x>309654) and 205469>=x and x>202161 and not(x>205469) and not(h<=14 or h>=16)
+if bj == nil then
+  W[524][3][1] = '';
+  W[524][1][1] = {236, (174 + 11) - 11, 109, 209, (35 + 26) - 26};
+  Z = {(2016718248 - J), (2013471490 - J), (J - 2013471374), (2016261130 - J), (2013471610 - J), (2013528814 - J), (2013471554 - J)};
+  i[1] = (J - 2011598231);
+end
+do
+  local P;
+  P = i[1];
+  i[1] = u[1];
+  u[1] = P;
+end
+v = m(3625530878, v);
+-- when else and not(x>309654) and 205469>=x and else and not(x>202161) and h==17
+n[1][O[1]] = c;
+O[1] = o(T, b(k, n[1]));
+return;
+-- when else and not(x>309654) and else and x>=309654 and x~=309655 and not(h~=18)
+if bO == nil then
+  W[524][3][1] = ae(k, W[524][1][1], N);
+  bO = W[524][3][1];
+end
+p, W[524][8][1], O[1], M, T = O[1], W[524][5][1], p, V, W[524][8][1];
+v = m(0x18000000, v);
+-- when else and not(x>309654) and else and x>=309654 and x~=309655 and h==17
+if aL == nil then
+  k = (2294784991 - J);
+  W[524][3][1] = '';
+  W[524][1][1] = {(32 - 4) + 4};
+  N = {(J - 2282010999), (2282288237 - J), (2282057241 - J), (2282011189 - J), (J - 2282010811), (2282508259 - J), (J - 2282010913)};
+end
+i[1], W[524][5][1], u[1], V, p, z = z, c, p, Z, C, i[1];
+v = m(v, 3759980474);
+-- when else and not(x>309654) and else and else and 279237<=x and x~=279238 and not(18~=h)
+if bO == nil then
+  W[524][3][1] = ae(k, W[524][1][1], N);
+  bO = W[524][3][1];
+end
+p, W[524][8][1], O[1], M, T = O[1], W[524][5][1], p, V, W[524][8][1];
+w = m(402717523, w);
+-- when else and not(x>309654) and else and else and 279237<=x and x~=279238 and not(17~=h)
+if aL == nil then
+  k = (2294754574 - J);
+  W[524][3][1] = '';
+  N = {(2281980644 - J), (2282257820 - J), (J - 2281934402), (2281980772 - J), (J - 2281980394), (2282477842 - J), (2281980730 - J)};
+  W[524][1][1] = {(32 - 25) + 25};
+end
+i[1], W[524][5][1], u[1], V, p, z = z, c, p, Z, C, i[1];
+w = m(w, 3759949033);
+-- when else and not(x>309654) and else and else and else and x<=251165 and 30==h
+W[524][5][1] = W[524][6][1];
+c = W[524][5][1];
+k = not W[524][6][1];
+if not k then
+  do
+    local P;
+    S[1] = Z;
+    U = t;
+    t = X;
+    P = o;
+    o = u[1];
+    u[1] = P;
+    P = b;
+    b = T;
+    T = P;
+    P = i[1];
+    i[1] = I;
+    I = P;
+    P = p;
+    p = k;
+    k = P;
+  end
+  w = m(1879380843, w);
+else
+  do
+    local P;
+    U = t;
+    P = k;
+    k = p;
+    p = P;
+  end
+  v = m(v, 0x68000000);
+end
+-- when else and not(x>309654) and else and else and else and x<=251165 and not(19~=h)
+X, t, R[1], b, k, y, o, i[1], V, T, u[1], S[1] = l, X, k, T, i[1], V, u[1], I, y, b, o, Z;
+w = m(0xc005136b, w);
+-- when else and else and x>=419869 and x~=419870 and not(h~=9)
+while W[69] do
+  W[936] = W[176];
+end
+O[1] = eb;
+W[524][6][1] = bx[1];
+H[1][O[1]] = W[524][6][1];
+O[1] = fr;
+W[524][6][1] = ax[1];
+H[1][O[1]] = W[524][6][1];
+O[1] = fF;
+W[524][6][1] = dd[1];
+i[1] = W[524][6][1];
+W[524][7][1] = i[1];
+if W[524][6][1] then
+  K, N, R[1], H[1], X = X, H[1], y, N, K;
+  v, w = m(0xf8000000, w), v;
+else
+  K, z, N, R[1], c, H[1], W[524][7][1], X = X, q, H[1], y, W[524][7][1], N, c, K;
+  v = m(0x50000000, v);
+end
+-- when else and else and x>=419869 and x~=419870 and not(h~=22)
+W[524][5][1], N, n[1], i[1], z, R[1], c, l, W[524][7][1], y, Y = l, q, N, R[1], n[1], i[1], W[524][7][1], Y, c, X, S[1];
+v = m(939883948, v);
+-- when else and else and x>=419869 and x~=419870 and 3==h
+do
+  local P;
+  W[524][5][1] = l;
+  P = i[1];
+  i[1] = R[1];
+  R[1] = P;
+end
+v = m(1207959552, v);
+-- when else and else and x>=419869 and x~=419870 and not(10~=h)
+while W[69] do
+  W[955] = W[176];
+end
+W[524][4][1] = ee;
+R[1] = W[524][4][1];
+c = R[1];
+N, n[1], z, l, y, Y = z, N, n[1], Y, X, S[1];
+w = m(w, 0xd8057dac);
+-- when else and else and else and h==17
+W[524][4][1] = bB[1];
+K = aY;
+T = W[524][4][1] .. K;
+t = T;
+W[524][6][1] = t;
+do
+  local P;
+  Y = U;
+  P = t;
+  t = W[524][7][1];
+  W[524][7][1] = W[524][5][1];
+  W[524][5][1] = P;
+  P = I;
+  I = T;
+  T = P;
+end
+w = m(0x78076ea2, w);
+
+-- site 1002: J = h * 33554432 + x, no state — branches on a range of x and h, 7 leaves
+-- when not(x<1436504) and x~=1436505 and not(h~=18)
+if cb == nil then
+  o[1] = af(Z, Y, W[479][4][1]);
+  cb = o[1];
+end
+Z, W[479][2][1], y, c, I = I, y, W[479][2][1], W[479][4][1], Z;
+X, t = t, m(X, 301989888);
+-- when not(x<1436504) and x~=1436505 and not(h~=27)
+y = W[48][aN];
+W[479][2][1] = cb;
+H = W[479][2][1];
+W[479][3][1] = y[H];
+e = (839160 + (-839148));
+Z = (function(cs, bY, bI, bG, bz, bD, f, bH, a, aj, bQ, bX, ai, aq, cv, cx, cF, cC, cD, cA, aH) return function(...) return (function(...) local L, aI, aM, aF, ab, W, aO, aS, aE, o, Y, u, Z, l, b, B for aZ = 345, 375, 2 do if 367 < aZ then if not (aZ < 371) then if aZ <= 373 then if not (aZ <= 371) then if not (aZ < 373) then B = ab end else if aZ ~= 372 then ab = function(...) local m = bit32.bxor; local o, Y, u = nil, nil, nil W[528] = {}; for ak = 1, 2 do W[528][ak] = {} end; local S, y, e, X, C, O, q, t, k, U, i, d, K, g, R, M, V, T, z, N, p = ... local Z, H = 0xb5fe9021, 3154035387 while Z do local J = m(Z, H); local x = J % 33554432; local h = J // 33554432; local s = (x + 982683) % 11; if s == 2 then if not (x >= 392812) and 20208 < x then if 7 == h then o = true; Y = o; u = not Y; if u then do local P; W[528][2][1] = Y; P = o; o = u; u = P end; Z, H = H, m(0xc17d67b, Z) else do local P; W[528][2][1] = u; u = Y; Y = o end; Z = m(0x24000000, Z) end elseif 21 == h then u, o = Y, u; H = m(H, 840423035) end end elseif s == 1 then if x == 1541345 then if 12 == h then u, o, Y = W[528][2][1], u, o; H = m(370660987, H) elseif not (h ~= 1) then return end end end end end end end else return B(...) end else W[784] = aZ ~= 345 end else if 355 <= aZ then if not (aZ >= 365) then if not (aZ <= 361) then if 363 <= aZ then W[aZ - 266] = true end else if 361 > aZ then if aZ >= 357 then if aZ >= 359 then if aZ ~= 360 then W[aZ - 181] = 176718 end else if not (aZ < 357) then W[aZ - 172] = false end end else ab = aZ ~= 349 end else if 361 == aZ then W[aZ + 260] = aZ + 2262 end end end else if not (aZ <= 365) then W[aZ + 504] = aZ + 1770 else W[686] = aZ + 8196 end end else if not (aZ < 351) then if 353 <= aZ then if not (353 ~= aZ) then L = aZ + 334 end else W[741] = aZ + 3910 end else if 345 >= aZ then if aZ <= 345 then L = aZ - aZ + 1 end else if 347 < aZ then if 349 == aZ then W = {} end else if 347 <= aZ then L = aZ - aZ + 1 end end end end end end end end)(cs, bY, bI, bG, bz, bD, f, bH, a, aj, bQ, bX, ai, aq, cv, cx, cF, cC, cD, cA, aH, ...) end end)(i, d, K, g, R, M, V, T, z, N, p, n, v, F, aT, bb, w, aR, aX, ao, ay);
+l[1] = W[479][3][1](e, Z);
+return;
+-- when else and 557715==x and not(h~=17)
+W[48] = getfenv();
+W[194] = string;
+W[182] = string.char;
+e, l[1], o[1], B[1] = B[1], o[1], l[1], e;
+t = m(t, 939524096);
+-- when else and 557715==x and h==13
+W[138] = W[182](((209 + 256 - 107) - (((209 + 256 - 107)) // 256) * 256), ((200 + 256 - 89) - (((200 + 256 - 89)) // 256) * 256), ((132 + 256 - 18) - (((132 + 256 - 18)) // 256) * 256), ((229 + 256 - 120) - (((229 + 256 - 120)) // 256) * 256), ((60 + 256 - 219) - (((60 + 256 - 219)) // 256) * 256), ((134 + 256 - 18) - (((134 + 256 - 18)) // 256) * 256));
+W[11] = W[194][W[138]];
+e, W[479][2][1], I = I, e, S;
+t = m(t, 0x36000000);
+-- when else and 557715==x and not(h<=21 or h>=25)
+if aN == nil then
+  u = '';
+  I = {(738755280 - J), (J - 738740232), (J - 738749772), (J - 738755210), (J - 738754998), (742550264 - J), (738755390 - J)};
+  c = {217, 228, 141, 251};
+  l[1] = (748713119 - J);
+end
+do
+  local P;
+  W[479][4][1] = y;
+  y = u;
+  u = e;
+  e = l[1];
+  P = Y;
+  Y = b[1];
+  b[1] = P;
+end
+t = m(t, 0x12000000);
+-- when else and 557715==x and not(h~=31)
+repeat
+  if aN == nil then
+    y = ah(e, I, c);
+    aN = y;
+  end
+  o[1], e, H, W[479][2][1], W[479][3][1], Z, u = u, Z, W[479][2][1], H, c, e, o[1];
+  t = m(201326592, t);
+until W[103]
+-- when else and 557715==x and not(25~=h)
+if cb == nil then
+  y = '';
+  W[479][3][1] = {78, 158, 38, 74, 243};
+  Z = (J - 836724326);
+  I = {(J - 839418400), (843140120 - J), (J - 839418354), (J - 839399572), (839418594 - J), (J - 839418330), (J - 839379052)};
+end
+I, l[1], y, W[479][3][1], Y, W[479][4][1], o[1] = W[479][4][1], b[1], o[1], Y, W[479][3][1], I, y;
+X = m(X, 0x161d69cb);
+
+-- site 1003: J = h * 8388608 + x, no state — branches on a range of x and h, 56 leaves
+-- when x<544520 and x<232928 and 56918<x and not(166652~=x) and not(h~=15)
+if ez == nil then
+  V = ae(W[358][18][1], d, W[358][14][1]);
+  ez = V;
+end
+b, M, W[358][22][1], O, z[1] = W[358][22][1], t, b, z[1], O;
+v = m(v, 68519741);
+-- when x<544520 and x<232928 and else and not(x~=56918) and h==8
+W[358][17][1] = (if W[192] then W[362] else W[412]);
+W[358][17][1] = (if W[51] == 560498 then M else W[420]);
+if not M then
+  N, i, z[1] = z[1], W[358][24][1], N;
+  v, w = m(0x7800000, w), v;
+else
+  N, o, i, W[358][24][1], z[1], B, K, W[358][23][1] = z[1], B, W[358][24][1], g, N, o, c, K;
+  w = m(93442177, w);
+end
+-- when x<544520 and x<232928 and else and not(x~=56918) and not(h~=7)
+W[358][5][1] = ez;
+W[358][7][1] = (if W[51] == 560498 then W[376] else W[362]);
+W[358][7][1] = (if not W[192] then W[415] else (if W[358][5][1] ~= N then W[51] == 560498 else W[33]));
+X = not W[358][7][1];
+W[358][17][1] = X;
+o, W[358][24][1], B, K, W[358][23][1] = B, g, o, c, K;
+v = m(v, 0x211d081);
+-- when x<544520 and x<232928 and else and not(x~=56918) and h==3
+return W[358][17][1];
+-- when x<544520 and x<232928 and else and not(x~=56918) and not(h~=20)
+repeat
+  do
+    local P;
+    c = K;
+    P = U;
+    U = N;
+    N = P;
+  end
+  v = m(v, 0x51657bc);
+until W[192]
+-- when x<544520 and else and x<459349 and 232928==x and 29==h
+repeat
+  if fR == nil then
+    V = ae(W[358][18][1], d, W[358][14][1]);
+    fR = V;
+  end
+  k, M, R, y[1], W[358][21][1], Y[1] = y[1], l, W[358][21][1], R, Y[1], X;
+  v = m(0xf800000, v);
+until W[192]
+-- when x<544520 and else and x<459349 and 232928==x and not(h~=2)
+W[903] = W[51] + 742;
+if ez == nil then
+  d = {163, 93, 82, (85 - 22) + 22, (67 - 11) + 11, 114, (200 + 6) - 6, 11, 58, (179 + 16) - 16, 12};
+  W[358][14][1] = {(J - 13530095), (17010255 - J), (17010227 - J), (18981337 - J), (17010181 - J), (J - 16956871), (J - 17010077)};
+  W[358][18][1] = (27611545 - J);
+  V = '';
+end
+do
+  local P;
+  X = M;
+  o = z[1];
+  z[1] = e;
+  e = q[1];
+  P = y[1];
+  y[1] = W[358][21][1];
+  W[358][21][1] = P;
+  P = p[1];
+  p[1] = Z[1];
+  Z[1] = P;
+end
+w = m(w, 0x681071c);
+-- when x<544520 and else and else and not(x>=527710) and not(h~=29)
+n = gk;
+W[358][6][1] = (if n == W[358][21][1] then W[51] == 560498 else W[33]);
+W[358][9][1] = W[358][6][1];
+W[358][24][1] = W[358][9][1];
+K, y[1], U, p[1], q[1], Z[1], X = q[1], U, C, X, y[1], u, Z[1];
+v = m(v, 0xa800000);
+-- when x<544520 and else and else and not(x>=527710) and not(8~=h)
+while W[33] do
+  W[1037] = W[51];
+end
+W[358][23][1] = (if not W[33] then W[358][24][1] else W[374]);
+g, t, b, n, C, d = d, n, R, t, W[358][23][1], g;
+v = m(134217728, v);
+-- when x<544520 and else and else and not(x>=527710) and not(25<=h or 23>=h)
+return C;
+-- when x<544520 and else and else and else and not(x>527710) and not(10<=h or 8>=h)
+if gn == nil then
+  V = ah(W[358][18][1], W[358][14][1], U);
+  gn = V;
+end
+do
+  local P;
+  P = g;
+  g = y[1];
+  y[1] = P;
+  P = W[358][21][1];
+  W[358][21][1] = q[1];
+  q[1] = P;
+end
+v = m(92274688, v);
+-- when x<544520 and else and else and else and not(x>527710) and not(3<=h or 1>=h)
+W[955] = W[51] + 12;
+S[1] = (if not W[33] then (446809 + (-446609)) else W[403]);
+W[358][24][1] = S[1];
+do
+  local P;
+  P = B;
+  B = W[358][21][1];
+  W[358][21][1] = P;
+end
+v = m(0xd000000, v);
+-- when x<544520 and else and else and else and not(x>527710) and h==24
+W[358][7][1] = W[358][24][1] ~= b;
+R = (if W[358][7][1] then not W[192] else not W[33]);
+if not R then
+  do
+    local P;
+    i = C;
+    C = S[1];
+    k = g;
+    g = l;
+    P = u;
+    u = d;
+    d = b;
+    b = P;
+  end
+  w = m(0x80e318, w);
+else
+  do
+    local P;
+    i = C;
+    C = S[1];
+    P = l;
+    l = g;
+    g = P;
+  end
+  v = m(218161944, v);
+end
+-- when else and 1510849<=x and 1678062>x and x~=1510850 and h==7
+repeat
+  if dG == nil then
+    W[358][14][1] = {(60231218 - J), (60231358 - J), (63952684 - J), (J - 60168344), (62518806 - J), (60231198 - J), (J - 60230992)};
+    W[358][18][1] = (61810344 - J);
+    V = '';
+    d = {215, (157 + 22) - 22, 254, 127, 72, 96, 247};
+  end
+  do
+    local P;
+    q[1] = y[1];
+    P = I;
+    I = B;
+    B = P;
+    P = W[358][21][1];
+    W[358][21][1] = i;
+    i = P;
+    P = Z[1];
+    Z[1] = U;
+    U = P;
+  end
+  v = m(243269632, v);
+until W[192]
+-- when else and 1510849<=x and 1678062>x and x~=1510850 and h==26
+if dG == nil then
+  V = ad(W[358][14][1], d, W[358][18][1]);
+  dG = V;
+end
+do
+  local P;
+  P = C;
+  C = k;
+  k = P;
+end
+v = m(v, 0x8000000);
+-- when else and 1510849<=x and 1678062>x and x~=1510850 and not(11<=h or 9>=h)
+if gk == nil then
+  W[358][14][1] = {(J - 85396806), (J - 81419250), (85433634 - J), (85397080 - J), (J - 85396908), (88270798 - J), (J - 85396792)};
+  d = {
+    93,
+    17,
+    (217 - 2) + 2,
+    170,
+    (220 + 2) - 2,
+    206,
+    (106 - 23) + 23,
+    66,
+    242,
+    243,
+    6,
+    190,
+    (91 + 1) - 1
+  };
+  W[358][18][1] = (J - 82222485);
+  V = '';
+end
+do
+  local P;
+  W[358][24][1] = X;
+  y[1] = c;
+  t = Y[1];
+  P = W[358][23][1];
+  W[358][23][1] = R;
+  R = P;
+  P = q[1];
+  q[1] = n;
+  n = P;
+end
+w = m(0x9000000, w);
+-- when else and 1510849<=x and 1678062>x and x~=1510850 and 24==h
+repeat
+  if gk == nil then
+    V = ah(W[358][18][1], W[358][14][1], d);
+    gk = V;
+  end
+  l, X, d, I = u, z[1], I, d;
+  w = m(25648278, w);
+until W[192]
+-- when else and 1510849<=x and else and x~=1678063 and 23<h and h<25
+W[18] = getfenv();
+W[91] = string;
+W[181] = string.char;
+do
+  local P;
+  W[358][23][1] = K;
+  P = k;
+  k = V;
+  V = P;
+end
+w = m(0xd000000, w);
+-- when else and 1510849<=x and else and x~=1678063 and not(3<=h or 1>=h)
+W[228] = W[181](((34 + 256 - 188) - (((34 + 256 - 188)) // 256) * 256), ((151 + 256 - 40) - (((151 + 256 - 40)) // 256) * 256), ((48 + 256 - 190) - (((48 + 256 - 190)) // 256) * 256), ((40 + 256 - 187) - (((40 + 256 - 187)) // 256) * 256), ((54 + 256 - 213) - (((54 + 256 - 213)) // 256) * 256), ((160 + 256 - 44) - (((160 + 256 - 44)) // 256) * 256));
+W[157] = W[91][W[228]];
+do
+  local P;
+  K = g;
+  g = M;
+  P = k;
+  k = U;
+  U = P;
+  P = O;
+  O = n;
+  n = e;
+  e = P;
+end
+v = m(109051904, v);
+-- when else and 1510849<=x and else and x~=1678063 and not(15~=h)
+if br == nil then
+  W[358][14][1] = {(J - 127507037), (130399593 - J), (J - 127459091), (J - 127507019), (J - 127507171), (131406231 - J), (127507257 - J)};
+  V = '';
+  W[358][18][1] = (J - 125761693);
+  d = {131, 155, 56};
+end
+do
+  local P;
+  W[358][22][1] = C;
+  W[358][21][1] = k;
+  P = g;
+  g = H[1];
+  H[1] = U;
+  U = P;
+  P = W[358][23][1];
+  W[358][23][1] = R;
+  R = P;
+end
+w = m(0x2000000, w);
+-- when else and 1510849<=x and else and x~=1678063 and not(h~=11)
+if br == nil then
+  V = ah(W[358][18][1], W[358][14][1], d);
+  br = V;
+end
+do
+  local P;
+  C = T[1];
+  T[1] = N;
+  P = l;
+  l = H[1];
+  H[1] = P;
+end
+w = m(w, 0xe800000);
+-- when else and 1510849<=x and else and x~=1678063 and 22==h
+if fR == nil then
+  W[358][14][1] = {(J - 185343967), (J - 186227349), (J - 186227395), (187023815 - J), (J - 186227247), (J - 186182755), (J - 186227419)};
+  V = '';
+  W[358][18][1] = (202304182 - J);
+  d = {238, 253, 47};
+end
+do
+  local P;
+  N = o;
+  P = u;
+  u = S[1];
+  S[1] = P;
+  P = Y[1];
+  Y[1] = p[1];
+  p[1] = P;
+  P = i;
+  i = K;
+  K = P;
+end
+v = m(v, 93984526);
+-- when else and else and not(x>=1117911) and x>544520 and 848608<x and x<=1026461 and not(h<=20)and not(h>=22)
+if fI == nil then
+  V = '';
+  W[358][14][1] = {(177187274 - J), (177187472 - J), (177539126 - J), (J - 177175626), (177383170 - J), (177187230 - J), (177187340 - J)};
+  I = {
+    119,
+    108,
+    (4 + 1) - 1,
+    (84 + 8) - 8,
+    143,
+    15,
+    2,
+    108,
+    (230 + 8) - 8,
+    208,
+    (121 + 15) - 15,
+    33,
+    (46 + 23) - 23,
+    194,
+    (63 + 23) - 23,
+    137,
+    90
+  };
+  W[358][18][1] = (179078691 - J);
+end
+do
+  local P;
+  z[1] = C;
+  g = k;
+  P = M;
+  M = N;
+  N = P;
+  P = U;
+  U = I;
+  I = P;
+end
+v = m(226492416, v);
+-- when else and else and not(x>=1117911) and x>544520 and 848608<x and x<=1026461 and 14==h
+if fI == nil then
+  V = ad(W[358][14][1], U, W[358][18][1]);
+  fI = V;
+end
+do
+  local P;
+  P = n;
+  n = g;
+  g = P;
+end
+w = m(w, 260046848);
+-- when else and else and not(x>=1117911) and x>544520 and 848608<x and x<=1026461 and not(h~=17)
+if gn == nil then
+  V = '';
+  U = {
+    183,
+    84,
+    168,
+    (38 - 1) + 1,
+    140,
+    (135 - 17) + 17,
+    57,
+    23,
+    (116 + 26) - 26,
+    53,
+    (255 + 14) - 14,
+    194,
+    222,
+    119,
+    122
+  };
+  W[358][14][1] = {(J - 143632734), (J - 140848204), (J - 143567750), (J - 143632676), (J - 143632658), (147270602 - J), (143632860 - J)};
+  W[358][18][1] = (145882491 - J);
+end
+S[1], K, C = K, S[1], Z[1];
+w = m(201827523, w);
+-- when else and else and not(x>=1117911) and x>544520 and 848608<x and else and 1078800>x and h>26 and 28>h
+if fV == nil then
+  I = {206, 19, 102, 62, 71, 209, 241, 209, 14, 215, 217};
+  W[358][18][1] = (243303828 - J);
+  V = '';
+  W[358][14][1] = {(227561960 - J), (230765108 - J), (J - 227561572), (J - 224705818), (J - 227561628), (J - 227561584), (J - 227508424)};
+end
+i, S[1], U, Y[1], W[358][22][1], X = W[358][22][1], i, X, g, S[1], U;
+w = m(0x3000000, w);
+-- when else and else and not(x>=1117911) and x>544520 and 848608<x and else and 1078800>x and h==29
+if fV == nil then
+  V = af(W[358][18][1], I, W[358][14][1]);
+  fV = V;
+end
+U, i, W[358][21][1], M = M, W[358][21][1], i, U;
+w = m(167772160, w);
+-- when else and else and not(x>=1117911) and x>544520 and 848608<x and else and 1078800>x and 9==h
+if dK == nil then
+  I = {
+    24,
+    34,
+    193,
+    (69 - 18) + 18,
+    189,
+    (8 + 28) - 28,
+    184,
+    143,
+    (191 - 10) + 10,
+    108,
+    157,
+    155,
+    229,
+    108,
+    121,
+    74,
+    46
+  };
+  W[358][18][1] = (J - 74034057);
+  V = '';
+  W[358][14][1] = {(76566902 - J), (79102388 - J), (76567042 - J), (78254632 - J), (76567032 - J), (76566886 - J), (76619192 - J)};
+end
+do
+  local P;
+  P = W[358][21][1];
+  W[358][21][1] = W[358][22][1];
+  W[358][22][1] = P;
+  P = B;
+  B = Y[1];
+  Y[1] = P;
+  P = C;
+  C = d;
+  d = P;
+end
+w = m(0x7800000, w);
+-- when else and else and not(x>=1117911) and x>544520 and 848608<x and else and 1078800>x and h==6
+repeat
+  if dK == nil then
+    V = af(W[358][18][1], I, W[358][14][1]);
+    dK = V;
+  end
+  t, u, l, W[358][23][1], N = N, i, W[358][23][1], l, t;
+  v, w = w, m(161478858, v);
+until W[192]
+-- when else and else and not(x>=1117911) and x>544520 and 848608<x and else and else and not(x~=1078800) and 6==h
+q[1] = (if not W[192] then W[380] else br);
+local hE, hF = u, q[1];
+W[358][3][1] = hE[hF];
+H[1] = 1;
+C = 7;
+W[358][16][1] = C;
+local kc = W[358][3][1];
+W[358][8][1] = kc(u, H[1], W[358][16][1]);
+k = dG;
+W[358][7][1] = W[358][8][1] ~= k;
+K = (if W[358][7][1] then W[33] else W[192]);
+W[358][9][1] = (if not W[192] then W else W[360]);
+W[358][9][1] = (if not W[192] then W[394] else K);
+W[358][1][1] = W[358][9][1];
+do
+  local P;
+  P = t;
+  t = K;
+  K = P;
+  P = U;
+  U = W[358][23][1];
+  W[358][23][1] = P;
+end
+v = m(v, 92274688);
+-- when else and else and not(x>=1117911) and x>544520 and 848608<x and else and else and not(x~=1078800) and not(h<=12)and not(h>=14)
+W[358][9][1] = W[358][1][1];
+I = W[358][9][1];
+if W[358][1][1] then
+  B, q[1], z[1], Z[1], e, C, y[1], V, R, i = u, l, Z[1], z[1], C, B, S[1], q[1], e, V;
+  v = m(50561726, v);
+else
+  do
+    local P;
+    R = B;
+    P = q[1];
+    q[1] = l;
+    l = P;
+  end
+  v = m(v, 142606336);
+end
+-- when else and else and not(x>=1117911) and x>544520 and 848608<x and else and else and not(x~=1078800) and not(h<=27 or h>=29)
+W[358][11][1] = (if not W[33] then br else W);
+local hT, jD = u, W[358][11][1];
+R = hT[jD];
+W[358][12][1] = (if not W[33] then W[415] else W[419]);
+W[358][12][1] = (if W[33] then 5801907 else 1);
+C = 17;
+K = C;
+S[1] = (if W[51] == 560498 then R else W[372])(u, W[358][12][1], K);
+W[358][19][1] = fI;
+W[358][7][1] = S[1] ~= W[358][19][1];
+Y[1] = not W[358][7][1];
+do
+  local P;
+  i = V;
+  P = R;
+  R = e;
+  e = P;
+end
+v = m(v, 92274688);
+-- when else and else and not(x>=1117911) and x>544520 and 848608<x and else and else and not(x~=1078800) and h==23
+I = Y[1];
+do
+  local P;
+  V = l;
+  y[1] = S[1];
+  B = u;
+  P = e;
+  e = C;
+  C = P;
+  P = z[1];
+  z[1] = Z[1];
+  Z[1] = P;
+end
+w = m(0xe0382be, w);
+-- when else and else and not(x>=1117911) and x>544520 and else and 585286<x and x>=848608 and 27==h
+do
+  local P;
+  C = y[1];
+  y[1] = V;
+  z[1] = i;
+  B = p[1];
+  p[1] = b;
+  S[1] = W[358][23][1];
+  P = k;
+  k = l;
+  l = P;
+end
+v = m(0x98c2cb6, v);
+-- when else and else and not(x>=1117911) and x>544520 and else and 585286<x and x>=848608 and not(h~=16)
+W[358][24][1] = fV;
+W[358][7][1] = W[358][24][1] ~= i;
+O = (if W[33] then W[405] else W[404]);
+O = (if W[192] then not W[358][7][1] else W[380]);
+M = O;
+do
+  local P;
+  z[1] = i;
+  B = p[1];
+  p[1] = b;
+  P = l;
+  l = k;
+  k = P;
+end
+w = m(0xc0c2cb6, w);
+-- when else and else and not(x>=1117911) and x>544520 and else and else and not(585286~=x) and not(h<=1 or h>=3)
+d, u, T[1], k, c, b, U, X = b, d, W[358][24][1], l, u, T[1], X, U;
+v = m(0x5000000, v);
+-- when else and else and not(x>=1117911) and x>544520 and else and else and not(585286~=x) and not(25~=h)
+do
+  local P;
+  S[1] = X;
+  X = W[358][23][1];
+  W[358][23][1] = V;
+  V = W[358][22][1];
+  c = z[1];
+  l = k;
+  k = T[1];
+  T[1] = R;
+  R = e;
+  e = C;
+  C = I;
+  I = t;
+  t = K;
+  z[1] = N;
+  N = U;
+  U = B;
+  B = i;
+  i = o;
+  o = p[1];
+  p[1] = g;
+  W[358][22][1] = W[358][24][1];
+  W[358][24][1] = O;
+  O = b;
+  Z[1] = u;
+  u = y[1];
+  y[1] = q[1];
+end
+w = m(94267308, w);
+-- when else and else and not(x>=1117911) and x>544520 and else and else and not(585286~=x) and 8==h
+T[1] = (if W[33] then W[397] else W);
+T[1] = (if W[33] then W[390] else br);
+R = u[T[1]];
+C = (-371832 + (371833));
+z[1] = C;
+W[358][2][1] = 3;
+W[358][13][1] = (if not W[33] then R else W[373])(u, z[1], W[358][2][1]);
+W[358][22][1] = fR;
+B = W[358][13][1] == W[358][22][1];
+W[358][1][1] = B;
+i = not B;
+if i then
+  do
+    local P;
+    Z[1] = o;
+    o = i;
+    P = O;
+    O = g;
+    g = P;
+    P = c;
+    c = z[1];
+    z[1] = P;
+  end
+  v, w = m(0x9800000, w), v;
+else
+  l, Z[1], z[1], g, O, o, c, T[1] = T[1], o, c, O, g, i, z[1], R;
+  v, w = w, m(0xa000000, v);
+end
+-- when else and else and not(x>=1117911) and x>544520 and else and else and not(585286~=x) and h==27
+do
+  local P;
+  l = T[1];
+  T[1] = R;
+  S[1] = y[1];
+  P = b;
+  b = B;
+  B = P;
+end
+v = m(244881494, v);
+-- when else and else and not(x>=1117911) and x>544520 and else and else and not(585286~=x) and 28==h
+do
+  local P;
+  S[1] = y[1];
+  P = K;
+  K = t;
+  t = P;
+  P = B;
+  B = b;
+  b = P;
+  P = U;
+  U = W[358][23][1];
+  W[358][23][1] = P;
+end
+w = m(w, 0x8989856);
+-- when else and else and not(x>=1117911) and else and x==544520 and 7==h
+e = dK;
+W[358][10][1] = (if W[33] then W[377] else e);
+W[358][7][1] = (if not W[192] then W[402] else W[358][10][1] ~= Z[1]);
+W[358][15][1] = (if W[358][7][1] then W[33] else not W[33]);
+W[358][9][1] = W[358][15][1];
+W[358][20][1] = (if W[51] ~= 560498 then W[380] else W[358][9][1]);
+B = (if W[358][15][1] then not W[192] else W[51] == 560498);
+W[358][22][1], U, z[1], W[358][23][1], I = K, I, i, z[1], W[358][23][1];
+v = m(v, 67108864);
+-- when else and else and not(x>=1117911) and else and x==544520 and 15==h and B
+W[358][22][1], H[1], t, y[1], W[358][21][1], V = H[1], W[358][22][1], V, W[358][21][1], y[1], t;
+v = m(v, 0x3800000);
+-- when else and else and not(x>=1117911) and else and x==544520 and 15==h and else
+do
+  local P;
+  g = T[1];
+  P = N;
+  N = e;
+  e = P;
+  P = W[358][21][1];
+  W[358][21][1] = y[1];
+  y[1] = P;
+  P = W[358][22][1];
+  W[358][22][1] = o;
+  o = H[1];
+  H[1] = P;
+  P = R;
+  R = O;
+  O = P;
+  P = V;
+  V = t;
+  t = P;
+end
+v = m(117440512, v);
+-- when else and else and not(x>=1117911) and else and x==544520 and not(h~=8)
+o = gn;
+N = Z[1] == o;
+W[358][20][1] = N;
+do
+  local P;
+  g = T[1];
+  P = N;
+  N = e;
+  e = P;
+  P = o;
+  o = W[358][22][1];
+  W[358][22][1] = P;
+  P = O;
+  O = R;
+  R = P;
+end
+w = m(w, 75497472);
+-- when else and else and not(x>=1117911) and else and x==544520 and not(1~=h) and W[51]==560498
+W[358][9][1] = W[358][20][1];
+W[358][24][1] = W[358][9][1];
+if not W[358][20][1] then
+  do
+    local P;
+    T[1] = p[1];
+    P = o;
+    o = R;
+    R = P;
+    P = W[358][21][1];
+    W[358][21][1] = Z[1];
+    Z[1] = P;
+  end
+  w = m(0xe0f4d5d, w);
+else
+  do
+    local P;
+    T[1] = p[1];
+    p[1] = X;
+    X = W[358][21][1];
+    W[358][21][1] = Z[1];
+    Z[1] = u;
+    K = q[1];
+    q[1] = y[1];
+    y[1] = U;
+    U = C;
+    P = o;
+    o = R;
+    R = P;
+  end
+  v = m(0x48f4d5d, v);
+end
+-- when else and else and not(x>=1117911) and else and x==544520 and not(1~=h) and else
+W[1018] = W[51];
+-- when else and else and else and x<1477098 and x>=1307822 and not(h<=10 or h>=12)
+W[358][9][1] = I;
+W[358][23][1] = W[358][9][1];
+o = not I;
+if not o then
+  do
+    local P;
+    u = y[1];
+    y[1] = K;
+    W[358][24][1] = z[1];
+    l = C;
+    K = i;
+    i = B;
+    P = W[358][23][1];
+    W[358][23][1] = M;
+    M = P;
+    P = U;
+    U = X;
+    X = P;
+    P = W[358][22][1];
+    W[358][22][1] = q[1];
+    q[1] = P;
+  end
+  w = m(w, 136250958);
+else
+  i, W[358][22][1], q[1], l, u, y[1] = B, q[1], W[358][22][1], C, y[1], i;
+  v = m(v, 67108864);
+end
+-- when else and else and else and x<1477098 and x>=1307822 and not(h>=5)and h>2
+C, W[358][24][1], X, y[1], M, S[1], U, K = K, z[1], U, V, W[358][23][1], M, X, y[1];
+v = m(v, 161416782);
+-- when else and else and else and x<1477098 and else and x~=1117912 and not(h<=7 or h>=9)
+W[358][17][1] = M;
+if not M then
+  N, i, z[1] = z[1], W[358][24][1], N;
+  w = m(w, 0x791d081);
+else
+  N, o, i, W[358][24][1], z[1], B, K, W[358][23][1] = z[1], B, W[358][24][1], g, N, o, c, K;
+  w = m(92274688, w);
+end
+-- when else and else and else and x<1477098 and else and x~=1117912 and h==7
+W[358][5][1] = ez;
+W[358][7][1] = W[358][5][1] ~= N;
+X = not W[358][7][1];
+W[358][17][1] = (if not W[33] then W[359] else W[416]);
+W[358][17][1] = (if W[33] then W else X);
+o, W[358][24][1], B, K, W[358][23][1] = B, g, o, c, K;
+w = m(w, 33554432);
+-- when else and else and else and x<1477098 and else and x~=1117912 and 3==h
+return W[358][17][1];
+-- when else and else and else and x<1477098 and else and x~=1117912 and h==20 and W[51]==560498
+do
+  local P;
+  c = K;
+  P = N;
+  N = U;
+  U = P;
+end
+v = m(v, 0x507873d);
+-- when else and else and else and x<1477098 and else and x~=1117912 and h==20 and else
+W[946] = W[51];
+-- when else and else and else and else and x>=1477098 and not(h~=30)
+Z[1], U, O, V, p[1] = U, Z[1], p[1], q[1], O;
+v, w = w, m(v, 100663296);
+-- when else and else and else and else and x>=1477098 and not(20<=h or 17>=h)
+W[358][21][1] = 400;
+W[358][7][1] = (if W[33] then W else (if W[358][21][1] ~= d then W[51] == 560498 else not W[192]));
+M = (if W[358][7][1] then W[33] else W[192]);
+q[1], N, O = W[358][22][1], O, N;
+w = m(w, 75497472);
+-- when else and else and else and else and x>=1477098 and not(27~=h)
+z[1] = M;
+B = not M;
+if not B then
+  do
+    local P;
+    K = U;
+    P = S[1];
+    S[1] = t;
+    t = P;
+    P = C;
+    C = H[1];
+    H[1] = P;
+  end
+  w = m(0xe1ec6e2, w);
+else
+  g, W[358][21][1], t, b, K, H[1], y[1], W[358][22][1], z[1], e, U, n, T[1], N, S[1], p[1], C, q[1], Z[1], X, V, d, o, O, I = d, Z[1], n, C, q[1], U, I, o, i, N, H[1], V, p[1], e, t, X, z[1], W[358][21][1], u, y[1], S[1], T[1], O, R, W[358][23][1];
+  v = m(26315711, v);
+end
+
+-- site 1004: J = x * 256 + h, no state — branches on a range of x and h, 218 leaves
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and 1700064<x and x<=1710412 and 2==h
+V, O, C, t, g = C, t, g, O, V;
+w = m(w, 16);
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and 1700064<x and x<=1710412 and h==1
+do
+  local P;
+  W[508][27][1] = M;
+  u = N;
+  M = Z;
+  P = n;
+  n = B;
+  B = P;
+  P = g;
+  g = H;
+  H = C;
+  C = P;
+  P = V;
+  V = W[508][25][1];
+  W[508][25][1] = P;
+  P = O;
+  O = t;
+  t = P;
+end
+w = m(0x1c, w);
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and 1700064<x and x<=1710412 and 18==h
+M = 1904;
+g = M == k;
+W[508][10][1] = g;
+T = (if W[117] ~= 405284 then W[559] else W[562]);
+T = (if W[117] ~= 405284 then W[563] else W[508][10][1]);
+do
+  local P;
+  W[508][27][1] = M;
+  u = N;
+  M = Z;
+  P = H;
+  H = g;
+  g = P;
+  P = V;
+  V = W[508][25][1];
+  W[508][25][1] = P;
+  P = n;
+  n = B;
+  B = P;
+end
+v = m(0xf, v);
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and 1700064<x and x<=1710412 and not(h~=29)
+W[1040] = W[117] + 733;
+if T then
+  l, N, W[508][27][1], T = W[508][27][1], T, l, g;
+  w = m(3, w);
+else
+  O, t, S, p, u, C, N, W[508][27][1], W[508][25][1], M, X, W[508][28][1], z, T = W[508][25][1], O, C, W[508][27][1], M, S, T, l, t, u, W[508][28][1], z, X, g;
+  v = m(0xa498814, v);
+end
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and 1700064<x and x<=1710412 and 30==h
+W[508][11][1] = be[1];
+M = en;
+return W[508][11][1](M, d[1], W[508][16][1], K[1], e[1], W[508][3][1], c[1]);
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and 1700064<x and else and x==1732139 and h==23
+if cq == nil then
+  W[508][22][1] = ah(p, W[508][8][1], W[508][28][1]);
+  cq = W[508][22][1];
+end
+N, n, O = n, N, V;
+w = m(105052938, w);
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and else and x>=1700064 and 8>h and h>6
+g, M, z, B = B, y, g, z;
+w = m(w, 0x182a0300);
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and else and x>=1700064 and not(5~=h)
+t, I, W[508][26][1], N, z, O, l, T, k, M, H, X, B, g, Z = N, k, C, g, I, U, W[508][26][1], V, M, B, z, l, O, t, H;
+v = m(282811415, v);
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and else and else and 1615461>=x and x~=1615462 and h<28 and not(h<=26)
+do
+  local P;
+  P = B;
+  B = W[508][27][1];
+  W[508][27][1] = P;
+  P = W[508][26][1];
+  W[508][26][1] = l;
+  l = P;
+end
+w = m(w, 1);
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and else and else and 1615461>=x and x~=1615462 and 26==h
+W[508][2][1] = aL;
+W[508][27][1] = H[(if W[117] ~= 405284 then W[547] else W[508][2][1])];
+W[508][26][1] = (if W[508][16][1] ~= W[508][27][1] then not W[150] else not W[50]);
+S = (if not W[50] then W[561] else W[520]);
+S = (if not W[50] then W[546] else not W[508][26][1]);
+N, W[508][26][1], W[508][28][1], C = W[508][26][1], N, C, M;
+w = m(18, w);
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and else and else and 1615461>=x and x~=1615462 and h==8
+repeat
+  W[508][10][1] = (if not W[150] then W else W[561]);
+  W[508][10][1] = (if W[117] == 405284 then S else W[535]);
+  W[508][6][1] = W[508][10][1];
+  T, U, Z, V, g, W[508][27][1] = V, Z, U, W[508][27][1], l, T;
+  v, w = w, m(v, 11);
+until W[50]
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and else and else and 1615461>=x and x~=1615462 and h==3
+W[508][10][1] = (if W[117] ~= 405284 then W[519] else W[520]);
+W[508][10][1] = (if not W[50] then W[552] else W[508][6][1]);
+W[508][15][1] = W[508][10][1];
+if not W[508][6][1] then
+  do
+    local P;
+    l = H;
+    H = W[508][27][1];
+    W[508][27][1] = O;
+    P = W[508][28][1];
+    W[508][28][1] = I;
+    I = P;
+    P = p;
+    p = g;
+    g = P;
+    P = B;
+    B = C;
+    C = P;
+    P = W[508][26][1];
+    W[508][26][1] = u;
+    u = P;
+  end
+  w = m(w, 0xf65b709);
+else
+  do
+    local P;
+    l = H;
+    H = W[508][27][1];
+    P = p;
+    p = g;
+    g = P;
+  end
+  v = m(v, 0xa);
+end
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and else and else and 1615461>=x and x~=1615462 and not(9~=h)
+W[508][9][1] = bq;
+U = l[W[508][9][1]];
+N = (if U ~= K[1] then not W[150] else not W[50]);
+B = not N;
+W[508][10][1] = B;
+W[508][15][1] = W[508][10][1];
+C, W[508][28][1], u, I, W[508][26][1], W[508][27][1], B = B, I, W[508][26][1], W[508][28][1], u, O, C;
+w = m(0xf65b703, w);
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and else and else and else and 1662082<x and not(x>=1674792) and not(x<1673975) and x==1673975 and 14==h
+Z, W[508][25][1], W[508][27][1], C, z, B, I, u = g, C, u, W[508][25][1], I, W[508][27][1], z, B;
+v = m(v, 0x14);
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and else and else and else and 1662082<x and not(x>=1674792) and not(x<1673975) and x==1673975 and 12==h
+S = bd;
+local jz, hN = b[1], S;
+W[508][15][1] = jz[hN];
+W[508][9][1] = (if W[117] == 405284 then aU else W[559]);
+l = (if W[50] then W[508][15][1] else W[518])[(if W[117] == 405284 then W[508][9][1] else W[553])];
+W[508][10][1] = l;
+t = W[508][10][1];
+do
+  local P;
+  P = W[508][27][1];
+  W[508][27][1] = u;
+  u = B;
+  B = P;
+  P = W[508][25][1];
+  W[508][25][1] = C;
+  C = P;
+end
+v = m(22, v);
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and else and else and else and 1662082<x and not(x>=1674792) and not(x<1673975) and x==1673975 and h<27 and not(h<=25)
+p = t;
+N = 5;
+W[508][11][1] = N;
+k = d[1] ~= W[508][11][1];
+W[508][25][1] = (if not W[50] then W[558] else not k);
+W[508][18][1] = W[508][25][1];
+W[508][13][1] = not W[508][25][1];
+if not W[508][13][1] then
+  g, C, B, W[508][28][1], l, Z, t, X, U, z = S, Z, X, l, W[508][27][1], C, z, B, n, t;
+  w = m(w, 13);
+else
+  do
+    local P;
+    P = z;
+    z = t;
+    t = P;
+    P = Z;
+    Z = C;
+    C = P;
+  end
+  w = m(w, 0x18);
+end
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and else and else and else and 1662082<x and not(x>=1674792) and not(x<1673975) and x==1673975 and not(h~=2)
+do
+  local P;
+  g = S;
+  U = n;
+  S = p;
+  W[508][28][1] = l;
+  l = W[508][27][1];
+  P = O;
+  O = u;
+  u = P;
+  P = X;
+  X = B;
+  B = P;
+end
+w = m(370150918, w);
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and else and else and else and 1662082<x and not(x>=1674792) and not(x<1673975) and x==1673975 and not(h~=23)
+do
+  local P;
+  S = p;
+  W[508][27][1] = M;
+  M = C;
+  P = B;
+  B = k;
+  k = P;
+  P = O;
+  O = u;
+  u = P;
+end
+w = m(370150929, w);
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and else and else and else and 1662082<x and not(x>=1674792) and else and h>15 and not(h>=17)
+W[508][10][1] = W[508][5][1];
+W[508][14][1] = W[508][10][1];
+if not W[508][5][1] then
+  V, H, z, t, u, W[508][26][1], n, g, B, S = z, t, n, W[508][26][1], S, C, V, B, g, N;
+  w = m(w, 304045068);
+else
+  H, C, W[508][26][1] = t, W[508][26][1], C;
+  w = m(w, 0x6);
+end
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and else and else and else and 1662082<x and not(x>=1674792) and else and not(22~=h)
+T = 300;
+W[508][10][1] = T;
+do
+  local P;
+  t = C;
+  P = z;
+  z = V;
+  V = P;
+end
+w = m(w, 0xa03db18);
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and else and else and else and 1662082<x and else and not(x<1674792) and 23<h and h<25
+do
+  local P;
+  y = W[508][28][1];
+  Z = p;
+  p = g;
+  P = I;
+  I = z;
+  z = P;
+  P = k;
+  k = O;
+  O = P;
+end
+w = m(0x4df14, w);
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and else and else and else and else and x>=1662082 and not(h~=27)
+while W[150] do
+  W[970] = W[117];
+end
+W[508][16][1] = bg[1];
+R[1] = dJ;
+W[508][7][1] = (if not W[50] then W[516] else W[508][16][1])[(if W[117] == 405284 then R[1] else W)];
+W[508][12][1] = (283444 + (-283443));
+o[1] = W[508][7][1] + W[508][12][1];
+(if not W[150] then W[508][16][1] else W[516])[(if W[50] then R[1] else W)] = o[1];
+R[1] = bg[1];
+do
+  local P;
+  P = l;
+  l = V;
+  V = P;
+end
+v = m(7, v);
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and else and else and else and else and x>=1662082 and 28==h
+W[508][7][1] = dJ;
+W[508][12][1] = (if W[117] == 405284 then R[1] else W[512])[(if W[117] == 405284 then W[508][7][1] else W)];
+W[508][16][1] = W[508][12][1];
+W[508][7][1] = (if W[117] ~= 405284 then W else bx[1]);
+W[508][12][1] = bO;
+local jp, iE = W[508][7][1], W[508][12][1];
+o[1] = jp[iE];
+q[1] = {};
+do
+  local P;
+  p = u;
+  N = l;
+  P = O;
+  O = V;
+  V = P;
+  P = z;
+  z = H;
+  H = P;
+end
+w = m(w, 0xa);
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and else and else and else and else and x>=1662082 and h==22
+while W[150] do
+  W[1089] = W[117];
+end
+i[1] = aU;
+Y[1] = (if W[50] then (441014 + (-441014)) else W[518]);
+local jO, hH, iZ = q[1], i[1], Y[1];
+jO[hH] = iZ;
+i[1] = aL;
+do
+  local P;
+  P = p;
+  p = T;
+  T = P;
+end
+v = m(31, v);
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and else and else and else and else and x>=1662082 and not(9~=h)
+local gJ, hg, jR = q[1], i[1], W[508][16][1];
+gJ[hg] = jR;
+i[1] = bq;
+q[1][i[1]] = K[1];
+i[1] = bf;
+q[1][i[1]] = d[1];
+i[1] = bd;
+q[1][i[1]] = (if W[117] ~= 405284 then W[542] else e[1]);
+R[1] = o[1](W[508][7][1], q[1]);
+o[1] = (645558 + (-645557));
+q[1] = W[17][bk];
+i[1] = bj;
+Y[1] = q[1][(if W[50] then i[1] else W[518])];
+W[508][7][1], W[508][12][1] = o[1], Y[1]();
+O, n, u, l = g, W[508][26][1], M, O;
+w = m(0x1c, w);
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and else and else and else and else and x>=1662082 and not(h<=20 or h>=22)
+o[1] = bg[1];
+q[1] = (if not W[150] then W[566] else W[543]);
+q[1] = (if W[117] ~= 405284 then W else bv);
+i[1] = o[1][(if not W[150] then q[1] else W[564])];
+do
+  local P;
+  t = N;
+  P = U;
+  U = p;
+  p = P;
+  P = V;
+  V = n;
+  n = P;
+end
+v = m(v, 65925132);
+-- when 917200<=x and 1288046<x and 1732139>=x and x>1557458 and else and else and else and else and else and not(x>1615764) and not(4~=h)
+W[508][15][1] = fH;
+k = (if W[508][15][1] ~= Y[1] then not W[150] else not W[50]);
+W[508][9][1] = not k;
+W[508][10][1] = (if W[50] then W[508][9][1] else W[511]);
+y = (if W[50] then W[566] else W[520]);
+y = (if W[150] then W[522] else W[508][10][1]);
+p, t, S, l, X = S, X, p, M, V;
+w = m(529007134, w);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and not(x<1344688) and 1430102>x and not(x<=1344688) and not(x<=1345052) and x<=1363193 and x<=1363193 and h<9 and 7<h
+if cR == nil then
+  u = (362105767 - J);
+  W[508][22][1] = '';
+  W[508][8][1] = {(J - 348579863), (J - 348977397), (348977565 - J), (349616477 - J), (348977639 - J), (J - 348913037), (348977559 - J)};
+  O = {76, 236};
+end
+do
+  local P;
+  H = W[508][26][1];
+  W[508][25][1] = X;
+  P = C;
+  C = Z;
+  Z = P;
+end
+v = m(23, v);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and not(x<1344688) and 1430102>x and not(x<=1344688) and not(x<=1345052) and x<=1363193 and x<=1363193 and not(31~=h)
+if cR == nil then
+  W[508][22][1] = ae(u, O, W[508][8][1]);
+  cR = W[508][22][1];
+end
+do
+  local P;
+  X = l;
+  k = I;
+  P = n;
+  n = C;
+  C = W[508][28][1];
+  W[508][28][1] = P;
+  P = S;
+  S = M;
+  M = P;
+end
+w = m(w, 0x4);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and not(x<1344688) and 1430102>x and not(x<=1344688) and not(x<=1345052) and x<=1363193 and x<=1363193 and not(27~=h)
+if bZ == nil then
+  W[508][8][1] = {(348977640 - J), (349040240 - J), (348985548 - J), (J - 348977432), (J - 348977396), (349503792 - J), (348977468 - J)};
+  O = {(137 - 30) + 30, (134 - 13) + 13, 253, 178};
+  W[508][22][1] = '';
+  u = (J - 341154237);
+end
+z, p, O, l, n = p, z, n, W[508][28][1], O;
+w = m(w, 0x1c);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and not(x<1344688) and 1430102>x and not(x<=1344688) and not(x<=1345052) and x<=1363193 and x<=1363193 and not(7~=h)
+if bZ == nil then
+  W[508][22][1] = ah(u, W[508][8][1], n);
+  bZ = W[508][22][1];
+end
+do
+  local P;
+  W[508][26][1] = k;
+  k = U;
+  P = H;
+  H = C;
+  C = P;
+  P = Z;
+  Z = t;
+  t = P;
+end
+w = m(0x12, w);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and not(x<1344688) and 1430102>x and not(x<=1344688) and not(x<=1345052) and x<=1363193 and x<=1363193 and 21==h
+if aU == nil then
+  u = (J - 342936692);
+  W[508][8][1] = {(348977498 - J), (J - 348977278), (J - 346624336), (348992960 - J), (351246626 - J), (348977588 - J), (348977590 - J)};
+  W[508][22][1] = '';
+  n = {(195 - 14) + 14};
+end
+I, k, u, N, V, W[508][26][1], l = C, N, W[508][26][1], k, l, u, V;
+v, w = w, m(v, 0x50d8b12);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and not(x<1344688) and 1430102>x and not(x<=1344688) and not(x<=1345052) and else and x<=1412401 and h==15
+W[508][11][1] = W[17][bw];
+u = W[508][11][1](Y[1]);
+W[508][18][1] = bK;
+W[508][19][1] = (if W[50] then W[551] else W[519]);
+W[508][19][1] = (if not W[50] then W[517] else u == W[508][18][1]);
+W[508][10][1] = W[508][19][1];
+k = W[508][10][1];
+do
+  local P;
+  W[508][25][1] = H;
+  H = O;
+  P = M;
+  M = S;
+  S = P;
+end
+v = m(v, 29);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and not(x<1344688) and 1430102>x and not(x<=1344688) and not(x<=1345052) and else and x<=1412401 and not(18~=h)
+W[508][13][1] = not k;
+if not W[508][13][1] then
+  do
+    local P;
+    n = T;
+    P = z;
+    z = u;
+    u = P;
+  end
+  w = m(25, w);
+else
+  u, W[508][27][1], t, g, W[508][28][1], y, Z, N, C, B, T, U, W[508][25][1], O, M, I, l, n, W[508][26][1], X, p, H = I, p, g, l, k, H, u, W[508][26][1], W[508][27][1], X, N, C, V, z, W[508][28][1], y, M, T, W[508][25][1], B, S, t;
+  v = m(379215119, v);
+end
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and not(x<1344688) and 1430102>x and not(x<=1344688) and not(x<=1345052) and else and x<=1412401 and h<12 and not(h<=10)
+k = W[17][aV];
+W[508][11][1] = function(...)
+  local gF = function(...) local L, aI, aM, aF, ab, W, aO, aS, aE, o, Y, u, Z, l, b, B for D = 428, 524, 6 do if 458 < D then if D > 488 then if D >= 524 then if not (D > 524) then return o(...) end else if D >= 500 then if not (D <= 506) then if D <= 512 then if D ~= 513 then aM = function(...) local m = bit32.bxor; local o, Y, u, Z, l, b, B, H, c, I, S = {}, nil, nil, {}, nil, nil, {}, nil, nil, {}, {} W[553] = {}; for ak = 1, 2 do W[553][ak] = {} end; local k, U, i, d, K, g, R, M, V, T, z, N, p, n, v, F, aT, bb, w, aR, aX, ao, ay, aC, ax, ba, aa, bm, be, bp, bx, bB, ac, bg, bP, bo, cc, co, cP, db, ap = ... local y, O = 0x67dfe509, 0x349b4119 while true do local J = m(y, O); local x = J // 1024; local h = J % 1024; local s = (x + 222476) % 19; if s == 1 then if not (1282196 <= x or 1279473 >= x) then if h == 22 then if cz == nil then S[1] = {(76 - 28) + 28, 121, 180, 191, 201, 24, (198 - 24) + 24, 45, (41 - 25) + 25, 52}; Z[1] = (1319747220 - J); Y = ''; H = {(1310766179 - J), (1310766117 - J), (1314004039 - J), (J - 1310717977), (1313782323 - J), (1310766285 - J), (1310766337 - J)} end; B[1], l, S[1], o[1] = o[1], S[1], l, B[1]; O = m(O, 0x8) elseif 593 > h and not (h <= 27) then if cz == nil then Y = ad(H, l, Z[1]); cz = Y end; Y, H, c, B[1] = B[1], c, H, Y; O = m(0x5, O) elseif not (h >= 29) and h > 26 then u = bb[1]; Y = cz; H = Y; W[553][2][1] = u[H]; I[1] = K[1]; return W[553][2][1](u, I[1]) end end elseif s == 13 then if not (1364265 ~= x) then if 21 > h and not (h <= 0) then W[153] = getfenv(); W[48] = string; W[36] = string.char; do local P; W[553][2][1] = I[1]; P = b; b = l; l = c; c = P end; y = m(y, 0x7) elseif not (h ~= 23) then W[98] = W[36](((82 + 256 - 236) - (((82 + 256 - 236)) // 256) * 256), ((12 + 256 - 157) - (((12 + 256 - 157)) // 256) * 256), ((139 + 256 - 25) - (((139 + 256 - 25)) // 256) * 256), ((156 + 256 - 47) - (((156 + 256 - 47)) // 256) * 256), ((38 + 256 - 197) - (((38 + 256 - 197)) // 256) * 256), ((32 + 256 - 172) - (((32 + 256 - 172)) // 256) * 256)); W[104] = W[48][W[98]]; do local P; I[1] = b; P = c; c = u; u = P end; O = m(493096961, O) end end elseif s == 0 then if not (1296650 ~= x) then if not (h ~= 22) then while W[111] do W[1051] = W[64] end; if cz == nil then Z[1] = (1336750740 - J); Y = ''; H = {(1327769699 - J), (J - 1327769607), (J - 1324531685), (1327817747 - J), (1330785843 - J), (1327769805 - J), (1327769857 - J)}; S[1] = {76, 121, 180, (191 + 25) - 25, 201, 24, 198, (45 + 30) - 30, (41 + 17) - 17, 52} end; do local P; P = l; l = S[1]; S[1] = P; P = o[1]; o[1] = B[1]; B[1] = P end; O = m(17079304, O) elseif not (h ~= 30) then repeat if cz == nil then Y = ad(H, l, Z[1]); cz = Y end; do local P; P = Y; Y = B[1]; B[1] = P; P = c; c = H; H = P end; O = m(O, 17079301) until W[130] elseif not (h ~= 27) then u = bb[1]; Y = cz; H = Y; W[553][2][1] = u[H]; I[1] = K[1]; return W[553][2][1](u, I[1]) end end end end end end else if not (D > 518) then o = aM end end else if not (D <= 500) then if D ~= 507 then W[D + 143] = D + 6539 end else if 500 <= D then W[D - 370] = not false end end end else W[617] = D ~= 524 end end else if D > 464 then if D < 476 then ab = D ~= 452 else if 482 <= D then if D > 482 then if D ~= 489 then W[D - 424] = 458030 end else if D ~= 483 then W[846] = D + 3765 end end else if D == 476 then W[111] = false end end end else if D ~= 465 then W[(D - D) + 867] = D + 3059 end end end else if D <= 428 then if D ~= 429 then L = D - D + 1 end else if 434 < D then if D < 446 then if D == 440 then W = {} end else if not (D < 458) then if D == 458 then W[(D - D) + 855] = D + 8690 end else if 452 > D then W[D + 374] = D + 2996 else L = D + 685 end end end else if D == 434 then L = D - D + 0 end end end end end end;
+  return gF(o, ao, W[508][12], e, Y, ay, aC, ax, K, W[508][7], ba, aa, bm, c, be, R, bp, bx, q, W[508][16], bB, ac, bg, bP, W[508][3], d, bo, cc, co, cP, db, ap, cf, b, dd, al, dZ, eA, i, dy, dL, ...);
+end
+u, X = k(W[508][11][1]);
+k = u;
+W[508][13][1] = (if u then W[117] ~= 405284 else W[117] == 405284);
+local cE = W[508][13][1];
+B, I, S, X, O, U, g, V, n, W[508][25][1], W[508][26][1], W[508][27][1] = (if cE then W[508][25][1] else B), (if cE then W[508][26][1] else I), (if cE then I else W[508][26][1]), (if cE then g else X), (if cE then y else y), (if cE then W[508][28][1] else U), (if cE then X else g), (if cE then B else W[508][25][1]), (if cE then W[508][27][1] else n), (if cE then V else V), (if cE then S else S), (if cE then n else W[508][27][1]);
+w = m((if cE then 6252318 else 0x1c), w);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and not(x<1344688) and 1430102>x and not(x<=1344688) and not(x<=1345052) and else and x<=1412401 and not(h~=23)
+W[508][11][1] = W[17][bw];
+local jv = (if not W[150] then W[508][11][1] else W);
+z = jv(X);
+W[508][18][1] = (if not W[150] then bn else W[521]);
+l = z ~= W[508][18][1];
+X, g, U = g, X, W[508][28][1];
+v = m(v, 6);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and not(x<1344688) and 1430102>x and not(x<=1344688) and not(x<=1345052) and else and x<=1412401 and 17==h
+W[508][19][1] = (if W[150] then W[513] else W[554]);
+W[508][19][1] = (if not W[150] then not l else W[543]);
+k = (if W[50] then W[508][19][1] else W[508]);
+do
+  local P;
+  P = V;
+  V = B;
+  B = P;
+  P = W[508][27][1];
+  W[508][27][1] = n;
+  n = P;
+  P = S;
+  S = I;
+  I = P;
+end
+v = m(v, 6252292);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and not(x<1344688) and 1430102>x and not(x<=1344688) and else and not(x>1345052) and not(25~=h)
+if ds == nil then
+  W[508][8][1] = {(344333406 - J), (J - 342702774), (344349566 - J), (344333432 - J), (344333402 - J), (344596362 - J), (J - 344333178)};
+  W[508][22][1] = '';
+  T = {(193 + 31) - 31, 190, (78 - 11) + 11, 233, 109, 126, (116 + 12) - 12, (148 + 15) - 15};
+  u = (J - 331919836);
+end
+M, X, W[508][26][1] = W[508][27][1], W[508][26][1], T;
+v, w = w, m(0x10, v);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and not(x<1344688) and 1430102>x and not(x<=1344688) and else and not(x>1345052) and not(9~=h)
+if ds == nil then
+  W[508][22][1] = ah(u, W[508][8][1], W[508][26][1]);
+  ds = W[508][22][1];
+end
+do
+  local P;
+  P = B;
+  B = V;
+  V = W[508][28][1];
+  W[508][28][1] = P;
+  P = W[508][26][1];
+  W[508][26][1] = O;
+  O = P;
+end
+w = m(0x18, w);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and not(x<1344688) and 1430102>x and not(x<=1344688) and else and not(x>1345052) and h==17
+if bq == nil then
+  u = (J - 338787947);
+  W[508][8][1] = {(344333394 - J), (J - 342563924), (344339260 - J), (344333458 - J), (344333504 - J), (344871918 - J), (344333488 - J)};
+  O = {(188 + 1) - 1};
+  W[508][22][1] = '';
+end
+do
+  local P;
+  T = l;
+  P = V;
+  V = X;
+  X = P;
+  P = g;
+  g = N;
+  N = W[508][28][1];
+  W[508][28][1] = P;
+end
+v = m(30, v);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and not(x<1344688) and 1430102>x and not(x<=1344688) and else and not(x>1345052) and not(15~=h)
+if bq == nil then
+  W[508][22][1] = ah(u, W[508][8][1], O);
+  bq = W[508][22][1];
+end
+do
+  local P;
+  P = V;
+  V = y;
+  y = P;
+  P = S;
+  S = T;
+  T = P;
+  P = t;
+  t = p;
+  p = P;
+end
+w = m(w, 44062749);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and not(x<1344688) and 1430102>x and else and x~=1344689 and not(h~=17)
+if by == nil then
+  W[508][22][1] = ad(W[508][8][1], p, M);
+  by = W[508][22][1];
+end
+do
+  local P;
+  P = U;
+  U = V;
+  V = P;
+end
+w = m(4, w);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and not(x<1344688) and 1430102>x and else and x~=1344689 and not(21~=h)
+if bw == nil then
+  W[508][22][1] = '';
+  p = {(123 - 21) + 21, (94 - 13) + 13, (227 - 10) + 10, 173};
+  M = (J - 332353646);
+  W[508][8][1] = {(344240328 - J), (J - 344239908), (J - 340638848), (344273418 - J), (347078226 - J), (J - 344240016), (J - 344239894)};
+end
+u, W[508][25][1], n, V, z, p = n, V, u, W[508][25][1], p, z;
+w = m(w, 0x3);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and not(x<1344688) and 1430102>x and else and x~=1344689 and 22==h
+if bw == nil then
+  W[508][22][1] = ad(W[508][8][1], z, M);
+  bw = W[508][22][1];
+end
+do
+  local P;
+  P = Z;
+  Z = W[508][25][1];
+  W[508][25][1] = P;
+  P = X;
+  X = H;
+  H = P;
+end
+w = m(0x4, w);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and not(x<1344688) and 1430102>x and else and x~=1344689 and not(18~=h)
+if bd == nil then
+  z = {45};
+  M = (J - 341830075);
+  W[508][8][1] = {(J - 342624997), (J - 344239893), (344240339 - J), (345799635 - J), (344240363 - J), (344283541 - J), (344240299 - J)};
+  W[508][22][1] = '';
+end
+do
+  local P;
+  I = y;
+  y = l;
+  P = z;
+  z = O;
+  O = P;
+end
+v = m(10, v);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and not(x<1344688) and 1430102>x and else and x~=1344689 and 24==h
+if bd == nil then
+  W[508][22][1] = ae(M, O, W[508][8][1]);
+  bd = W[508][22][1];
+end
+do
+  local P;
+  T = z;
+  l = Z;
+  Z = V;
+  P = W[508][26][1];
+  W[508][26][1] = p;
+  p = P;
+end
+w = m(0x1750014, w);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and not(x<1344688) and else and x<=1430102 and h==21
+W[983] = W[117] + 70;
+W[508][6][1] = k;
+W[508][13][1] = not k;
+if not W[508][13][1] then
+  W[508][27][1], V, Z, H, n, z, T = H, z, n, g, W[508][27][1], V, t;
+  w = m(225719054, w);
+else
+  V, Z, z, T = z, g, V, t;
+  w = m(w, 0x9);
+end
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and not(x<1344688) and else and x<=1430102 and 28==h
+do
+  local P;
+  g = W[508][26][1];
+  W[508][26][1] = N;
+  N = l;
+  W[508][28][1] = C;
+  C = M;
+  P = T;
+  T = V;
+  V = B;
+  B = H;
+  H = Z;
+  Z = U;
+  U = n;
+  n = W[508][27][1];
+  W[508][27][1] = P;
+end
+v = m(v, 225719071);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and else and x>=1334562 and not(x<1334562) and not(h~=21)
+W[508][1][1] = nil;
+H = (if W[117] == 405284 then W else W[568]);
+H = (if W[50] then dH else W[567]);
+return W[508][1][1], H;
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and else and x>=1334562 and not(x<1334562) and h==1
+do
+  local P;
+  P = T;
+  T = z;
+  z = P;
+end
+v, w = w, m(0x1b, v);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and else and x>=1334562 and not(x<1334562) and 27>h and not(h<=25)
+W[508][17][1] = be[1];
+I = fs;
+return W[508][17][1](I, d[1], W[508][16][1], K[1], e[1], W[508][3][1], c[1]);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and else and else and not(x~=1318738) and not(14<=h or 12>=h)
+repeat
+  W[17] = getfenv();
+  W[91] = string;
+  W[226] = string.char;
+  do
+    local P;
+    W[508][26][1] = B;
+    P = H;
+    H = y;
+    y = P;
+    P = t;
+    t = C;
+    C = P;
+  end
+  v = m(0xc, v);
+until W[50]
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and else and else and not(x~=1318738) and not(h<=0 or h>=2)
+W[68] = W[226](((158 + 256 - 56) - (((158 + 256 - 56)) // 256) * 256), ((145 + 256 - 34) - (((145 + 256 - 34)) // 256) * 256), ((168 + 256 - 54) - (((168 + 256 - 54)) // 256) * 256), ((219 + 256 - 110) - (((219 + 256 - 110)) // 256) * 256), ((149 + 256 - 52) - (((149 + 256 - 52)) // 256) * 256), ((191 + 256 - 75) - (((191 + 256 - 75)) // 256) * 256));
+W[145] = W[91][W[68]];
+do
+  local P;
+  W[508][28][1] = V;
+  P = C;
+  C = X;
+  X = P;
+  P = T;
+  T = p;
+  p = P;
+  P = l;
+  l = u;
+  u = P;
+end
+v = m(0x3, v);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and else and else and not(x~=1318738) and not(h>=3)and 1<h
+if bS == nil then
+  z = (339288144 - J);
+  W[508][8][1] = {(337596951 - J), (338543843 - J), (J - 337596831), (J - 334312055), (J - 337596917), (337596959 - J), (J - 337544131)};
+  W[508][22][1] = '';
+  u = {100, (57 - 3) + 3, 119, 133};
+end
+B, l, u, V, W[508][25][1], p = l, I, p, N, n, u;
+v = m(0x6, v);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and x<=1430102 and else and else and not(x~=1318738) and h==4
+if bS == nil then
+  W[508][22][1] = af(z, p, W[508][8][1]);
+  bS = W[508][22][1];
+end
+do
+  local P;
+  P = M;
+  M = z;
+  z = P;
+end
+v, w = w, m(275836688, v);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and else and x<=1472456 and x<=1451588 and not(x<1451588) and x==1451588 and 19>h and 17<h
+if bv == nil then
+  u = (J - 359848207);
+  W[508][22][1] = '';
+  W[508][8][1] = {(375296581 - J), (371606745 - J), (371606783 - J), (375344743 - J), (371606735 - J), (J - 371541227), (371606785 - J)};
+  O = {(219 - 28) + 28, 63, 206, 72, 6, (99 + 9) - 9, (52 - 11) + 11, 54};
+end
+do
+  local P;
+  l = S;
+  S = C;
+  C = z;
+  z = k;
+end
+w = m(w, 25);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and else and x<=1472456 and x<=1451588 and not(x<1451588) and x==1451588 and 11==h
+if bv == nil then
+  W[508][22][1] = ae(u, O, W[508][8][1]);
+  bv = W[508][22][1];
+end
+do
+  local P;
+  I = C;
+  W[508][27][1] = M;
+  P = p;
+  p = N;
+  N = P;
+  P = S;
+  S = B;
+  B = P;
+  P = W[508][25][1];
+  W[508][25][1] = T;
+  T = P;
+end
+v = m(31, v);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and else and x<=1472456 and x<=1451588 and not(x<1451588) and x==1451588 and not(h<=19)and h<21 and W[117]==405284
+if fs == nil then
+  W[508][8][1] = {(J - 371606545), (J - 369987883), (371662697 - J), (J - 371606413), (J - 371606541), (372688765 - J), (J - 371606399)};
+  O = {(47 + 27) - 27, (79 - 26) + 26, 142, 76, 181, 55, 180};
+  u = (373371501 - J);
+  W[508][22][1] = '';
+end
+do
+  local P;
+  M = W[508][25][1];
+  P = S;
+  S = N;
+  N = P;
+  P = W[508][28][1];
+  W[508][28][1] = U;
+  U = I;
+  I = P;
+end
+w = m(w, 0x4);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and else and x<=1472456 and x<=1451588 and not(x<1451588) and x==1451588 and not(h<=19)and h<21 and else
+W[1003] = W[117];
+-- when 917200<=x and 1288046<x and 1732139>=x and else and else and x<=1472456 and x<=1451588 and not(x<1451588) and x==1451588 and not(h~=16)
+repeat
+  if fs == nil then
+    W[508][22][1] = ah(u, W[508][8][1], O);
+    fs = W[508][22][1];
+  end
+  do
+    local P;
+    C = y;
+    y = H;
+    n = B;
+  end
+  w = m(0x2eabd18, w);
+until W[50]
+-- when 917200<=x and 1288046<x and 1732139>=x and else and else and x<=1472456 and x<=1451588 and else and 12==h
+if bn == nil then
+  O = {101, 71, 210, 231, 136};
+  W[508][22][1] = '';
+  W[508][8][1] = {(J - 366839435), (J - 368160723), (J - 368160573), (370563241 - J), (J - 368160719), (368221285 - J), (J - 368160543)};
+  M = (375272141 - J);
+end
+do
+  local P;
+  B = X;
+  P = l;
+  l = W[508][26][1];
+  W[508][26][1] = P;
+end
+v = m(v, 0x16);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and else and x<=1472456 and x<=1451588 and else and not(h<=25)and h<27
+repeat
+  if bn == nil then
+    W[508][22][1] = ae(M, O, W[508][8][1]);
+    bn = W[508][22][1];
+  end
+  do
+    local P;
+    P = W[508][28][1];
+    W[508][28][1] = O;
+    O = P;
+  end
+  w = m(20, w);
+until W[50]
+-- when 917200<=x and 1288046<x and 1732139>=x and else and else and x<=1472456 and x<=1451588 and else and 14==h and W[117]==405284
+if cG == nil then
+  W[508][22][1] = '';
+  W[508][8][1] = {(368160805 - J), (368886243 - J), (368160863 - J), (371161119 - J), (368160947 - J), (J - 368160729), (368175231 - J)};
+  W[508][28][1] = {22, 239, (41 - 3) + 3};
+  M = (379069906 - J);
+end
+do
+  local P;
+  z = T;
+  T = O;
+  O = k;
+  P = l;
+  l = p;
+  p = P;
+end
+w = m(w, 0x17a0de11);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and else and x<=1472456 and x<=1451588 and else and 14==h and else
+W[1071] = W[117];
+-- when 917200<=x and 1288046<x and 1732139>=x and else and else and x<=1472456 and else and 1472456<=x and not(x>1472456) and h<22 and not(h<=20)
+S = (if not W[150] then W[524] else W[548]);
+S = (if W[117] == 405284 then W[117] == 405284 else W[555]);
+n = S;
+W[508][2][1] = n;
+B = bg[1];
+W[508][15][1] = ds;
+B[W[508][15][1]] = (if W[117] ~= 405284 then W[534] else W[508][2][1]);
+n = W[17][bk];
+B = (if W[150] then W[554] else W);
+B = (if W[117] ~= 405284 then W[516] else bj);
+W[508][15][1] = n[(if W[117] == 405284 then B else W[521])];
+W[508][2][1] = W[508][15][1]();
+W[508][10][1] = W[508][2][1];
+W[508][12][1], n = (if W[117] == 405284 then W[508][10][1] else W), 1;
+do
+  local P;
+  P = S;
+  S = n;
+  n = P;
+end
+v = m(379940619, v);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and else and x<=1472456 and else and else and 19==h and W[117]==405284
+if fS == nil then
+  W[508][8][1] = {(J - 371747960), (374807456 - J), (J - 371747992), (373813622 - J), (J - 371747918), (371748342 - J), (371767208 - J)};
+  z = (J - 359661486);
+  W[508][22][1] = '';
+  C = {(33 + 22) - 22};
+end
+do
+  local P;
+  W[508][28][1] = z;
+  W[508][25][1] = V;
+  n = t;
+  P = C;
+  C = Z;
+  Z = P;
+  P = S;
+  S = p;
+  p = P;
+end
+v = m(v, 5);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and else and x<=1472456 and else and else and 19==h and else
+W[1039] = W[117];
+-- when 917200<=x and 1288046<x and 1732139>=x and else and else and x<=1472456 and else and else and not(22~=h)
+if fS == nil then
+  W[508][22][1] = af(W[508][28][1], Z, W[508][8][1]);
+  fS = W[508][22][1];
+end
+g, B, W[508][26][1], t, u = W[508][26][1], u, g, X, Z;
+v = m(0x1f, v);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and else and x<=1472456 and else and else and 10>h and h>8
+if dT == nil then
+  W[508][22][1] = '';
+  W[508][8][1] = {(J - 367965328), (371748178 - J), (J - 371747978), (375151958 - J), (J - 371747970), (J - 371695806), (371748190 - J)};
+  W[508][28][1] = (388105145 - J);
+  u = {(136 - 25) + 25, 45, (74 - 15) + 15, 180};
+end
+t, X = N, t;
+w = m(w, 0x12);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and else and x<=1472456 and else and else and h==27
+if dT == nil then
+  W[508][22][1] = ae(W[508][28][1], u, W[508][8][1]);
+  dT = W[508][22][1];
+end
+y, W[508][26][1] = W[508][26][1], y;
+w = m(29, w);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and else and x<=1472456 and else and else and not(h<=5 or h>=7)
+if bj == nil then
+  W[508][28][1] = (387019531 - J);
+  W[508][8][1] = {(375727741 - J), (371748255 - J), (371748145 - J), (371992443 - J), (371748253 - J), (371750895 - J), (J - 371748091)};
+  u = {(163 - 22) + 22, 129, 149, (161 - 28) + 28, (208 - 18) + 18};
+  W[508][22][1] = '';
+end
+do
+  local P;
+  P = I;
+  I = X;
+  X = B;
+  B = P;
+end
+w = m(w, 0x15e4e207);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and else and else and not(x<1557458) and x<=1557458 and 10==h
+B = W[508][15][1];
+if not W[508][15][1] then
+  y, W[508][27][1], t, g, W[508][28][1], u, k, C, N, I, X = S, g, X, N, k, C, W[508][28][1], u, I, W[508][27][1], z;
+  w = m(349486601, w);
+else
+  do
+    local P;
+    y = S;
+    P = z;
+    z = C;
+    C = P;
+  end
+  w = m(w, 26);
+end
+-- when 917200<=x and 1288046<x and 1732139>=x and else and else and else and not(x<1557458) and x<=1557458 and not(16~=h)
+W[508][1][1] = (if W[50] then W[527] else W[540]);
+W[508][1][1] = (if W[117] ~= 405284 then W[513] else aU);
+local ir, iT = l, W[508][1][1];
+W[508][25][1] = ir[iT];
+W[508][17][1] = 1;
+N = (if W[150] then W[528] else W[508][25][1] ~= W[508][17][1]);
+X = not N;
+W[508][10][1] = X;
+W[508][21][1] = W[508][10][1];
+W[508][13][1] = (if X then W[150] else W[50]);
+if not W[508][13][1] then
+  W[508][27][1], g, u, C, N, t = g, N, z, u, W[508][27][1], C;
+  v, w = m(0x4, w), v;
+else
+  W[508][27][1], t, C, g, u = g, z, u, W[508][27][1], C;
+  w = m(0x16, w);
+end
+-- when 917200<=x and 1288046<x and 1732139>=x and else and else and else and not(x<1557458) and x<=1557458 and 6==h
+W[508][23][1] = aU;
+W[508][24][1] = l[(if W[150] then W[568] else W[508][23][1])];
+I = 2;
+W[508][5][1] = (if not W[50] then W[536] else I);
+N = (if W[508][5][1] ~= W[508][24][1] then W[50] else not W[50]);
+W[508][14][1] = (if W[117] == 405284 then W[524] else W[563]);
+W[508][14][1] = (if not W[50] then W else not N);
+W[508][10][1] = W[508][14][1];
+W[508][21][1] = W[508][10][1];
+g, u, N, t = N, t, g, u;
+v = m(v, 18);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and else and else and not(x<1557458) and x<=1557458 and h==20
+W[508][10][1] = W[508][21][1];
+B = W[508][10][1];
+do
+  local P;
+  P = X;
+  X = t;
+  t = P;
+  P = I;
+  I = N;
+  N = P;
+  P = k;
+  k = W[508][28][1];
+  W[508][28][1] = P;
+end
+w = m(0x14d4be17, w);
+-- when 917200<=x and 1288046<x and 1732139>=x and else and else and else and else and not(1507410~=x) and not(h<=6)and h<8
+if br == nil then
+  W[508][22][1] = ad(W[508][8][1], W[508][28][1], g);
+  br = W[508][22][1];
+end
+do
+  local P;
+  C = W[508][28][1];
+  P = u;
+  u = y;
+  y = P;
+  P = g;
+  g = z;
+  z = P;
+end
+w = m(19414804, w);
+-- when 917200<=x and 1288046<x and else and 1792153<x and x>=1956265 and h==31
+do
+  local P;
+  P = B;
+  B = C;
+  C = P;
+end
+v = m(2, v);
+-- when 917200<=x and 1288046<x and else and 1792153<x and x>=1956265 and not(h>=30)and 28<h
+p = W[17][bk];
+X = bj;
+do
+  local P;
+  T = W[508][27][1];
+  W[508][27][1] = C;
+  P = W[508][28][1];
+  W[508][28][1] = n;
+  n = P;
+  P = k;
+  k = H;
+  H = P;
+end
+w = m(0x13, w);
+-- when 917200<=x and 1288046<x and else and 1792153<x and x>=1956265 and h==14
+k = p[X];
+b[1] = k();
+W[508][11][1] = (if W[117] == 405284 then W else W[543]);
+W[508][11][1] = (if W[117] == 405284 then bg[1] else W[569]);
+u = bZ;
+W[508][11][1][u] = b[1];
+W[508][26][1], n, z, p, t = U, t, p, z, n;
+v, w = m(w, 0x1d), v;
+-- when 917200<=x and 1288046<x and else and 1792153<x and x>=1956265 and not(h<=18 or h>=20) and W[117]==405284
+b[1] = nil;
+z = 200;
+l = (if z ~= i[1] then W[50] else W[117] ~= 405284);
+X = (if l then W[117] ~= 405284 else W[117] == 405284);
+W[508][10][1] = (if W[117] == 405284 then W[522] else W[563]);
+W[508][10][1] = (if W[117] ~= 405284 then W[534] else X);
+k = W[508][10][1];
+local dk = X;
+B, H, I, S, y, C, M, p, W[508][25][1] = (if dk then I else I), (if dk then H else O), (if dk then B else B), (if dk then S else M), (if dk then p else p), (if dk then n else n), (if dk then M else S), (if dk then y else y), (if dk then W[508][25][1] else H);
+w = m((if dk then 0x854981c else 0x8549801), w);
+-- when 917200<=x and 1288046<x and else and 1792153<x and x>=1956265 and not(h<=18 or h>=20) and else
+W[935] = W[117];
+-- when 917200<=x and 1288046<x and else and 1792153<x and else and x==1846480 and 30>h and 28<h
+if aV == nil then
+  W[508][22][1] = '';
+  W[508][28][1] = {176, 140, 68, 197, 255};
+  p = (J - 458808916);
+  W[508][8][1] = {(472698914 - J), (476289914 - J), (472699000 - J), (475915200 - J), (472699036 - J), (472699146 - J), (472731850 - J)};
+end
+U, z, M = M, n, U;
+w = m(0x14, w);
+-- when 917200<=x and 1288046<x and else and 1792153<x and else and x==1846480 and not(h<=8 or h>=10)
+if aV == nil then
+  W[508][22][1] = af(p, W[508][28][1], W[508][8][1]);
+  aV = W[508][22][1];
+end
+W[508][27][1], V, p, g = C, S, g, p;
+v = m(0x15ce0310, v);
+-- when 917200<=x and 1288046<x and else and else and 1738840>=x and 1738840>x and not(x>1732801) and not(h~=19)
+H = q[1][I];
+W[508][11][1], u = (-668941 + (668942)), (779495 + (-779493));
+W[508][18][1] = (if not W[150] then W[554] else W[531]);
+W[508][18][1] = (if W[50] then -u else W);
+local iW = (if W[150] then W[570] else H);
+W[508][19][1] = iW(q[1], W[508][11][1], W[508][18][1]);
+W[508][6][1] = fB;
+t = fS;
+W[508][2][1] = (if W[150] then W[544] else W);
+W[508][2][1] = (if W[50] then t else W[564]);
+O = R[1] .. W[508][2][1];
+C = W[508][6][1] .. O;
+W[508][15][1] = W[508][19][1] .. C;
+i[1], Y[1] = b[1](X, W[508][15][1], W[508][3][1]);
+b[1] = (if not W[50] then W else bg[1]);
+X = cw;
+I = (if not W[150] then b[1] else W)[(if not W[50] then W[510] else X)];
+H = (117533 + (-117532));
+U, X, W[508][25][1], I, W[508][27][1], T, M = N, I, W[508][27][1], X, T, U, Z;
+w = m(w, 14);
+-- when 917200<=x and 1288046<x and else and else and 1738840>=x and 1738840>x and not(x>1732801) and not(h~=29)
+W[508][11][1] = X - H;
+local jn, jk, hG = b[1], I, W[508][11][1];
+jn[jk] = hG;
+W[508][13][1] = not i[1];
+if W[508][13][1] then
+  T, I = I, T;
+  v = m(v, 0x1b514118);
+else
+  do
+    local P;
+    N = W[508][25][1];
+    p = I;
+    I = T;
+    P = k;
+    k = O;
+    O = P;
+  end
+  v = m(v, 0x7a96802);
+end
+-- when 917200<=x and 1288046<x and else and else and 1738840>=x and else and 1738840==x and not(h~=20)
+while W[150] do
+  W[1027] = W[117];
+end
+W[508][10][1] = M;
+u = W[508][10][1];
+W[508][13][1] = not M;
+if not W[508][13][1] then
+  p, t, l, V, y, I, X, W[508][26][1], T, k, N = t, W[508][26][1], N, I, n, l, T, k, W[508][27][1], X, p;
+  w = m(316784413, w);
+else
+  do
+    local P;
+    V = I;
+    P = p;
+    p = t;
+    t = P;
+    P = l;
+    l = N;
+    N = W[508][27][1];
+    W[508][27][1] = P;
+  end
+  w = m(w, 0x6);
+end
+-- when 917200<=x and 1288046<x and else and else and 1738840>=x and else and 1738840==x and not(19<=h or 17>=h)
+W[508][17][1] = 400;
+p = i[1] == W[508][17][1];
+W[508][21][1] = (if W[50] then p else W[522]);
+if not p then
+  do
+    local P;
+    P = W[508][26][1];
+    W[508][26][1] = T;
+    T = N;
+    N = t;
+    t = P;
+    P = X;
+    X = k;
+    k = P;
+  end
+  v, w = m(w, 316784392), v;
+else
+  do
+    local P;
+    P = N;
+    N = t;
+    t = P;
+  end
+  v = m(316784415, v);
+end
+-- when 917200<=x and 1288046<x and else and else and else and x<1781666 and x~=1749363 and 25==h
+Y[1] = not i[1];
+W[508][13][1] = (if Y[1] then W[117] ~= 405284 else not W[150]);
+if W[508][13][1] then
+  do
+    local P;
+    N = T;
+    T = t;
+    t = V;
+    V = W[508][28][1];
+    P = U;
+    U = O;
+    O = P;
+  end
+  v, w = m(31, w), v;
+else
+  U, t, V, N, S, W[508][26][1], W[508][25][1], y, O, T = O, V, W[508][28][1], W[508][25][1], y, p, T, S, U, t;
+  v = m(v, 0xf);
+end
+-- when 917200<=x and 1288046<x and else and else and else and x<1781666 and x~=1749363 and h==6
+B, u, I, p, C, W[508][26][1], z, O, H, X, U, t, Z, V, S, W[508][25][1], n, l, y, W[508][28][1], k, W[508][27][1] = U, X, k, t, H, V, u, W[508][25][1], l, I, y, n, p, Z, N, B, S, W[508][27][1], z, O, T, C;
+v = m(v, 0x159bee0b);
+-- when 917200<=x and 1288046<x and else and else and else and x<1781666 and x~=1749363 and h==22
+W[1082] = W[117] + 199;
+do
+  local P;
+  g = V;
+  V = W[508][26][1];
+  P = S;
+  S = X;
+  X = P;
+  P = T;
+  T = Z;
+  Z = P;
+  P = n;
+  n = l;
+  l = P;
+end
+w = m(w, 0x1b);
+-- when 917200<=x and 1288046<x and else and else and else and x<1781666 and x~=1749363 and not(13~=h)
+q[1] = dL[1];
+o[1] = q[1]();
+i[1] = bx[1];
+Y[1] = (if W[117] ~= 405284 then W[564] else W);
+Y[1] = (if W[117] ~= 405284 then W[536] else bO);
+b[1] = i[1][Y[1]];
+T = {};
+I = aU;
+H = (if W[117] ~= 405284 then W[515] else ac[1]);
+do
+  local P;
+  W[508][28][1] = B;
+  P = k;
+  k = g;
+  g = P;
+end
+v = m(385801500, v);
+-- when 917200<=x and 1288046<x and else and else and else and else and not(x<=1781666) and 1792153==x and not(h~=16)
+if dU == nil then
+  W[508][27][1] = {
+    116,
+    170,
+    45,
+    203,
+    206,
+    247,
+    153,
+    6,
+    7,
+    99,
+    147,
+    42,
+    153,
+    222,
+    27,
+    127,
+    (156 + 9) - 9,
+    116,
+    190,
+    157,
+    (148 - 13) + 13,
+    (239 + 30) - 30,
+    183,
+    (224 + 25) - 25,
+    52,
+    254,
+    112,
+    115,
+    (113 - 12) + 12,
+    137,
+    17,
+    (163 - 2) + 2,
+    2,
+    174,
+    177,
+    (113 + 10) - 10,
+    (194 + 3) - 3,
+    60,
+    12,
+    236,
+    10,
+    1
+  };
+  p = (468861395 - J);
+  W[508][8][1] = {(J - 458791155), (458791319 - J), (461438773 - J), (458794617 - J), (461295349 - J), (458791303 - J), (J - 458791033)};
+  W[508][22][1] = '';
+end
+do
+  local P;
+  V = z;
+  P = W[508][27][1];
+  W[508][27][1] = C;
+  C = P;
+  P = H;
+  H = l;
+  l = P;
+end
+v = m(v, 26);
+-- when 917200<=x and 1288046<x and else and else and else and else and not(x<=1781666) and 1792153==x and h==10
+if dU == nil then
+  W[508][22][1] = ad(W[508][8][1], C, p);
+  dU = W[508][22][1];
+end
+do
+  local P;
+  P = l;
+  l = W[508][27][1];
+  W[508][27][1] = n;
+  n = P;
+end
+w = m(21, w);
+-- when 917200<=x and 1288046<x and else and else and else and else and not(x<=1781666) and 1792153==x and not(31~=h)
+repeat
+  if fH == nil then
+    W[508][8][1] = {(458791350 - J), (459139088 - J), (458791300 - J), (459834346 - J), (J - 458791038), (J - 458791100), (458852292 - J)};
+    W[508][22][1] = '';
+    C = {(35 - 17) + 17, 97, (99 + 28) - 28, 221, 78, (68 - 29) + 29, 86};
+    p = (463212475 - J);
+  end
+  W[508][26][1], N, O, z = O, g, W[508][26][1], y;
+  v = m(10, v);
+until W[50]
+-- when 917200<=x and 1288046<x and else and else and else and else and not(x<=1781666) and 1792153==x and not(h<=20 or h>=22)
+if fH == nil then
+  W[508][22][1] = af(p, C, W[508][8][1]);
+  fH = W[508][22][1];
+end
+W[508][27][1], O, I, M, p, W[508][28][1] = I, M, W[508][27][1], O, W[508][28][1], p;
+v = m(9, v);
+-- when 917200<=x and 1288046<x and else and else and else and else and not(x<=1781666) and 1792153==x and 29>h and not(h<=27)
+if bK == nil then
+  W[508][22][1] = '';
+  W[508][8][1] = {(458791313 - J), (458791339 - J), (458865279 - J), (458795825 - J), (459297445 - J), (J - 458790983), (458791203 - J)};
+  C = {129, (50 + 25) - 25, (51 - 2) + 2, 173, 189, 152};
+  W[508][28][1] = (J - 455112215);
+end
+U, C, H, W[508][26][1] = H, W[508][26][1], U, C;
+w = m(w, 451166980);
+-- when 917200<=x and 1288046<x and else and else and else and else and else and 1781666<=x and h>29 and 31>h
+repeat
+  if aL == nil then
+    H = {50};
+    W[508][22][1] = '';
+    W[508][8][1] = {(456106703 - J), (458110217 - J), (456117263 - J), (J - 456106339), (456106663 - J), (456498847 - J), (J - 456106285)};
+    M = (472481811 - J);
+  end
+  X, O, U, y = y, U, O, X;
+  v, w = m(w, 0x1d), v;
+until W[50]
+-- when 917200<=x and 1288046<x and else and else and else and else and else and 1781666<=x and 3==h
+if aL == nil then
+  W[508][22][1] = ah(M, W[508][8][1], H);
+  aL = W[508][22][1];
+end
+u, O, W[508][28][1], U, l, W[508][27][1] = O, u, W[508][27][1], l, U, W[508][28][1];
+v, w = m(0xa, w), v;
+-- when 917200<=x and 1288046<x and else and else and else and else and else and 1781666<=x and not(h~=9)
+if cw == nil then
+  W[508][8][1] = {(J - 456106268), (458269942 - J), (456106512 - J), (457906376 - J), (456106568 - J), (456106662 - J), (J - 456098714)};
+  W[508][22][1] = '';
+  H = {(176 - 3) + 3, 194, 21, 46, 19, 35, 180, 199};
+  M = (J - 442895113);
+end
+I, M, l, W[508][26][1], W[508][25][1], W[508][28][1], p = V, p, W[508][25][1], W[508][28][1], l, W[508][26][1], M;
+v, w = m(w, 16), v;
+-- when 917200<=x and 1288046<x and else and else and else and else and else and 1781666<=x and not(25~=h)
+W[1043] = W[117] + 430;
+if cw == nil then
+  W[508][22][1] = af(p, H, W[508][8][1]);
+  cw = W[508][22][1];
+end
+do
+  local P;
+  t = u;
+  P = S;
+  S = B;
+  B = P;
+  P = W[508][27][1];
+  W[508][27][1] = H;
+  H = P;
+end
+v = m(0x773b09, v);
+-- when 917200<=x and else and 993948<=x and 1128017>x and 1022713<x and x<=1069252 and not(20<=h or 18>=h)
+l, S, u, C, W[508][25][1], M = W[508][25][1], C, M, S, l, u;
+v = m(v, 0xf);
+-- when 917200<=x and else and 993948<=x and 1128017>x and 1022713<x and x<=1069252 and 28==h
+do
+  local P;
+  p = O;
+  O = l;
+  P = W[508][28][1];
+  W[508][28][1] = z;
+  z = X;
+  X = P;
+end
+w = m(21, w);
+-- when 917200<=x and else and 993948<=x and 1128017>x and 1022713<x and x<=1069252 and not(h~=9)
+W[508][18][1] = dy[1];
+M = cR;
+W[508][19][1] = (if not W[150] then W else W);
+W[508][19][1] = (if not W[150] then M else W[530]);
+W[508][6][1] = en;
+return W[508][18][1](W[508][19][1], W[508][6][1], d[1], W[508][16][1], K[1]);
+-- when 917200<=x and else and 993948<=x and 1128017>x and 1022713<x and x<=1069252 and h==3
+B, u, I = u, I, B;
+v, w = m(28, w), v;
+-- when 917200<=x and else and 993948<=x and 1128017>x and 1022713<x and x<=1069252 and not(h>=229)and 30<h
+return b[1];
+-- when 917200<=x and else and 993948<=x and 1128017>x and else and 1022713<=x and h==4
+W[508][19][1] = bf;
+W[508][6][1] = (if not W[50] then W[516] else b[1])[(if W[50] then W[508][19][1] else W[513])];
+W[508][2][1] = 500;
+z = (if W[508][6][1] >= W[508][2][1] then not W[150] else not W[50]);
+W[508][18][1] = z;
+do
+  local P;
+  W[508][27][1] = M;
+  M = C;
+  P = B;
+  B = k;
+  k = P;
+end
+v = m(2, v);
+-- when 917200<=x and else and 993948<=x and 1128017>x and else and 1022713<=x and 7>h and h>5
+g = W[508][18][1];
+if W[508][18][1] then
+  do
+    local P;
+    n = W[508][26][1];
+    P = W[508][27][1];
+    W[508][27][1] = t;
+    t = P;
+    P = y;
+    y = O;
+    O = P;
+    P = V;
+    V = I;
+    I = P;
+    P = B;
+    B = z;
+    z = P;
+    P = Z;
+    Z = u;
+    u = P;
+  end
+  w = m(w, 13);
+else
+  Z, O, u, I, V, y = u, y, Z, V, I, O;
+  v = m(v, 31);
+end
+-- when 917200<=x and else and 993948<=x and 1128017>x and else and 1022713<=x and h==25
+W[508][15][1] = 1901;
+W[508][9][1] = (if W[508][15][1] == S then W[50] else not W[50]);
+W[508][10][1] = W[508][9][1];
+g = W[508][10][1];
+do
+  local P;
+  n = W[508][26][1];
+  P = W[508][27][1];
+  W[508][27][1] = t;
+  t = P;
+  P = z;
+  z = B;
+  B = P;
+end
+v = m(v, 0x12);
+-- when 917200<=x and else and 993948<=x and 1128017>x and else and 1022713<=x and not(12<=h or 10>=h)
+W[508][28][1] = g;
+W[508][13][1] = not g;
+local cV = W[508][13][1];
+Z, S, C, k, g, V, T, z, W[508][25][1], W[508][28][1] = (if cV then W[508][25][1] else W[508][25][1]), (if cV then k else k), (if cV then g else V), (if cV then S else S), (if cV then z else z), (if cV then V else g), (if cV then W[508][28][1] else W[508][28][1]), (if cV then W[508][27][1] else W[508][27][1]), (if cV then Z else Z), (if cV then u else u);
+v = m(v, (if cV then 360953097 else 360953098));
+-- when 917200<=x and else and 993948<=x and 1128017>x and else and else and 993948>=x and not(23~=h)
+W[508][4][1] = (if not W[150] then W[508][1][1] else W[526])(T, W[508][3][1]);
+W[508][25][1] = W[17][cq];
+W[508][17][1] = cL;
+I = (if W[150] then W[562] else W[508][25][1])[(if not W[50] then W[518] else W[508][17][1])];
+W[508][21][1] = 2;
+W[508][23][1] = W[508][21][1] * W[508][7][1];
+t = 8;
+W[508][24][1] = t;
+W[508][1][1] = I(W[508][23][1], W[508][24][1]);
+W[508][10][1] = W[508][1][1];
+W[508][7][1] = W[508][10][1];
+u, C, V = T, z, u;
+w = m(w, 6);
+-- when 917200<=x and else and 993948<=x and 1128017>x and else and else and 993948>=x and not(18<=h or 16>=h)
+do
+  local P;
+  l = H;
+  z = W[508][27][1];
+  W[508][27][1] = N;
+  N = k;
+  k = I;
+  I = X;
+  X = u;
+  u = M;
+  H = C;
+  T = S;
+  S = n;
+  C = y;
+  y = U;
+  U = W[508][25][1];
+  W[508][25][1] = O;
+  O = B;
+  B = Z;
+  Z = V;
+  V = t;
+  n = p;
+  p = W[508][28][1];
+  W[508][28][1] = W[508][26][1];
+end
+v = m(0x16761e04, v);
+-- when 917200<=x and else and 993948<=x and 1128017>x and else and else and 993948>=x and 13==h
+W[508][1][1] = 1;
+p = (if W[117] == 405284 then W[557] else W[514]);
+p = (if W[150] then W[554] else (if W[508][1][1] ~= d[1] then W[50] else W[150]));
+Z = (if p then not W[50] else not W[150]);
+W[508][13][1] = not Z;
+local dF = W[508][13][1];
+l, H, C, t, U, g, p, W[508][25][1] = (if dF then l else H), (if dF then H else l), (if dF then U else U), (if dF then C else C), (if dF then W[508][25][1] else W[508][25][1]), (if dF then p else p), (if dF then k else k), (if dF then t else t);
+w = m(w, (if dF then 0x6 else 5));
+-- when 917200<=x and else and 993948<=x and 1128017>x and else and else and 993948>=x and h==11
+W[508][25][1], W[508][27][1], p, T, l, M, z, H, B, n, C, W[508][26][1], t = B, t, W[508][26][1], z, H, C, W[508][25][1], Z, n, l, W[508][28][1], p, W[508][27][1];
+v = m(460832273, v);
+-- when 917200<=x and else and 993948<=x and 1128017>x and else and else and 993948>=x and 8==h
+do
+  local P;
+  T = W[508][25][1];
+  M = C;
+  W[508][25][1] = H;
+  H = Z;
+  P = p;
+  p = W[508][26][1];
+  W[508][26][1] = P;
+  P = n;
+  n = B;
+  B = P;
+end
+w = m(460832285, w);
+-- when 917200<=x and else and 993948<=x and else and 1163634>x and not(x<1128017) and h==13
+W[508][1][1] = co[1];
+W[508][25][1] = 0.75;
+W[508][17][1] = W[17][cq];
+I = eT;
+W[508][21][1] = (if not W[50] then W else W[508][17][1])[(if not W[150] then I else W)];
+W[508][23][1] = W[508][21][1]();
+t = 0.5;
+W[508][24][1] = t;
+W[508][5][1] = W[508][23][1] * W[508][24][1];
+W[508][14][1] = (if not W[150] then W[564] else W[531]);
+W[508][14][1] = (if W[150] then W[513] else W[508][25][1] + W[508][5][1]);
+T = W[508][7][1] * W[508][14][1];
+do
+  local P;
+  W[508][27][1] = C;
+  P = H;
+  H = O;
+  O = P;
+end
+v = m(505203994, v);
+-- when 917200<=x and else and 993948<=x and else and else and not(x<1226921) and x>=1275714 and x<=1275714 and 14==h
+W[508][14][1] = (if W[50] then W else W[553]);
+W[508][14][1] = (if W[50] then W[508][10][1] else W[516]);
+do
+  local P;
+  u = S;
+  S = N;
+  P = z;
+  z = n;
+  n = P;
+  P = B;
+  B = g;
+  g = P;
+end
+v, w = m(w, 404522770), v;
+-- when 917200<=x and else and 993948<=x and else and else and not(x<1226921) and x>=1275714 and else and x>=1288046 and 23==h
+W[944] = W[117] + 487;
+if eT == nil then
+  W[508][22][1] = ae(W[508][28][1], t, W[508][8][1]);
+  eT = W[508][22][1];
+end
+do
+  local P;
+  P = W[508][25][1];
+  W[508][25][1] = N;
+  N = P;
+  P = T;
+  T = M;
+  M = P;
+end
+w = m(0x1a, w);
+-- when 917200<=x and else and 993948<=x and else and else and not(x<1226921) and x>=1275714 and else and x>=1288046 and not(h~=13)
+if bk == nil then
+  W[508][28][1] = (J - 316353866);
+  W[508][22][1] = '';
+  t = {9, 143};
+  W[508][8][1] = {(331713186 - J), (J - 329739778), (J - 329739736), (329808650 - J), (329739952 - J), (329801438 - J), (J - 329739650)};
+end
+do
+  local P;
+  Z = N;
+  g = u;
+  P = H;
+  H = W[508][27][1];
+  W[508][27][1] = B;
+  B = P;
+  P = l;
+  l = U;
+  U = P;
+end
+w = m(0x165e7611, w);
+-- when 917200<=x and else and 993948<=x and else and else and not(x<1226921) and else and 1226921>=x and not(3~=h)
+X, W[508][25][1], I, O, M, t, H = W[508][27][1], M, H, t, W[508][25][1], O, X;
+v, w = w, m(v, 23);
+-- when 917200<=x and else and 993948<=x and else and else and not(x<1226921) and else and 1226921>=x and not(h<=4 or h>=6)
+S, X, I, U, W[508][26][1], z, M, H = z, I, U, H, C, M, S, X;
+w = m(16, w);
+-- when 917200<=x and else and 993948<=x and else and else and not(x<1226921) and else and 1226921>=x and not(20~=h)
+repeat
+  W[508][15][1] = (if W[50] then W[537] else W[549]);
+  W[508][15][1] = (if W[50] then dT else W);
+  k = Y[1] ~= W[508][15][1];
+  W[508][9][1] = not k;
+  W[508][10][1] = (if not W[50] then W[557] else W[508][9][1]);
+  W[508][28][1] = W[508][10][1];
+  S, I, U, W[508][26][1], z, M = z, U, I, C, M, S;
+  v, w = w, m(1, v);
+until W[50]
+-- when 917200<=x and else and 993948<=x and else and else and not(x<1226921) and else and 1226921>=x and not(22<=h or 20>=h)
+W[953] = W[117] + 647;
+local di = W[508][28][1];
+u, B, y, C, O, g, M, n, W[508][27][1] = (if di then y else y), (if di then B else g), (if di then u else y), (if di then X else X), (if di then M else M), (if di then g else B), (if di then M else u), (if di then O else O), (if di then T else T);
+w = m((if di then 189286674 else 189286672), w);
+-- when 917200<=x and else and 993948<=x and else and else and else and x~=1163635 and h==7
+if aU == nil then
+  W[508][22][1] = ad(W[508][8][1], n, W[508][26][1]);
+  aU = W[508][22][1];
+end
+do
+  local P;
+  U = X;
+  X = W[508][27][1];
+  P = n;
+  n = I;
+  I = W[508][26][1];
+  W[508][26][1] = P;
+end
+v = m(v, 0x1d);
+-- when 917200<=x and else and 993948<=x and else and else and else and x~=1163635 and not(27<=h or 25>=h)
+repeat
+  if aY == nil then
+    I = (304262473 - J);
+    W[508][8][1] = {(297890581 - J), (297890443 - J), (300215987 - J), (J - 297868321), (298264223 - J), (297890365 - J), (J - 297890173)};
+    W[508][26][1] = {};
+    W[508][22][1] = '';
+  end
+  do
+    local P;
+    W[508][28][1] = W[508][26][1];
+    P = p;
+    p = S;
+    S = P;
+  end
+  w = m(292875795, w);
+until W[50]
+-- when 917200<=x and else and else and not(x<=917200) and 920194>=x and 21==h
+repeat
+  if bf == nil then
+    W[508][22][1] = ad(W[508][8][1], T, M);
+    bf = W[508][22][1];
+  end
+  W[508][27][1], I, V, p, z = z, W[508][27][1], H, W[508][28][1], I;
+  w = m(28, w);
+until W[50]
+-- when 917200<=x and else and else and not(x<=917200) and 920194>=x and 10>h and h>8
+if fB == nil then
+  T = {243, 155, 203, 179, (181 + 30) - 30};
+  W[508][8][1] = {(235569858 - J), (236343614 - J), (235622760 - J), (J - 235569548), (J - 235569532), (236677550 - J), (235569912 - J)};
+  W[508][22][1] = '';
+  M = (240369379 - J);
+end
+Z, X, z, u, p = u, Z, p, M, z;
+w = m(w, 0xeb9861b);
+-- when 917200<=x and else and else and else and x<=917200 and not(h>=5)and h>3
+do
+  local P;
+  p = T;
+  X = M;
+  P = n;
+  n = y;
+  y = P;
+end
+v = m(0xe798d13, v);
+-- when else and not(x>470934) and x<65194 and 46492<=x and not(x<=46492) and not(x<53927) and 30==h
+W[508][2][1] = S;
+W[508][10][1] = W[508][2][1];
+W[508][7][1] = (if W[150] then W else W[508][10][1]);
+u, I, p, C, W[508][26][1], M, O, X, U, t, W[508][25][1], V, S, Z, n, N, W[508][27][1], W[508][28][1], k, y = p, N, k, W[508][27][1], Z, y, U, t, I, n, T, u, W[508][28][1], g, W[508][25][1], l, S, z, O, X;
+v = m(v, 0xff83b0f);
+-- when else and not(x>470934) and x<65194 and 46492<=x and else and not(10<=h or 8>=h)
+if aY == nil then
+  W[508][22][1] = ad(W[508][8][1], W[508][28][1], I);
+  aY = W[508][22][1];
+end
+M, W[508][25][1], S, W[508][26][1], Z = Z, S, W[508][25][1], t, M;
+v, w = w, m(4, v);
+-- when else and not(x>470934) and x<65194 and 46492<=x and else and not(h~=13)
+if dJ == nil then
+  I = (J - 2933753);
+  W[508][22][1] = '';
+  W[508][8][1] = {(11901976 - J), (14997794 - J), (11902114 - J), (J - 10086216), (J - 11901730), (J - 11901802), (11903080 - J)};
+  W[508][28][1] = {122};
+end
+B, H, y = p, y, H;
+w = m(21, w);
+-- when else and not(x>470934) and x<65194 and 46492<=x and else and 24==h
+if dJ == nil then
+  W[508][22][1] = af(I, W[508][28][1], W[508][8][1]);
+  dJ = W[508][22][1];
+end
+do
+  local P;
+  C = B;
+  t = T;
+  p = W[508][25][1];
+  P = Z;
+  Z = U;
+  U = P;
+end
+v = m(v, 0xe);
+-- when else and not(x>470934) and x<65194 and 46492<=x and else and not(h<=21 or h>=23)
+if cq == nil then
+  I = (J + 128419);
+  W[508][28][1] = {27, 64, 94, 136};
+  W[508][22][1] = '';
+  W[508][8][1] = {(J - 11901741), (J - 7997225), (11909885 - J), (11902091 - J), (J - 11901777), (12561247 - J), (J - 11901827)};
+end
+B, I, T, p = z, p, O, I;
+v = m(450606849, v);
+-- when else and not(x>470934) and x<65194 and else and 43109<x and 45828<=x and 18==h
+if fB == nil then
+  W[508][22][1] = ah(u, W[508][8][1], T);
+  fB = W[508][22][1];
+end
+do
+  local P;
+  W[508][28][1] = I;
+  P = p;
+  p = y;
+  y = P;
+end
+w = m(30, w);
+-- when else and not(x>470934) and x<65194 and else and 43109<x and 45828<=x and 12==h
+if fE == nil then
+  W[508][22][1] = '';
+  T = {103, (124 - 29) + 29, 129, 230};
+  W[508][8][1] = {(12379465 - J), (11732061 - J), (J - 11731779), (12292493 - J), (J - 11731903), (J - 11692661), (J - 11731781)};
+  u = (25443518 - J);
+end
+t, k, N, g = N, g, t, n;
+v, w = m(w, 20), v;
+-- when else and not(x>470934) and x<65194 and else and 43109<x and 45828<=x and not(25<=h or 23>=h)
+if fE == nil then
+  W[508][22][1] = ae(u, T, W[508][8][1]);
+  fE = W[508][22][1];
+end
+do
+  local P;
+  H = W[508][27][1];
+  W[508][27][1] = X;
+  P = t;
+  t = l;
+  l = P;
+end
+v = m(v, 339023873);
+-- when else and not(x>470934) and x<65194 and else and else and not(20~=h)
+W[508][1][1] = W[17][bk];
+S = bj;
+local hq, ij = W[508][1][1], S;
+W[508][17][1] = hq[ij];
+I = W[508][17][1]();
+W[508][21][1] = I - W[508][12][1];
+do
+  local P;
+  g = y;
+  P = l;
+  l = W[508][28][1];
+  W[508][28][1] = P;
+  P = U;
+  U = u;
+  u = P;
+end
+v = m(v, 8);
+-- when else and not(x>470934) and x<65194 and else and else and not(h<=27 or h>=29)
+W[508][23][1] = bg[1];
+W[508][24][1] = ds;
+local kf, hI = W[508][23][1], W[508][24][1];
+W[508][5][1] = kf[hI];
+k, z, W[508][28][1] = W[508][28][1], u, k;
+v = m(433912844, v);
+-- when else and not(x>470934) and else and 231261<x and 248975<x and x>=470934 and 470934<=x and not(h<=25 or h>=27)
+W[508][13][1] = not y;
+local dh = W[508][13][1];
+B, S, y, C, M, T, N, n, W[508][27][1] = (if dh then W[508][27][1] else y), (if dh then n else S), (if dh then B else B), (if dh then I else C), (if dh then Z else M), (if dh then y else W[508][27][1]), (if dh then W[508][26][1] else W[508][26][1]), (if dh then S else n), (if dh then T else T);
+v = m((if dh then 0x502fd1d else 0x11585e0f), v);
+-- when else and not(x>470934) and else and 231261<x and 248975<x and else and 290749<x and 391448>=x and not(h<=27 or h>=29)
+if bk == nil then
+  W[508][22][1] = ae(W[508][28][1], t, W[508][8][1]);
+  bk = W[508][22][1];
+end
+W[508][26][1], W[508][27][1], U, y, Z, T, V = W[508][27][1], W[508][25][1], y, U, T, Z, p;
+v = m(9, v);
+-- when else and not(x>470934) and else and 231261<x and 248975<x and else and 290749<x and 391448>=x and not(h~=21)
+if bO == nil then
+  t = {52, 40, (176 - 9) + 9, 185, 72, 178, 195, 68, (62 - 27) + 27, 242};
+  W[508][28][1] = (J - 84154024);
+  W[508][8][1] = {(J - 100210604), (100210860 - J), (101371752 - J), (J - 100146552), (103752942 - J), (100210730 - J), (100210800 - J)};
+  W[508][22][1] = '';
+end
+u, z, M, W[508][25][1], W[508][27][1], N = W[508][26][1], M, z, W[508][27][1], T, n;
+v = m(13, v);
+-- when else and not(x>470934) and else and 231261<x and 248975<x and else and 290749<x and 391448>=x and not(25<=h or 23>=h)
+if bO == nil then
+  W[508][22][1] = ad(W[508][8][1], t, W[508][28][1]);
+  bO = W[508][22][1];
+end
+V, W[508][26][1], g, T = g, z, U, V;
+w = m(0x8, w);
+-- when else and not(x>470934) and else and 231261<x and 248975<x and else and 290749<x and 391448>=x and not(17<=h or 15>=h)
+if dr == nil then
+  W[508][22][1] = '';
+  W[508][28][1] = (112275549 - J);
+  W[508][8][1] = {(J - 100210597), (J - 97875925), (100212585 - J), (J - 100210657), (100210915 - J), (100993689 - J), (J - 100210631)};
+  t = {72, 250, 223, (71 + 29) - 29, 223, 2, 190, 101, 14};
+end
+H, I = I, H;
+v = m(v, 149676032);
+-- when else and not(x>470934) and else and 231261<x and 248975<x and else and else and 290749==x and not(h~=20)
+if by == nil then
+  M = (J - 60069467);
+  W[508][22][1] = '';
+  W[508][8][1] = {(74432007 - J), (74431833 - J), (75594175 - J), (74493803 - J), (75884253 - J), (J - 74431631), (74431825 - J)};
+  p = {(116 + 26) - 26, 162, (127 - 24) + 24, 55};
+end
+n, N, W[508][26][1], z = B, T, z, W[508][26][1];
+w = m(w, 0x10eb0d05);
+-- when else and not(x>470934) and else and 231261<x and else and x~=248976 and not(h>=2)and 0<h and W[117]==405284
+if bj == nil then
+  W[508][22][1] = ae(W[508][28][1], u, W[508][8][1]);
+  bj = W[508][22][1];
+end
+k, g, u, z, W[508][28][1], n, M = g, k, n, I, M, u, W[508][28][1];
+w = m(25, w);
+-- when else and not(x>470934) and else and 231261<x and else and x~=248976 and not(h>=2)and 0<h and else
+W[945] = W[117];
+-- when else and not(x>470934) and else and 231261<x and else and x~=248976 and h==24
+if cL == nil then
+  n = {226, (102 - 30) + 30, 54};
+  W[508][8][1] = {(J - 60602557), (63737673 - J), (J - 63737489), (65488825 - J), (63737679 - J), (63772537 - J), (63737681 - J)};
+  M = (68168174 - J);
+  W[508][22][1] = '';
+end
+do
+  local P;
+  P = T;
+  T = W[508][25][1];
+  W[508][25][1] = P;
+end
+v = m(0x15, v);
+-- when else and not(x>470934) and else and 231261<x and else and x~=248976 and 12<h and h<14
+if cL == nil then
+  W[508][22][1] = ae(M, n, W[508][8][1]);
+  cL = W[508][22][1];
+end
+n, U, l, H, W[508][26][1] = U, H, W[508][26][1], n, l;
+w = m(w, 16);
+-- when else and not(x>470934) and else and 231261<x and else and x~=248976 and not(29~=h)
+repeat
+  if ce == nil then
+    M = (66591512 - J);
+    W[508][8][1] = {(J - 63737418), (66375234 - J), (J - 63737412), (63821954 - J), (J - 63737498), (J - 63737542), (J - 63698570)};
+    W[508][22][1] = '';
+    H = {170, (23 + 25) - 25, 29, 255};
+  end
+  do
+    local P;
+    P = W[508][27][1];
+    W[508][27][1] = t;
+    t = y;
+    y = P;
+    P = u;
+    u = X;
+    X = P;
+  end
+  v, w = m(31, w), v;
+until W[50]
+-- when else and not(x>470934) and else and 231261<x and else and x~=248976 and not(h<=1)and not(h>=3)
+if ce == nil then
+  W[508][22][1] = af(M, H, W[508][8][1]);
+  ce = W[508][22][1];
+end
+do
+  local P;
+  V = n;
+  n = t;
+  P = O;
+  O = X;
+  X = z;
+  z = P;
+  P = W[508][26][1];
+  W[508][26][1] = W[508][28][1];
+  W[508][28][1] = P;
+end
+v = m(v, 0x18e32d1c);
+-- when else and not(x>470934) and else and else and x<113882 and 65194<x and not(74112~=x) and h==5
+do
+  local P;
+  W[508][26][1] = U;
+  p = z;
+  z = T;
+  T = W[508][27][1];
+  W[508][27][1] = B;
+  N = W[508][25][1];
+  B = C;
+  P = n;
+  n = t;
+  t = W[508][28][1];
+  W[508][28][1] = P;
+  P = k;
+  k = H;
+  H = O;
+  O = P;
+end
+w = m(0x1cf82916, w);
+-- when else and not(x>470934) and else and else and x<113882 and else and not(x>65194) and not(h~=27)
+X = not W[150];
+O = X;
+W[508][9][1] = O;
+M = (if W[150] then W else W);
+M = (if not W[50] then W[535] else bg[1]);
+H = bS;
+local jf, hZ, jV = M, H, W[508][9][1];
+jf[hZ] = jV;
+W[508][9][1] = 1;
+W[508][28][1] = (if W[508][9][1] ~= d[1] then not W[150] else W[117] ~= 405284);
+O = (if W[508][28][1] then W[150] else W[50]);
+local dg = O;
+l, H, y, X, t, p, W[508][25][1], W[508][26][1], W[508][28][1] = (if dg then W[508][25][1] else W[508][25][1]), (if dg then H else p), (if dg then W[508][28][1] else W[508][28][1]), (if dg then l else X), (if dg then n else n), (if dg then p else H), (if dg then X else W[508][26][1]), (if dg then W[508][26][1] else l), (if dg then y else y);
+v = m(v, (if dg then 0xafef005 else 0xafef00e));
+-- when else and not(x>470934) and else and else and else and 173040<x and x<231261 and not(x<202604) and not(3~=h)
+W[508][13][1] = not B;
+local dm = W[508][13][1];
+u, Z, l, B, y, C, M, T, N = (if dm then y else y), (if dm then k else Z), (if dm then B else B), (if dm then l else l), (if dm then u else u), (if dm then N else N), (if dm then Z else k), (if dm then C else T), (if dm then T else C);
+w = m(w, (if dm then 8 else 29));
+-- when else and not(x>470934) and else and else and else and 173040<x and x<231261 and not(x<202604) and h==30
+W[508][28][1] = B;
+W[508][10][1] = W[508][28][1];
+b[1] = (if W[117] == 405284 then W[508][10][1] else W[509]);
+do
+  local P;
+  P = N;
+  N = T;
+  T = P;
+  P = Z;
+  Z = M;
+  M = P;
+end
+w = m(21, w);
+-- when else and not(x>470934) and else and else and else and 173040<x and x<231261 and not(x<202604) and not(11~=h)
+do
+  local P;
+  O = W[508][26][1];
+  W[508][26][1] = V;
+  P = U;
+  U = C;
+  C = P;
+  P = Z;
+  Z = N;
+  N = P;
+end
+w = m(0x16, w);
+-- when else and not(x>470934) and else and else and else and 173040<x and x<231261 and not(x<202604) and not(h~=29)
+W[508][13][1] = not b[1];
+if W[508][13][1] then
+  O, Z, k, T, p, B, H, U, W[508][27][1], W[508][25][1], M, X, u, W[508][28][1], y, g, I, n, z, S, V = u, W[508][27][1], g, W[508][28][1], y, Z, N, C, B, T, U, W[508][25][1], O, M, I, l, n, W[508][26][1], X, p, H;
+  v = m(0xa7c1d0a, v);
+else
+  do
+    local P;
+    P = W[508][27][1];
+    W[508][27][1] = T;
+    T = P;
+    P = y;
+    y = W[508][26][1];
+    W[508][26][1] = P;
+    P = X;
+    X = B;
+    B = P;
+  end
+  v = m(v, 17);
+end
+-- when else and not(x>470934) and else and else and else and 173040<x and x<231261 and not(x<202604) and not(12~=h)
+W[508][11][1] = true;
+W[508][28][1] = W[508][11][1];
+Z = bg[1];
+W[508][18][1] = ds;
+Z[W[508][18][1]] = W[508][28][1];
+W[508][28][1] = (if W[117] ~= 405284 then W else W[563]);
+W[508][28][1] = (if W[150] then W else #Y[1]);
+W[508][11][1] = 65536;
+Z = W[508][11][1] <= W[508][28][1];
+if Z then
+  W[508][28][1], g, U, N = g, W[508][28][1], N, U;
+  v = m(169070096, v);
+else
+  do
+    local P;
+    z = T;
+    P = g;
+    g = W[508][28][1];
+    W[508][28][1] = P;
+    P = u;
+    u = N;
+    N = U;
+    U = P;
+  end
+  v = m(v, 169070110);
+end
+-- when else and not(x>470934) and else and else and else and 173040<x and else and not(h~=23)
+X = (if W[50] then be[1] else W);
+W[508][27][1] = dr;
+return X(W[508][27][1], d[1], W[508][16][1], K[1], e[1], W[508][3][1], c[1]);
+-- when else and not(x>470934) and else and else and else and 173040<x and else and not(h<=6 or h>=8)
+repeat
+  do
+    local P;
+    M = W[508][26][1];
+    W[508][26][1] = X;
+    X = W[508][28][1];
+    W[508][28][1] = k;
+    k = y;
+    y = N;
+    N = V;
+    V = W[508][25][1];
+    W[508][25][1] = S;
+    S = p;
+    p = n;
+    n = W[508][27][1];
+    W[508][27][1] = B;
+    B = l;
+    P = C;
+    C = u;
+    u = P;
+    P = H;
+    H = O;
+    O = t;
+    t = U;
+    U = P;
+  end
+  v, w = w, m(v, 212713750);
+until W[50]
+-- when else and not(x>470934) and else and else and else and else and x>=173040 and x~=173041 and 17==h and W[117]==405284
+W[508][2][1] = al[1];
+n = W[508][2][1](o[1]);
+y, S, Z, X, W[508][27][1], p, O = p, O, l, W[508][27][1], X, y, S;
+w = m(w, 0x1d);
+-- when else and not(x>470934) and else and else and else and else and x>=173040 and x~=173041 and 17==h and else
+W[959] = W[117];
+-- when else and not(x>470934) and else and else and else and else and x>=173040 and x~=173041 and not(h<=11 or h>=13)
+I, W[508][25][1], g, p = W[508][25][1], I, p, g;
+w = m(0x19, w);
+-- when else and not(x>470934) and else and else and else and else and x>=173040 and x~=173041 and 21==h
+W[508][2][1] = 202;
+k = W[508][2][1] ~= i[1];
+n = not k;
+W[508][10][1] = n;
+y = W[508][10][1];
+if not n then
+  p, W[508][26][1], t, S, W[508][25][1], l, X = S, t, X, W[508][25][1], p, M, V;
+  w = m(93087247, w);
+else
+  W[508][26][1], p, W[508][25][1] = t, W[508][25][1], p;
+  w = m(w, 0x1a046411);
+end
+-- when else and not(x>470934) and else and else and else and else and else and x>113882 and 151918>x and not(x>121571) and not(h>=8)and not(h<=6)
+V = not W[150];
+O = V;
+W[508][2][1] = O;
+W[508][28][1] = bg[1];
+W[508][15][1] = (if not W[150] then bS else W[522]);
+(if W[117] == 405284 then W[508][28][1] else W)[(if W[117] ~= 405284 then W else W[508][15][1])] = W[508][2][1];
+V = (if not W[150] then W[557] else W[525]);
+V = (if W[50] then 1 else 6348943);
+W[508][2][1] = V;
+k = (if d[1] ~= W[508][2][1] then W[117] == 405284 else W[150]);
+O = not k;
+local cB = O;
+B, H, I, X, C, O, t, k, M, z, N, W[508][26][1] = (if cB then B else C), (if cB then H else B), (if cB then k else k), (if cB then X else U), (if cB then C else H), (if cB then O else W[508][26][1]), (if cB then N else N), (if cB then I else M), (if cB then z else z), (if cB then M else I), (if cB then t else t), (if cB then W[508][26][1] else O);
+v = m(v, (if cB then 0xb1f0f09 else 150036240));
+-- when else and not(x>470934) and else and else and else and else and else and x>113882 and 151918>x and else and not(x<142699) and 7==h
+W[508][2][1] = 401;
+S = (if W[508][2][1] == i[1] then W[50] else W[150]);
+T = S;
+B, y = y, B;
+w = m(0x5, w);
+-- when else and not(x>470934) and else and else and else and else and else and x>113882 and 151918>x and else and not(x<142699) and h==2 and S
+W[508][28][1], z, V, T, p = T, p, n, W[508][28][1], z;
+w = m(0x1095c201, w);
+-- when else and not(x>470934) and else and else and else and else and else and x>113882 and 151918>x and else and not(x<142699) and h==2 and else
+W[508][28][1], z, I, W[508][25][1], O, V, T, M, p, t = T, p, W[508][27][1], M, t, n, W[508][28][1], W[508][25][1], z, O;
+v = m(v, 0x1095c207);
+-- when else and not(x>470934) and else and else and else and else and else and x>113882 and else and not(h~=31)
+if cG == nil then
+  W[508][22][1] = af(M, W[508][28][1], W[508][8][1]);
+  cG = W[508][22][1];
+end
+N, u = u, N;
+w = m(w, 21);
+-- when else and not(x>470934) and else and else and else and else and else and x>113882 and else and not(10~=h) and W[117]==405284
+if en == nil then
+  W[508][28][1] = {21, 42, (80 - 20) + 20, 28, 121, 76, 82, (226 - 21) + 21};
+  M = (51681248 - J);
+  W[508][22][1] = '';
+  W[508][8][1] = {(J - 38890803), (42666315 - J), (38891033 - J), (39234597 - J), (J - 38890915), (38891115 - J), (J - 38888203)};
+end
+do
+  local P;
+  P = T;
+  T = W[508][28][1];
+  W[508][28][1] = P;
+  P = z;
+  z = y;
+  y = P;
+  P = n;
+  n = t;
+  t = P;
+end
+w = m(w, 0x1d);
+-- when else and not(x>470934) and else and else and else and else and else and x>113882 and else and not(10~=h) and else
+W[936] = W[117];
+-- when else and not(x>470934) and else and else and else and else and else and x>113882 and else and not(23~=h)
+if en == nil then
+  W[508][22][1] = af(M, T, W[508][8][1]);
+  en = W[508][22][1];
+end
+do
+  local P;
+  W[508][27][1] = p;
+  P = W[508][26][1];
+  W[508][26][1] = I;
+  I = P;
+end
+v, w = m(0x14, w), v;
+-- when else and not(x>470934) and else and else and else and else and else and x>113882 and else and not(4<=h or 2>=h)
+if bf == nil then
+  W[508][8][1] = {(J - 38890794), (J - 38890866), (42456668 - J), (38906026 - J), (40700144 - J), (J - 38890904), (J - 38890816)};
+  M = (42616479 - J);
+  T = {148};
+  W[508][22][1] = '';
+end
+do
+  local P;
+  P = I;
+  I = W[508][27][1];
+  W[508][27][1] = P;
+end
+w = m(w, 0xc5bec16);
+-- when else and not(x>470934) and else and else and else and else and else and else and x<=113882 and not(h~=24)
+if bK == nil then
+  W[508][22][1] = ad(W[508][8][1], W[508][26][1], W[508][28][1]);
+  bK = W[508][22][1];
+end
+Z, u, W[508][26][1], X, O, B = X, O, B, N, H, W[508][26][1];
+v = m(v, 5);
+-- when else and not(x>470934) and else and else and else and else and else and else and x<=113882 and not(h~=29)
+if cQ == nil then
+  W[508][28][1] = (J - 16192267);
+  W[508][22][1] = '';
+  B = {228, 164, (99 + 2) - 2, 19, (13 + 19) - 19, (23 + 20) - 20};
+  W[508][8][1] = {(29154042 - J), (32492170 - J), (29153824 - J), (31575440 - J), (29153838 - J), (J - 29153680), (29188986 - J)};
+end
+do
+  local P;
+  H = X;
+  P = S;
+  S = W[508][28][1];
+  W[508][28][1] = z;
+  z = P;
+  P = W[508][26][1];
+  W[508][26][1] = W[508][27][1];
+  W[508][27][1] = P;
+end
+v = m(104336656, v);
+-- when else and else and x>647891 and 658678<x and 748485>=x and 748485<=x and x~=748486 and not(h<=27 or h>=29)
+W[508][10][1] = W[508][14][1];
+W[508][4][1] = W[508][10][1];
+W[508][13][1] = not W[508][14][1];
+local dq = W[508][13][1];
+u, y, U, g, V, z, N, W[508][25][1], W[508][27][1] = (if dq then u else W[508][25][1]), (if dq then y else S), (if dq then U else z), (if dq then W[508][27][1] else g), (if dq then V else W[508][27][1]), (if dq then z else U), (if dq then N else V), (if dq then W[508][25][1] else u), (if dq then g else g);
+v = m((if dq then 0xd else 0x6), v);
+-- when else and else and x>647891 and 658678<x and 748485>=x and 748485<=x and x~=748486 and 17==h
+z = 30;
+W[508][4][1] = (if W[117] == 405284 then W[524] else W);
+W[508][4][1] = (if W[117] == 405284 then z else W);
+do
+  local P;
+  N = V;
+  V = g;
+  y = S;
+  P = u;
+  u = W[508][25][1];
+  W[508][25][1] = P;
+  P = z;
+  z = U;
+  U = P;
+end
+w = m(w, 11);
+-- when else and else and x>647891 and 658678<x and 748485>=x and 748485<=x and x~=748486 and not(26~=h)
+Z = (if W[508][4][1] <= W[508][21][1] then W[50] else W[150]);
+local dE = Z;
+B, S, C, k, M, N, n, W[508][26][1] = (if dE then B else k), (if dE then W[508][26][1] else W[508][26][1]), (if dE then C else W[508][27][1]), (if dE then k else B), (if dE then W[508][27][1] else N), (if dE then N else n), (if dE then n else V), (if dE then l else l);
+w = m((if dE then 0x1c else 442340375), w);
+-- when else and else and x>647891 and 658678<x and 748485>=x and 748485<=x and x~=748486 and not(h~=6)
+do
+  local P;
+  l = n;
+  n = V;
+  C = z;
+  z = N;
+  W[508][27][1] = y;
+  V = u;
+  u = T;
+  y = M;
+  P = Z;
+  Z = W[508][25][1];
+  W[508][25][1] = P;
+  P = H;
+  H = O;
+  O = P;
+  P = k;
+  k = B;
+  B = P;
+end
+v, w = w, m(v, 71391499);
+-- when else and else and x>647891 and 658678<x and 748485>=x and 748485<=x and x~=748486 and not(17<=h or 15>=h)
+B, u, C, M, O, H, V, n, W[508][27][1], k = k, T, z, n, H, O, u, V, M, B;
+w = m(0x4415901, w);
+-- when else and else and x>647891 and 658678<x and 748485>=x and else and h==14 and W[117]==405284
+W[508][2][1] = nil;
+O = (if not W[50] then W[514] else bS);
+return W[508][2][1], O;
+-- when else and else and x>647891 and 658678<x and 748485>=x and else and h==14 and else
+W[926] = W[117];
+-- when else and else and x>647891 and 658678<x and 748485>=x and else and 20==h
+C, B, z, k, t = t, C, k, z, B;
+v = m(0x7, v);
+-- when else and else and x>647891 and 658678<x and 748485>=x and else and 19==h
+do
+  local P;
+  P = C;
+  C = H;
+  H = t;
+  t = P;
+end
+v = m(v, 65949700);
+-- when else and else and x>647891 and 658678<x and else and x>806831 and x==856824 and not(h~=16)
+if dr == nil then
+  W[508][22][1] = ah(W[508][28][1], W[508][8][1], t);
+  dr = W[508][22][1];
+end
+do
+  local P;
+  U = t;
+  P = N;
+  N = T;
+  T = W[508][28][1];
+  W[508][28][1] = P;
+end
+v, w = m(w, 22), v;
+-- when else and else and x>647891 and 658678<x and else and x>806831 and x==856824 and h<7 and h>5
+W[508][27][1] = bg[1];
+W[508][25][1] = bS;
+O = W[508][27][1][(if W[50] then W[508][25][1] else W)];
+W[508][13][1] = not O;
+if W[508][13][1] then
+  g, k, z, W[508][28][1], y, O, U, u, B, H, T, V, C = u, V, H, C, g, y, B, O, k, N, U, T, W[508][28][1];
+  v = m(v, 0x144e7a1d);
+else
+  do
+    local P;
+    P = u;
+    u = g;
+    g = P;
+    P = T;
+    T = k;
+    k = P;
+    P = C;
+    C = W[508][28][1];
+    W[508][28][1] = P;
+  end
+  v = m(v, 0x1f);
+end
+-- when else and else and x>647891 and 658678<x and else and x>806831 and x==856824 and not(h<=24 or h>=26)
+W[508][27][1] = (if W[117] ~= 405284 then W[544] else be[1]);
+W[508][25][1] = dr;
+O = (if W[50] then (944515 + (-944515)) else W[526]);
+return W[508][27][1](W[508][25][1], d[1], O, K[1], e[1], W[508][3][1], c[1]);
+-- when else and else and x>647891 and 658678<x and else and x>806831 and x==856824 and 18==h
+do
+  local P;
+  z = H;
+  H = N;
+  P = B;
+  B = U;
+  U = P;
+  P = V;
+  V = k;
+  k = P;
+  P = y;
+  y = u;
+  u = P;
+end
+v = m(v, 340687369);
+-- when else and else and x>647891 and 658678<x and else and else and not(x>806831) and h==17
+W[508][11][1] = aY;
+u = (if W[117] == 405284 then W[552] else W[565]);
+u = (if W[50] then H .. W[508][11][1] else W[512]);
+T[I] = (if not W[50] then W else u);
+l, t, B, z, W[508][28][1] = t, l, W[508][25][1], W[508][28][1], z;
+v = m(v, 0x8);
+-- when else and else and x>647891 and 658678<x and else and else and not(x>806831) and h==25
+I = aL;
+H = ap[1];
+local jZ, gY, jN = T, I, H;
+jZ[gY] = jN;
+t = bq;
+I = t;
+(if not W[150] then T else W[548])[(if W[50] then I else W[556])] = o[1];
+do
+  local P;
+  P = C;
+  C = W[508][28][1];
+  W[508][28][1] = P;
+end
+w = m(31, w);
+-- when else and else and x>647891 and 658678<x and else and else and not(x>806831) and h<7 and h>5
+q[1] = b[1](i[1], T);
+i[1] = (if W[117] ~= 405284 then W[533] else bg[1]);
+Y[1] = cw;
+b[1] = i[1][(if not W[150] then Y[1] else W[525])];
+T = (-471828 + (471829));
+I = b[1] + T;
+local jc, jB, ke = i[1], Y[1], I;
+jc[jB] = ke;
+b[1] = cP[1];
+t = dU;
+do
+  local P;
+  P = W[508][27][1];
+  W[508][27][1] = X;
+  X = T;
+  T = P;
+  P = O;
+  O = C;
+  C = P;
+end
+v = m(13, v);
+-- when else and else and x>647891 and 658678<x and else and else and not(x>806831) and h==11
+X = t;
+I = br;
+do
+  local P;
+  P = U;
+  U = C;
+  C = P;
+  P = n;
+  n = B;
+  B = P;
+  P = y;
+  y = S;
+  S = P;
+end
+v = m(0x163f6e18, v);
+-- when else and else and x>647891 and else and 655450>=x and not(x<655450) and h==30
+while W[150] do
+  W[901] = W[117];
+end
+H, W[508][26][1], X, W[508][25][1], W[508][27][1], V, k, n = p, X, W[508][25][1], W[508][26][1], H, k, V, g;
+v = m(v, 0x18);
+-- when else and else and x>647891 and else and 655450>=x and not(x<655450) and 21==h
+repeat
+  do
+    local P;
+    N = Z;
+    n = y;
+    W[508][27][1] = p;
+    p = T;
+    U = X;
+    X = M;
+    y = g;
+    g = k;
+    k = V;
+    P = u;
+    u = S;
+    S = P;
+  end
+  w = m(w, 0x9870702);
+until W[50]
+-- when else and else and x>647891 and else and 655450>=x and not(x<655450) and not(h~=6)
+W[508][9][1] = nil;
+O = ce;
+return W[508][9][1], O;
+-- when else and else and x>647891 and else and else and x~=658679 and not(5<=h or 3>=h)
+W[508][27][1] = W[508][2][1];
+local cX = W[508][2][1];
+I, S, y, O, t, k, g, M, p, W[508][27][1] = (if cX then M else M), (if cX then I else I), (if cX then y else W[508][28][1]), (if cX then O else k), (if cX then W[508][27][1] else W[508][27][1]), (if cX then k else O), (if cX then g else y), (if cX then S else S), (if cX then y else g), (if cX then t else t);
+w = m((if cX then 0x1382de1c else 327549194), w);
+-- when else and else and else and not(x<591010) and not(x<617329) and 647891>x and x~=617330 and h==28
+do
+  local P;
+  P = g;
+  g = H;
+  H = P;
+  P = S;
+  S = T;
+  T = k;
+  k = P;
+end
+v = m(11, v);
+-- when else and else and else and not(x<591010) and not(x<617329) and 647891>x and x~=617330 and not(h~=23)
+while W[150] do
+  W[1031] = W[117];
+end
+M = (if W[117] == 405284 then W[566] else W[546]);
+M = (if not W[50] then 6430574 else 202);
+W[508][2][1] = M;
+k = (if not W[150] then W else W[556]);
+k = (if W[50] then i[1] == W[508][2][1] else W[510]);
+n = not k;
+local eg = n;
+l, I, O, M, z, p = (if eg then Z else p), (if eg then M else M), (if eg then O else Z), (if eg then I else I), (if eg then p else z), (if eg then z else O);
+v, w = w, m((if eg then 17 else 31), v);
+-- when else and else and else and not(x<591010) and not(x<617329) and 647891>x and x~=617330 and not(6~=h)
+do
+  local P;
+  P = l;
+  l = z;
+  z = p;
+  p = O;
+  O = P;
+  P = U;
+  U = H;
+  H = P;
+end
+w = m(w, 0xbc88117);
+-- when else and else and else and not(x<591010) and not(x<617329) and 647891>x and x~=617330 and not(h~=8)
+do
+  local P;
+  Z = l;
+  P = X;
+  X = W[508][27][1];
+  W[508][27][1] = P;
+  P = y;
+  y = p;
+  p = g;
+  g = P;
+  P = S;
+  S = O;
+  O = P;
+  P = I;
+  I = W[508][25][1];
+  W[508][25][1] = P;
+  P = U;
+  U = H;
+  H = P;
+end
+v = m(0xbc8811d, v);
+-- when else and else and else and not(x<591010) and not(x<617329) and else and h==25
+W[1075] = W[117] + 28;
+if br == nil then
+  W[508][22][1] = '';
+  g = (J - 164181973);
+  W[508][28][1] = {(233 - 28) + 28, (142 - 22) + 22, (18 + 8) - 8};
+  W[508][8][1] = {(J - 165860044), (165860126 - J), (167130564 - J), (J - 165801972), (168316142 - J), (165860376 - J), (J - 165859878)};
+end
+W[508][26][1], S, z, N, X = N, B, X, W[508][26][1], z;
+w = m(w, 518160670);
+-- when else and else and else and not(x<591010) and else and not(x<=591010) and x==601020 and not(h~=23)
+W[508][28][1] = be[1];
+W[508][15][1] = dr;
+return W[508][28][1](W[508][15][1], d[1], W[508][16][1], K[1], e[1], W[508][3][1], c[1]);
+-- when else and else and else and not(x<591010) and else and not(x<=591010) and x==601020 and 28==h
+do
+  local P;
+  U = X;
+  X = n;
+  y = Z;
+  n = H;
+  H = O;
+  O = z;
+  C = B;
+  B = W[508][28][1];
+  W[508][28][1] = p;
+  p = I;
+  V = k;
+  k = N;
+  N = l;
+  I = t;
+  t = T;
+  Z = M;
+  M = g;
+  P = u;
+  u = S;
+  S = W[508][27][1];
+  W[508][27][1] = W[508][26][1];
+  W[508][26][1] = W[508][25][1];
+  W[508][25][1] = P;
+end
+w = m(100737037, w);
+-- when else and else and else and not(x<591010) and else and not(x<=591010) and x==601020 and not(h~=18)
+while W[150] do
+  W[904] = W[117];
+end
+W[508][9][1] = 404;
+I = W[508][9][1] ~= i[1];
+O = not I;
+W[508][10][1] = (if W[150] then W[534] else W[561]);
+W[508][10][1] = (if W[117] ~= 405284 then W[526] else O);
+W[508][25][1] = W[508][10][1];
+W[508][13][1] = not O;
+if W[508][13][1] then
+  do
+    local P;
+    C = S;
+    P = W[508][25][1];
+    W[508][25][1] = M;
+    M = P;
+    P = z;
+    z = I;
+    I = P;
+  end
+  w = m(0x16, w);
+else
+  C, W[508][25][1], M, I, z = S, I, W[508][25][1], z, M;
+  v = m(v, 0x13a3e406);
+end
+-- when else and else and else and not(x<591010) and else and not(x<=591010) and x==601020 and not(h>=5)and 3<h
+H = 405;
+z = (if i[1] ~= H then W[50] else W[117] ~= 405284);
+W[508][1][1] = not z;
+W[508][10][1] = (if W[150] then W[544] else W[541]);
+W[508][10][1] = (if not W[50] then W[549] else W[508][1][1]);
+M = (if W[117] == 405284 then W[508][10][1] else W[561]);
+do
+  local P;
+  P = W[508][25][1];
+  W[508][25][1] = z;
+  z = P;
+end
+w = m(w, 329507856);
+-- when else and else and else and not(x<591010) and else and else and x>=591010 and h==28
+do
+  local P;
+  z = O;
+  S = t;
+  t = I;
+  O = W[508][27][1];
+  W[508][27][1] = T;
+  P = C;
+  C = l;
+  l = P;
+  P = U;
+  U = u;
+  u = P;
+end
+v = m(0x1a, v);
+-- when else and else and else and not(x<591010) and else and else and x>=591010 and 18==h
+I, k, S, Z, W[508][26][1], l, O, z, t, H, C = U, z, t, W[508][26][1], Z, C, W[508][27][1], O, I, l, H;
+v, w = m(7, w), v;
+-- when else and else and else and not(x<591010) and else and else and x>=591010 and 7>h and not(h<=5)
+W[508][11][1] = W[50];
+g = W[508][11][1];
+Z = bg[1];
+N = cG;
+W[508][18][1] = N;
+(if W[117] ~= 405284 then W else Z)[(if not W[50] then W[550] else W[508][18][1])] = g;
+do
+  local P;
+  k = W[508][27][1];
+  I = U;
+  P = W[508][26][1];
+  W[508][26][1] = Z;
+  Z = P;
+  P = C;
+  C = H;
+  H = P;
+end
+v = m(v, 19);
+-- when else and else and else and not(x<591010) and else and else and x>=591010 and not(h~=21)
+g = (if W[150] then W[526] else W[569]);
+g = (if W[117] == 405284 then W[17][bn] else W[550]);
+N = (if not W[50] then W[530] else W[551]);
+N = (if W[117] ~= 405284 then W[535] else cQ);
+W[508][11][1] = (if W[117] == 405284 then W[535] else W[516]);
+W[508][11][1] = (if not W[150] then N else W[530]);
+W[508][26][1] = g[(if W[117] == 405284 then W[508][11][1] else W[563])];
+W[508][18][1] = bg[1];
+W[508][19][1] = by;
+W[508][6][1] = W[508][18][1][W[508][19][1]];
+local iC = (if W[117] ~= 405284 then W[521] else W[508][26][1]);
+W[508][2][1] = iC(W[508][6][1], W[508][16][1]);
+g = aU;
+W[508][11][1] = b[1][(if not W[150] then g else W[527])];
+W[508][26][1] = (if not W[50] then W[541] else W[557]);
+W[508][26][1] = (if W[117] ~= 405284 then 1143978 else 2);
+W[508][28][1] = (if W[508][26][1] ~= W[508][11][1] then W[50] else not W[50]);
+W[508][18][1] = not W[508][28][1];
+if not W[508][18][1] then
+  O, N, t, S, k, p, B, g, U, W[508][27][1], W[508][25][1], M, X, u, W[508][28][1], z, V, n, y, T, I = I, k, S, W[508][28][1], g, Z, W[508][26][1], u, l, X, O, N, W[508][25][1], z, M, t, n, y, B, p, C;
+  v, w = m(424961546, w), v;
+else
+  X, u, V, z, W[508][27][1], H = u, X, z, H, y, p;
+  w = m(w, 1);
+end
+-- when else and else and else and not(x<591010) and else and else and x>=591010 and 20==h
+W[508][11][1] = W[17][bw];
+N = bd;
+W[508][26][1] = N;
+W[508][18][1] = (if not W[50] then W[567] else b[1])[(if W[50] then W[508][26][1] else W[521])];
+local ib = (if not W[150] then W[508][11][1] else W[555]);
+W[508][19][1] = ib(W[508][18][1]);
+W[508][6][1] = bn;
+W[508][28][1] = W[508][19][1] ~= W[508][6][1];
+W[508][2][1] = (if W[50] then not W[508][28][1] else W[568]);
+do
+  local P;
+  y = Z;
+  P = W[508][26][1];
+  W[508][26][1] = C;
+  C = P;
+  P = O;
+  O = W[508][28][1];
+  W[508][28][1] = P;
+end
+w = m(w, 0x3085410);
+-- when else and else and else and else and 551399<=x and not(x<551399) and not(h<=12 or h>=14)
+W[508][23][1] = (if W[117] ~= 405284 then W[511] else fE);
+W[508][25][1] = (if W[508][23][1] ~= Y[1] then W[117] == 405284 else W[150]);
+W[508][24][1] = not W[508][25][1];
+W[508][21][1] = W[508][24][1];
+do
+  local P;
+  P = k;
+  k = X;
+  X = P;
+  P = W[508][26][1];
+  W[508][26][1] = T;
+  T = t;
+  t = P;
+end
+v, w = m(23, w), v;
+-- when else and else and else and else and 551399<=x and not(x<551399) and not(26~=h)
+u = W[508][21][1];
+y, I, X, W[508][26][1] = n, W[508][27][1], W[508][26][1], X;
+w = m(19, w);
+-- when else and else and else and else and 551399<=x and not(x<551399) and not(9~=h)
+W[508][13][1] = (if u then W[117] ~= 405284 else W[117] == 405284);
+local dO = W[508][13][1];
+u, Z, S, V, n, W[508][25][1], W[508][28][1] = (if dO then u else Z), (if dO then Z else u), (if dO then N else t), (if dO then V else N), (if dO then n else V), (if dO then W[508][28][1] else W[508][28][1]), (if dO then W[508][25][1] else W[508][25][1]);
+v = m((if dO then 0x19 else 2), v);
+-- when else and else and else and else and 551399<=x and not(x<551399) and not(h<=15 or h>=17)
+do
+  local P;
+  N = Z;
+  W[508][27][1] = H;
+  Z = z;
+  n = I;
+  I = p;
+  p = W[508][28][1];
+  W[508][28][1] = M;
+  U = l;
+  l = W[508][25][1];
+  W[508][25][1] = W[508][26][1];
+  W[508][26][1] = X;
+  X = y;
+  y = g;
+  P = k;
+  k = S;
+  S = u;
+  u = t;
+  t = V;
+  V = P;
+  P = C;
+  C = T;
+  T = P;
+end
+v = m(v, 0x8c18204);
+-- when else and else and else and else and 551399<=x and not(x<551399) and 11==h and W[117]==405284
+do
+  local P;
+  P = u;
+  u = Z;
+  Z = P;
+end
+v = m(v, 0x8974d10);
+-- when else and else and else and else and 551399<=x and not(x<551399) and 11==h and else
+W[937] = W[117];
+-- when else and else and else and else and else and not(h~=13)
+if cQ == nil then
+  W[508][22][1] = af(S, B, W[508][8][1]);
+  cQ = W[508][22][1];
+end
+do
+  local P;
+  g = Z;
+  P = k;
+  k = C;
+  C = P;
+end
+v = m(v, 29);
+-- when else and else and else and else and else and not(16~=h)
+if dH == nil then
+  W[508][8][1] = {(J - 126146179), (128938825 - J), (126198215 - J), (126146527 - J), (J - 126146191), (129964189 - J), (J - 126146197)};
+  W[508][22][1] = '';
+  B = {79, 136, (177 + 31) - 31, 58, 61, 220, 58};
+  S = (139062081 - J);
+end
+do
+  local P;
+  y = k;
+  P = u;
+  u = W[508][26][1];
+  W[508][26][1] = P;
+  P = t;
+  t = B;
+  B = W[508][25][1];
+  W[508][25][1] = P;
+end
+w = m(7, w);
+-- when else and else and else and else and else and h>22 and h<24
+if dH == nil then
+  W[508][22][1] = ah(S, W[508][8][1], t);
+  dH = W[508][22][1];
+end
+k, X, I, l = C, l, W[508][26][1], I;
+v = m(v, 3);
+-- when else and else and else and else and else and h==20
+while W[150] do
+  W[1014] = W[117];
+end
+if eT == nil then
+  t = {(164 - 31) + 31, 108, 124, (186 + 21) - 21, 73, 34};
+  W[508][8][1] = {(127402435 - J), (J - 126146131), (J - 126146207), (128835893 - J), (J - 126146303), (126205575 - J), (J - 126146179)};
+  S = (140909441 - J);
+  W[508][22][1] = '';
+end
+do
+  local P;
+  N = T;
+  C = W[508][25][1];
+  W[508][25][1] = V;
+  T = g;
+  P = S;
+  S = W[508][28][1];
+  W[508][28][1] = P;
+  P = B;
+  B = k;
+  k = P;
+end
+v, w = w, m(v, 0x1423b903);
+
+-- site 1005: J = x * 128 + h, no state — branches on a range of x and h, 5 leaves
+-- when x<=1078591 and not(h~=31)
+W[82] = getfenv();
+W[214] = string;
+W[31] = string.char;
+H, b, S, W[443][3][1], B = S, B, H, o, b;
+y, O = O, m(0x4, y);
+-- when x<=1078591 and not(h<=24)and not(h>=28)
+W[43] = W[31](((204 + 256 - 102) - (((204 + 256 - 102)) // 256) * 256), ((72 + 256 - 217) - (((72 + 256 - 217)) // 256) * 256), ((211 + 256 - 97) - (((211 + 256 - 97)) // 256) * 256), ((39 + 256 - 186) - (((39 + 256 - 186)) // 256) * 256), ((185 + 256 - 88) - (((185 + 256 - 88)) // 256) * 256), ((185 + 256 - 69) - (((185 + 256 - 69)) // 256) * 256));
+W[191] = W[214][W[43]];
+I[1], W[443][1][1], Z, u, B = u, l, I[1], B, Z;
+O = m(O, 0x9);
+-- when x<=1078591 and 18==h
+if eQ == nil then
+  Z = (140007387 - J);
+  c[1] = '';
+  W[443][3][1] = {(138437227 - J), (J - 138059547), (J - 138059423), (141162575 - J), (138059745 - J), (138066579 - J), (J - 138059441)};
+  S = {144, 8};
+end
+u, W[443][1][1], c[1], b, W[443][3][1] = W[443][1][1], b, W[443][3][1], u, c[1];
+O = m(31, O);
+-- when x<=1078591 and not(15<=h or 0>=h)
+if eQ == nil then
+  W[443][3][1] = ae(Z, S, c[1]);
+  eQ = W[443][3][1];
+end
+do
+  local P;
+  W[443][2][1] = c[1];
+  P = W[443][3][1];
+  W[443][3][1] = S;
+  S = P;
+end
+y = m(0x15, y);
+-- when x<=1078591 and not(h~=24)
+H = R[1];
+I[1] = eQ;
+W[443][1][1] = (-512141 + (512166));
+u = W[443][1][1];
+Y = H(I[1], u);
+return;
+
+-- site 1006: J = x * 512 + h, no state — branches on a range of x and h, 10 leaves
+-- when 921844>x and x<=592272 and h==5
+if bU == nil then
+  Y = {(303243468 - J), (J - 303243138), (J - 299375554), (J - 303191374), (303836746 - J), (J - 303243034), (J - 303243172)};
+  c = (306765809 - J);
+  B[1] = {(22 - 10) + 10, 255, 157, 102, (160 - 1) + 1, (138 - 27) + 27, 231, 108, 162, 94};
+  l = '';
+end
+do
+  local P;
+  X = o;
+  o = W[320][2][1];
+  W[320][2][1] = S[1];
+  P = Z[1];
+  Z[1] = B[1];
+  B[1] = c;
+  c = P;
+end
+k = m(k, 0x7);
+-- when 921844>x and x<=592272 and h==2
+if bU == nil then
+  l = ad(Y, Z[1], B[1]);
+  bU = l;
+end
+l, o, Y, e = e, Y, o, l;
+k = m(k, 0x10);
+-- when 921844>x and x<=592272 and not(18~=h)
+W[320][2][1] = W[83][bU];
+l = W[320][2][1](y[1]);
+W[320][2][1] = l();
+X = (if W[216] then W[337] else W[374]);
+X = (if W[111] ~= 898299 then W[355] else eq);
+H = (if not W[108] then W[343] else W[357]);
+H = (if W[216] then X else W[373]);
+b = W[320][2][1][H];
+c = R[1];
+W[320][3][1] = g[1];
+return b(c, W[320][3][1]);
+-- when else and not(x>921844) and x<=921844 and not(20~=h)
+W[83] = getfenv();
+W[50] = string;
+W[188] = string.char;
+y[1], W[320][2][1], I[1] = I[1], Z[1], y[1];
+C = m(9, C);
+-- when else and not(x>921844) and x<=921844 and not(29~=h)
+W[219] = W[188](((141 + 256 - 39) - (((141 + 256 - 39)) // 256) * 256), ((162 + 256 - 51) - (((162 + 256 - 51)) // 256) * 256), ((221 + 256 - 107) - (((221 + 256 - 107)) // 256) * 256), ((228 + 256 - 119) - (((228 + 256 - 119)) // 256) * 256), ((27 + 256 - 186) - (((27 + 256 - 186)) // 256) * 256), ((30 + 256 - 170) - (((30 + 256 - 170)) // 256) * 256));
+W[236] = W[50][W[219]];
+do
+  local P;
+  W[320][3][1] = o;
+  P = u;
+  u = I[1];
+  I[1] = Y;
+  Y = P;
+end
+k = m(k, 15);
+-- when else and not(x>921844) and x<=921844 and h==18
+W[959] = W[111] + 254;
+if eq == nil then
+  l = {(J - 471983981), (474664571 - J), (471984181 - J), (J - 471309313), (J - 471984097), (471984319 - J), (472029529 - J)};
+  Y = '';
+  B[1] = {68, 50, 131};
+  W[320][3][1] = (473905977 - J);
+end
+o, W[320][3][1], Z[1], Y, c, l = e, c, I[1], l, W[320][3][1], Y;
+k = m(k, 8);
+-- when else and not(x>921844) and x<=921844 and not(26~=h)
+if eq == nil then
+  l = af(c, B[1], Y);
+  eq = l;
+end
+e, H, S[1] = S[1], X, H;
+C, k = m(k, 0xe32c81f), C;
+-- when else and else and not(x~=1054961) and not(h<=4)and not(h>=11)
+if bU == nil then
+  l = '';
+  c = (J - 536617497);
+  Y = {(J - 540139838), (J - 540139906), (544007752 - J), (540191932 - J), (540733514 - J), (J - 540139802), (J - 540139940)};
+  B[1] = {(22 + 9) - 9, 255, 157, 102, (160 + 23) - 23, 138, 231, (108 + 24) - 24, 162, 94};
+end
+do
+  local P;
+  X = o;
+  o = W[320][2][1];
+  W[320][2][1] = S[1];
+  P = Z[1];
+  Z[1] = B[1];
+  B[1] = c;
+  c = P;
+end
+C = m(C, 0x3222c207);
+-- when else and else and not(x~=1054961) and not(4<=h or 0>=h)
+if bU == nil then
+  l = ad(Y, Z[1], B[1]);
+  bU = l;
+end
+do
+  local P;
+  P = Y;
+  Y = o;
+  o = P;
+  P = l;
+  l = e;
+  e = P;
+end
+C = m(0x3222c210, C);
+-- when else and else and not(x~=1054961) and h==18
+W[320][2][1] = (if W[111] == 898299 then W[83][bU] else W);
+l = W[320][2][1](y[1]);
+W[320][2][1] = l();
+X = eq;
+H = X;
+b = W[320][2][1][H];
+c = R[1];
+W[320][3][1] = g[1];
+return b(c, W[320][3][1]);
+
+-- site 1007: J = h * 134217728 + x, no state — branches on a range of x and h, 7 leaves
+-- when x>=1454511 and 1454511>=x and h==9
+if ga == nil then
+  u[1] = ad(Y, H, l);
+  ga = u[1];
+end
+B[1], o, S, c, Y, W[547][3][1], Z = o, B[1], c, S, Z, H, Y;
+y = m(0xf0000000, y);
+-- when x>=1454511 and 1454511>=x and not(h<=21)and 24>h
+repeat
+  if fM == nil then
+    W[547][3][1] = {(201 - 23) + 23, 37, (167 - 13) + 13, 245, 150, 47, 88};
+    Z = {(J - 3088462194), (3091181824 - J), (3088462440 - J), (J - 3085451448), (3088462328 - J), (3088462436 - J), (3088524526 - J)};
+    l = (J - 3081260723);
+    u[1] = '';
+  end
+  Z, Y = Y, Z;
+  O = m(O, 0x40000000);
+until W[53]
+-- when x>=1454511 and 1454511>=x and 31==h
+if fM == nil then
+  u[1] = af(l, W[547][3][1], Y);
+  fM = u[1];
+end
+do
+  local P;
+  P = Y;
+  Y = S;
+  S = b;
+  b = P;
+end
+y = m(0x38000000, y);
+-- when x>=1454511 and 1454511>=x and h==24
+c = W[40][ga];
+o = fM;
+Z = o;
+Y = aX[1];
+B[1] = c(Z, Y);
+return;
+-- when else and x<=1212826 and 8>h and 0<h
+W[40] = getfenv();
+W[216] = string;
+W[163] = string.char;
+l, S, Y, I, b = Y, I, l, b, S;
+O = m(2550136832, O);
+-- when else and x<=1212826 and 21==h
+W[61] = W[163](((137 + 256 - 35) - (((137 + 256 - 35)) // 256) * 256), ((156 + 256 - 45) - (((156 + 256 - 45)) // 256) * 256), ((169 + 256 - 55) - (((169 + 256 - 55)) // 256) * 256), ((34 + 256 - 181) - (((34 + 256 - 181)) // 256) * 256), ((119 + 256 - 22) - (((119 + 256 - 22)) // 256) * 256), ((82 + 256 - 222) - (((82 + 256 - 222)) // 256) * 256));
+W[86] = W[216][W[61]];
+do
+  local P;
+  P = B[1];
+  B[1] = l;
+  l = P;
+end
+y, O = O, m(y, 3892314112);
+-- when else and x<=1212826 and not(9<=h or 6>=h)
+if ga == nil then
+  c = '';
+  l = {(J - 1074954503), (J - 1074954557), (1078445509 - J), (J - 1074919927), (1076656143 - J), (J - 1074954555), (J - 1074954511)};
+  H = {29, 20, 238, 56, 200, (230 + 12) - 12, 202, 238, 45};
+  Y = (1076676755 - J);
+end
+do
+  local P;
+  P = Y;
+  Y = l;
+  l = P;
+  P = c;
+  c = u[1];
+  u[1] = P;
+end
+O = m(0x804b035, O);

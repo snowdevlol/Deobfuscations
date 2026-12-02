@@ -96,6 +96,268 @@ function wordOf(loop, x, h) {
   return loop && loop.swapped ? h * divisor + x : x * divisor + h;
 }
 
+// A second shape of dispatch: no state at all. The loop splits the word and tests
+// the halves themselves — `if 419869 < x then if 1013270 > x then …` — so the
+// branch is selected by a range, not by a number the wrapper computed. The fetch
+// is the same three-into-two split, minus the state line.
+const RANGE_SITE_BASE = 1000;
+
+const RANGE_FETCH_SOURCE = 'local\\s+([A-Za-z_]\\w*)\\s*=\\s*([A-Za-z_]\\w*)\\s*(\\/\\/|%)\\s*(\\d+)\\s*;'
+  + '\\s*local\\s+([A-Za-z_]\\w*)\\s*=\\s*([A-Za-z_]\\w*)\\s*(\\/\\/|%)\\s*(\\d+)\\s*;';
+
+function parseRangeFetch(match) {
+  if (!match) return null;
+  const xName = match[1];
+  const word = match[2];
+  const xOp = match[3];
+  const divisor = Number(match[4]);
+  const hName = match[5];
+  const wordForH = match[6];
+  const hOp = match[7];
+  const hMod = Number(match[8]);
+  if (word !== wordForH || xOp === hOp || divisor !== hMod) return null;
+  if (!Number.isFinite(divisor) || !divisor) return null;
+  const swapped = xOp === '%';
+  return {
+    names: { word, x: xName, h: hName },
+    divisor,
+    swapped,
+    wire: [swapped ? 1 : 0, divisor, 0, 0, 0],
+    signature: [swapped ? 'mod' : 'div', divisor, 0, 0, 0].join(':'),
+  };
+}
+
+// A fetch the state pattern already owns is a state fetch, whatever follows it.
+function stateFetchAt(source, index) {
+  return new RegExp(`^${DISPATCH_FETCH_SOURCE}`).test(source.slice(index));
+}
+
+function loopAt(root, index) {
+  let node = root.descendantForIndex(index);
+  while (node && node.type !== 'while_statement' && node.type !== 'repeat_statement') {
+    node = node.parent;
+  }
+  return node;
+}
+
+// The loops that dispatch on a range instead of a state number.
+function rangeLoops(source, root, stateLoops) {
+  const owned = new Set((stateLoops || dispatchLoops(source, root)).map(loop => loop.node.id));
+  const pattern = new RegExp(RANGE_FETCH_SOURCE, 'g');
+  const loops = [];
+  const seen = new Set();
+  let match;
+  while ((match = pattern.exec(source))) {
+    if (stateFetchAt(source, match.index)) continue;
+    const parsed = parseRangeFetch(match);
+    if (!parsed) continue;
+    const node = loopAt(root, match.index);
+    if (!node || owned.has(node.id) || seen.has(node.id)) continue;
+    seen.add(node.id);
+    loops.push({
+      index: RANGE_SITE_BASE + loops.length,
+      node,
+      names: parsed.names,
+      divisor: parsed.divisor,
+      swapped: parsed.swapped,
+      signature: parsed.signature,
+      range: true,
+    });
+  }
+  return loops;
+}
+
+function unwrap(node) {
+  let current = node;
+  while (current && current.type === 'parenthesized_expression') current = current.namedChildren[0];
+  return current;
+}
+
+const COMPARISON_OPS = new Set(['<', '<=', '>', '>=', '==', '~=']);
+
+// A condition as a function of the numbers the trace carries, or null when it
+// asks about something else — a register, a memo flag, a global. Null is not
+// "false": it means this pass cannot answer, and the caller says so.
+function predicateOf(condition, known) {
+  const node = unwrap(condition);
+  if (!node) return null;
+  if (node.type === 'unary_expression') {
+    const operand = predicateOf(node.namedChildren[0], known);
+    return operand ? env => !operand(env) : null;
+  }
+  if (node.type === 'identifier') {
+    if (!known.has(node.text)) return null;
+    return env => truthy(env.get(node.text));
+  }
+  if (node.type !== 'binary_expression') return null;
+  const operator = node.children.find(child => !child.isNamed);
+  if (!operator) return null;
+  const leftNode = node.namedChildren[0];
+  const rightNode = node.namedChildren[1];
+  if (operator.type === 'and' || operator.type === 'or') {
+    const left = predicateOf(leftNode, known);
+    const right = predicateOf(rightNode, known);
+    if (!left || !right) return null;
+    return operator.type === 'and'
+      ? env => left(env) && right(env)
+      : env => left(env) || right(env);
+  }
+  if (!COMPARISON_OPS.has(operator.type)) return null;
+  const side = value => {
+    const clean = unwrap(value);
+    if (!clean) return null;
+    if (clean.type === 'number') {
+      const number = Number(clean.text);
+      return Number.isFinite(number) ? { number } : null;
+    }
+    if (clean.type === 'identifier' && known.has(clean.text)) return { name: clean.text };
+    return null;
+  };
+  const left = side(leftNode);
+  const right = side(rightNode);
+  if (!left || !right) return null;
+  const read = (half, env) => ('number' in half ? half.number : env.get(half.name));
+  const op = operator.type;
+  return env => {
+    const a = read(left, env);
+    const b = read(right, env);
+    if (typeof a !== 'number' || typeof b !== 'number') return null;
+    switch (op) {
+      case '<': return a < b;
+      case '<=': return a <= b;
+      case '>': return a > b;
+      case '>=': return a >= b;
+      case '==': return a === b;
+      default: return a !== b;
+    }
+  };
+}
+
+// `if c then … elseif d then … else … end` as a list of branches: each one a
+// condition, the block it runs, and — when the block is only another `if` — the
+// next fork of the same dispatch.
+function branchesOf(ifNode) {
+  const branches = [];
+  const kids = ifNode.namedChildren;
+  if (ifNode.type === 'if_statement') {
+    if (kids.length >= 2) branches.push({ condition: kids[0], block: kids[1] });
+    for (const kid of kids.slice(2)) {
+      if (kid.type === 'elseif_statement') {
+        branches.push({ condition: kid.namedChildren[0], block: kid.namedChildren[1] });
+      } else if (kid.type === 'else_statement') {
+        branches.push({ condition: null, block: kid.namedChildren[0] });
+      }
+    }
+  } else if (kids.length >= 2) {
+    branches.push({ condition: kids[0], block: kids[1] });
+  }
+  return branches;
+}
+
+function continuationOf(block) {
+  if (!block) return null;
+  const named = block.namedChildren;
+  return named.length === 1 && named[0].type === 'if_statement' ? named[0] : null;
+}
+
+function forkOf(ifNode, known) {
+  const branches = branchesOf(ifNode).map(branch => {
+    const next = continuationOf(branch.block);
+    return {
+      text: branch.condition ? branch.condition.text.trim() : null,
+      test: branch.condition ? predicateOf(branch.condition, known) : null,
+      block: next ? null : branch.block,
+      next: next ? forkOf(next, known) : null,
+    };
+  });
+  return { branches };
+}
+
+// Descend the fork with the numbers of one step. A branch whose condition this
+// pass cannot answer stops the descent: the leaf is reported as unresolved
+// rather than guessed.
+function leafFor(fork, env) {
+  if (!fork) return null;
+  for (const branch of fork.branches) {
+    if (!branch.text) return branch.next ? leafFor(branch.next, env) : { block: branch.block };
+    const value = branch.test ? branch.test(env) : null;
+    if (value === null) return null;
+    if (!value) continue;
+    return branch.next ? leafFor(branch.next, env) : { block: branch.block };
+  }
+  return null;
+}
+
+const MAX_RANGE_LEAVES = 4000;
+
+// Every range-dispatched loop, its fork, and the leaves of that fork with the
+// conditions that lead there. Static, like the state table: nothing is decided.
+function rangeTrees(source) {
+  const tree = parseSource(source);
+  const root = tree.rootNode;
+  const loops = rangeLoops(source, root);
+  const sites = [];
+  let leaves = 0;
+  let trimmed = 0;
+  for (const loop of loops) {
+    const known = new Set([loop.names.x, loop.names.h, loop.names.word]);
+    const block = loop.node.childForFieldName('body')
+      || loop.node.namedChildren.find(child => child.type === 'block');
+    const first = block && block.namedChildren.find(child => child.type === 'if_statement');
+    const fork = first ? forkOf(first, known) : null;
+    const listed = [];
+    if (fork) {
+      (function flatten(node, when) {
+        for (const branch of node.branches) {
+          const next = branch.text ? [...when, branch.text] : [...when, 'else'];
+          if (branch.next) { flatten(branch.next, next); continue; }
+          if (!branch.block) continue;
+          if (leaves >= MAX_RANGE_LEAVES) { trimmed += 1; continue; }
+          leaves += 1;
+          listed.push({
+            when: next.join(' and '),
+            lines: layOut(formatLua(branch.block.text)).map(line => respace(line)),
+          });
+        }
+      })(fork, []);
+    }
+    sites.push({
+      index: loop.index,
+      names: loop.names,
+      divisor: loop.divisor,
+      swapped: loop.swapped,
+      header: `site ${loop.index}: ${wordFormula(loop)}, no state — branches on a range of `
+        + `${loop.names.x} and ${loop.names.h}`,
+      fork,
+      leaves: listed,
+    });
+  }
+  return { sites, leaves, trimmed };
+}
+
+function renderRangeTrees(table) {
+  const note = text => `-- ${String(text).replace(/[\r\n\t]+/g, ' ')}`;
+  const lines = [];
+  lines.push(note('==== range-dispatched loops (no state variable) ===='));
+  const total = table.sites.reduce((sum, site) => sum + site.leaves.length, 0);
+  lines.push(note(`${total} leaves in ${table.sites.length} loops that branch on the halves themselves`));
+  lines.push(note('each leaf is headed by the conditions that lead to it; nothing here was executed'));
+  if (table.trimmed) lines.push(note(`${table.trimmed} further leaves were not listed (limit ${MAX_RANGE_LEAVES})`));
+  for (const site of table.sites) {
+    lines.push('');
+    lines.push(note(`${site.header}, ${site.leaves.length} leaves`));
+    if (!site.leaves.length) {
+      lines.push(note('(no range test found in this loop)'));
+      continue;
+    }
+    for (const leaf of site.leaves) {
+      lines.push(note(`when ${leaf.when.length > 300 ? `${leaf.when.slice(0, 300)} …` : leaf.when}`));
+      lines.push(...leaf.lines);
+    }
+  }
+  return lines.join('\n') + '\n';
+}
+
 function fetchSignature(text) {
   const parsed = parseFetch(new RegExp(DISPATCH_FETCH_SOURCE).exec(text));
   return parsed ? parsed.signature : null;
@@ -543,13 +805,17 @@ function scopeIdOf(node) {
 
 function dispatchProbes(source, tree) {
   const root = tree || parseSource(source);
-  const loops = dispatchLoops(source, root.rootNode);
+  const stateLoops = dispatchLoops(source, root.rootNode);
+  // A loop that dispatches on a range is a site too: if it ever runs, its leaf
+  // asks the same questions about memo flags and registers.
+  const loops = [...stateLoops, ...rangeLoops(source, root.rootNode, stateLoops)];
   // Every conditional in the file, collected by the parser in one pass: walking
   // the 450 KB of branch bodies node by node from JavaScript costs seconds, this
   // costs milliseconds.
   const statements = root.rootNode.descendantsOfType(['if_statement', 'elseif_statement'])
     .map(node => ({ node, scope: scopeIdOf(node) }));
-  return loops.map(loop => {
+  const probes = [];
+  for (const loop of loops) {
     const scope = scopeIdOf(loop.node);
     const flags = [];
     const cells = [];
@@ -576,8 +842,9 @@ function dispatchProbes(source, tree) {
         }
       }
     }
-    return { flags, cells };
-  });
+    probes[loop.index] = { flags, cells };
+  }
+  return probes;
 }
 
 function cellValue(text) {
@@ -738,11 +1005,30 @@ function dispatchLoops(source, root) {
  */
 function liftDispatchPath(source, steps) {
   const tree = parseSource(source);
-  const loops = dispatchLoops(source, tree.rootNode);
-  if (!loops.length) {
+  const stateLoops = dispatchLoops(source, tree.rootNode);
+  const loopList = [...stateLoops, ...rangeLoops(source, tree.rootNode, stateLoops)];
+  if (!loopList.length) {
     return { path: '', steps: steps.length, resolved: 0, unresolved: steps.length, states: 0, sites: 0 };
   }
-  const byIndex = new Map(loops.map(loop => [loop.index, loop]));
+  const loops = stateLoops;
+  const byIndex = new Map(loopList.map(loop => [loop.index, loop]));
+  // A loop with no state is resolved by descending its fork with the step's own
+  // numbers, so the leaf it reached is decided from the trace like any branch.
+  const forkCache = new Map();
+  function forkFor(site) {
+    if (forkCache.has(site)) return forkCache.get(site);
+    const loop = byIndex.get(site);
+    let fork = null;
+    if (loop && loop.range) {
+      const known = new Set([loop.names.x, loop.names.h, loop.names.word]);
+      const body = loop.node.childForFieldName('body')
+        || loop.node.namedChildren.find(child => child.type === 'block');
+      const first = body && body.namedChildren.find(child => child.type === 'if_statement');
+      if (first) fork = forkOf(first, known);
+    }
+    forkCache.set(site, fork);
+    return fork;
+  }
   const probes = dispatchProbes(source, tree);
 
   // `s == N` may be the head of a chain or its fourth elseif, so links are
@@ -792,9 +1078,6 @@ function liftDispatchPath(source, steps) {
     if (hasProbe) probedTriples.add(triple);
     // A step is resolved only against the loop that ran it.
     const site = Number.isInteger(step.site) ? step.site : guessSite(step, loops);
-    const branches = branchesFor(site);
-    const candidates = branches.get(s) || [];
-    states = Math.max(states, branches.size);
     // The dispatch word the generator produced is `J = x * D + h` exactly, so
     // it is restored as a number instead of left as an unknown name: every
     // expression built from it folds to the value the wrapper really used.
@@ -802,9 +1085,20 @@ function liftDispatchPath(source, steps) {
     // The names are the wrapper's, not ours: a variant may call the word `q`.
     const names = loop ? loop.names : { word: 'J', x: 'x', h: 'h', state: 's' };
     const word = wordOf(loop, x, h);
-    const env = new Map([
-      [names.state, s], [names.x, x], [names.h, h], [names.word, word],
-    ]);
+    const env = new Map([[names.x, x], [names.h, h], [names.word, word]]);
+    if (names.state) env.set(names.state, s);
+    // A loop with a state number has its branch chosen by that number; a loop
+    // with none has it chosen by a range, and the fork is descended with the
+    // step's own numbers. Both end as a list of blocks for this step.
+    let candidates;
+    if (byIndex.get(site) && byIndex.get(site).range) {
+      const leaf = leafFor(forkFor(site), env);
+      candidates = leaf ? [leaf.block] : [];
+    } else {
+      const branches = branchesFor(site);
+      candidates = branches.get(s) || [];
+      states = Math.max(states, branches.size);
+    }
     // Probe records travel with the step (they were read at the fetch, in the
     // same scope as the branch tests), so a memo test or a register read can be
     // answered instead of guessed. A trace without them keeps the old behaviour.
@@ -858,8 +1152,9 @@ function liftDispatchPath(source, steps) {
     // the generator produced, so a line of lifted code can be checked against
     // the trace rather than taken on trust.
     // The label uses the wrapper's own names for the triple and the word.
-    lines.push(`-- step ${stepIndex + 1}: ${names.state}=${s} ${names.x}=${x} ${names.h}=${h} `
-      + `${names.word}=${word}`);
+    lines.push(names.state
+      ? `-- step ${stepIndex + 1}: ${names.state}=${s} ${names.x}=${x} ${names.h}=${h} ${names.word}=${word}`
+      : `-- step ${stepIndex + 1}: range ${names.x}=${x} ${names.h}=${h} ${names.word}=${word}`);
     for (const { item, text } of fresh) {
       if (item.unresolved) unresolved += 1; else resolved += 1;
       lines.push(...layOut(formatLua(text)).map(line => respace(line)));
@@ -867,7 +1162,8 @@ function liftDispatchPath(source, steps) {
     }
     if (lines.length >= MAX_LISTED_STATEMENTS) break;
   }
-  return { path: lines.join('\n'), steps: steps.length, resolved, unresolved, noOp, states, sites: loops.length, unresolvedSteps };
+  return { path: lines.join('\n'), steps: steps.length, resolved, unresolved, noOp, states,
+    sites: loopList.length, unresolvedSteps };
 }
 
 // A step that arrived without a site index (an older trace) is matched to the
@@ -971,5 +1267,5 @@ function guessSite(step, loops) {
 }
 
 module.exports = {
-  stateTable, renderStateTable, liftDispatchPath, evaluate, foldExpression, formatLua, respace, dispatchProbes,
+  stateTable, renderStateTable, rangeTrees, renderRangeTrees, rangeLoops, parseRangeFetch, RANGE_SITE_BASE, RANGE_FETCH_SOURCE, liftDispatchPath, evaluate, foldExpression, formatLua, respace, dispatchProbes,
   dispatchLoops, fetchSignature, parseFetch, DISPATCH_FETCH_SOURCE };

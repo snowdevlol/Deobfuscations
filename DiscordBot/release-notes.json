@@ -2,14 +2,14 @@
  "id": "polsec-path-lift",
  "title": "Polsec / Fulcrum Path Lift: the Branches the Wrapper Ran, Written Back as Lua",
  "new": [
-  "`.flc` lifts instead of describing: each dispatch step is resolved to its branch and printed in execution order, arithmetic folded.",
-  "Each step carries its fetch site, so loops whose state numbers collide are never confused; a gated fetch is traced like any other.",
+  "`.flc` lifts instead of describing: each step is resolved to its branch and printed in execution order, arithmetic folded.",
+  "Each step carries its fetch site, so loops whose state numbers collide are never confused; a gated fetch traces too.",
   "`.flc --deep` spends a million steps instead of 200k.",
   "A step is lifted, selects no branch, or depends on unmodelled state \u2014 \"nothing ran\" is never \"could not read\".",
-  "Its word is restored from either split (`x = J // D` or `x = J % D`), so the constants are the wrapper's; a state with no division (`(x + A) % M`) is the same dispatch, and a loop is a site only if it tests that state.",
+  "Its word is restored from either split (`x = J // D` or `x = J % D`); a state with no division (`(x + A) % M`) is the same dispatch, and a loop is a site only if it tests that state.",
   "Tests that ask whether a memo flag is nil or what a register holds are answered at the fetch.",
-  "The fetch's own names are read, not assumed: a wrapper that calls its word or state something else traces and lifts the same way.",
-  "`.flc --all` appends every state block of every fetch site, written as the file has it and resolved nowhere."
+  "The fetch's own names are read, not assumed: a wrapper that names its word or state differently traces and lifts the same way.",
+  "`.flc --all` appends every state block and every range-dispatched loop; a loop that branches on a range is traced too, and its leaf is decided from the step's numbers."
  ],
  "fixed": [
   "An unresolved branch keeps both of its sides, folded, under one comment, instead of being printed as if it had run.",

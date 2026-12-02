@@ -107,6 +107,13 @@ Rules the code enforces:
    inside a block are the file's own, the arithmetic is unresolved, and a block
    is listed because it exists. The executed path above it is the part that ran.
    The two sections never mix, and the table says so in its own header.
+10. **A loop with no state is still a dispatch.** Some loops split the word and
+   test the halves themselves (`if 419869 < x then if 1013270 > x then …`), so
+   there is no number to look up. Those loops are sites too: a step from one is
+   resolved by descending its fork with the step's own `x` and `h`, and the leaf
+   it reached is lifted — or, when a condition in the fork asks about something
+   the trace does not carry, counted as unresolved. `--all` lists their leaves
+   with the conditions that lead to each one.
 
 ## How it runs
 
@@ -120,7 +127,7 @@ In Discord:
 ```
 .flc            (attachment or link)
 .flc --deep     (a million steps instead of 200k)
-.flc --all      (also append the wrapper's whole dispatch table)
+.flc --all      (also append the whole dispatch table and the range leaves)
 .deobf          (auto-detects Fulcrum / Polsec and routes here)
 .detect         (names the family without running anything)
 ```
@@ -143,7 +150,8 @@ Input: `response (19).txt`, 454,643 bytes — one 61-byte banner line and one
 | dispatch | 32 fetch sites traced; 33 distinct steps; 19 state groups (the executed path uses 8 of the 32; the rest never ran) |
 | lifted | **82 statements** (four string decoders, the notice, register writes, the tables they are called with); 16 steps selected no branch; 0 depended on unmodelled state |
 | decoded literals | **14**, including the vendor notice, `1877729079e77f27:dced58f1da1e6b93`, `1cda2d6e…78cc25e` |
-| static table (`--all`) | **211 state blocks** across the 32 fetch sites, 9188 lines, 861 KB; the whole table parses as Luau |
+| static table (`--all`) | **211 state blocks** across the 32 state sites, plus **379 leaves** in the 8 range-dispatched loops; the whole table parses as Luau |
+| range loops | 8 loops branch on a range of the halves, not a state number; none of them ran in this execution (40 sites traced, 33 steps) |
 | host calls | `game:GetService("Players")` only |
 | dynamic loads / network | none |
 | stop | loop budget at 200,001 steps; no new dispatch state after the first pass |

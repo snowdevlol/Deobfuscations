@@ -9,7 +9,8 @@ const luaparse = require('luaparse');
 
 const { runPolsec, analyzeSource } = require('../src/polsec');
 const { liftDispatchPath, evaluate, formatLua, respace, dispatchProbes, fetchSignature,
-  dispatchLoops, stateTable, renderStateTable } = require('../src/polsec-lift');
+  dispatchLoops, stateTable, renderStateTable, rangeTrees, renderRangeTrees,
+  rangeLoops } = require('../src/polsec-lift');
 const { TOOLS, parseCommand } = require('../src/commands');
 
 const DISPATCH = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-sample.lua');
@@ -17,6 +18,7 @@ const WORD = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-word.lua');
 const PROBE = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-probe.lua');
 const RENAMED = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-renamed.lua');
 const SWAPPED = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-swapped.lua');
+const RANGE = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-range.lua');
 const PLAIN = path.join(__dirname, 'fixtures', 'polsec', 'plain.lua');
 
 function tempDir() {
@@ -358,5 +360,61 @@ test('--all appends the dispatch table below the executed path', async () => {
   assert.ok(text.indexOf('==== end of path ====') < text.indexOf('==== every state block'),
     'the table is appended, the path stays on top');
   assert.match(text, /-- site 0: word = low \* 256 \+ high, state = \(low \/\/ 6 \+ 416392\) % 17/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a loop with no state is a range dispatch, and its leaf is decided by the numbers', () => {
+  const source = fs.readFileSync(RANGE, 'utf8');
+  const Parser = require('tree-sitter');
+  const Luau = require('tree-sitter-luau');
+  const parser = new Parser();
+  parser.setLanguage(Luau);
+  const root = parser.parse(source).rootNode;
+  // The two shapes never overlap: a state fetch is not a range site, and a range
+  // fetch is not a state site.
+  assert.equal(dispatchLoops(source, root).length, 0);
+  assert.equal(rangeLoops(source, root).length, 1);
+
+  const table = rangeTrees(source);
+  assert.equal(table.sites.length, 1);
+  assert.equal(table.sites[0].index, 1000);
+  assert.deepEqual(table.sites[0].leaves.map(leaf => leaf.when),
+    ['low < 5000 and low < 4700 and high == 3']);
+  assert.match(renderRangeTrees(table), /-- site 1000: word = high \* 8192 \+ low, no state/);
+
+  // 4660 is inside both bounds and high is 3, so the leaf is reached; the word is
+  // high * D + low because the split keeps the low half in `low`.
+  const lifted = liftDispatchPath(source, [{ site: 1000, s: -1, x: 4660, h: 3 }]);
+  assert.match(lifted.path, /-- step 1: range low=4660 high=3 word=29236/);
+  assert.match(lifted.path, /t = 29236;/);
+  assert.match(lifted.path, /W\[7\] = 'small';/);
+  assert.equal(lifted.unresolved, 0);
+  // A step outside the range reaches no leaf, and says so instead of guessing.
+  const outside = liftDispatchPath(source, [{ site: 1000, s: -1, x: 9000, h: 3 }]);
+  assert.equal(outside.resolved, 0);
+  assert.equal(outside.noOp, 1);
+});
+
+test('a range loop is traced through a run and lifted from the trace', async () => {
+  const dir = tempDir();
+  const output = path.join(dir, 'range.flc.path.lua');
+  const result = await runPolsec(RANGE, output, { timeoutMs: 15000, budgetSteps: 20000 });
+  assert.equal(result.status, 'budget');
+  assert.ok(result.statements >= 2, 'the leaf must be lifted from the trace');
+  assert.equal(result.steps >= 1, true);
+  const text = fs.readFileSync(output, 'utf8');
+  assert.match(text, /-- step 1: range low=4660 high=3 word=29236/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('--all writes the range leaves as well as the state blocks', async () => {
+  const dir = tempDir();
+  const output = path.join(dir, 'both.flc.path.lua');
+  const result = await runPolsec(RANGE, output, { timeoutMs: 15000, budgetSteps: 20000, allStates: true });
+  assert.equal(result.stateBlocks, 0);
+  assert.equal(result.rangeLeaves, 1);
+  const text = fs.readFileSync(output, 'utf8');
+  assert.match(text, /==== range-dispatched loops \(no state variable\) ====/);
+  assert.match(text, /-- when low < 5000 and low < 4700 and high == 3/);
   fs.rmSync(dir, { recursive: true, force: true });
 });

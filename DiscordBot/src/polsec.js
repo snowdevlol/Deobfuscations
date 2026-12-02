@@ -17,7 +17,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { fork } = require('node:child_process');
-const { liftDispatchPath, dispatchProbes, stateTable, renderStateTable } = require('./polsec-lift');
+const { liftDispatchPath, dispatchProbes, stateTable, renderStateTable, rangeTrees,
+  renderRangeTrees } = require('./polsec-lift');
 
 const MAX_INPUT_BYTES = 4 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
@@ -354,11 +355,15 @@ async function runPolsec(inputPath, outputPath, options = {}) {
   // the dispatch table is what else the file has — every state block of every
   // fetch site, statically, with nothing decided inside it.
   let stateBlocks = 0;
+  let rangeLeaves = 0;
   if (options.allStates === true) {
     try {
       const table = stateTable(source);
       body += renderStateTable(table);
       stateBlocks = table.blocks;
+      const ranges = rangeTrees(source);
+      body += renderRangeTrees(ranges);
+      rangeLeaves = ranges.leaves;
     } catch {
       body += '\n-- the static state table could not be built for this input\n';
     }
@@ -381,6 +386,7 @@ async function runPolsec(inputPath, outputPath, options = {}) {
     statements: lift.resolved,
     steps: triples.length,
     stateBlocks,
+    rangeLeaves,
     unresolved: lift.unresolved,
     noOp: lift.noOp || 0,
     partialAnalysis: true,
