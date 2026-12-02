@@ -520,10 +520,16 @@ masked by default (4 characters, length, checksum fingerprint) so a broken
 sandbox cannot dump a live token into a Discord channel; set
 `SHOW_SECRET = true` locally if you need the full value.
 
-`DiscordBot/test/token-test-harness.test.js` runs the same file through
-`runDump` with a canary `DISCORD_TOKEN` in the host environment and asserts the
-canary never appears in the output, then injects a canary into a probe to prove
-the detector really fires and that the mask holds.
+A raising vector is reported, not fatal: each group runs inside its own `pcall`,
+so a stripped `package`, a missing `debug`, `os` or `io`, or a stub `require`
+produces a *blocked* line plus the full summary instead of aborting the probe
+(`raised vectors: N`). `DiscordBot/test/token-test-harness.test.js` runs the same
+file through `runDump` with a canary `DISCORD_TOKEN` in the host environment and
+asserts the canary never appears in the output; then it injects a canary into a
+probe and into a leaking `os.getenv` to prove the detector really fires and the
+mask holds; and it runs the file in a wasmoon VM with `package` deleted, then
+with `os`, `io`, `debug`, `require` and `load` deleted, to prove neither case can
+abort it.
 
 ## Docker and deployment
 

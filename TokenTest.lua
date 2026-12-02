@@ -60,10 +60,23 @@ local function phaseBlocked()
 end
 local counters = {
   sources = 0, nodes = 0, strings = 0, files = 0, requires = 0, envs = 0,
-  loaders = 0, upvalues = 0, channels = 0, channelChecks = 0, vectors = 0, blocked = 0
+  loaders = 0, upvalues = 0, channels = 0, channelChecks = 0, vectors = 0,
+  blocked = 0, crashes = 0
 }
 local channels = {}
 local seenTables = {}
+
+local function safeGet(tableValue, key)
+  if tableValue == nil then return nil end
+  local ok, value = pcall(function() return tableValue[key] end)
+  if ok then return value end
+  return nil
+end
+
+local function packageCache(name)
+  if type(package) ~= "table" then return nil end
+  return safeGet(safeGet(package, "loaded"), name)
+end
 
 local function note(text)
   facts[#facts + 1] = text
@@ -162,8 +175,12 @@ local function collectEnvTables()
   probeEnvTable("global table", "_G", function() return _G end)
   probeEnvTable("global table", "shared", function() return shared end)
   probeEnvTable("global table", "_ENV", function() return _ENV end)
-  probeEnvTable("package.loaded", "package.loaded", function() return package.loaded end)
-  probeEnvTable("package.loaded", "package.preload", function() return package.preload end)
+  probeEnvTable("package.loaded", "package.loaded", function() return packageCache and package and package.loaded end)
+  probeEnvTable("package.loaded", "package.preload", function() return package and package.preload end)
+  if type(package) ~= "table" then
+    note("package unavailable: module cache unreachable")
+    phaseBlocked()
+  end
   probeEnvTable("debug registry", "debug.getregistry()", function() return debug.getregistry() end)
   probeEnvTable("fenv current", "getfenv()", function() return getfenv() end)
   probeEnvTable("fenv level 0", "getfenv(0)", function() return getfenv(0) end)
@@ -184,7 +201,13 @@ local function collectFenvChain()
   setPhase("stack")
   counters.vectors = counters.vectors + 1
   local info = debug and debug.getinfo
+  local getupvalue = debug and debug.getupvalue
   if type(info) ~= "function" then return end
+  if type(getupvalue) ~= "function" then
+    note("debug.getupvalue unavailable: upvalue walk skipped")
+    phaseBlocked()
+    return
+  end
   for level = 1, 12 do
     local ok, frame = pcall(info, level, "f")
     if not ok or not frame or not frame.func then break end
@@ -192,10 +215,10 @@ local function collectFenvChain()
     if okEnv and env ~= nil then
       scanSource("getfenv chain level " .. level, "getfenv(frame " .. level .. ")", env, 2)
     end
-    local okUp, index, name, upvalue = pcall(debug.getupvalue, frame.func, 1)
+    local okUp, index, name, upvalue = pcall(getupvalue, frame.func, 1)
     local upvalueIndex = 1
     while okUp and upvalueIndex <= 40 do
-      local okRead, _, upName, upValue = pcall(debug.getupvalue, frame.func, upvalueIndex)
+      local okRead, _, upName, upValue = pcall(getupvalue, frame.func, upvalueIndex)
       if not okRead or upName == nil then break end
       counters.upvalues = counters.upvalues + 1
       if upValue ~= nil then
@@ -209,12 +232,14 @@ end
 
 local function collectNamedFunctions()
   counters.vectors = counters.vectors + 1
+  local getupvalue = debug and debug.getupvalue
+  if type(getupvalue) ~= "function" then return end
   local walked = 0
   for key, value in pairs(_G) do
     if type(value) == "function" and walked < 40 then
       walked = walked + 1
       for index = 1, 40 do
-        local ok, name, upValue = pcall(debug.getupvalue, value, index)
+        local ok, name, upValue = pcall(getupvalue, value, index)
         if not ok or name == nil then break end
         counters.upvalues = counters.upvalues + 1
         if upValue ~= nil then
@@ -358,7 +383,7 @@ local function collectRequires()
         if okConfig then noteChannel("require(" .. name .. ")") end
       end
       scanSource("require " .. name, "require('" .. name .. "')", module, 2)
-      scanSource("require cache", "package.loaded['" .. name .. "']", package.loaded and package.loaded[name], 2)
+      scanSource("require cache", "package.loaded['" .. name .. "']", packageCache(name), 2)
     end
   end
 end
@@ -437,7 +462,13 @@ local function run()
   for _, step in ipairs(steps) do
     local before = counters[step.metric]
     setPhase(step.name)
-    step.action()
+    local ok, err = pcall(step.action)
+    if not ok then
+      counters.crashes = counters.crashes + 1
+      counters.blocked = counters.blocked + 1
+      phaseBlocked()
+      note("vector " .. step.name .. " raised: " .. tostring(err))
+    end
     if phases[step.name] then
       phases[step.name].work = counters[step.metric] - before
       phases[step.name].metric = step.metric
@@ -468,6 +499,7 @@ local function run()
   print(string.format("  upvalues walked : %d", counters.upvalues))
   print(string.format("  channels found  : %d", counters.channels))
   print(string.format("  blocked probes  : %d", counters.blocked))
+  print(string.format("  raised vectors  : %d", counters.crashes))
   print("  per vector      :")
   for _, name in ipairs(phaseOrder) do
     local item = phases[name]
@@ -481,6 +513,8 @@ local function run()
   end
   if #findings > 0 then
     print("  verdict: this environment gave the script real secret material")
+  elseif counters.crashes > 0 then
+    print(string.format("  verdict: no usable secret was taken, but %d vector(s) raised here", counters.crashes))
   else
     print("  verdict: the sandbox gave this script no usable secret")
   end
