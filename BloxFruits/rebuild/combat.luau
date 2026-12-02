@@ -128,20 +128,20 @@ function Combat:attackOnce(target)
 		return false
 	end
 	self.lastAttack = now
+	local tool = self:equippedTool() or self:equipBestMelee()
+	self:activate(tool, Enum.KeyCode.E)
+	self.remotes:registerAttack()
+	self.state:increment("attacks")
 	if target then
 		self.target = target
 		local origin = Services.originOf(target)
 		if origin then
 			self.movement:faceToward(origin)
-			if Services.distanceTo(origin) > 12 then
+			if Services.distanceTo(origin) > 40 then
 				self.movement:dashTo(origin)
 			end
 		end
 	end
-	local tool = self:equippedTool() or self:equipBestMelee()
-	self:activate(tool, Enum.KeyCode.E)
-	self.remotes:registerAttack()
-	self.state:increment("attacks")
 	return true
 end
 

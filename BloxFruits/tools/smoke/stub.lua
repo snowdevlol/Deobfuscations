@@ -308,7 +308,12 @@ end
 rawset(PlayersService, "PlayerAdded", newSignal())
 
 local workspace = newInstance("Workspace", "Workspace")
-rawset(workspace, "__prop_CurrentCamera", newInstance("Camera", "Camera"))
+local camera = newInstance("Camera", "Camera")
+camera.CFrame = cf(0, 0, 0)
+function camera:WorldToViewportPoint(position)
+	return v3(100, 100, 10), true, false
+end
+rawset(workspace, "__prop_CurrentCamera", camera)
 local enemies = newInstance("Folder", "Enemies")
 Instance.addChild(workspace, enemies)
 Instance.addChild(workspace, newInstance("Folder", "NPCs"))
@@ -416,6 +421,8 @@ task = {
 		return task.spawn(fn, ...)
 	end,
 	wait = function(seconds)
+		local target = os.clock() + math.min(seconds or 0, 0.002)
+		while os.clock() < target do end
 		coroutine.yield(seconds or 0)
 	end,
 	delay = function(seconds, fn)
@@ -456,6 +463,7 @@ return {
 	services = services,
 	waitQueue = waitQueue,
 	Vector3 = { new = v3 },
+	Vector2 = { new = v2 },
 	CFrame = CFrame,
 	Color3 = Color,
 	UDim = UDim,

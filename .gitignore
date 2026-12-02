@@ -18,3 +18,4 @@ output/
 MoonVeil/bin/
 MoonVeil/**/bin/
 MoonVeil/**/obj/
+BloxFruits/tools/smoke/bundlesrc.lua

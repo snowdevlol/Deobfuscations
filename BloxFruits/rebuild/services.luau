@@ -97,7 +97,26 @@ function Services.rootOf(instance)
 	if not instance then
 		return nil
 	end
-	return instance:FindFirstChild("HumanoidRootPart") or instance:FindFirstChild("UpperTorso") or instance.PrimaryPart
+	local root = instance:FindFirstChild("HumanoidRootPart") or instance:FindFirstChild("UpperTorso") or instance.PrimaryPart
+	if root then
+		return root
+	end
+	if instance:IsA("Model") then
+		local part = instance:FindFirstChildWhichIsA("BasePart", true)
+		if part then
+			return part
+		end
+		local ok, pivot = pcall(function()
+			return instance:GetPivot()
+		end)
+		if ok and pivot then
+			return { Position = pivot.Position }
+		end
+	end
+	if instance:IsA("BasePart") then
+		return instance
+	end
+	return nil
 end
 
 function Services.originOf(instance)

@@ -56,3 +56,36 @@ Three real bugs were found this way and fixed in the modules:
    dereference nil when the map folder was missing — rewritten with local guards.
 2. `init.luau` connected `LocalPlayer.Idled` without a nil check or pcall.
 3. `features.luau`'s animation handler indexed `Humanoid` without a guard.
+
+## Scenarios (behaviour, not just no-crash)
+
+`scenarios.lua` builds a small fake game and asserts real behaviour:
+
+| scenario | assertion |
+|---|---|
+| farm finds nearest mob | `combat.target` is the mob placed 30 studs away |
+| farm attacks | `state.counters.attacks` grows, `RE/RegisterAttack` fires, `VirtualUser` clicks |
+| chest loop | `farm:nearestChest()` returns the chest placed in `Chests` |
+| bosses | `bosses:available()` and `bosses:count()` read the real `BossList` (24) |
+| mirage | `islands:scanOnce().mirage` finds a `MysticIsland` model and logs a ping |
+| fruit | `inventory:fruitLoop()` reaches the remote with `StoreFruit` |
+| ESP | drawings are created when `Drawing` exists |
+| quests | `farm:questForLevel()` maps level 1500 to a real quest row |
+| quest start | `farm:startLevelQuest()` calls `CommF_:StartQuest` |
+
+Run it:
+
+    python3 BloxFruits/tools/smoke/make_bundlesrc.py
+    luau BloxFruits/tools/smoke/scenarios.lua
+
+Latest result: **16 passed, 0 failed**.
+
+Bugs these scenarios found and that are now fixed:
+
+1. `Services.originOf` returned nil for Model chests without a `HumanoidRootPart`
+   or `PrimaryPart`, so chest ESP and chest travel silently did nothing.
+2. `combat:fight` dashed before attacking and `dashTo` could block for 2.5 s,
+   starving every other task. Attack happens first now and dashes cap at 0.8 s.
+3. The chest tier filter rejected plain chests named `Chest`; it only filters when
+   a specific tier is selected.
+4. `features.luau` called `self:record`, which did not exist (2 handlers failed).
