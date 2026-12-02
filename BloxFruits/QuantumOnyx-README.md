@@ -2,10 +2,10 @@
 
 Two things:
 
-1. **`QuantumOnyx.lua`** — one single file, 7,490 lines. Paste it into a
+1. **`QuantumOnyx.lua`** — one single file, 8,350 lines. Paste it into a
    `LocalScript` in `StarterPlayerScripts` and it runs. This is the file to
    publish on your server.
-2. **`rebuild/`** — the same code as 32 readable modules you can edit.
+2. **`rebuild/`** — the same code as 33 readable modules you can edit.
 3. **`original/`** — the readable modules you recovered: `Data.lua`, `UI_Tabs.lua`, `Funcs.lua`, `helper.lua`, `bypass.lua`, `HookMeta.lua`. Libraries and the Luraph build are not vendored.
 
 `QuantumOnyx.lua` is generated from `rebuild/` by `tools/bundle_rebuild.py`,
@@ -18,7 +18,10 @@ so the two never drift: edit a module, run the bundler, the single file is rebui
 | every module parses | `luau-compile --text` exit 0 (26/26) |
 | bundled file parses | `luau-compile --text QuantumOnyx.lua` exit 0 |
 | no leftover `script.Parent` after bundling | 0 |
-| every `self.x:method()` in `init` exists in its module | 22/22 |
+| every `self.x:method()` in `init` exists in its module | 23/23 |
+| every key the original `UI_Tabs.lua` uses exists in config | **265 / 265** |
+| features with a real handler | **109**, 0 pending |
+| smoke test: load + 800 ticks + all toggles on | load OK, 34 tasks, 0 errors, 0 handler failures |
 
 ## Not verified here
 

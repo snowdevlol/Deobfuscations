@@ -52,6 +52,16 @@ function State:increment(counter, amount)
 	self.counters[counter] = (self.counters[counter] or 0) + (amount or 1)
 end
 
+function State:enabledCount()
+	local count = 0
+	for _, value in pairs(self.values) do
+		if value == true then
+			count = count + 1
+		end
+	end
+	return count
+end
+
 function State:uptime()
 	local seconds = math.floor(os.clock() - self.startClock)
 	local hours = math.floor(seconds / 3600)

@@ -75,6 +75,7 @@ function Ui:build()
 	local section = statusTab:addSection()
 	local menu = section:addMenu("Runtime")
 	self.status = menu:addLabel("Summary", self.state:summary())
+	self.coverage = menu:addLabel("Coverage", self.app.features:report())
 	menu:addLabel("Server", self.actions.StatusServer())
 	menu:addLabel("Player", self.actions.PlayerStatus())
 	menu:addLabel("Fruits", self.actions.GetFruitSpawnStatus())
@@ -110,6 +111,9 @@ function Ui:refresh()
 		return
 	end
 	self.status:RefreshDesc(self.state:summary())
+	if self.coverage then
+		self.coverage:RefreshDesc(self.app.features:report())
+	end
 	if self.log and #self.state.log > 0 then
 		self.log:RefreshDesc(self.state.log[#self.state.log])
 	end
