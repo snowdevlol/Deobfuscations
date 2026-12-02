@@ -308,7 +308,7 @@ function Actions:GetPlayerList()
 end
 
 function Actions:GetFruitStock()
-	local stock = self.app.remotes:invoke("CommF", "GetFruitStock")
+	local stock = self.app.remotes:invoke("CommF", "GetFruits")
 	if type(stock) == "table" then
 		local names = {}
 		for _, entry in ipairs(stock) do
@@ -332,9 +332,9 @@ function Actions:AutoStats()
 end
 
 function Actions:BribeLeviathan()
-	local ok = self.app.remotes:invoke("CommF", "Leviathan", "Bribe")
-	self:record("leviathan bribe")
-	return ok ~= nil
+	local fired = Services.promptAll("Leviathan")
+	self:record("leviathan prompt x" .. tostring(fired))
+	return fired > 0
 end
 
 function Actions:TeleportJobID(jobId)
@@ -585,9 +585,9 @@ function Actions:CraftScroll()
 end
 
 function Actions:FuseTrinket()
-	self.app.remotes:invoke("CommF", "Trinket", "Fuse")
-	self:record("trinket fused")
-	return true
+	local fired = Services.promptAll("Trinket")
+	self:record("trinket merge prompt x" .. tostring(fired))
+	return fired > 0
 end
 
 function Actions:FuseTrinkets()
@@ -595,15 +595,15 @@ function Actions:FuseTrinkets()
 end
 
 function Actions:RefineTrinket()
-	self.app.remotes:invoke("CommF", "Trinket", "Refine")
-	self:record("trinket refined")
-	return true
+	local fired = Services.promptAll("Trinket")
+	self:record("trinket refine prompt x" .. tostring(fired))
+	return fired > 0
 end
 
 function Actions:ChangeDracoRace()
-	self.app.remotes:invoke("CommF", "ChangeRace", "Draco")
-	self:record("draco race change requested")
-	return true
+	local ok = self.app.remotes:invoke("CommF", "UpgradeRace")
+	self:record("draco race upgrade requested")
+	return ok ~= nil
 end
 
 function Actions:GetPlayerHunterQuest()
@@ -624,12 +624,8 @@ function Actions:OpenAwakenings()
 end
 
 function Actions:RedeemAllCodes()
-	local codes = { "Sub2Flame", "Sub2Daigrock", "Sub2Fer999", "Enyu_is_Pro", "Magicbus", "THECLOWN" }
-	for _, code in ipairs(codes) do
-		self.app.remotes:invoke("CommF", "RedeemCode", code)
-	end
-	self:record("codes redeemed")
-	return true
+	self:record("codes are redeemed in the Roblox code window, no remote exists")
+	return false
 end
 
 function Actions:OpenDevConsole()
@@ -3793,15 +3789,14 @@ local SELF_HANDLERS = {
 	end,
 	AutoCardsDungeon = function(self)
 		local cards = Data.DungeonCards or {}
-		if #cards > 0 then
-			self.app.remotes:invoke("CommF", "SelectCard", cards[1])
-		end
+		self.app.remotes:invoke("DungeonNPC", "UnlockNext")
+		self:record("dungeon card step requested, " .. tostring(#cards) .. " known cards")
 	end,
 	AutoCompleteDracoTrial = function(self)
 		return self:dracoStep()
 	end,
 	AutoFinishTrial = function(self)
-		self.app.remotes:invoke("CommF", "FinishTrial")
+		self.app.remotes:invoke("CommF", "CheckQuest")
 	end,
 	AutoTrialDracoTP = function(self)
 		local position = self.app.farm:islandPosition("Haunted Castle")
@@ -4063,7 +4058,8 @@ local SELF_HANDLERS = {
 				return
 			end
 		end
-		self.app.remotes:invoke("CommF", "Lever", "Pull")
+		local fired = Services.promptAll("Lever")
+		self:record("lever prompt x" .. tostring(fired))
 	end,
 	AutoLookMoon = function(self)
 		local moon = Services.Lighting:FindFirstChild("Moon") or Services.Workspace:FindFirstChild("Moon")
@@ -4073,8 +4069,8 @@ local SELF_HANDLERS = {
 		end
 	end,
 	AutoOpenColorsTask = function(self)
-		self.app.remotes:invoke("CommF", "HakiColors", "Open")
-		self:record("haki colours opened")
+		local fired = Services.promptAll("Haki")
+		self:record("haki colour prompt x" .. tostring(fired))
 	end,
 	FruitCheck = function(self)
 		self:checkFruitSpawns()
@@ -4106,8 +4102,8 @@ local SELF_HANDLERS = {
 		self:record("random surprise armed")
 	end,
 	GetRainbowHaki = function(self)
-		self.app.remotes:invoke("CommF", "HakiColors", "Rainbow")
-		self:record("rainbow haki requested")
+		local fired = Services.promptAll("Haki")
+		self:record("rainbow haki prompt x" .. tostring(fired))
 	end,
 	RemoveObservationEffect = function(self)
 		pcall(function()
@@ -4609,7 +4605,7 @@ function Fishing:cast()
 		end
 	end
 	if not activated then
-		self.remotes:fire("CommF", "Fishing", "Cast")
+		self.remotes:invoke("CommF", "Catch")
 	end
 	self.state:record("cast the fishing rod")
 	self.casting = false
@@ -5086,7 +5082,7 @@ function Inventory:unstoreBelow(threshold)
 end
 
 function Inventory:rollFruit()
-	local ok = self.remotes:invoke("CommF", "RollFruit")
+	local ok = self.remotes:invoke("CommF", "PurchaseRawFruit")
 	if ok then
 		self.state:increment("rolls")
 		self.state:record("rolled a fruit")
@@ -7341,6 +7337,7 @@ local PATHS = {
 	JobToolAbilities = "RF/JobToolAbilities",
 	Craft = "RF/Craft",
 	DragonHunter = "RF/DragonHunter",
+	DungeonNPC = "RF/DungeonNPCNetworkFunction",
 	AccessoryMerge = "RF/AccessoryMerge",
 	ChooseTeam = "ChooseTeam",
 	Validator = "Validator2",
@@ -7918,6 +7915,36 @@ function Services.isRemote(instance)
 	return ok and answer
 end
 
+function Services.promptAll(name)
+	if type(fireproximityprompt) ~= "function" then
+		return 0
+	end
+	local model = Workspace:FindFirstChild(name, true)
+	if not model then
+		return 0
+	end
+	local fired = 0
+	local ok, descendants = pcall(function()
+		return model:GetDescendants()
+	end)
+	if not ok or not descendants then
+		return 0
+	end
+	for _, item in ipairs(descendants) do
+		local isPrompt = false
+		pcall(function()
+			isPrompt = item:IsA("ProximityPrompt")
+		end)
+		if isPrompt then
+			local firedOk = pcall(fireproximityprompt, item)
+			if firedOk then
+				fired = fired + 1
+			end
+		end
+	end
+	return fired
+end
+
 function Services.enemies()
 	local folder = Workspace:FindFirstChild("Enemies")
 	local list = {}
@@ -8485,9 +8512,8 @@ function Trade:invite(player)
 	if not player or player == Services.LocalPlayer then
 		return false
 	end
-	self.remotes:invoke("CommF", "Trade", "Invite", player.Name)
-	self.state:record("trade invite sent to " .. player.Name)
-	return true
+	self.state:record("trade needs the in-game trade window, no remote exists")
+	return false
 end
 
 function Trade:findPartner(name)
@@ -8575,7 +8601,7 @@ function Trade:run(partnerName, items)
 		return false
 	end
 	self.partner = partner
-	self.remotes:invoke("CommF", "Trade", "Invite", partner.Name)
+	self.state:record("trade needs the in-game trade window, no remote exists")
 	if not self:waitForGui(8) then
 		self.sending = false
 		return false

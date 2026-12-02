@@ -101,7 +101,7 @@ function Inventory:unstoreBelow(threshold)
 end
 
 function Inventory:rollFruit()
-	local ok = self.remotes:invoke("CommF", "RollFruit")
+	local ok = self.remotes:invoke("CommF", "PurchaseRawFruit")
 	if ok then
 		self.state:increment("rolls")
 		self.state:record("rolled a fruit")

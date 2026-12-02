@@ -13,6 +13,7 @@ local PATHS = {
 	JobToolAbilities = "RF/JobToolAbilities",
 	Craft = "RF/Craft",
 	DragonHunter = "RF/DragonHunter",
+	DungeonNPC = "RF/DungeonNPCNetworkFunction",
 	AccessoryMerge = "RF/AccessoryMerge",
 	ChooseTeam = "ChooseTeam",
 	Validator = "Validator2",

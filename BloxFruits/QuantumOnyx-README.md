@@ -47,6 +47,13 @@ library source, armed state and two buttons (`Show UI`, `Diagnose`).
 that action and prints what happened (target, distance, remote handles, tool,
 activate result, movement before/after), so a dead feature points at the exact step.
 
+Every remote action name in `rebuild/` is checked against
+[`extracted_remote_actions.txt`](extracted_remote_actions.txt) — 648 action strings
+pulled out of the 140 prototypes in `BloxFruits.deobfuscated.lua` that call
+`FireServer`/`InvokeServer`. `audit.py` fails if a name is not in that file. The
+record of what was invented and what it became is
+[`EXTRACTION.md`](EXTRACTION.md).
+
 `Console → Run Diagnostics` prints (and copies) a full health report: library
 source, armed state, character/humanoid/root, backpack tools, enemies, whether
 `Remotes` and `Modules/Net` exist, which remotes resolve, attack/hit remotes,

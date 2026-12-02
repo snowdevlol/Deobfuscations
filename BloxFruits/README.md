@@ -7,6 +7,7 @@
 > Obfuscator research + plan (Prometheus family): [`../Prometheus/PLAN.md`](../Prometheus/PLAN.md).
 > Full tab map: [`TABS.md`](TABS.md).
 > UI library link: [`LINK.md`](LINK.md).
+> Extraction record (what is real, what was invented, what changed): [`EXTRACTION.md`](EXTRACTION.md).
 > Review of the publishable build: [`REVIEW.md`](REVIEW.md).
 
 -- This File Deobfuscation With Arena Devs.

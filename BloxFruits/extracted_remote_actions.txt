@@ -1,0 +1,649 @@
+# action	prototypes	source
+AbandonQuest	1269901,14542860,14979919,15799834,16527511,4756790	BloxFruits.deobfuscated.lua
+Ability	16700342	BloxFruits.deobfuscated.lua
+AcceptQuests	5595564	BloxFruits.deobfuscated.lua
+AcceptReward	15396624	BloxFruits.deobfuscated.lua
+Accessory	16700342	BloxFruits.deobfuscated.lua
+AccessoryInteract	11532664,13418162,14628995,16624760,3131611,6473806	BloxFruits.deobfuscated.lua
+Action	97583	BloxFruits.deobfuscated.lua
+ActivateAbility	3419372,876241	BloxFruits.deobfuscated.lua
+ActivationPrompt	10150638	BloxFruits.deobfuscated.lua
+ActiveSword	5149274	BloxFruits.deobfuscated.lua
+Aimbot	10150638,16767839,8123110	BloxFruits.deobfuscated.lua
+Alchemist	11998821	BloxFruits.deobfuscated.lua
+Angler	6643279	BloxFruits.deobfuscated.lua
+Apple	13937160	BloxFruits.deobfuscated.lua
+Arctic Warrior	5086734	BloxFruits.deobfuscated.lua
+AskQuest	6643279	BloxFruits.deobfuscated.lua
+AssemblyLinearVelocity	10150638	BloxFruits.deobfuscated.lua
+At0	10150638	BloxFruits.deobfuscated.lua
+Attack	10150638,10634388,10946449,11998821,12085807,12623309,1269901,12701935,14979919,15330251,15526066,15799834,16527511,16685585,16736691,16767839,3007165,3534134,5041680,5051418,5086734,5149274,5595564,5986828,7309535,8376222	BloxFruits.deobfuscated.lua
+Attributes	14070971	BloxFruits.deobfuscated.lua
+Auto Cyborg Race	3534134	BloxFruits.deobfuscated.lua
+Auto Third Sea	16736691	BloxFruits.deobfuscated.lua
+AutoActiveRacenear	3419372	BloxFruits.deobfuscated.lua
+AutoAttackGun	5607239	BloxFruits.deobfuscated.lua
+AutoBuyChip	15526066	BloxFruits.deobfuscated.lua
+AutoBuyMelee	10946449,5051418,5086734	BloxFruits.deobfuscated.lua
+AutoChest	15799834,16527511,3534134	BloxFruits.deobfuscated.lua
+AutoKillPlayerinTrial	12809092,5607239	BloxFruits.deobfuscated.lua
+AutoSetSpawnPoint	5617645	BloxFruits.deobfuscated.lua
+AutoTaskEliteHunter	5561287	BloxFruits.deobfuscated.lua
+AutoUnstoreBelowFruit	15526066	BloxFruits.deobfuscated.lua
+AutoUpgradeDragonTalon	7863037	BloxFruits.deobfuscated.lua
+Autostopraid	15526066	BloxFruits.deobfuscated.lua
+Awaken	15089502	BloxFruits.deobfuscated.lua
+Awakened Ice Admiral	5086734	BloxFruits.deobfuscated.lua
+Awakener	15089502	BloxFruits.deobfuscated.lua
+Awakening	230629,8376222	BloxFruits.deobfuscated.lua
+Backpack	10150638,12701935,12971836,15526066,16736691,16767839,230629,3534134,8123110,8376222,97583	BloxFruits.deobfuscated.lua
+Baking Staff	8376222	BloxFruits.deobfuscated.lua
+Banana	13937160	BloxFruits.deobfuscated.lua
+Bartilo	12623309,16736691	BloxFruits.deobfuscated.lua
+Bartilo Quest	12623309	BloxFruits.deobfuscated.lua
+BartiloPlates	12623309	BloxFruits.deobfuscated.lua
+BartiloQuest	12623309	BloxFruits.deobfuscated.lua
+BartiloQuestProgress	12623309,16736691	BloxFruits.deobfuscated.lua
+Bazooka	16407022,7723630	BloxFruits.deobfuscated.lua
+Beautiful Pirate	5986828	BloxFruits.deobfuscated.lua
+Begin	16736691	BloxFruits.deobfuscated.lua
+Bet	5986828	BloxFruits.deobfuscated.lua
+BindableFunction	16407022	BloxFruits.deobfuscated.lua
+Black Leg	5086734	BloxFruits.deobfuscated.lua
+BlackbeardReward	3007165,3534134	BloxFruits.deobfuscated.lua
+Blox Fruit	16196320,5607239	BloxFruits.deobfuscated.lua
+Blox Fruit Gacha	4571206	BloxFruits.deobfuscated.lua
+Boat Castle	15526066	BloxFruits.deobfuscated.lua
+BoatSelected	1589760	BloxFruits.deobfuscated.lua
+Bones	10946449,12536183,8376222,9498576	BloxFruits.deobfuscated.lua
+BonesList	8376222	BloxFruits.deobfuscated.lua
+BonusMoment_Locations	12701935	BloxFruits.deobfuscated.lua
+BonusMomentsRemoteEvent	12701935	BloxFruits.deobfuscated.lua
+BonusMomentsRemoteFunction	12701935	BloxFruits.deobfuscated.lua
+BottomHUDList	97583	BloxFruits.deobfuscated.lua
+BoxName	14153872,4571206	BloxFruits.deobfuscated.lua
+Breaking the Ice	12701935	BloxFruits.deobfuscated.lua
+Burn	16685585	BloxFruits.deobfuscated.lua
+Buso	2220951	BloxFruits.deobfuscated.lua
+Button	15526066,16685585,3007165,3534134	BloxFruits.deobfuscated.lua
+Buy	10946449,12536183,13937160,15170291,3291480,3534134,7309535,8376222	BloxFruits.deobfuscated.lua
+BuyBoat	1589760	BloxFruits.deobfuscated.lua
+BuyCheck	7309535	BloxFruits.deobfuscated.lua
+BuyDeathStep	5086734	BloxFruits.deobfuscated.lua
+BuyElectricClaw	5051418	BloxFruits.deobfuscated.lua
+BuyHaki	2220951	BloxFruits.deobfuscated.lua
+BuyItem	16700342	BloxFruits.deobfuscated.lua
+BypassGetQuest	5534359,5617645	BloxFruits.deobfuscated.lua
+COMMANDS	14962987	BloxFruits.deobfuscated.lua
+Cacti	12701935	BloxFruits.deobfuscated.lua
+Cake Prince	5595564	BloxFruits.deobfuscated.lua
+CakePrinceSpawner	14749085,15799834,272566,5595564	BloxFruits.deobfuscated.lua
+CakeQuest1	5595564	BloxFruits.deobfuscated.lua
+Cakes	8376222	BloxFruits.deobfuscated.lua
+CakesList	15799834,5595564,8376222	BloxFruits.deobfuscated.lua
+Call	10946449,13937160,15799834,16527511,3534134,5051418,5086734,5561287	BloxFruits.deobfuscated.lua
+CanCollide	10634388,12701935,16685585,3534134,5607239	BloxFruits.deobfuscated.lua
+Candy	14962987	BloxFruits.deobfuscated.lua
+Cannon	16407022,7723630	BloxFruits.deobfuscated.lua
+Captain Elephant	15330251,5986828	BloxFruits.deobfuscated.lua
+Catch	4775763,5331285	BloxFruits.deobfuscated.lua
+Challenge	13097637	BloxFruits.deobfuscated.lua
+Characters	12809092,12971836,5607239	BloxFruits.deobfuscated.lua
+Check	10547079,14153872,15089502,16736691,3534134,3629962,4571206,5010111,5623295,7760781,9498576	BloxFruits.deobfuscated.lua
+CheckInventory	12536183,1269901,15799834,16527511,5149274,7309535	BloxFruits.deobfuscated.lua
+CheckMon	10150638,12623309,12701935,15799834,16527511,16736691,3007165,3534134,5595564,7309535	BloxFruits.deobfuscated.lua
+CheckQuest	12085807,5041680,5617645,6643279	BloxFruits.deobfuscated.lua
+CheckQuestStatus	16767839	BloxFruits.deobfuscated.lua
+CheckTime	11619704	BloxFruits.deobfuscated.lua
+CheckToolName	10634388,10946449,11998821,13937160,14070971,15526066,15799834,16527511,16685585,3007165,3534134,5051418,5086734,5607239,7309535,97583	BloxFruits.deobfuscated.lua
+Checkelites	1269901,14979919,15799834,16527511	BloxFruits.deobfuscated.lua
+Checkfruit	15526066,16736691,5607239	BloxFruits.deobfuscated.lua
+Chest	3534134	BloxFruits.deobfuscated.lua
+Chocolate Bar Battler	15799834	BloxFruits.deobfuscated.lua
+CircleIsland	15526066,3007165,3534134	BloxFruits.deobfuscated.lua
+Citizen	13937160,15330251	BloxFruits.deobfuscated.lua
+CitizenQuest	15330251	BloxFruits.deobfuscated.lua
+CitizenQuestProgress	13937160,15330251	BloxFruits.deobfuscated.lua
+ClaimCape	12701935	BloxFruits.deobfuscated.lua
+ClaimQuest	12085807,5561287	BloxFruits.deobfuscated.lua
+ClaimReward	12701935	BloxFruits.deobfuscated.lua
+ClickDetector	1269901,15526066,3007165,3534134	BloxFruits.deobfuscated.lua
+Cocoa Warrior	15799834	BloxFruits.deobfuscated.lua
+Color	3534134	BloxFruits.deobfuscated.lua
+ComboTime	5607239	BloxFruits.deobfuscated.lua
+Command	12085807,5561287,7863037	BloxFruits.deobfuscated.lua
+CompleteCitizenQuest	13937160	BloxFruits.deobfuscated.lua
+Conjured Cocoa	15799834	BloxFruits.deobfuscated.lua
+Context	14153872,3629962,4571206,6275505	BloxFruits.deobfuscated.lua
+Cookie Crafter	5595564	BloxFruits.deobfuscated.lua
+Cooldown	7723630	BloxFruits.deobfuscated.lua
+Core	10150638	BloxFruits.deobfuscated.lua
+Core Brain	3534134	BloxFruits.deobfuscated.lua
+Cousin	11619704,5623295	BloxFruits.deobfuscated.lua
+Craft	11768101,16383529,9141986	BloxFruits.deobfuscated.lua
+Cup	16685585	BloxFruits.deobfuscated.lua
+CurrentLocation	15799834,5595564	BloxFruits.deobfuscated.lua
+CurrentQuest	16767839	BloxFruits.deobfuscated.lua
+CurrentTarget	7723630	BloxFruits.deobfuscated.lua
+Cursed Captain	7309535	BloxFruits.deobfuscated.lua
+CursedCaptain	7309535	BloxFruits.deobfuscated.lua
+Custom	16407022,7723630	BloxFruits.deobfuscated.lua
+Cyborg	3534134	BloxFruits.deobfuscated.lua
+CyborgTrainer	3291480,3534134	BloxFruits.deobfuscated.lua
+DLCBoxData	11619704,5623295	BloxFruits.deobfuscated.lua
+DapperJackArenaEnter	4851772	BloxFruits.deobfuscated.lua
+Data	434980,7309535	BloxFruits.deobfuscated.lua
+DataList	15799834,5595564,8376222	BloxFruits.deobfuscated.lua
+DataRemote	10659152,13097637	BloxFruits.deobfuscated.lua
+Death Step	5086734	BloxFruits.deobfuscated.lua
+DebugLabel	14070971,2912875	BloxFruits.deobfuscated.lua
+Default	97583	BloxFruits.deobfuscated.lua
+DefeatedIndraTrueForm	5618518	BloxFruits.deobfuscated.lua
+Desert	16685585	BloxFruits.deobfuscated.lua
+DetectNpc	16736691,1857283	BloxFruits.deobfuscated.lua
+Detective	10634388	BloxFruits.deobfuscated.lua
+Digger	12701935	BloxFruits.deobfuscated.lua
+Dimensional Shift	15799834,5595564	BloxFruits.deobfuscated.lua
+DisableMovement	12701935	BloxFruits.deobfuscated.lua
+Distance	7723630	BloxFruits.deobfuscated.lua
+DistanceFromCharacter	10150638,10634388,11998821,12085807,1269901,12701935,15330251,15526066,5041680,5561287,5986828,7309535,8123110,97583	BloxFruits.deobfuscated.lua
+Dojo Trainer	12085807,5561287	BloxFruits.deobfuscated.lua
+Don Megalo	12701935	BloxFruits.deobfuscated.lua
+Don Swan	16736691	BloxFruits.deobfuscated.lua
+Door	10634388,16685585	BloxFruits.deobfuscated.lua
+DoubleAttack	5607239	BloxFruits.deobfuscated.lua
+Dough King	15799834	BloxFruits.deobfuscated.lua
+Draco	8376222	BloxFruits.deobfuscated.lua
+Dragon Claw	10946449	BloxFruits.deobfuscated.lua
+Dragon Talon	10946449	BloxFruits.deobfuscated.lua
+Dragonstorm	7723630	BloxFruits.deobfuscated.lua
+DragonstormMode	7723630	BloxFruits.deobfuscated.lua
+Dressrosa	12623309	BloxFruits.deobfuscated.lua
+DressrosaQuestProgress	10634388	BloxFruits.deobfuscated.lua
+Dual Flintlock	16407022	BloxFruits.deobfuscated.lua
+DungeonShared	10659152,13097637	BloxFruits.deobfuscated.lua
+EagleBossArena	8123110	BloxFruits.deobfuscated.lua
+Ectoplasm	7309535	BloxFruits.deobfuscated.lua
+Electric Claw	5051418	BloxFruits.deobfuscated.lua
+Electro	5051418	BloxFruits.deobfuscated.lua
+EliteHunter	1269901,14979919,15799834,16527511,3825639	BloxFruits.deobfuscated.lua
+EmberTemplate	16767839	BloxFruits.deobfuscated.lua
+Empty	16196320	BloxFruits.deobfuscated.lua
+Enabled	10150638,7723630	BloxFruits.deobfuscated.lua
+Enemies	12701935,15526066	BloxFruits.deobfuscated.lua
+EquipTool	10150638,10634388,12701935,15526066,16527511,16685585,16736691,16767839,3534134,8123110,97583	BloxFruits.deobfuscated.lua
+EquipWeapon	10150638,12701935,16767839,5149274,8123110	BloxFruits.deobfuscated.lua
+EquippedWeapon	5607239	BloxFruits.deobfuscated.lua
+Escape from Alcatraz	12701935	BloxFruits.deobfuscated.lua
+Events	16407022	BloxFruits.deobfuscated.lua
+Evil Slime	12701935	BloxFruits.deobfuscated.lua
+Evil Slimes	12701935	BloxFruits.deobfuscated.lua
+Evolved	11998821	BloxFruits.deobfuscated.lua
+Extra	12971836,16196320	BloxFruits.deobfuscated.lua
+FakeVehicleSeat	12701935	BloxFruits.deobfuscated.lua
+FarmMode	5041680	BloxFruits.deobfuscated.lua
+Fast Attack	5607239	BloxFruits.deobfuscated.lua
+FastAttackDelay	5607239	BloxFruits.deobfuscated.lua
+FastSettings	5607239	BloxFruits.deobfuscated.lua
+Field2	12971836,16196320	BloxFruits.deobfuscated.lua
+FillCup	16685585	BloxFruits.deobfuscated.lua
+Final	16685585	BloxFruits.deobfuscated.lua
+FindFirstChildWhichIsA	1269901,12701935,1857283,7723630,97583	BloxFruits.deobfuscated.lua
+Fire	16685585	BloxFruits.deobfuscated.lua
+Fire Essence	10946449	BloxFruits.deobfuscated.lua
+FirstTimeFreeRod	13760714	BloxFruits.deobfuscated.lua
+FishingNPC	13760714,14118036,6643279	BloxFruits.deobfuscated.lua
+Fishman Raider	5051418	BloxFruits.deobfuscated.lua
+Fist of Darkness	3534134	BloxFruits.deobfuscated.lua
+FlamingoAccess	16736691,6626597	BloxFruits.deobfuscated.lua
+Flower	11998821	BloxFruits.deobfuscated.lua
+Flower 1	11998821	BloxFruits.deobfuscated.lua
+Flower 2	11998821	BloxFruits.deobfuscated.lua
+Flower 3	11998821	BloxFruits.deobfuscated.lua
+Flower1	11998821	BloxFruits.deobfuscated.lua
+Flower2	11998821	BloxFruits.deobfuscated.lua
+Forest Pirate	15330251	BloxFruits.deobfuscated.lua
+FoundTreasure	13937160,15330251	BloxFruits.deobfuscated.lua
+Fountain Pipe Repair	12701935	BloxFruits.deobfuscated.lua
+FountainPipeNodes	12701935	BloxFruits.deobfuscated.lua
+Frags	16700342	BloxFruits.deobfuscated.lua
+FragsCap	15526066	BloxFruits.deobfuscated.lua
+Fruit	12971836,2912875	BloxFruits.deobfuscated.lua
+Fruit Bowl	13937160	BloxFruits.deobfuscated.lua
+GachaNetworkRF	14153872,4571206	BloxFruits.deobfuscated.lua
+Gatling	7723630	BloxFruits.deobfuscated.lua
+GetAllItemValues	12120628,15977294,2409845,2912875,8127242,8335819,9196394	BloxFruits.deobfuscated.lua
+GetChildren	10150638,12701935,12809092,12971836,13937160,15526066,16685585,3534134,5607239,8123110	BloxFruits.deobfuscated.lua
+GetCurrentRaidIslandIndex	15526066	BloxFruits.deobfuscated.lua
+GetDescendants	10150638,5607239	BloxFruits.deobfuscated.lua
+GetDistance	5534359,5617645	BloxFruits.deobfuscated.lua
+GetEnemies	10150638,10634388,10946449,11998821,12085807,12623309,1269901,12701935,14979919,15330251,15799834,16527511,16685585,16736691,16767839,3007165,3534134,5041680,5051418,5086734,5149274,5595564,5986828,7309535,8376222	BloxFruits.deobfuscated.lua
+GetFruits	15341727,3761712,6771910	BloxFruits.deobfuscated.lua
+GetLowestFruit	15526066,16736691	BloxFruits.deobfuscated.lua
+GetMomentProgress	434980	BloxFruits.deobfuscated.lua
+GetNearest	5041680	BloxFruits.deobfuscated.lua
+GetPivot	12701935	BloxFruits.deobfuscated.lua
+GetPlayerFromCharacter	12809092,5607239	BloxFruits.deobfuscated.lua
+GetQuest	5041680	BloxFruits.deobfuscated.lua
+GetRaidIslands	15526066	BloxFruits.deobfuscated.lua
+GetSelectedBoat	97583	BloxFruits.deobfuscated.lua
+GetServerTimeNow	16407022	BloxFruits.deobfuscated.lua
+GetTagged	12701935	BloxFruits.deobfuscated.lua
+GetUnlockables	5618518,6626597	BloxFruits.deobfuscated.lua
+Ghoul	7309535	BloxFruits.deobfuscated.lua
+Gladiator	12701935	BloxFruits.deobfuscated.lua
+Glow	10150638	BloxFruits.deobfuscated.lua
+Grand Brigade	12701935	BloxFruits.deobfuscated.lua
+Grappling Hook	12701935,9057276	BloxFruits.deobfuscated.lua
+GroundPickupGrapplingHook	12701935	BloxFruits.deobfuscated.lua
+Group	8123110	BloxFruits.deobfuscated.lua
+Gun	10150638,16700342,16767839,5607239,8123110	BloxFruits.deobfuscated.lua
+GunDebounce	7723630	BloxFruits.deobfuscated.lua
+GunValidator	11434991,16407022,6036226,7723630	BloxFruits.deobfuscated.lua
+Hall	5086734	BloxFruits.deobfuscated.lua
+Halloween26Gacha	14153872	BloxFruits.deobfuscated.lua
+HalloweenDoor	10428185	BloxFruits.deobfuscated.lua
+HalloweenGacha25	14153872	BloxFruits.deobfuscated.lua
+HalloweenGacha26	14153872	BloxFruits.deobfuscated.lua
+Handle	13937160,16685585	BloxFruits.deobfuscated.lua
+Hard	10659152	BloxFruits.deobfuscated.lua
+HasActiveQuest	5617645	BloxFruits.deobfuscated.lua
+HasBuso	2220951	BloxFruits.deobfuscated.lua
+HasQuest	16767839	BloxFruits.deobfuscated.lua
+HasTag	2220951	BloxFruits.deobfuscated.lua
+Head Baker	15799834	BloxFruits.deobfuscated.lua
+Health	12701935,15526066,7723630,97583	BloxFruits.deobfuscated.lua
+Hellfire Torch	7309535	BloxFruits.deobfuscated.lua
+Hitbox	1269901	BloxFruits.deobfuscated.lua
+Hits	7723630	BloxFruits.deobfuscated.lua
+HitscanBurst	16407022	BloxFruits.deobfuscated.lua
+Holy Torch	16527511	BloxFruits.deobfuscated.lua
+Hop	5149274	BloxFruits.deobfuscated.lua
+HornedMan	5986828	BloxFruits.deobfuscated.lua
+HornedQuest	5986828	BloxFruits.deobfuscated.lua
+Humanoid	10150638,12701935,15526066,16736691,16767839,3534134,7723630,8123110,97583	BloxFruits.deobfuscated.lua
+Hydra Enforcer	16767839	BloxFruits.deobfuscated.lua
+Hydra Leader	5986828	BloxFruits.deobfuscated.lua
+HydraIslandClient	12920350	BloxFruits.deobfuscated.lua
+Ice	10634388	BloxFruits.deobfuscated.lua
+Ice Admiral	10634388	BloxFruits.deobfuscated.lua
+IceCastle	5086734	BloxFruits.deobfuscated.lua
+Iceberg	12701935	BloxFruits.deobfuscated.lua
+IcebergHit	12701935	BloxFruits.deobfuscated.lua
+IgnoreCakePrince	5595564	BloxFruits.deobfuscated.lua
+IgnoreDoughChaliceFarm	15799834	BloxFruits.deobfuscated.lua
+Index	14070971,2912875	BloxFruits.deobfuscated.lua
+IndraIsland	16736691	BloxFruits.deobfuscated.lua
+Init	12701935	BloxFruits.deobfuscated.lua
+Initialize	11481975,12701935	BloxFruits.deobfuscated.lua
+InitiateTeleport	11433960	BloxFruits.deobfuscated.lua
+Instance	7723630	BloxFruits.deobfuscated.lua
+InstantKillLateIslands	15526066	BloxFruits.deobfuscated.lua
+Interact	12701935,8043675	BloxFruits.deobfuscated.lua
+Interacted	12920350	BloxFruits.deobfuscated.lua
+InteriorLava	10150638	BloxFruits.deobfuscated.lua
+Inventory	16196320	BloxFruits.deobfuscated.lua
+IsBoat	12809092	BloxFruits.deobfuscated.lua
+IsDescendantOf	12971836,7723630	BloxFruits.deobfuscated.lua
+IsInQuest	6643279	BloxFruits.deobfuscated.lua
+IsOwned	14070971,2912875	BloxFruits.deobfuscated.lua
+IsReady	12809092,5607239	BloxFruits.deobfuscated.lua
+IsReloading_Client	7723630	BloxFruits.deobfuscated.lua
+IslandChunks	8123110	BloxFruits.deobfuscated.lua
+IslandModel	8123110	BloxFruits.deobfuscated.lua
+IslandRaiding	15526066	BloxFruits.deobfuscated.lua
+ItemChanged	16196320	BloxFruits.deobfuscated.lua
+ItemId	14070971	BloxFruits.deobfuscated.lua
+Jeremy	12623309	BloxFruits.deobfuscated.lua
+JobId	9266087	BloxFruits.deobfuscated.lua
+JumpPower	10150638	BloxFruits.deobfuscated.lua
+Jungle	12701935,16685585	BloxFruits.deobfuscated.lua
+Kabucha	16700342	BloxFruits.deobfuscated.lua
+Ken	14527918	BloxFruits.deobfuscated.lua
+KenDodgesLeft	658330	BloxFruits.deobfuscated.lua
+KenMaxDodges	658330	BloxFruits.deobfuscated.lua
+KenTalk	658330	BloxFruits.deobfuscated.lua
+KenTalk2	13937160	BloxFruits.deobfuscated.lua
+Key	10634388,12701935,14070971,2912875	BloxFruits.deobfuscated.lua
+KilledBandits	15330251	BloxFruits.deobfuscated.lua
+KilledBoss	15330251	BloxFruits.deobfuscated.lua
+KilledIceBoss	10634388	BloxFruits.deobfuscated.lua
+Kilo Admiral	5986828	BloxFruits.deobfuscated.lua
+LastAttack	5607239	BloxFruits.deobfuscated.lua
+LastCombo	5607239	BloxFruits.deobfuscated.lua
+Lava Golem	10150638	BloxFruits.deobfuscated.lua
+LeftClickRemote	12809092,5607239,8958282	BloxFruits.deobfuscated.lua
+LegendarySwordDealer	7409785	BloxFruits.deobfuscated.lua
+Legit Attack	5607239	BloxFruits.deobfuscated.lua
+Level	10946449,16685585,5051418,5086734	BloxFruits.deobfuscated.lua
+Library Key	5086734	BloxFruits.deobfuscated.lua
+LibraryDoor	5086734	BloxFruits.deobfuscated.lua
+LoadFruit	15526066,16736691	BloxFruits.deobfuscated.lua
+LoadItem	10150638,14070971,14106216,16767839,5149274,8123110	BloxFruits.deobfuscated.lua
+LocalOverheat	7723630	BloxFruits.deobfuscated.lua
+LocalShotsLeft	7723630	BloxFruits.deobfuscated.lua
+LocalTotalShots	16407022,7723630	BloxFruits.deobfuscated.lua
+Longma	16527511	BloxFruits.deobfuscated.lua
+M1Down	97583	BloxFruits.deobfuscated.lua
+M1UP	97583	BloxFruits.deobfuscated.lua
+Magma	12701935	BloxFruits.deobfuscated.lua
+Magnitude	10150638,12623309,12701935,12809092,15526066,16685585,16736691,16767839,1857283,3007165,3534134,5617645,7723630,7863037	BloxFruits.deobfuscated.lua
+Main	12623309,15526066,3007165,3534134,97583	BloxFruits.deobfuscated.lua
+Map	12701935,16685585,16736691,5086734	BloxFruits.deobfuscated.lua
+Massless	5607239	BloxFruits.deobfuscated.lua
+Mastery	14070971	BloxFruits.deobfuscated.lua
+Material	12536183,15799834,7309535	BloxFruits.deobfuscated.lua
+Megalo Guard	12701935	BloxFruits.deobfuscated.lua
+MegaloGate	12701935	BloxFruits.deobfuscated.lua
+Melee	5607239	BloxFruits.deobfuscated.lua
+MeshPart	12701935,12809092	BloxFruits.deobfuscated.lua
+Microchip	3007165,3534134	BloxFruits.deobfuscated.lua
+Mob Leader	16685585	BloxFruits.deobfuscated.lua
+Mobs	16767839	BloxFruits.deobfuscated.lua
+MobsNextSpawn	10946449,11998821,12085807,12623309,15799834,16736691,16767839,5041680,5051418,5086734,5149274,5986828,7309535,8376222	BloxFruits.deobfuscated.lua
+Model	12701935,7723630,8123110	BloxFruits.deobfuscated.lua
+Moveset	1269901,16527511,5149274	BloxFruits.deobfuscated.lua
+MysteriousMan	5149274,6983857	BloxFruits.deobfuscated.lua
+NPC	12085807,5561287,7863037	BloxFruits.deobfuscated.lua
+NPCPos	5617645	BloxFruits.deobfuscated.lua
+NPCs	16736691	BloxFruits.deobfuscated.lua
+Nearest	5041680	BloxFruits.deobfuscated.lua
+NetworkedUID	14070971	BloxFruits.deobfuscated.lua
+No Quest	5041680	BloxFruits.deobfuscated.lua
+Normal	16407022,7723630	BloxFruits.deobfuscated.lua
+NormalFruits	5607239	BloxFruits.deobfuscated.lua
+NormalizeBoatName	1589760	BloxFruits.deobfuscated.lua
+Not enough fragments to buy Cyborg	3534134	BloxFruits.deobfuscated.lua
+Not enough fragments to buy Microchip	3534134	BloxFruits.deobfuscated.lua
+Notifications	3534134	BloxFruits.deobfuscated.lua
+Npc	1857283	BloxFruits.deobfuscated.lua
+NumHits	12701935	BloxFruits.deobfuscated.lua
+OpenedDoor	16527511	BloxFruits.deobfuscated.lua
+Order	14070971,3007165,3534134	BloxFruits.deobfuscated.lua
+OriginalName	12971836	BloxFruits.deobfuscated.lua
+Oroshi	5149274	BloxFruits.deobfuscated.lua
+Overheat	7723630	BloxFruits.deobfuscated.lua
+OverheatData	7723630	BloxFruits.deobfuscated.lua
+Part	16685585,16736691,16767839	BloxFruits.deobfuscated.lua
+PhoeyuDoor	5086734	BloxFruits.deobfuscated.lua
+PhysicalMoveset	2912875	BloxFruits.deobfuscated.lua
+PickupTool	12701935	BloxFruits.deobfuscated.lua
+Pillars	12701935	BloxFruits.deobfuscated.lua
+Pineapple	13937160	BloxFruits.deobfuscated.lua
+Pirate	12701935	BloxFruits.deobfuscated.lua
+Pirates	3955233	BloxFruits.deobfuscated.lua
+PlatesBartilo	12623309	BloxFruits.deobfuscated.lua
+PlayerGui	12623309,15526066,3534134,97583	BloxFruits.deobfuscated.lua
+PlayerHunter	12184948	BloxFruits.deobfuscated.lua
+PostWebhook	12971836,16196320	BloxFruits.deobfuscated.lua
+PrehistoricIsland	10150638	BloxFruits.deobfuscated.lua
+PrehistoricRelic	10150638	BloxFruits.deobfuscated.lua
+Prickly Harvest	12701935	BloxFruits.deobfuscated.lua
+PrimaryPart	12701935,12809092,16736691,1857283,7723630,97583	BloxFruits.deobfuscated.lua
+Prison	12701935	BloxFruits.deobfuscated.lua
+Prisoner	12701935	BloxFruits.deobfuscated.lua
+ProQuestProgress	16685585	BloxFruits.deobfuscated.lua
+Progress	1269901,16767839,3825639	BloxFruits.deobfuscated.lua
+Projectile	16407022,7723630	BloxFruits.deobfuscated.lua
+Provoke	12701935	BloxFruits.deobfuscated.lua
+ProximityPrompt	10150638,12701935	BloxFruits.deobfuscated.lua
+Puncher	12701935	BloxFruits.deobfuscated.lua
+Purchase	14153872	BloxFruits.deobfuscated.lua
+PurchaseRawFruit	12002157	BloxFruits.deobfuscated.lua
+PvpDisabled	12809092,5607239	BloxFruits.deobfuscated.lua
+Quantum Onyx Hub	3534134	BloxFruits.deobfuscated.lua
+Quantum Onyx Hub/	3534134	BloxFruits.deobfuscated.lua
+Quest	12623309,5041680	BloxFruits.deobfuscated.lua
+Quest Completed	12623309	BloxFruits.deobfuscated.lua
+QuestDebounce	5617645	BloxFruits.deobfuscated.lua
+QuestPlates	16685585	BloxFruits.deobfuscated.lua
+QuestType	16767839	BloxFruits.deobfuscated.lua
+RF/ClaimBerry	9984754	BloxFruits.deobfuscated.lua
+RF/Craft	9141986	BloxFruits.deobfuscated.lua
+RF/DragonHunter	3629962,6275505	BloxFruits.deobfuscated.lua
+RF/DungeonNPCNetworkFunction	12119204,12171126,1584797,16747702,6736059	BloxFruits.deobfuscated.lua
+RF/InteractDragonQuest	12085807,5561287,7863037	BloxFruits.deobfuscated.lua
+RF/JobToolAbilities	350944	BloxFruits.deobfuscated.lua
+RF/JobsRemoteFunction	13760714,14118036	BloxFruits.deobfuscated.lua
+RF/SubmarineWorkerSpeak	5041680	BloxFruits.deobfuscated.lua
+Race	11998821,3534134,7309535,8376222	BloxFruits.deobfuscated.lua
+Race V1-V2 Quest	11998821	BloxFruits.deobfuscated.lua
+RaceEnergy	230629,8376222	BloxFruits.deobfuscated.lua
+RaceTransformed	230629,8376222	BloxFruits.deobfuscated.lua
+RaceV4Progress	7136111	BloxFruits.deobfuscated.lua
+Raft	12701935	BloxFruits.deobfuscated.lua
+RaidSummon	3007165,3534134	BloxFruits.deobfuscated.lua
+RaidSummon2	15526066	BloxFruits.deobfuscated.lua
+RaidTimer	15526066	BloxFruits.deobfuscated.lua
+RaidsNpc	15526066	BloxFruits.deobfuscated.lua
+Range	7723630	BloxFruits.deobfuscated.lua
+Reborn Skeleton	10946449,8376222	BloxFruits.deobfuscated.lua
+RecallDoorMobs	3437195	BloxFruits.deobfuscated.lua
+Relic	16685585	BloxFruits.deobfuscated.lua
+Remote	1857283	BloxFruits.deobfuscated.lua
+RemoteEvent	10150638,16407022,5174860,8581644	BloxFruits.deobfuscated.lua
+RemoteFunction	11768101,12120628,127955,12920350,14153872,15977294,16383529,230629,2409845,2912875,434980,4571206,8127242,8335819,8376222,9196394	BloxFruits.deobfuscated.lua
+Repairing	97583	BloxFruits.deobfuscated.lua
+ReplicatedStorage	10659152	BloxFruits.deobfuscated.lua
+RequestBonusMomentReplication	434980	BloxFruits.deobfuscated.lua
+RequestHammer	97583	BloxFruits.deobfuscated.lua
+RequestNextRaidHint	127955	BloxFruits.deobfuscated.lua
+RequestQuest	12085807,5561287,6275505	BloxFruits.deobfuscated.lua
+RequirementsMet	14153872	BloxFruits.deobfuscated.lua
+Rescue Hasan	12701935,8043675	BloxFruits.deobfuscated.lua
+Reward	12701935	BloxFruits.deobfuscated.lua
+RichSon	16685585	BloxFruits.deobfuscated.lua
+RootPart	12701935	BloxFruits.deobfuscated.lua
+Saber Expert	16685585	BloxFruits.deobfuscated.lua
+Saishi	5149274	BloxFruits.deobfuscated.lua
+SandLayer	12701935	BloxFruits.deobfuscated.lua
+SandLayer1	12701935	BloxFruits.deobfuscated.lua
+Sea	1857283	BloxFruits.deobfuscated.lua
+Sea Soldier	5149274	BloxFruits.deobfuscated.lua
+Sea1/Desert/Prickly Harvest	12701935	BloxFruits.deobfuscated.lua
+Sea1/Desert/Rescue Hasan	12701935	BloxFruits.deobfuscated.lua
+Sea1/Fountain/Fountain Pipe Repair	12701935	BloxFruits.deobfuscated.lua
+Sea1/Frozen Village/Breaking the Ice	12701935	BloxFruits.deobfuscated.lua
+Sea1/Jungle/Zipline Repair	12701935	BloxFruits.deobfuscated.lua
+Sea1/Magma Village/Evil Slimes	12701935	BloxFruits.deobfuscated.lua
+Sea1/Pirate Village/Windmill Maintenance	12701935	BloxFruits.deobfuscated.lua
+Sea1/Prison/Don Megalo	12701935	BloxFruits.deobfuscated.lua
+Sea1/Prison/Escape from Alcatraz	12701935	BloxFruits.deobfuscated.lua
+SealedKatana	1269901	BloxFruits.deobfuscated.lua
+Secret Quests	12701935	BloxFruits.deobfuscated.lua
+SecretLabDoors	3534134	BloxFruits.deobfuscated.lua
+Select	15526066	BloxFruits.deobfuscated.lua
+SelectGunBlaze	16767839	BloxFruits.deobfuscated.lua
+SelectGunTyrant	8123110	BloxFruits.deobfuscated.lua
+SelectGunVolcano	10150638	BloxFruits.deobfuscated.lua
+SelectMelee	10946449,1857283,5051418,5086734	BloxFruits.deobfuscated.lua
+SelectRaid	15526066	BloxFruits.deobfuscated.lua
+SelectSwordMastery	14070971	BloxFruits.deobfuscated.lua
+SellFish	14118036	BloxFruits.deobfuscated.lua
+SendNotify	11998821,12623309,12701935,14153872,16736691,3534134	BloxFruits.deobfuscated.lua
+SendWebhookStoreFruit	12971836,16196320	BloxFruits.deobfuscated.lua
+SetAttribute	16407022,7723630	BloxFruits.deobfuscated.lua
+SetSpawnPoint	5617645	BloxFruits.deobfuscated.lua
+SetTeam	3955233	BloxFruits.deobfuscated.lua
+SharkCape	12701935	BloxFruits.deobfuscated.lua
+Shield	10150638	BloxFruits.deobfuscated.lua
+Ship Deckhand	7309535	BloxFruits.deobfuscated.lua
+Ship Engineer	7309535	BloxFruits.deobfuscated.lua
+Ship Officer	7309535	BloxFruits.deobfuscated.lua
+Ship Steward	7309535	BloxFruits.deobfuscated.lua
+ShipHealthBar	97583	BloxFruits.deobfuscated.lua
+Shizu	5149274	BloxFruits.deobfuscated.lua
+ShootGun	16407022,7723630	BloxFruits.deobfuscated.lua
+ShootGunBlaze	16767839	BloxFruits.deobfuscated.lua
+ShootGunTyrant	8123110	BloxFruits.deobfuscated.lua
+ShootGunVolcano	10150638	BloxFruits.deobfuscated.lua
+ShootSoulGuitar	16407022	BloxFruits.deobfuscated.lua
+ShootStyle	7723630	BloxFruits.deobfuscated.lua
+ShootStyles	16407022,7723630	BloxFruits.deobfuscated.lua
+ShootType	16407022,7723630	BloxFruits.deobfuscated.lua
+SickMan	16685585	BloxFruits.deobfuscated.lua
+Simulation	10659152,13097637	BloxFruits.deobfuscated.lua
+Single	7723630	BloxFruits.deobfuscated.lua
+Sit	97583	BloxFruits.deobfuscated.lua
+Skull Guitar	10150638,16407022,16767839,7723630,8123110	BloxFruits.deobfuscated.lua
+SlimeGeyser	12701935	BloxFruits.deobfuscated.lua
+Snow Lurker	5086734	BloxFruits.deobfuscated.lua
+Soul Guitar	16407022,7723630	BloxFruits.deobfuscated.lua
+Speak	6643279	BloxFruits.deobfuscated.lua
+Special Microchip	15526066	BloxFruits.deobfuscated.lua
+SpendPoint	11523121	BloxFruits.deobfuscated.lua
+Spike	12701935	BloxFruits.deobfuscated.lua
+SpokeNPC	4571206	BloxFruits.deobfuscated.lua
+Spooky Gacha	14153872	BloxFruits.deobfuscated.lua
+Spread Damage	7723630	BloxFruits.deobfuscated.lua
+Start	13937160,5051418	BloxFruits.deobfuscated.lua
+StartMatchHitbox	12701935	BloxFruits.deobfuscated.lua
+StartQuest	12623309,15330251,5534359,5595564,5617645	BloxFruits.deobfuscated.lua
+StartWaves	12701935,8043675	BloxFruits.deobfuscated.lua
+Stone	5986828	BloxFruits.deobfuscated.lua
+Storage Count	12971836	BloxFruits.deobfuscated.lua
+StorageKey	15526066,16736691	BloxFruits.deobfuscated.lua
+StoreFruit	12971836	BloxFruits.deobfuscated.lua
+Stored Fruit	12971836,16196320	BloxFruits.deobfuscated.lua
+SubclassNetwork	97583	BloxFruits.deobfuscated.lua
+Swan Pirate	11998821,12623309	BloxFruits.deobfuscated.lua
+Swan Pirates	12623309	BloxFruits.deobfuscated.lua
+Sweet Chalice	15799834	BloxFruits.deobfuscated.lua
+SweetChaliceNpc	15799834	BloxFruits.deobfuscated.lua
+Sword	12701935,16700342,5149274	BloxFruits.deobfuscated.lua
+SwordList	5149274	BloxFruits.deobfuscated.lua
+TAP	16407022,5174860	BloxFruits.deobfuscated.lua
+TakeCape	12701935	BloxFruits.deobfuscated.lua
+TakeKey	12701935	BloxFruits.deobfuscated.lua
+TalkTrevor	16736691	BloxFruits.deobfuscated.lua
+TaskDone	16767839	BloxFruits.deobfuscated.lua
+TeleportBack	1584797,7136111	BloxFruits.deobfuscated.lua
+TeleportToDungeonHub	16747702	BloxFruits.deobfuscated.lua
+TempleClock	11523121,5010111	BloxFruits.deobfuscated.lua
+TextLabel	3534134,97583	BloxFruits.deobfuscated.lua
+Throw	9057276	BloxFruits.deobfuscated.lua
+Tiki Outpost	11433960	BloxFruits.deobfuscated.lua
+TikiOutpost	8123110	BloxFruits.deobfuscated.lua
+Tool	10150638,12971836,16767839,5607239,7723630	BloxFruits.deobfuscated.lua
+ToolTip	16767839,5607239	BloxFruits.deobfuscated.lua
+TopHUDList	15526066	BloxFruits.deobfuscated.lua
+Torch	16527511,16685585	BloxFruits.deobfuscated.lua
+Torches	16527511	BloxFruits.deobfuscated.lua
+TouchInterest	16685585	BloxFruits.deobfuscated.lua
+TrainMethod	8376222	BloxFruits.deobfuscated.lua
+Trajectory	9057276	BloxFruits.deobfuscated.lua
+Transparency	11998821,12701935,5086734	BloxFruits.deobfuscated.lua
+TravelDressrosa	10634388,7152137	BloxFruits.deobfuscated.lua
+TravelMain	3248828	BloxFruits.deobfuscated.lua
+TravelToSubmergedIsland	5041680	BloxFruits.deobfuscated.lua
+TravelZou	13401344,16736691	BloxFruits.deobfuscated.lua
+TreatDialogueClosed	10538027	BloxFruits.deobfuscated.lua
+Tree	8123110	BloxFruits.deobfuscated.lua
+Trevor	16736691	BloxFruits.deobfuscated.lua
+Trunk	12701935	BloxFruits.deobfuscated.lua
+TryUnlockDifficulty	10659152,13097637	BloxFruits.deobfuscated.lua
+TurnIn	12701935	BloxFruits.deobfuscated.lua
+Tushita	16527511	BloxFruits.deobfuscated.lua
+TushitaProgress	16527511	BloxFruits.deobfuscated.lua
+Type	16196320,434980	BloxFruits.deobfuscated.lua
+Unit	10150638,12809092,5617645	BloxFruits.deobfuscated.lua
+Unlock	12701935	BloxFruits.deobfuscated.lua
+UnlockDifficulty	12119204,6736059	BloxFruits.deobfuscated.lua
+UnlockNext	12171126	BloxFruits.deobfuscated.lua
+Unlocked	3534134	BloxFruits.deobfuscated.lua
+Update	15526066	BloxFruits.deobfuscated.lua
+UpdateSecretTracker	434980	BloxFruits.deobfuscated.lua
+Upgrade	7863037	BloxFruits.deobfuscated.lua
+UpgradeRace	10547079,15170291,7760781,8376222	BloxFruits.deobfuscated.lua
+UseSubclass	97583	BloxFruits.deobfuscated.lua
+Util	9057276	BloxFruits.deobfuscated.lua
+Utilities	5607239	BloxFruits.deobfuscated.lua
+Uzoth	7863037	BloxFruits.deobfuscated.lua
+VFXLayer	10150638	BloxFruits.deobfuscated.lua
+ValidTools	5607239	BloxFruits.deobfuscated.lua
+VehicleSeat	97583	BloxFruits.deobfuscated.lua
+Velocity	10150638	BloxFruits.deobfuscated.lua
+Venomous Assailant	16767839	BloxFruits.deobfuscated.lua
+VerifyQuest	12623309,1269901,14979919,15330251,15799834,16527511,5041680,5595564,5617645,5986828	BloxFruits.deobfuscated.lua
+Visible	12623309,15526066,97583	BloxFruits.deobfuscated.lua
+VisionRadius	658330	BloxFruits.deobfuscated.lua
+VolcanoRocks	10150638	BloxFruits.deobfuscated.lua
+Waiting for night time	11998821	BloxFruits.deobfuscated.lua
+WalkSpeed	10150638	BloxFruits.deobfuscated.lua
+Water Fighter	5149274	BloxFruits.deobfuscated.lua
+Waterfall	1269901	BloxFruits.deobfuscated.lua
+Webhook	12971836,16196320	BloxFruits.deobfuscated.lua
+WeeboLogs	12971836,16196320	BloxFruits.deobfuscated.lua
+Windmill Maintenance	12701935	BloxFruits.deobfuscated.lua
+WindmillRig	12701935	BloxFruits.deobfuscated.lua
+Windmill_rig	12701935	BloxFruits.deobfuscated.lua
+Yama	1269901	BloxFruits.deobfuscated.lua
+ZQuestProgress	16736691	BloxFruits.deobfuscated.lua
+ZiolesGacha	4571206	BloxFruits.deobfuscated.lua
+Zipline Repair	11481975,12701935,9057276	BloxFruits.deobfuscated.lua
+ZiplinePair	12701935	BloxFruits.deobfuscated.lua
+Zou	16736691	BloxFruits.deobfuscated.lua
+attackplayers	12809092,5607239	BloxFruits.deobfuscated.lua
+beam	10150638	BloxFruits.deobfuscated.lua
+canAccept	6643279	BloxFruits.deobfuscated.lua
+colormodel	3534134	BloxFruits.deobfuscated.lua
+concat	16196320	BloxFruits.deobfuscated.lua
+core brain	3534134	BloxFruits.deobfuscated.lua
+cos	10150638	BloxFruits.deobfuscated.lua
+elites	1269901	BloxFruits.deobfuscated.lua
+find	10150638,12701935,12971836,15799834,2912875,3534134,5041680,5595564,7723630	BloxFruits.deobfuscated.lua
+fireclickdetector	1269901,15526066,3007165,3534134	BloxFruits.deobfuscated.lua
+fireproximityprompt	10150638,12701935	BloxFruits.deobfuscated.lua
+firetouchinterest	12623309,16685585	BloxFruits.deobfuscated.lua
+floor	16407022	BloxFruits.deobfuscated.lua
+game	10659152,12971836,9266087	BloxFruits.deobfuscated.lua
+getArcAim	9057276	BloxFruits.deobfuscated.lua
+getInventory	16196320	BloxFruits.deobfuscated.lua
+getjob	7272547	BloxFruits.deobfuscated.lua
+gravestoneEvent	3399612,4840570	BloxFruits.deobfuscated.lua
+gsub	97583	BloxFruits.deobfuscated.lua
+has been processed	3534134	BloxFruits.deobfuscated.lua
+huge	10150638,12701935	BloxFruits.deobfuscated.lua
+insert	12701935,14070971,15526066,16196320,2912875,7723630	BloxFruits.deobfuscated.lua
+ipairs	10150638,11998821,12701935,12971836,14153872,15526066,3534134,5149274,5986828,7723630,8123110	BloxFruits.deobfuscated.lua
+isOk	14070971,2912875	BloxFruits.deobfuscated.lua
+isfile	3534134	BloxFruits.deobfuscated.lua
+isfolder	3534134	BloxFruits.deobfuscated.lua
+lava	10150638	BloxFruits.deobfuscated.lua
+legendarysword	5149274	BloxFruits.deobfuscated.lua
+lower	10150638,3534134,5041680	BloxFruits.deobfuscated.lua
+makefolder	3534134	BloxFruits.deobfuscated.lua
+match	12971836,14070971,2912875,658330	BloxFruits.deobfuscated.lua
+math	10150638,12701935,16407022,658330,7723630	BloxFruits.deobfuscated.lua
+max	12701935,7723630	BloxFruits.deobfuscated.lua
+microchip not found	3534134	BloxFruits.deobfuscated.lua
+name	12971836,16196320	BloxFruits.deobfuscated.lua
+new	10150638,10634388,11998821,12085807,12623309,1269901,12701935,12809092,13937160,15330251,15526066,15799834,16527511,16685585,16736691,16767839,1857283,3007165,3534134,5041680,5051418,5086734,5561287,5595564,5607239,5617645,7309535,7863037,8123110,8958282,97583	BloxFruits.deobfuscated.lua
+next	14070971,16685585,1857283,2912875	BloxFruits.deobfuscated.lua
+number	12701935	BloxFruits.deobfuscated.lua
+open the portal now	15799834,5595564	BloxFruits.deobfuscated.lua
+pairs	10150638,13937160,16196320	BloxFruits.deobfuscated.lua
+print	5149274	BloxFruits.deobfuscated.lua
+random	16407022	BloxFruits.deobfuscated.lua
+readfile	3534134	BloxFruits.deobfuscated.lua
+remove	5607239	BloxFruits.deobfuscated.lua
+require	434980,8581644,9057276	BloxFruits.deobfuscated.lua
+rip_indra	16736691	BloxFruits.deobfuscated.lua
+rip_indra True Form	16527511	BloxFruits.deobfuscated.lua
+sin	10150638	BloxFruits.deobfuscated.lua
+sort	14070971	BloxFruits.deobfuscated.lua
+stored	16196320	BloxFruits.deobfuscated.lua
+string	10150638,12971836,15799834,3534134,5595564,658330,7723630,97583	BloxFruits.deobfuscated.lua
+submerged	5041680	BloxFruits.deobfuscated.lua
+teleport	11731656,14146866,14275999,3252601,7272547,9266087	BloxFruits.deobfuscated.lua
+tonumber	1269901,15526066,5607239,658330,7723630,97583	BloxFruits.deobfuscated.lua
+toolInBp	16767839	BloxFruits.deobfuscated.lua
+topos	10150638,10634388,11998821,12085807,12623309,1269901,12701935,13937160,15330251,15526066,15799834,16527511,16685585,16736691,16767839,1857283,3007165,3534134,5041680,5051418,5086734,5534359,5561287,5595564,5617645,5986828,7309535,7863037,8123110,97583	BloxFruits.deobfuscated.lua
+tostring	12701935,12971836,14070971,14146866,2912875,658330,7723630	BloxFruits.deobfuscated.lua
+type	15799834,16407022,5595564,7723630	BloxFruits.deobfuscated.lua
+unwrap	14070971,2912875	BloxFruits.deobfuscated.lua
+value	12971836,16196320	BloxFruits.deobfuscated.lua
+wait	10150638,10946449,11998821,12085807,12536183,12623309,1269901,12701935,12971836,13937160,14070971,14153872,14979919,15526066,15799834,16527511,16700342,16736691,16767839,1857283,3534134,5041680,5051418,5086734,5534359,5561287,5595564,5617645,7309535,7863037,8123110,97583	BloxFruits.deobfuscated.lua
+workspace	16407022,7723630	BloxFruits.deobfuscated.lua
+zero	10150638,5617645	BloxFruits.deobfuscated.lua
+zipline	12701935	BloxFruits.deobfuscated.lua

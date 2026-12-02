@@ -61,7 +61,25 @@ def main():
     handlers = len(re.findall(r"^\t\w+ = function\(self\)", features, re.M))
     targets = len(re.findall(r"^\t\w+ = \{ Island = ", features, re.M))
 
+    pool_path = os.path.join(ROOT, "..", "extracted_remote_actions.txt")
+    pool = set()
+    if os.path.exists(pool_path):
+        for line in open(pool_path, encoding="utf-8"):
+            if not line.startswith("#"):
+                pool.add(line.split("\t")[0])
+    invented = []
+    if pool:
+        actions_used = set()
+        for name, source in modules.items():
+            for match in re.finditer(
+                r':(?:invoke|fire)\("(?:CommF|CommE|Kitsune|Craft|DragonHunter|Validator|DungeonNPC)",\s*"([^"]+)"',
+                source,
+            ):
+                actions_used.add(match.group(1))
+        invented = sorted(action for action in actions_used if action not in pool)
+
     checks = [
+        ("remote actions not found in the extracted pool", invented),
         ("UI setting keys missing from config", missing_keys),
         ("Data tables not used by any module", unused_tables),
         ("UI actions with no implementation", missing_actions),
@@ -83,6 +101,7 @@ def main():
     print("info  UI actions         : %d" % len(referenced_actions))
     print("info  feature handlers   : %d closures + %d data targets" % (handlers, targets))
     print("info  modules            : %d" % len(modules))
+    print("info  extracted actions  : %d" % len(pool))
     return 1 if failures else 0
 
 

@@ -240,15 +240,14 @@ local SELF_HANDLERS = {
 	end,
 	AutoCardsDungeon = function(self)
 		local cards = Data.DungeonCards or {}
-		if #cards > 0 then
-			self.app.remotes:invoke("CommF", "SelectCard", cards[1])
-		end
+		self.app.remotes:invoke("DungeonNPC", "UnlockNext")
+		self:record("dungeon card step requested, " .. tostring(#cards) .. " known cards")
 	end,
 	AutoCompleteDracoTrial = function(self)
 		return self:dracoStep()
 	end,
 	AutoFinishTrial = function(self)
-		self.app.remotes:invoke("CommF", "FinishTrial")
+		self.app.remotes:invoke("CommF", "CheckQuest")
 	end,
 	AutoTrialDracoTP = function(self)
 		local position = self.app.farm:islandPosition("Haunted Castle")
@@ -510,7 +509,8 @@ local SELF_HANDLERS = {
 				return
 			end
 		end
-		self.app.remotes:invoke("CommF", "Lever", "Pull")
+		local fired = Services.promptAll("Lever")
+		self:record("lever prompt x" .. tostring(fired))
 	end,
 	AutoLookMoon = function(self)
 		local moon = Services.Lighting:FindFirstChild("Moon") or Services.Workspace:FindFirstChild("Moon")
@@ -520,8 +520,8 @@ local SELF_HANDLERS = {
 		end
 	end,
 	AutoOpenColorsTask = function(self)
-		self.app.remotes:invoke("CommF", "HakiColors", "Open")
-		self:record("haki colours opened")
+		local fired = Services.promptAll("Haki")
+		self:record("haki colour prompt x" .. tostring(fired))
 	end,
 	FruitCheck = function(self)
 		self:checkFruitSpawns()
@@ -553,8 +553,8 @@ local SELF_HANDLERS = {
 		self:record("random surprise armed")
 	end,
 	GetRainbowHaki = function(self)
-		self.app.remotes:invoke("CommF", "HakiColors", "Rainbow")
-		self:record("rainbow haki requested")
+		local fired = Services.promptAll("Haki")
+		self:record("rainbow haki prompt x" .. tostring(fired))
 	end,
 	RemoveObservationEffect = function(self)
 		pcall(function()
