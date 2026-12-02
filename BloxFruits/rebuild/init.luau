@@ -23,6 +23,7 @@ local Pvp = require(script.pvp)
 local Bosses = require(script.bosses)
 local Islands = require(script.islands)
 local Module = require(script.module)
+local Features = require(script.features)
 local Ui = require(script.ui)
 
 local App = {}
@@ -59,6 +60,7 @@ function App.new()
 	self.pvp = Pvp.new(self.state, self.remotes, self.combat, self.movement, self.abilities)
 	self.bosses = Bosses.new(self.state, self.remotes, self.movement, self.combat)
 	self.islands = Islands.new(self.state, self.remotes, self.movement, self.esp)
+	self.features = Features.new(self)
 	self.ui = Ui.new(self.state, Config, self)
 	self.antiafk = nil
 	instance = self
@@ -153,6 +155,10 @@ function App:bindTasks()
 
 	scheduler:every("secret", 4, function()
 		farm:secretQuestLoop()
+	end)
+
+	scheduler:every("features", 0.6, function()
+		self.features:step()
 	end)
 
 	scheduler:every("islands", 3, function()
@@ -332,6 +338,7 @@ function App:report()
 		"haunts: " .. self.cursedShip:status(),
 		"humanize: " .. self.humanize:profile(),
 		"islands: " .. self.islands:report(),
+		self.features:report(),
 		self.scheduler:report(),
 	}, "\n")
 end

@@ -36,16 +36,23 @@ Nothing else is modified.
 load: OK
 api: registered
 wired: farm=true combat=true islands=true ui=true bosses=true
-tasks: 33
+tasks: 34
 report: OK
 ticks: 200 (+600 with everything enabled)
 islands call: OK
 bosses call: OK
-<33 tasks> runs=1 errors=0
+features: 109 implemented, none pending
+handler failures: no handler failures
+<34 tasks> runs=1 errors=0
 ```
 
-Two real bugs were found this way and fixed in the modules:
+The second phase flips **every boolean setting to true** (265 UI keys) and runs 600
+more ticks, so every feature handler, every loop and every ESP branch executes at
+least once. Failures are counted per task and per handler.
+
+Three real bugs were found this way and fixed in the modules:
 
 1. `islands.luau` indexed `Workspace.Map` after a `FindFirstChild` check and could
    dereference nil when the map folder was missing — rewritten with local guards.
 2. `init.luau` connected `LocalPlayer.Idled` without a nil check or pcall.
+3. `features.luau`'s animation handler indexed `Humanoid` without a guard.
