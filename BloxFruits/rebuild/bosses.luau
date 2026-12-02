@@ -37,6 +37,27 @@ function Bosses.new(state, remotes, movement, combat)
 	return self
 end
 
+function Bosses:hopNames()
+	local names = {}
+	for _, name in ipairs(Data.BossHopNames or {}) do
+		names[#names + 1] = name
+	end
+	if #names == 0 then
+		for name in pairs(Data.BossMap or {}) do
+			names[#names + 1] = name
+		end
+	end
+	return names
+end
+
+function Bosses:knownNames()
+	local names = {}
+	for _, name in ipairs(Data.BossNames or {}) do
+		names[#names + 1] = name
+	end
+	return names
+end
+
 function Bosses:present(name)
 	for _, mob in ipairs(Services.enemies()) do
 		if string.find(mob.Name, name, 1, true) then

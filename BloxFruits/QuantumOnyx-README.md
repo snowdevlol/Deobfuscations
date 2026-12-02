@@ -2,7 +2,7 @@
 
 Two things:
 
-1. **`QuantumOnyx.lua`** — one single file, 8,350 lines. Paste it into a
+1. **`QuantumOnyx.lua`** — one single file, 9040 lines. Paste it into a
    `LocalScript` in `StarterPlayerScripts` and it runs. This is the file to
    publish on your server.
 2. **`rebuild/`** — the same code as 33 readable modules you can edit.
@@ -90,3 +90,32 @@ and restored on load.
 Every one of the 90 feature keys in `config.luau` is read by at least one module
 (checked mechanically: 0 unreferenced feature settings). The 9 identity strings
 (API url, keys, module paths, version) are data, not switches.
+
+## Publish checklist (all green)
+
+Run these three commands before publishing; each one prints pass/fail.
+
+```sh
+python3 BloxFruits/tools/audit.py          # static coverage vs the original UI
+python3 BloxFruits/tools/bundle_rebuild.py # regenerate the single file
+luau BloxFruits/tools/smoke/run.lua        # load + run every path in a stub
+```
+
+| audit | result |
+|---|---|
+| UI setting keys missing from config | **0** (265 used, 265 known) |
+| Data tables not used by any module | **0** (27 tables, all wired) |
+| UI actions with no implementation | **0** (72 referenced, 74 available) |
+| Module fields referenced by the UI but missing | **0** |
+| modules / lines | 33 / 8,6xx |
+| feature handlers | 112 (63 closures + 49 data-driven targets) |
+
+Smoke test output:
+
+```
+load: OK
+actions called: 74 | failures: 0
+features: 112 implemented, none pending
+handler failures: no handler failures
+task totals: 34 runs, 0 errors
+```

@@ -1,4 +1,5 @@
 local Services = require(script.Parent.services)
+local Data = require(script.Parent.data)
 
 local Shop = {}
 Shop.__index = Shop
@@ -121,12 +122,41 @@ function Shop:buyMelee(entry)
 	return bought
 end
 
+function Shop:buyFromDealer(itemName, price)
+	if type(itemName) ~= "string" then
+		return false
+	end
+	if self:hasItem(itemName) then
+		return false
+	end
+	if price and self:beli() < price then
+		return false
+	end
+	local ok = self.remotes:invoke("CommF", "BuyItem", itemName)
+	if ok then
+		self.state:record("bought " .. itemName)
+	end
+	return ok ~= nil
+end
+
+function Shop:itemsToBuy()
+	local list = {}
+	for _, entry in ipairs(Data.ItemsToBuy or {}) do
+		if type(entry) == "table" then
+			list[#list + 1] = { Name = entry[1] or entry.Name, Price = entry[2] or entry.Price }
+		elseif type(entry) == "string" then
+			list[#list + 1] = { Name = entry }
+		end
+	end
+	return list
+end
+
 function Shop:loop()
 	if os.clock() - self.lastPurchase < 2 then
 		return false
 	end
-	for _, entry in ipairs(MELEE) do
-		local wanted = self.state:enabled(entry.Setting) or self.state:enabled("AutoBuyMelee")
+	for _, entry in ipairs(self:meleeList()) do
+		local wanted = self.state:enabled(entry.Setting or "") or self.state:enabled("AutoBuyMelee")
 		if wanted and not self.ownedStyles[entry.Name] then
 			self.lastPurchase = os.clock()
 			if self:buyMelee(entry) then
@@ -148,9 +178,51 @@ function Shop:loop()
 	return false
 end
 
+function Shop:meleeList()
+	local list = {}
+	local bySea = Data.MeleeNames or {}
+	for _, sea in ipairs({ "Sea_1", "Sea_2", "Sea_3" }) do
+		for _, name in ipairs(bySea[sea] or {}) do
+			local details = (Data.Melees or {})[name] or {}
+			local price = 0
+			for _, entry in ipairs(MELEE) do
+				if entry.Name == name then
+					price = entry.Price
+				end
+			end
+			list[#list + 1] = {
+				Name = name,
+				Price = price,
+				Npc = details.Npc or details.npc or details.Model,
+				Position = details.CFrame and details.CFrame.Position or details.cframe and details.cframe.Position,
+			}
+		end
+	end
+	if #list == 0 then
+		for _, entry in ipairs(MELEE) do
+			list[#list + 1] = entry
+		end
+	end
+	return list
+end
+
+function Shop:boatList()
+	local list = {}
+	for _, name in ipairs(Data.BoatsList or {}) do
+		list[#list + 1] = { Name = name, Price = 0 }
+	end
+	if #list == 0 then
+		for _, entry in ipairs(BOATS) do
+			list[#list + 1] = entry
+		end
+	end
+	return list
+end
+
 function Shop:buyBoat()
+	local list = self:boatList()
 	local index = self.state:get("BoatSelected") or 1
-	local boat = BOATS[index] or BOATS[1]
+	local boat = list[index] or list[1]
 	if not boat then
 		return false
 	end

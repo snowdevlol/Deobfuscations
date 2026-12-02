@@ -1,4 +1,5 @@
 local Services = require(script.Parent.services)
+local Data = require(script.Parent.data)
 
 local Fishing = {}
 Fishing.__index = Fishing
@@ -37,11 +38,40 @@ function Fishing:npcPosition()
 	return Services.originOf(npc) or (npc:IsA("BasePart") and npc.Position) or nil
 end
 
+function Fishing:bestRod()
+	local list = Data.RodsList or {}
+	local chosen = self.state:get("SelectedRod")
+	if type(chosen) == "string" then
+		return chosen
+	end
+	return list[#list] or self.rodName
+end
+
+function Fishing:bestBait()
+	local list = Data.BaitsList or {}
+	local chosen = self.state:get("SelectedBait")
+	if type(chosen) == "string" then
+		return chosen
+	end
+	return list[#list]
+end
+
+function Fishing:craftBait()
+	local bait = self:bestBait()
+	if not bait then
+		return false
+	end
+	self.remotes:invoke("CommF", "Craft", bait)
+	self.state:record("crafted bait " .. bait)
+	return true
+end
+
 function Fishing:equipRod()
 	local character = Services.character()
 	local backpack = Services.LocalPlayer:FindFirstChild("Backpack")
-	local rod = (character and character:FindFirstChild(self.rodName))
-		or (backpack and backpack:FindFirstChild(self.rodName))
+	local rodName = self:bestRod()
+	local rod = (character and character:FindFirstChild(rodName))
+		or (backpack and backpack:FindFirstChild(rodName))
 	if not rod then
 		for _, tool in ipairs((backpack and backpack:GetChildren()) or {}) do
 			if tool:IsA("Tool") and string.find(tool.Name, "Rod", 1, true) then

@@ -16,6 +16,7 @@ Enum = stub.Enum
 typeof = stub.typeof
 clamp = stub.clamp
 Instance = stub.Instance
+TweenInfo = stub.TweenInfo
 fireproximityprompt = function() end
 fireclickdetector = function() end
 setclipboard = function() end
@@ -81,3 +82,34 @@ local aOk, aErr = pcall(function() return app.App.bosses:loop() end)
 print("bosses call: " .. (aOk and "OK" or ("FAIL " .. tostring(aErr))))
 local ok3, detail = pcall(function() return app.App.scheduler:report() end)
 print(ok3 and detail or ("scheduler report failed: " .. tostring(detail)))
+
+local actionCount, actionFails = 0, {}
+local actions = app.App.ui and app.App.ui.actions
+if actions then
+	for name, fn in pairs(actions) do
+		if type(fn) == "function" then
+			actionCount = actionCount + 1
+			local okA, errA = pcall(fn)
+			if not okA then
+				actionFails[#actionFails + 1] = name .. " -> " .. tostring(errA)
+			end
+		end
+	end
+end
+print("actions called: " .. actionCount .. " | failures: " .. #actionFails)
+for index = 1, math.min(#actionFails, 10) do
+	print("  act fail: " .. actionFails[index])
+end
+local fOk, fReport = pcall(function() return app.App.features:report() end)
+print(fOk and fReport or ("features report failed: " .. tostring(fReport)))
+local eOk, failReport = pcall(function() return app.App.features:failureReport() end)
+print(eOk and ("handler failures: " .. failReport) or ("failure report error: " .. tostring(failReport)))
+local tOk, totals = pcall(function()
+	local runs, errors = 0, 0
+	for _, task in pairs(app.App.scheduler.tasks) do
+		runs = runs + task.runs
+		errors = errors + task.errors
+	end
+	return string.format("task totals: %d runs, %d errors", runs, errors)
+end)
+print(tOk and totals or ("totals failed: " .. tostring(totals)))

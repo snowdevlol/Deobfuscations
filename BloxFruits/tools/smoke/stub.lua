@@ -439,8 +439,13 @@ clamp = function(value, minimum, maximum)
 	return math.max(minimum, math.min(maximum, value))
 end
 
+TweenInfo = { new = function(duration, style, direction, repeatCount, reverses, delayTime)
+	return { Time = duration, EasingStyle = style, Reverses = reverses }
+end }
+
 return {
 	game = game,
+	TweenInfo = TweenInfo,
 	task = task,
 	Enum = Enum,
 	typeof = typeof,

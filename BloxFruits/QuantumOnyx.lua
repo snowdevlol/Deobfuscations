@@ -373,6 +373,319 @@ function Actions:StopAll()
 	return true
 end
 
+function Actions:ServerHop()
+	return Services.serverHop()
+end
+
+function Actions:RejoinServer()
+	pcall(function()
+		Services.TeleportService:Teleport(game.PlaceId, Services.LocalPlayer)
+	end)
+	return true
+end
+
+function Actions:CleanMemory()
+	pcall(collectgarbage)
+	self:record("memory cleaned")
+	return true
+end
+
+function Actions:ForceFPSBoost()
+	if self.app.fx then
+		self.app.fx:boost()
+	end
+	for _, child in ipairs(Services.Lighting:GetChildren()) do
+		if child:IsA("BlurEffect") or child:IsA("DepthOfFieldEffect") or child:IsA("SunRaysEffect") then
+			child.Enabled = false
+		end
+	end
+	self:record("fps boost applied")
+	return true
+end
+
+function Actions:SetWalkSpeed()
+	local value = self.app.state:get("WalkSpeed") or 32
+	local humanoid = Services.humanoid()
+	if humanoid then
+		humanoid.WalkSpeed = value
+	end
+	return value
+end
+
+function Actions:SetJumpPower()
+	local value = self.app.state:get("JumpPower") or 50
+	local humanoid = Services.humanoid()
+	if humanoid then
+		humanoid.JumpPower = value
+		humanoid.UseJumpPower = true
+	end
+	return value
+end
+
+function Actions:ResetCharHead()
+	local humanoid = Services.humanoid()
+	if humanoid then
+		pcall(function()
+			humanoid.Health = 0
+		end)
+	end
+	self:record("character reset")
+	return true
+end
+
+local TOGGLE_ACTIONS = {
+	ToggleAntiAFK = "AntiAFK",
+	ToggleBlackScreen = "BlackScreen",
+	ToggleWhiteScreen = "White_Screen",
+	ToggleXray = "XrayVision",
+	ToggleInfiniteZoom = "InfiniteZoom",
+	ToggleDamageCounter = "DisableDamageCounter",
+	ToggleNotifications = "DisableNotifications",
+	ToggleHopAdmin = "HopWhenAdmin",
+	ToggleWalkInWater = "WalkInWater",
+	ToggleUpgradeDragonTalon = "AutoUpgradeDragonTalon",
+}
+
+function Actions:Toggle(key)
+	local toggle = TOGGLE_ACTIONS[key]
+	if not toggle then
+		return false
+	end
+	local value = not self.app.state:enabled(toggle)
+	self.app.state:set(toggle, value)
+	return value
+end
+
+function Actions:ToggleAntiAFK()
+	return self:Toggle("ToggleAntiAFK")
+end
+
+function Actions:ToggleBlackScreen()
+	return self:Toggle("ToggleBlackScreen")
+end
+
+function Actions:ToggleWhiteScreen()
+	return self:Toggle("ToggleWhiteScreen")
+end
+
+function Actions:ToggleXray()
+	return self:Toggle("ToggleXray")
+end
+
+function Actions:ToggleInfiniteZoom()
+	return self:Toggle("ToggleInfiniteZoom")
+end
+
+function Actions:ToggleDamageCounter()
+	return self:Toggle("ToggleDamageCounter")
+end
+
+function Actions:ToggleNotifications()
+	return self:Toggle("ToggleNotifications")
+end
+
+function Actions:ToggleHopAdmin()
+	return self:Toggle("ToggleHopAdmin")
+end
+
+function Actions:ToggleWalkInWater()
+	return self:Toggle("ToggleWalkInWater")
+end
+
+function Actions:ToggleUpgradeDragonTalon()
+	return self:Toggle("ToggleUpgradeDragonTalon")
+end
+
+function Actions:OnCamLockToggle(value)
+	self.app.state:set("CamLock", value ~= false)
+	return true
+end
+
+function Actions:OnFastModeToggle(value)
+	self.app.state:set("AutoFastMode", value ~= false)
+	return true
+end
+
+function Actions:OnSpectateToggle(value)
+	self.app.state:set("SpectatePlayer", value ~= false)
+	return true
+end
+
+function Actions:OnTPPlayerToggle(value)
+	self.app.state:set("TeleporttoPlayer", value ~= false)
+	return true
+end
+
+function Actions:OnAutoHop30Mins(value)
+	self.app.state:set("AutoHopwhen30mins", value ~= false)
+	return true
+end
+
+function Actions:OnAutoLoadScript(value)
+	self:record("auto load " .. tostring(value))
+	return true
+end
+
+function Actions:SendDataLogNow()
+	local url = self.app.state:get("DataLogWebhookUrl")
+	if type(url) == "string" and #url > 8 then
+		self.app.state:setWebhook(url)
+	end
+	self.app.state:enqueueWebhook(self.app.state:summary())
+	self.app.state:flushWebhook()
+	return true
+end
+
+function Actions:SendTestWebhook()
+	local url = self.app.state:get("Webhook") or ""
+	if #url > 8 then
+		self.app.state:setWebhook(url)
+	end
+	self.app.state:enqueueWebhook("test webhook from Quantum Onyx")
+	self.app.state:flushWebhook()
+	self:record("test webhook queued")
+	return true
+end
+
+function Actions:BuyCyborgRace()
+	return self:BuyItem("Cyborg")
+end
+
+function Actions:BuyGhoulRace()
+	return self:BuyItem("Ghoul")
+end
+
+function Actions:BuyNewBoat()
+	return self.app.shop:buyBoat()
+end
+
+function Actions:BuyTrinket()
+	return self:BuyItem("Trinket")
+end
+
+function Actions:BuySelectedFruit()
+	local choice = self.app.state:get("SelectFruitDealerFruit")
+	local list = Data.DealerFruitList or {}
+	local name = type(choice) == "string" and choice or list[1]
+	if not name then
+		return false
+	end
+	return self:BuyItem(name)
+end
+
+function Actions:CraftScroll()
+	local choice = self.app.state:get("SelectScrollType")
+	local list = Data.ScrollList or {}
+	local name = type(choice) == "string" and choice or list[1]
+	if not name then
+		return false
+	end
+	return self:CraftPrehistoricItem(name)
+end
+
+function Actions:FuseTrinket()
+	self.app.remotes:invoke("CommF", "Trinket", "Fuse")
+	self:record("trinket fused")
+	return true
+end
+
+function Actions:FuseTrinkets()
+	return self:FuseTrinket()
+end
+
+function Actions:RefineTrinket()
+	self.app.remotes:invoke("CommF", "Trinket", "Refine")
+	self:record("trinket refined")
+	return true
+end
+
+function Actions:ChangeDracoRace()
+	self.app.remotes:invoke("CommF", "ChangeRace", "Draco")
+	self:record("draco race change requested")
+	return true
+end
+
+function Actions:GetPlayerHunterQuest()
+	self.app.remotes:invoke("CommF", "EliteHunter")
+	return true
+end
+
+function Actions:JoinRaidBossServer()
+	return Services.serverHop()
+end
+
+function Actions:UnlockDungeonDifficulty()
+	return self.app.awakenings:raiseDifficulty()
+end
+
+function Actions:OpenAwakenings()
+	return self.app.awakenings:loop()
+end
+
+function Actions:RedeemAllCodes()
+	local codes = { "Sub2Flame", "Sub2Daigrock", "Sub2Fer999", "Enyu_is_Pro", "Magicbus", "THECLOWN" }
+	for _, code in ipairs(codes) do
+		self.app.remotes:invoke("CommF", "RedeemCode", code)
+	end
+	self:record("codes redeemed")
+	return true
+end
+
+function Actions:OpenDevConsole()
+	self.app.state:record("dev console requested")
+	Services.notify("dev console: check Status tab")
+	return true
+end
+
+local PLACES = {
+	TPDojoTrainer = { Island = "Kingdom of Rose", Npc = "Dojo" },
+	TPDragonHunter = { Island = "Haunted Castle", Npc = "Dragon Hunter" },
+	TPDragonWizard = { Island = "Haunted Castle", Npc = "Dragon Wizard" },
+	TPRaceDoor = { Island = "Kingdom of Rose", Npc = "Race" },
+	TPDungeonBack = { Island = "Castle on the Sea", Npc = "Dungeon" },
+	TPDungeonHub = { Island = "Castle on the Sea", Npc = "Dungeon" },
+	TPAdvFruitDealer = { Island = "Kingdom of Rose", Npc = "Fruit" },
+	OpenFishIndex = { Island = "Port Town", Npc = "Fishing" },
+	OpenHakiColors = { Island = "Kingdom of Rose", Npc = "Haki" },
+	OpenTitleNames = { Island = "Kingdom of Rose", Npc = "Title" },
+	OpenNormalFruitShop = { Island = "Kingdom of Rose", Npc = "Fruit" },
+	OpenAdvFruitShop = { Island = "Castle on the Sea", Npc = "Fruit" },
+	OpenTrinketMergeGUI = { Island = "Hydra Island", Npc = "Trinket" },
+	OpenTrinketRefineGUI = { Island = "Hydra Island", Npc = "Trinket" },
+	OpenTrinketScrapGUI = { Island = "Hydra Island", Npc = "Trinket" },
+}
+
+for actionName, place in pairs(PLACES) do
+	Actions[actionName] = function(self)
+		local position = self.app.farm:islandPosition(place.Island)
+		if position then
+			self.app.movement:tweenTo(position, 340)
+		end
+		local npcs = Services.Workspace:FindFirstChild("NPCs")
+		if npcs then
+			for _, npc in ipairs(npcs:GetChildren()) do
+				if string.find(npc.Name, place.Npc, 1, true) then
+					local origin = Services.originOf(npc)
+					if origin then
+						self.app.movement:tweenTo(origin, 300)
+					end
+					for _, prompt in ipairs(npc:GetDescendants()) do
+						if prompt:IsA("ProximityPrompt") then
+							pcall(function()
+								fireproximityprompt(prompt)
+							end)
+							break
+						end
+					end
+					break
+				end
+			end
+		end
+		self:record(actionName .. " -> " .. place.Npc)
+		return true
+	end
+end
+
 return Actions
 end
 
@@ -773,6 +1086,27 @@ function Bosses.new(state, remotes, movement, combat)
 	self.killed = {}
 	self.lastSweep = 0
 	return self
+end
+
+function Bosses:hopNames()
+	local names = {}
+	for _, name in ipairs(Data.BossHopNames or {}) do
+		names[#names + 1] = name
+	end
+	if #names == 0 then
+		for name in pairs(Data.BossMap or {}) do
+			names[#names + 1] = name
+		end
+	end
+	return names
+end
+
+function Bosses:knownNames()
+	local names = {}
+	for _, name in ipairs(Data.BossNames or {}) do
+		names[#names + 1] = name
+	end
+	return names
 end
 
 function Bosses:present(name)
@@ -2740,7 +3074,30 @@ function Farm:chests()
 	return list
 end
 
+function Farm:chestTiers()
+	local tiers = {}
+	for _, name in ipairs(Data.ChestTiers or {}) do
+		tiers[#tiers + 1] = name
+	end
+	return tiers
+end
+
 function Farm:chestAllowed(chest)
+	local filter = self.state:get("ChestFilterType") or self.state:get("ChestType") or self.state:get("Chest")
+	if (filter == nil or filter == "All") and self.state:enabled("AutoChest") then
+		local tiers = self:chestTiers()
+		if #tiers > 0 then
+			local name = string.lower(chest.Name)
+			for _, tier in ipairs(tiers) do
+				if string.find(name, string.lower(tier), 1, true) then
+					return true
+				end
+			end
+			if string.find(name, "chest", 1, true) then
+				return false
+			end
+		end
+	end
 	local filters = { self.state:get("ChestFilterType"), self.state:get("ChestType"), self.state:get("Chest") }
 	local name = string.lower(chest.Name)
 	local checked = false
@@ -2865,6 +3222,15 @@ function Farm:roamSea()
 	end
 	self.seaIndex = (self.seaIndex or 0) % #list + 1
 	return self.remotes:invoke("CommF", "teleport", list[self.seaIndex]) ~= nil
+end
+
+function Farm:ignoredNpc(name)
+	for _, ignored in ipairs(Data.IgnoreNPC or {}) do
+		if string.find(name, ignored, 1, true) then
+			return true
+		end
+	end
+	return false
 end
 
 function Farm:questFolder()
@@ -3139,8 +3505,10 @@ local TARGETS = {
 	AutoRengoku = { Island = "Kingdom of Rose", Npc = "Sword Dealer", Item = "Rengoku" },
 	AutoGetChest = { Island = "Prison", Npc = "Chest", Item = "Chest" },
 	AutoCollectBones = { Island = "Graveyard", Npc = "Bones", Item = "Bones" },
+	AutoMaterialFarm = { Island = "Haunted Castle", Npc = "Ectoplasm", Item = "Ectoplasm" },
 	AutoFarmBones = { Island = "Graveyard", Npc = "Bones", Item = "Bones" },
 	AutoMaterial = { Island = "Haunted Castle", Npc = "Ectoplasm", Item = "Ectoplasm" },
+	AutoCollectEctoplasm = { Island = "Haunted Castle", Npc = "Ectoplasm", Item = "Ectoplasm" },
 	AutoCollectEgg = { Island = "Sea of Treats", Npc = "Egg", Item = "Egg" },
 	AutoCollectFireFlowers = { Island = "Haunted Castle", Npc = "Fire Flower", Item = "Fire Flower" },
 	AutoDoughKing = { Island = "Sea of Treats", Npc = "Dough King", Quest = "DoughKing" },
@@ -3166,6 +3534,7 @@ local TARGETS = {
 	AutoRefineTrinkets = { Island = "Hydra Island", Npc = "Trinket", Item = "Refine" },
 	AutoScrapTrinkets = { Island = "Hydra Island", Npc = "Trinket", Item = "Scrap" },
 	AutoTrainGear = { Island = "Hydra Island", Npc = "Gear", Item = "Train" },
+	AutoFarmMaterials = { Island = "Haunted Castle", Npc = "Material", Item = "Bones" },
 	AutoCraftBait = { Island = "Port Town", Npc = "Bait", Item = "Craft" },
 	AutoBuyFruitDealer = { Island = "Kingdom of Rose", Npc = "Fruit Dealer", Item = "Fruit" },
 	AutoChooseGear = { Island = "Hydra Island", Npc = "Gear", Item = "Gear" },
@@ -3259,13 +3628,19 @@ local SELF_HANDLERS = {
 		end
 	end,
 	AutoSail = function(self)
-		if self.app.movement.sailTo then
-			local target = self.app.state:get("SailTarget")
-			if type(target) == "string" then
-				local position = self.app.farm:islandPosition(target)
-				if position then
-					self.app.movement:tweenTo(position, 400)
-				end
+		local target = self.app.state:get("SailTarget")
+		if type(target) == "string" then
+			local position = self.app.farm:islandPosition(target)
+			if position then
+				self.app.movement:tweenTo(position, 400)
+				return
+			end
+		end
+		local zones = self:zones()
+		if #zones > 0 then
+			local position = self.app.farm:islandPosition(zones[1])
+			if position then
+				self.app.movement:tweenTo(position, 400)
 			end
 		end
 	end,
@@ -3355,7 +3730,7 @@ local SELF_HANDLERS = {
 		end
 	end,
 	AutoCompleteDracoTrial = function(self)
-		self.app.remotes:invoke("CommF", "StartTrial", "Draco")
+		return self:dracoStep()
 	end,
 	AutoFinishTrial = function(self)
 		self.app.remotes:invoke("CommF", "FinishTrial")
@@ -3445,6 +3820,16 @@ local SELF_HANDLERS = {
 		end
 	end,
 	TrainMethod = function(self)
+		local methods = Data.TrainMethods or {}
+		local chosen = self.app.state:get("TrainMethod")
+		if type(chosen) == "string" and #chosen > 0 then
+			for _, method in ipairs(methods) do
+				if string.find(tostring(method), chosen, 1, true) then
+					self.app.inventory:masteryLoop()
+					return
+				end
+			end
+		end
 		self.app.inventory:masteryLoop()
 	end,
 	TPtoNPC = function(self)
@@ -3585,6 +3970,52 @@ function Features.new(app)
 	return self
 end
 
+function Features:materialTargets()
+	local names = {}
+	for _, entry in ipairs(Data.Materials or {}) do
+		if type(entry) == "table" then
+			names[#names + 1] = entry[1] or entry.Name or entry.Material
+		elseif type(entry) == "string" then
+			names[#names + 1] = entry
+		end
+	end
+	for _, entry in ipairs(Data.MaterialEnemies or {}) do
+		local name = type(entry) == "table" and (entry[1] or entry.Name) or entry
+		if name then
+			names[#names + 1] = name
+		end
+	end
+	return names
+end
+
+function Features:zones()
+	local names = {}
+	for _, entry in ipairs(Data.ZoneList or {}) do
+		names[#names + 1] = type(entry) == "table" and entry[1] or entry
+	end
+	for name in pairs(Data.PortalLocations or {}) do
+		names[#names + 1] = name
+	end
+	return names
+end
+
+function Features:dracoStep()
+	local sequence = Data.DracoSequence or {}
+	local index = self.dracoIndex or 1
+	local step = sequence[index]
+	if not step then
+		self.dracoIndex = 1
+		return false
+	end
+	if type(step) == "table" and step[1] then
+		self.app.remotes:invoke("CommF", step[1], step[2])
+	elseif type(step) == "string" then
+		self.app.remotes:invoke("CommF", step)
+	end
+	self.dracoIndex = index + 1
+	return true
+end
+
 function Features:tint(color, name)
 	local existing = Services.Lighting:FindFirstChild(name)
 	if not existing then
@@ -3695,7 +4126,7 @@ local HANDLED_ELSEWHERE = {
 	AutoSetSpawnPoint = true, AutoCompleteSecretQuests = true, AutoBartiloQuest = true,
 	AutoTaskEliteHunter = true, AutoQuestBlaze = true, AutoSoulReaper = true,
 	AutoCraftScrolls = true, AutoBoatSail = true, BoatProtect = true,
-	AutoBuyNewBoatWhendies = true, AutoHakiAlias = true, LogToWebhook = true,
+	AutoBuyNewBoatWhendies = true, LogToWebhook = true,
 	ESPPlayer = true, ChestESP = true, FruitESP = true, ESPIsland = true,
 	ESPMyBoat = true, ESP_Pumpkins = true, ESP_HalloweenBossesPortal = true,
 	FastAttack = true, BringMobs = true, Sea1 = true, Sea2 = true, Sea3 = true,
@@ -3771,6 +4202,7 @@ end
 
 __modules["fishing"] = function()
 local Services = __require("services")
+local Data = __require("data")
 
 local Fishing = {}
 Fishing.__index = Fishing
@@ -3809,11 +4241,40 @@ function Fishing:npcPosition()
 	return Services.originOf(npc) or (npc:IsA("BasePart") and npc.Position) or nil
 end
 
+function Fishing:bestRod()
+	local list = Data.RodsList or {}
+	local chosen = self.state:get("SelectedRod")
+	if type(chosen) == "string" then
+		return chosen
+	end
+	return list[#list] or self.rodName
+end
+
+function Fishing:bestBait()
+	local list = Data.BaitsList or {}
+	local chosen = self.state:get("SelectedBait")
+	if type(chosen) == "string" then
+		return chosen
+	end
+	return list[#list]
+end
+
+function Fishing:craftBait()
+	local bait = self:bestBait()
+	if not bait then
+		return false
+	end
+	self.remotes:invoke("CommF", "Craft", bait)
+	self.state:record("crafted bait " .. bait)
+	return true
+end
+
 function Fishing:equipRod()
 	local character = Services.character()
 	local backpack = Services.LocalPlayer:FindFirstChild("Backpack")
-	local rod = (character and character:FindFirstChild(self.rodName))
-		or (backpack and backpack:FindFirstChild(self.rodName))
+	local rodName = self:bestRod()
+	local rod = (character and character:FindFirstChild(rodName))
+		or (backpack and backpack:FindFirstChild(rodName))
 	if not rod then
 		for _, tool in ipairs((backpack and backpack:GetChildren()) or {}) do
 			if tool:IsA("Tool") and string.find(tool.Name, "Rod", 1, true) then
@@ -4239,6 +4700,7 @@ end
 
 __modules["inventory"] = function()
 local Services = __require("services")
+local Data = __require("data")
 
 local Inventory = {}
 Inventory.__index = Inventory
@@ -4404,6 +4866,32 @@ function Inventory:statsLoop()
 	return true
 end
 
+function Inventory:swordTargets()
+	local names = {}
+	for _, name in ipairs(Data.LegendarySwordNames or {}) do
+		names[#names + 1] = name
+	end
+	for _, name in ipairs(Data.SwordList or {}) do
+		names[#names + 1] = name
+	end
+	if #names == 0 then
+		for name in pairs(Data.SwordData or {}) do
+			names[#names + 1] = name
+		end
+	end
+	return names
+end
+
+function Inventory:equipSwordForMastery()
+	for _, name in ipairs(self:swordTargets()) do
+		local tool = self.combat:equip(name)
+		if tool then
+			return tool
+		end
+	end
+	return self.combat:equipBestSword()
+end
+
 function Inventory:masteryLoop()
 	if not self.state:enabled("AutoMasterySwords") then
 		return false
@@ -4412,7 +4900,7 @@ function Inventory:masteryLoop()
 	if not target then
 		return false
 	end
-	local tool = self.combat:equipBestSword() or self.combat:equipBestMelee()
+	local tool = self:equipSwordForMastery() or self.combat:equipBestMelee()
 	if not tool then
 		return false
 	end
@@ -6657,6 +7145,7 @@ end
 
 __modules["shop"] = function()
 local Services = __require("services")
+local Data = __require("data")
 
 local Shop = {}
 Shop.__index = Shop
@@ -6779,12 +7268,41 @@ function Shop:buyMelee(entry)
 	return bought
 end
 
+function Shop:buyFromDealer(itemName, price)
+	if type(itemName) ~= "string" then
+		return false
+	end
+	if self:hasItem(itemName) then
+		return false
+	end
+	if price and self:beli() < price then
+		return false
+	end
+	local ok = self.remotes:invoke("CommF", "BuyItem", itemName)
+	if ok then
+		self.state:record("bought " .. itemName)
+	end
+	return ok ~= nil
+end
+
+function Shop:itemsToBuy()
+	local list = {}
+	for _, entry in ipairs(Data.ItemsToBuy or {}) do
+		if type(entry) == "table" then
+			list[#list + 1] = { Name = entry[1] or entry.Name, Price = entry[2] or entry.Price }
+		elseif type(entry) == "string" then
+			list[#list + 1] = { Name = entry }
+		end
+	end
+	return list
+end
+
 function Shop:loop()
 	if os.clock() - self.lastPurchase < 2 then
 		return false
 	end
-	for _, entry in ipairs(MELEE) do
-		local wanted = self.state:enabled(entry.Setting) or self.state:enabled("AutoBuyMelee")
+	for _, entry in ipairs(self:meleeList()) do
+		local wanted = self.state:enabled(entry.Setting or "") or self.state:enabled("AutoBuyMelee")
 		if wanted and not self.ownedStyles[entry.Name] then
 			self.lastPurchase = os.clock()
 			if self:buyMelee(entry) then
@@ -6806,9 +7324,51 @@ function Shop:loop()
 	return false
 end
 
+function Shop:meleeList()
+	local list = {}
+	local bySea = Data.MeleeNames or {}
+	for _, sea in ipairs({ "Sea_1", "Sea_2", "Sea_3" }) do
+		for _, name in ipairs(bySea[sea] or {}) do
+			local details = (Data.Melees or {})[name] or {}
+			local price = 0
+			for _, entry in ipairs(MELEE) do
+				if entry.Name == name then
+					price = entry.Price
+				end
+			end
+			list[#list + 1] = {
+				Name = name,
+				Price = price,
+				Npc = details.Npc or details.npc or details.Model,
+				Position = details.CFrame and details.CFrame.Position or details.cframe and details.cframe.Position,
+			}
+		end
+	end
+	if #list == 0 then
+		for _, entry in ipairs(MELEE) do
+			list[#list + 1] = entry
+		end
+	end
+	return list
+end
+
+function Shop:boatList()
+	local list = {}
+	for _, name in ipairs(Data.BoatsList or {}) do
+		list[#list + 1] = { Name = name, Price = 0 }
+	end
+	if #list == 0 then
+		for _, entry in ipairs(BOATS) do
+			list[#list + 1] = entry
+		end
+	end
+	return list
+end
+
 function Shop:buyBoat()
+	local list = self:boatList()
 	local index = self.state:get("BoatSelected") or 1
-	local boat = BOATS[index] or BOATS[1]
+	local boat = list[index] or list[1]
 	if not boat then
 		return false
 	end
@@ -7211,10 +7771,80 @@ Ui.__index = Ui
 local TAB_ORDER = { "Home", "Sub", "SeaEvents", "Player", "Dragon", "Raid", "Trial", "Travel", "Shop", "Misc", "Web" }
 
 local ACTION_NAMES = {
-	"JoinAPI", "BuyItem", "TPTrialArea", "CraftPrehistoricItem", "StatusServer",
-	"GetAllBoats", "RemoveEffects", "PlayerStatus", "InitTempleOfTime", "GetStatsInfo",
-	"GetPlayerList", "GetFruitStock", "GetFruitSpawnStatus", "AutoStats", "BribeLeviathan",
-	"TeleportJobID", "TeleportQuantumPremium", "HopToFruit", "StopAll",
+	"AutoStats",
+	"BribeLeviathan",
+	"BuyCyborgRace",
+	"BuyGhoulRace",
+	"BuyItem",
+	"BuyNewBoat",
+	"BuySelectedFruit",
+	"BuyTrinket",
+	"ChangeDracoRace",
+	"CleanMemory",
+	"CraftPrehistoricItem",
+	"CraftScroll",
+	"ForceFPSBoost",
+	"FuseTrinket",
+	"GetAllBoats",
+	"GetFruitSpawnStatus",
+	"GetFruitStock",
+	"GetPlayerHunterQuest",
+	"GetPlayerList",
+	"GetStatsInfo",
+	"HopToFruit",
+	"InitTempleOfTime",
+	"JoinAPI",
+	"JoinRaidBossServer",
+	"OnAutoHop30Mins",
+	"OnAutoLoadScript",
+	"OnCamLockToggle",
+	"OnFastModeToggle",
+	"OnSpectateToggle",
+	"OnTPPlayerToggle",
+	"OpenAdvFruitShop",
+	"OpenAwakenings",
+	"OpenDevConsole",
+	"OpenFishIndex",
+	"OpenHakiColors",
+	"OpenNormalFruitShop",
+	"OpenTitleNames",
+	"OpenTrinketMergeGUI",
+	"OpenTrinketRefineGUI",
+	"OpenTrinketScrapGUI",
+	"PlayerStatus",
+	"RedeemAllCodes",
+	"RefineTrinket",
+	"RejoinServer",
+	"RemoveEffects",
+	"ResetCharHead",
+	"SendDataLogNow",
+	"SendTestWebhook",
+	"ServerHop",
+	"SetJumpPower",
+	"SetWalkSpeed",
+	"StatusServer",
+	"StopAll",
+	"TPAdvFruitDealer",
+	"TPDojoTrainer",
+	"TPDragonHunter",
+	"TPDragonWizard",
+	"TPDungeonBack",
+	"TPDungeonHub",
+	"TPRaceDoor",
+	"TPTrialArea",
+	"TeleportJobID",
+	"TeleportQuantumPremium",
+	"ToggleAntiAFK",
+	"ToggleBlackScreen",
+	"ToggleDamageCounter",
+	"ToggleHopAdmin",
+	"ToggleInfiniteZoom",
+	"ToggleNotifications",
+	"ToggleUpgradeDragonTalon",
+	"ToggleWalkInWater",
+	"ToggleWhiteScreen",
+	"ToggleXray",
+	"UnlockDungeonDifficulty",
 }
 
 function Ui.new(state, config, app)
