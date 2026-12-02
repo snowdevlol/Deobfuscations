@@ -1,4 +1,5 @@
 local Services = require(script.Parent.services)
+local Data = require(script.Parent.data)
 
 local Inventory = {}
 Inventory.__index = Inventory
@@ -164,6 +165,32 @@ function Inventory:statsLoop()
 	return true
 end
 
+function Inventory:swordTargets()
+	local names = {}
+	for _, name in ipairs(Data.LegendarySwordNames or {}) do
+		names[#names + 1] = name
+	end
+	for _, name in ipairs(Data.SwordList or {}) do
+		names[#names + 1] = name
+	end
+	if #names == 0 then
+		for name in pairs(Data.SwordData or {}) do
+			names[#names + 1] = name
+		end
+	end
+	return names
+end
+
+function Inventory:equipSwordForMastery()
+	for _, name in ipairs(self:swordTargets()) do
+		local tool = self.combat:equip(name)
+		if tool then
+			return tool
+		end
+	end
+	return self.combat:equipBestSword()
+end
+
 function Inventory:masteryLoop()
 	if not self.state:enabled("AutoMasterySwords") then
 		return false
@@ -172,7 +199,7 @@ function Inventory:masteryLoop()
 	if not target then
 		return false
 	end
-	local tool = self.combat:equipBestSword() or self.combat:equipBestMelee()
+	local tool = self:equipSwordForMastery() or self.combat:equipBestMelee()
 	if not tool then
 		return false
 	end

@@ -16,8 +16,10 @@ local TARGETS = {
 	AutoRengoku = { Island = "Kingdom of Rose", Npc = "Sword Dealer", Item = "Rengoku" },
 	AutoGetChest = { Island = "Prison", Npc = "Chest", Item = "Chest" },
 	AutoCollectBones = { Island = "Graveyard", Npc = "Bones", Item = "Bones" },
+	AutoMaterialFarm = { Island = "Haunted Castle", Npc = "Ectoplasm", Item = "Ectoplasm" },
 	AutoFarmBones = { Island = "Graveyard", Npc = "Bones", Item = "Bones" },
 	AutoMaterial = { Island = "Haunted Castle", Npc = "Ectoplasm", Item = "Ectoplasm" },
+	AutoCollectEctoplasm = { Island = "Haunted Castle", Npc = "Ectoplasm", Item = "Ectoplasm" },
 	AutoCollectEgg = { Island = "Sea of Treats", Npc = "Egg", Item = "Egg" },
 	AutoCollectFireFlowers = { Island = "Haunted Castle", Npc = "Fire Flower", Item = "Fire Flower" },
 	AutoDoughKing = { Island = "Sea of Treats", Npc = "Dough King", Quest = "DoughKing" },
@@ -43,6 +45,7 @@ local TARGETS = {
 	AutoRefineTrinkets = { Island = "Hydra Island", Npc = "Trinket", Item = "Refine" },
 	AutoScrapTrinkets = { Island = "Hydra Island", Npc = "Trinket", Item = "Scrap" },
 	AutoTrainGear = { Island = "Hydra Island", Npc = "Gear", Item = "Train" },
+	AutoFarmMaterials = { Island = "Haunted Castle", Npc = "Material", Item = "Bones" },
 	AutoCraftBait = { Island = "Port Town", Npc = "Bait", Item = "Craft" },
 	AutoBuyFruitDealer = { Island = "Kingdom of Rose", Npc = "Fruit Dealer", Item = "Fruit" },
 	AutoChooseGear = { Island = "Hydra Island", Npc = "Gear", Item = "Gear" },
@@ -136,13 +139,19 @@ local SELF_HANDLERS = {
 		end
 	end,
 	AutoSail = function(self)
-		if self.app.movement.sailTo then
-			local target = self.app.state:get("SailTarget")
-			if type(target) == "string" then
-				local position = self.app.farm:islandPosition(target)
-				if position then
-					self.app.movement:tweenTo(position, 400)
-				end
+		local target = self.app.state:get("SailTarget")
+		if type(target) == "string" then
+			local position = self.app.farm:islandPosition(target)
+			if position then
+				self.app.movement:tweenTo(position, 400)
+				return
+			end
+		end
+		local zones = self:zones()
+		if #zones > 0 then
+			local position = self.app.farm:islandPosition(zones[1])
+			if position then
+				self.app.movement:tweenTo(position, 400)
 			end
 		end
 	end,
@@ -232,7 +241,7 @@ local SELF_HANDLERS = {
 		end
 	end,
 	AutoCompleteDracoTrial = function(self)
-		self.app.remotes:invoke("CommF", "StartTrial", "Draco")
+		return self:dracoStep()
 	end,
 	AutoFinishTrial = function(self)
 		self.app.remotes:invoke("CommF", "FinishTrial")
@@ -322,6 +331,16 @@ local SELF_HANDLERS = {
 		end
 	end,
 	TrainMethod = function(self)
+		local methods = Data.TrainMethods or {}
+		local chosen = self.app.state:get("TrainMethod")
+		if type(chosen) == "string" and #chosen > 0 then
+			for _, method in ipairs(methods) do
+				if string.find(tostring(method), chosen, 1, true) then
+					self.app.inventory:masteryLoop()
+					return
+				end
+			end
+		end
 		self.app.inventory:masteryLoop()
 	end,
 	TPtoNPC = function(self)
@@ -462,6 +481,52 @@ function Features.new(app)
 	return self
 end
 
+function Features:materialTargets()
+	local names = {}
+	for _, entry in ipairs(Data.Materials or {}) do
+		if type(entry) == "table" then
+			names[#names + 1] = entry[1] or entry.Name or entry.Material
+		elseif type(entry) == "string" then
+			names[#names + 1] = entry
+		end
+	end
+	for _, entry in ipairs(Data.MaterialEnemies or {}) do
+		local name = type(entry) == "table" and (entry[1] or entry.Name) or entry
+		if name then
+			names[#names + 1] = name
+		end
+	end
+	return names
+end
+
+function Features:zones()
+	local names = {}
+	for _, entry in ipairs(Data.ZoneList or {}) do
+		names[#names + 1] = type(entry) == "table" and entry[1] or entry
+	end
+	for name in pairs(Data.PortalLocations or {}) do
+		names[#names + 1] = name
+	end
+	return names
+end
+
+function Features:dracoStep()
+	local sequence = Data.DracoSequence or {}
+	local index = self.dracoIndex or 1
+	local step = sequence[index]
+	if not step then
+		self.dracoIndex = 1
+		return false
+	end
+	if type(step) == "table" and step[1] then
+		self.app.remotes:invoke("CommF", step[1], step[2])
+	elseif type(step) == "string" then
+		self.app.remotes:invoke("CommF", step)
+	end
+	self.dracoIndex = index + 1
+	return true
+end
+
 function Features:tint(color, name)
 	local existing = Services.Lighting:FindFirstChild(name)
 	if not existing then
@@ -572,7 +637,7 @@ local HANDLED_ELSEWHERE = {
 	AutoSetSpawnPoint = true, AutoCompleteSecretQuests = true, AutoBartiloQuest = true,
 	AutoTaskEliteHunter = true, AutoQuestBlaze = true, AutoSoulReaper = true,
 	AutoCraftScrolls = true, AutoBoatSail = true, BoatProtect = true,
-	AutoBuyNewBoatWhendies = true, AutoHakiAlias = true, LogToWebhook = true,
+	AutoBuyNewBoatWhendies = true, LogToWebhook = true,
 	ESPPlayer = true, ChestESP = true, FruitESP = true, ESPIsland = true,
 	ESPMyBoat = true, ESP_Pumpkins = true, ESP_HalloweenBossesPortal = true,
 	FastAttack = true, BringMobs = true, Sea1 = true, Sea2 = true, Sea3 = true,

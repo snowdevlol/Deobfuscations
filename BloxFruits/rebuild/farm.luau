@@ -39,7 +39,30 @@ function Farm:chests()
 	return list
 end
 
+function Farm:chestTiers()
+	local tiers = {}
+	for _, name in ipairs(Data.ChestTiers or {}) do
+		tiers[#tiers + 1] = name
+	end
+	return tiers
+end
+
 function Farm:chestAllowed(chest)
+	local filter = self.state:get("ChestFilterType") or self.state:get("ChestType") or self.state:get("Chest")
+	if (filter == nil or filter == "All") and self.state:enabled("AutoChest") then
+		local tiers = self:chestTiers()
+		if #tiers > 0 then
+			local name = string.lower(chest.Name)
+			for _, tier in ipairs(tiers) do
+				if string.find(name, string.lower(tier), 1, true) then
+					return true
+				end
+			end
+			if string.find(name, "chest", 1, true) then
+				return false
+			end
+		end
+	end
 	local filters = { self.state:get("ChestFilterType"), self.state:get("ChestType"), self.state:get("Chest") }
 	local name = string.lower(chest.Name)
 	local checked = false
@@ -164,6 +187,15 @@ function Farm:roamSea()
 	end
 	self.seaIndex = (self.seaIndex or 0) % #list + 1
 	return self.remotes:invoke("CommF", "teleport", list[self.seaIndex]) ~= nil
+end
+
+function Farm:ignoredNpc(name)
+	for _, ignored in ipairs(Data.IgnoreNPC or {}) do
+		if string.find(name, ignored, 1, true) then
+			return true
+		end
+	end
+	return false
 end
 
 function Farm:questFolder()
