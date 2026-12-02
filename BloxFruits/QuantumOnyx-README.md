@@ -2,11 +2,11 @@
 
 Two things:
 
-1. **`QuantumOnyx.lua`** — one single file, 6,012 lines. Paste it into a
+1. **`QuantumOnyx.lua`** — one single file, 7,490 lines. Paste it into a
    `LocalScript` in `StarterPlayerScripts` and it runs. This is the file to
    publish on your server.
-2. **`rebuild/`** — the same code as 27 readable modules you can edit.
-3. **`original/`** — the original assets recovered from `flazhy/QuantumOnyx` (`Data.lua`, `UI_Tabs.lua`, `Funcs.lua`, `helper.lua`, `bypass.lua`, `Visuals.lua`, `Weebo.lua`, `Library.lua`). See `original/NOTICE.md` for which are readable and which are still minified or Luraph-protected.
+2. **`rebuild/`** — the same code as 32 readable modules you can edit.
+3. **`original/`** — the readable modules you recovered: `Data.lua`, `UI_Tabs.lua`, `Funcs.lua`, `helper.lua`, `bypass.lua`, `HookMeta.lua`. Libraries and the Luraph build are not vendored.
 
 `QuantumOnyx.lua` is generated from `rebuild/` by `tools/bundle_rebuild.py`,
 so the two never drift: edit a module, run the bundler, the single file is rebuilt.
@@ -63,7 +63,10 @@ in details. First run on your server is the real test, and the `Status` tab plus
 | chest filters and timers | `farm.luau` | ready |
 | sea 1/2/3 roaming | `farm.luau` | ready |
 | boat protect / buy on death | `shop.luau` | ready |
-| window, 7 tabs, sliders, status | `ui.luau` | ready |
+| the real 11 tabs from `UI_Tabs.lua` run unmodified | `ui.luau` + `ui_tabs.luau` | ready |
+| element API the original tabs expect | `library.luau` | ready |
+| `Functions` / `Loops` / `GetEnabledFunctionNames` | `module.luau` | ready |
+| the 19 actions the tabs call | `actions.luau` | ready |
 
 ## Use
 

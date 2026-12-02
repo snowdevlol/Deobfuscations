@@ -22,6 +22,7 @@ local Humanize = require(script.humanize)
 local Pvp = require(script.pvp)
 local Bosses = require(script.bosses)
 local Islands = require(script.islands)
+local Module = require(script.module)
 local Ui = require(script.ui)
 
 local App = {}
@@ -58,10 +59,37 @@ function App.new()
 	self.pvp = Pvp.new(self.state, self.remotes, self.combat, self.movement, self.abilities)
 	self.bosses = Bosses.new(self.state, self.remotes, self.movement, self.combat)
 	self.islands = Islands.new(self.state, self.remotes, self.movement, self.esp)
-	self.ui = Ui.new(self.state, Config)
+	self.ui = Ui.new(self.state, Config, self)
 	self.antiafk = nil
 	instance = self
 	return self
+end
+
+function App:bindModule()
+	Module.bind(self)
+	Module.register("AutoFarmLevel", function()
+		self.state:set("AutoFarmLevel", true)
+	end, function()
+		self.state:set("AutoFarmLevel", false)
+	end)
+	Module.register("AutoChest", function()
+		self.state:set("AutoChest", true)
+	end, function()
+		self.state:set("AutoChest", false)
+	end)
+	Module.register("FastAttack", function()
+		self.state:set("FastAttack", true)
+	end, function()
+		self.state:set("FastAttack", false)
+	end)
+	for _, key in ipairs({ "AutoAttack", "AutoSkill", "AutoFarmBoss", "AutoFarmPirateRaid", "AutoFindMirageIsland" }) do
+		local name = key
+		Module.register(name, function()
+			self.state:set(name, true)
+		end, function()
+			self.state:set(name, false)
+		end)
+	end
 end
 
 function App:bindTasks()
@@ -250,14 +278,9 @@ function App:bindTasks()
 end
 
 function App:start()
+	self:bindModule()
 	self:bindTasks()
 	self.scheduler:start()
-	self.ui.onChange = function(key, value)
-		self.state:record(string.format("%s = %s", key, tostring(value)))
-	end
-	self.ui.onStop = function()
-		self:stop()
-	end
 	self.ui:build()
 	self.state:record("started")
 	Services.notify("Quantum Onyx loaded")
