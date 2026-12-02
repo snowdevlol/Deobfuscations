@@ -113,3 +113,8 @@ local tOk, totals = pcall(function()
 	return string.format("task totals: %d runs, %d errors", runs, errors)
 end)
 print(tOk and totals or ("totals failed: " .. tostring(totals)))
+for name, task in pairs(app.App.scheduler.tasks) do
+	if task.errors > 0 then
+		print("TASK FAILS: " .. name .. " errors=" .. task.errors)
+	end
+end
