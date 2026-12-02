@@ -39,6 +39,16 @@ function Farm:chests()
 	return list
 end
 
+function Farm:chestTier(chest)
+	local name = string.lower(chest.Name)
+	for _, tier in ipairs(self:chestTiers()) do
+		if string.find(name, string.lower(tier), 1, true) then
+			return tier
+		end
+	end
+	return nil
+end
+
 function Farm:chestTiers()
 	local tiers = {}
 	for _, name in ipairs(Data.ChestTiers or {}) do
@@ -48,21 +58,6 @@ function Farm:chestTiers()
 end
 
 function Farm:chestAllowed(chest)
-	local filter = self.state:get("ChestFilterType") or self.state:get("ChestType") or self.state:get("Chest")
-	if (filter == nil or filter == "All") and self.state:enabled("AutoChest") then
-		local tiers = self:chestTiers()
-		if #tiers > 0 then
-			local name = string.lower(chest.Name)
-			for _, tier in ipairs(tiers) do
-				if string.find(name, string.lower(tier), 1, true) then
-					return true
-				end
-			end
-			if string.find(name, "chest", 1, true) then
-				return false
-			end
-		end
-	end
 	local filters = { self.state:get("ChestFilterType"), self.state:get("ChestType"), self.state:get("Chest") }
 	local name = string.lower(chest.Name)
 	local checked = false

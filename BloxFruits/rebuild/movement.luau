@@ -84,7 +84,7 @@ function Movement:dashTo(position, speed)
 	direction = direction.Unit
 	humanoid:ChangeState(Enum.HumanoidStateType.Physics)
 	local started = os.clock()
-	while Services.distanceTo(position) > 5 and os.clock() - started < 2.5 do
+	while Services.distanceTo(position) > 4 and os.clock() - started < 0.8 do
 		if not Services.alive() then
 			return false
 		end

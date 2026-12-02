@@ -102,6 +102,8 @@ for index = 1, math.min(#actionFails, 10) do
 end
 local fOk, fReport = pcall(function() return app.App.features:report() end)
 print(fOk and fReport or ("features report failed: " .. tostring(fReport)))
+local pOk, pend = pcall(function() return app.App.features:pending() end)
+if pOk and #pend > 0 then print("PENDING: " .. table.concat(pend, ", ")) end
 local eOk, failReport = pcall(function() return app.App.features:failureReport() end)
 print(eOk and ("handler failures: " .. failReport) or ("failure report error: " .. tostring(failReport)))
 local tOk, totals = pcall(function()

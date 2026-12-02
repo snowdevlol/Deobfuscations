@@ -23,6 +23,10 @@ local TARGETS = {
 	AutoCollectEgg = { Island = "Sea of Treats", Npc = "Egg", Item = "Egg" },
 	AutoCollectFireFlowers = { Island = "Haunted Castle", Npc = "Fire Flower", Item = "Fire Flower" },
 	AutoDoughKing = { Island = "Sea of Treats", Npc = "Dough King", Quest = "DoughKing" },
+	AutoDeathStep = { Island = "Kingdom of Rose", Npc = "Death Step Dealer", Item = "Death Step" },
+	AutoDragonTalon = { Island = "Great Tree", Npc = "Dragon Talon Teacher", Item = "Dragon Talon" },
+	AutoElectricClaw = { Island = "Great Tree", Npc = "Electric Claw Dealer", Item = "Electric Claw" },
+	AutoSharkmanKarate = { Island = "Underwater City", Npc = "Sharkman Karate Teacher", Item = "Sharkman Karate" },
 	AutoFarmPrince = { Island = "Sea of Treats", Npc = "Cake Prince", Quest = "CakePrinceSpawner" },
 	AutoDarkbeard = { Island = "Graveyard", Npc = "Darkbeard", Quest = "Darkbeard" },
 	AutoCursedCaptain = { Island = "Cursed Ship", Npc = "Cursed Captain", Quest = "CursedCaptain" },
@@ -467,6 +471,149 @@ local SELF_HANDLERS = {
 	BringMonster = function(self)
 		self.app.combat:bringMobs()
 	end,
+	AutoAwaken = function(self)
+		return self.app.awakenings:loop()
+	end,
+	AutoActivateObservationHaki = function(self)
+		return self.app.abilities:haki()
+	end,
+	AutoFarmObservation = function(self)
+		local entry = self.app.farm:questForLevel()
+		if entry and entry.mob then
+			for _, mob in ipairs(Services.enemies()) do
+				if string.find(mob.Name, entry.mob, 1, true) then
+					self.app.combat:fight(mob)
+					return
+				end
+			end
+		end
+	end,
+	AutoBerrySafe = function(self)
+		local berries = self.app.farm:berriesNearby()
+		if berries > 0 then
+			for _, berry in ipairs((Services.Workspace:FindFirstChild("Berries") or { GetChildren = function() return {} end }):GetChildren()) do
+				local origin = Services.originOf(berry) or (berry:IsA("BasePart") and berry.Position)
+				if origin and Services.distanceTo(origin) < 500 then
+					self.app.movement:tweenTo(origin, 320)
+					return
+				end
+			end
+		end
+	end,
+	AutoFullyPullLever = function(self)
+		for _, model in ipairs(Services.Workspace:GetDescendants()) do
+			if model:IsA("ProximityPrompt") and string.find(string.lower(model.ActionText or ""), "pull", 1, true) then
+				pcall(function()
+					fireproximityprompt(model)
+				end)
+				return
+			end
+		end
+		self.app.remotes:invoke("CommF", "Lever", "Pull")
+	end,
+	AutoLookMoon = function(self)
+		local moon = Services.Lighting:FindFirstChild("Moon") or Services.Workspace:FindFirstChild("Moon")
+		local position = moon and (Services.originOf(moon) or (moon:IsA("BasePart") and moon.Position))
+		if position then
+			self.app.combat:aimAt(position)
+		end
+	end,
+	AutoOpenColorsTask = function(self)
+		self.app.remotes:invoke("CommF", "HakiColors", "Open")
+		self:record("haki colours opened")
+	end,
+	AutoPurpleBelt = function(self)
+		self.app.remotes:invoke("CommF", "BuyItem", "Purple Belt")
+	end,
+	AutoWhiteBelt = function(self)
+		self.app.remotes:invoke("CommF", "BuyItem", "White Belt")
+	end,
+	AutoUpgradeDragonTalon = function(self)
+		self.app.remotes:invoke("CommF", "Upgrade", "Dragon Talon")
+	end,
+	AutoUseRodSkill = function(self)
+		local rod = self.app.fishing:equipRod()
+		if rod then
+			self.app.abilities:press(Enum.KeyCode.Z)
+		end
+	end,
+	Auto_Random_Surprise = function(self)
+		local targets = self:materialTargets()
+		if #targets > 0 then
+			self.app.remotes:invoke("CommF", "BuyItem", targets[math.random(1, #targets)])
+		end
+	end,
+	Random_Auto = function(self)
+		AutoRandomSurprise = true
+	end,
+	GetRainbowHaki = function(self)
+		self.app.remotes:invoke("CommF", "HakiColors", "Rainbow")
+		self:record("rainbow haki requested")
+	end,
+	RemoveObservationEffect = function(self)
+		pcall(function()
+			for _, child in ipairs(Services.Lighting:GetChildren()) do
+				if child:IsA("ColorCorrectionEffect") then
+					child.Enabled = false
+				end
+			end
+		end)
+	end,
+	ResetPlayerdestroyboat = function(self)
+		local character = Services.character()
+		local boat = character and character:FindFirstChild("Boat")
+		if boat then
+			pcall(function()
+				boat:Destroy()
+			end)
+		end
+		self.app.shop:buyBoat()
+	end,
+	StartObsHop = function(self)
+		if self.app.farm:berriesNearby() == 0 then
+			self.app.movement:hopServer()
+		end
+	end,
+	StopChest = function(self)
+		self.app.state:set("AutoChest", false)
+	end,
+	StopHopEliteIfChalice = function(self)
+		local inventory = self.app.inventory
+		if inventory.hasItem and inventory:hasItem("Chalice") then
+			self.app.state:set("AutoTaskEliteHunter", false)
+		end
+	end,
+	TweenMGear = function(self)
+		local position = self.app.state:get("GearPosition")
+		if type(position) == "table" and position.Position then
+			self.app.movement:tweenTo(position.Position, 320)
+		end
+	end,
+	Tweenfruit = function(self)
+		local fruit = self.app.farm:nearbyFruit(600)
+		local origin = fruit and (Services.originOf(fruit) or (fruit:IsA("BasePart") and fruit.Position))
+		if origin then
+			self.app.movement:tweenTo(origin, 320)
+		end
+	end,
+	DummyTraining = function(self)
+		local dummy = Services.Workspace:FindFirstChild("Dummy", true)
+		if dummy and Services.isAlive(dummy) then
+			self.app.combat:fight(dummy, 60)
+		end
+	end,
+	BuyGear = function(self)
+		self.app.remotes:invoke("CommF", "BuyItem", self.app.state:get("SelectGear") or "Gear")
+	end,
+	BuyLegendSword = function(self)
+		for _, name in ipairs(Data.LegendarySwordNames or {}) do
+			self.app.remotes:invoke("CommF", "BuyItem", name)
+			return
+		end
+	end,
+	BuyTTK = function(self)
+		self.app.remotes:invoke("CommF", "BuyItem", "True Triple Katana")
+	end,
 	ReduceEffects = function(self)
 		self.app.state.flags.reduceEffects = true
 	end,
@@ -525,6 +672,13 @@ function Features:dracoStep()
 	end
 	self.dracoIndex = index + 1
 	return true
+end
+
+function Features:record(message)
+	if self.app and self.app.state then
+		self.app.state:record(message)
+	end
+	return message
 end
 
 function Features:tint(color, name)
@@ -641,6 +795,13 @@ local HANDLED_ELSEWHERE = {
 	ESPPlayer = true, ChestESP = true, FruitESP = true, ESPIsland = true,
 	ESPMyBoat = true, ESP_Pumpkins = true, ESP_HalloweenBossesPortal = true,
 	FastAttack = true, BringMobs = true, Sea1 = true, Sea2 = true, Sea3 = true,
+	BuyBlackLeg = true, BuyDeathStep = true, BuyDragonTalon = true, BuyElectricClaw = true,
+	BuyElectro = true, BuyFishmanKarate = true, BuyGodhuman = true, BuySanguineArt = true,
+	BuySharkmanKarate = true, BuySuperhuman = true,
+	ESPChest = true, ESP_Berries = true, ESP_CursedSnowman = true, ESP_RealFruits = true,
+	AutoFarm = true, AutoSkills = true, MasteryFarm = true, AutoKillAllBosses = true,
+	AutoHopChest = true, ProtectBoat = true, Auto_Fishing = true, QuestDebounce = true,
+	Melee = true, Sword = true, Gun = true, Water = true, DemonFruit = true, Defense = true,
 }
 
 function Features:isFeatureKey(key)

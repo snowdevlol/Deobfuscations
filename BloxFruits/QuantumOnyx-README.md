@@ -21,7 +21,8 @@ so the two never drift: edit a module, run the bundler, the single file is rebui
 | every `self.x:method()` in `init` exists in its module | 23/23 |
 | every key the original `UI_Tabs.lua` uses exists in config | **265 / 265** |
 | features with a real handler | **109**, 0 pending |
-| smoke test: load + 800 ticks + all toggles on | load OK, 34 tasks, 0 errors, 0 handler failures |
+| smoke test: load + ticks + all toggles on | load OK, 0 task errors, 0 handler failures, 141/141 features |
+| behaviour scenarios | **16 / 16 passing** |
 
 ## Not verified here
 
@@ -108,14 +109,14 @@ luau BloxFruits/tools/smoke/run.lua        # load + run every path in a stub
 | UI actions with no implementation | **0** (72 referenced, 74 available) |
 | Module fields referenced by the UI but missing | **0** |
 | modules / lines | 33 / 8,6xx |
-| feature handlers | 112 (63 closures + 49 data-driven targets) |
+| feature handlers | 141 (92 closures + 49 data-driven targets) |
 
 Smoke test output:
 
 ```
 load: OK
 actions called: 74 | failures: 0
-features: 112 implemented, none pending
+features: 141 implemented, none pending
 handler failures: no handler failures
-task totals: 34 runs, 0 errors
+task totals: 97 runs, 0 errors
 ```
