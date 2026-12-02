@@ -39,8 +39,13 @@ const HEADER = [
   '--         budget; every dispatch step it took was recorded, and each step was',
   '--         resolved back to the branch in the file that produced it.',
   '-- The statements below are therefore the wrapper\'s own code, in execution',
-  '-- order, with pure numeric expressions folded. VM registers (W[...]) keep their',
-  '-- names — they are the wrapper\'s state, not the original program\'s variables.',
+  '-- order, printed one statement per line with pure numeric expressions folded.',
+  '-- Each step is labelled with the (s, x, h) that selected it and with the word',
+  '-- J = x * divisor + h the generator produced, so every line can be checked',
+  '-- against the trace. VM registers (W[...]) keep their names — they are the',
+  '-- wrapper\'s state, not the original program\'s variables.',
+  '-- A conditional the trace cannot answer is printed with both its sides, under',
+  '-- one comment saying so: it is never resolved by guessing.',
   '-- This is not the original source: the file does not contain one.',
 ].join('\n');
 

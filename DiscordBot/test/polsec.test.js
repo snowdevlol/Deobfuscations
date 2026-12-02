@@ -8,10 +8,11 @@ const path = require('node:path');
 const luaparse = require('luaparse');
 
 const { runPolsec, analyzeSource } = require('../src/polsec');
-const { liftDispatchPath, evaluate } = require('../src/polsec-lift');
+const { liftDispatchPath, evaluate, formatLua, respace } = require('../src/polsec-lift');
 const { TOOLS, parseCommand } = require('../src/commands');
 
 const DISPATCH = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-sample.lua');
+const WORD = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-word.lua');
 const PLAIN = path.join(__dirname, 'fixtures', 'polsec', 'plain.lua');
 
 function tempDir() {
@@ -49,7 +50,7 @@ test('the wrapper is run to its budget and the branch it took is lifted back out
   const pathSection = source.slice(source.indexOf('-- ==== executed path ===='), source.indexOf('-- ==== end of path ===='));
   assert.match(pathSection, /W\[107\] = getfenv\(\);/);
   assert.match(pathSection, /W\[89\] = string\.char;/);
-  assert.match(pathSection, /notice = table\.concat\(\{ 'Polsec is a Lua whitelisting service, '/);
+  assert.match(pathSection, /notice = table\.concat\(\{ ?'Polsec is a Lua whitelisting service, '/);
   // Pure arithmetic is folded, not copied: (125+256-23)-((125+256-23)//256)*256.
   assert.match(pathSection, /W\[1\] = 102;/);
   assert.match(pathSection, /U, g = g, m\(U, 3\);/);
@@ -148,4 +149,42 @@ test('.flc --deep is the only option, and it is accepted once', () => {
   assert.equal(parseCommand('.flc').flcDeep, undefined);
   assert.equal(parseCommand('.flc --deep --deep').kind, 'invalid');
   assert.equal(parseCommand('.flc --slow').kind, 'invalid');
+});
+
+test('the dispatch word is restored exactly, so numbers built from it fold', () => {
+  const source = fs.readFileSync(WORD, 'utf8');
+  // x = 0x1234, h = 2, divisor 256  =>  J = 0x1234 * 256 + 2 = 1192962.
+  const lifted = liftDispatchPath(source, [{ s: 5, x: 0x1234, h: 2, site: 0 }]);
+  assert.match(lifted.path, /-- step 1: s=5 x=4660 h=2 J=1192962/);
+  // J is never left as a name, and the arithmetic that used it is folded.
+  assert.doesNotMatch(lifted.path, /\bJ\b(?!\s*=)/, 'the word must not survive as an unknown name');
+  assert.match(lifted.path, /Y = \{432474486, -432474290\};/);
+  assert.match(lifted.path, /t = 1192962;/);
+  // A byte table is laid out one entry per line; the entries are not reordered.
+  assert.match(lifted.path, /W\[9\] = \{\n {2}10,\n {2}11,/);
+});
+
+test('a conditional the trace cannot answer keeps both sides under one comment', () => {
+  const source = fs.readFileSync(WORD, 'utf8');
+  const lifted = liftDispatchPath(source, [{ s: 5, x: 0x1234, h: 2, site: 0 }]);
+  const lines = lifted.path.split('\n');
+  const mark = lines.indexOf('-- unresolved: `W[7] == 3` is not decidable from this step; both sides are kept as written');
+  assert.ok(mark >= 0, 'the undecidable conditional must be labelled');
+  const block = lines.slice(mark, mark + 6).join('\n');
+  assert.match(block, /if W\[7\] == 3 then\n {2}k = 1;\nelse\n {2}k = 2;\nend/);
+  assert.equal(lifted.unresolved, 1, 'both sides are one unresolved statement, not two');
+});
+
+test('the printer moves whitespace and nothing else', () => {
+  // An empty statement after `end` carries nothing, so the sample stops at `end`.
+  const source = 'local bt=bl(1023,bc);if bt==bl(1236,bc)then return table.concat(bC)end';
+  const printed = formatLua(source).map(line => respace(line)).join('\n');
+  // A `;` only separates statements, so it is dropped on both sides before the
+  // comparison; every other token must be identical.
+  const squeeze = text => text.replace(/\s+/g, '').replace(/;/g, '');
+  assert.equal(squeeze(printed), squeeze(source));
+  assert.match(printed, /local bt = bl\(1023, bc\);/);
+  assert.match(printed, /if bt == bl\(1236, bc\) then/);
+  // A string keeps its own spaces: they are content, not layout.
+  assert.equal(respace("k='a b';"), "k = 'a b';");
 });
