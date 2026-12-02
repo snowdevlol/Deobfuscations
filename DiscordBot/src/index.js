@@ -44,7 +44,7 @@ const attachmentMonitor = createDeletedAttachmentMonitor({guildId:config.guildId
   isEnabled: () => accessStore.isMonitorEnabled()});
 const { textMessage } = require('./v2');
 const { caseMessage, caseId } = require('./case-card');
-const { card, cardMessage, setCardBrand, fact: cardFact, block: cardBlock } = require('./card');
+const { card, cardMessage, setCardBrand, fact: cardFact, block: cardBlock, fitV2 } = require('./card');
 const { blocksJob, createHostileScreen } = require('./hostile-screen');
 const { createCooldownStore } = require('./cooldown');
 const { createAbuseGuard, createAbuseDetector } = require('./abuse-guard');
@@ -397,7 +397,9 @@ function userError(error, lang) {
   if (code === 'LUAU_BYTECODE_FAILED') return 'Could not decompile this Luau bytecode. The version or format may be unsupported, malformed, or exceed the processing limits. No bytecode was executed.';
   if (code === 'LUAC_FAILED') return 'Could not decompile this file. Provide compatible Lua bytecode; Luau bytecode is not supported. The file may be malformed or the decompiler unavailable.';
   if (code === 'NO_OUTPUT') return t('err_no_output', resolvedLang);
-  if (code === 'SELECTION_DELIVERY_FAILED') return t('selection_delivery_failed', resolvedLang);
+  if (code === 'SELECTION_DELIVERY_FAILED') {
+    return t(error.reason === 'payload' ? 'selection_too_large' : 'selection_delivery_failed', resolvedLang);
+  }
 
   if (['PSU_STAGE_ENGINE','PSU_STAGE_RAW_OUTPUT','PSU_PARSE_FAILED','PSU_UNSUPPORTED_SYNTAX','PSU_STAGE_WRAPPER','PSU_STAGE_PAYLOAD','PSU_STAGE_CHUNK','PSU_STAGE_INSTRUCTIONS','PSU_STAGE_LIFT','PSU_UNLUAC_FAILED','PSU_SOURCE_FAILED'].includes(code)) return t('err_psu_stage', resolvedLang, {stage:code});
   if (['PSU_RAW_MISSING','PSU_RAW_EMPTY','PSU_RAW_BINARY','PSU_RAW_ENCODING','PSU_RAW_SYNTAX','PSU_RAW_GOTO_SCOPE'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang);
@@ -788,12 +790,25 @@ async function requireReportedAttachments(message, expectedNames) {
   return message;
 }
 
+// Every Components V2 message is measured before it is sent.
+//
+// Discord counts nested components against a hard cap of 40 per message (and
+// every text display against 4000 characters) and answers a payload over either
+// with a bare "Invalid Form Body" 400: no field, no reason. That is what turned
+// an oversized engine picker into "could not display engine selection
+// buttons". Measuring here means an oversized card loses a decorative label
+// instead of failing, and a payload that cannot shrink fails with a code that
+// names the cause instead of a generic send error.
 function withComponentsV2Flag(payload) {
   if (!Array.isArray(payload?.components) || !payload.components.length ||
       ['content', 'embeds', 'poll', 'stickers'].some(key => payload[key] != null)) {
     throw new Error('Components V2 payload required.');
   }
-  return { ...payload, flags: (payload.flags || 0) | MessageFlags.IsComponentsV2 };
+  const components = payload.components.map(component => (component?.toJSON ? component.toJSON() : component));
+  if (!fitV2(components)) {
+    throw Object.assign(new Error('Components V2 payload is over the size limits.'), { code: 'COMPONENTS_TOO_LARGE' });
+  }
+  return { ...payload, components, flags: (payload.flags || 0) | MessageFlags.IsComponentsV2 };
 }
 
 async function obtainInput(choice, maxBytes, options = {}) {
@@ -1916,10 +1931,14 @@ async function handleMessage(message) {
           pendingSelections.get(token).statusId = replacement.id;
           if (typeof status.delete === 'function') await status.delete().catch(() => {});
         }
-      } catch {
+      } catch (error) {
         clearTimeout(timer);
         pendingSelections.delete(token);
-        throw Object.assign(new Error('selection delivery failed'), { code: 'SELECTION_DELIVERY_FAILED' });
+        // A rejection the payload caused is not a permissions problem, and
+        // telling the user to check permissions sent them after the wrong fix.
+        const reason = error?.code === 'COMPONENTS_TOO_LARGE' ? 'payload' : 'delivery';
+        console.warn(`Selection delivery failed: reason=${reason} code=${/^[A-Za-z0-9_.-]{1,40}$/.test(String(error?.code || '')) ? error.code : 'unknown'}`);
+        throw Object.assign(new Error('selection delivery failed'), { code: 'SELECTION_DELIVERY_FAILED', reason });
       }
       return;
     }
@@ -2640,6 +2659,7 @@ if (require.main === module) {
 
 module.exports = {
   internalFailureNotice,
+  withComponentsV2Flag,
   clydeReviewNote,
   engineReviewNote,
   f77FailureLog,

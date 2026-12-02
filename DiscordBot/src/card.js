@@ -175,6 +175,74 @@ function finishCard(container, footer) {
   return container;
 }
 
+// ---------- what Discord will accept ------------------------------------
+//
+// A Components V2 message may hold **40 components in total** — nested ones
+// count — and **4000 characters** across every text display. A payload over
+// either is rejected outright with "Invalid Form Body", which is a 400 and says
+// nothing about why, so it is measured here instead of discovered at send time.
+const V2_LIMITS = { components: 40, text: 4000 };
+
+function measureV2(components) {
+  let nodes = 0;
+  let text = 0;
+  const walk = node => {
+    nodes += 1;
+    if (node?.type === 10) text += String(node.content ?? '').length;
+    for (const child of node?.components || []) walk(child);
+  };
+  for (const component of Array.isArray(components) ? components : []) walk(component);
+  return { nodes, text };
+}
+
+// Trim to the limits without taking away anything a reader needs: text is cut
+// from the end first, then small labels (`-# …`) inside a card, then a divider.
+// Buttons and rows are never removed — an interactive message keeps its
+// interactions, and `null` is returned only when nothing safe is left to drop.
+function fitV2(components) {
+  if (!Array.isArray(components)) return null;
+  const textNodes = [];
+  const labelNodes = [];
+  const dividers = [];
+  const visit = (node, depth, index, siblings) => {
+    if (!node || typeof node !== 'object') return;
+    if (node.type === 10) {
+      textNodes.push(node);
+      // A `-# …` line that is not its container's first or last child is a group
+      // label, which is the only text this may take away.
+      if (depth > 0 && index > 0 && index < siblings.length - 1 && /^-# /.test(String(node.content ?? ''))) {
+        labelNodes.push({ node, siblings });
+      }
+    }
+    if (node.type === 14 && depth > 0) dividers.push({ node, siblings });
+    (node.components || []).forEach((child, at) => visit(child, depth + 1, at, node.components));
+  };
+  components.forEach((component, at) => visit(component, 0, at, components));
+
+  const trimmed = [];
+  let measured = measureV2(components);
+  while (measured.text > V2_LIMITS.text && textNodes.length) {
+    const excess = measured.text - V2_LIMITS.text;
+    const longest = textNodes.reduce((best, node) => (
+      String(node.content ?? '').length > String(best.content ?? '').length ? node : best), textNodes[0]);
+    const content = String(longest.content ?? '');
+    const keep = Math.max(0, content.length - excess - 1);
+    longest.content = keep ? `${content.slice(0, keep)}…` : '';
+    trimmed.push('text');
+    measured = measureV2(components);
+  }
+  while (measured.nodes > V2_LIMITS.components) {
+    const removal = labelNodes.length ? labelNodes.pop() : dividers.pop();
+    if (!removal) return null;
+    const at = removal.siblings.indexOf(removal.node);
+    if (at < 0) { measured = measureV2(components); continue; }
+    removal.siblings.splice(at, 1);
+    trimmed.push(removal.node.type === 14 ? 'divider' : 'label');
+    measured = measureV2(components);
+  }
+  return { components, trimmed, measured };
+}
+
 /** A Components V2 payload holding the given containers. */
 function cardMessage(containers, { ephemeral = false, allowedMentions = { parse: [] } } = {}) {
   return {
@@ -185,6 +253,7 @@ function cardMessage(containers, { ephemeral = false, allowedMentions = { parse:
 }
 
 module.exports = {
+  V2_LIMITS, measureV2, fitV2,
   MAX_TEXT,
   setCardBrand,
   cardBrand,
