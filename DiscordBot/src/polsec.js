@@ -154,7 +154,7 @@ function dispatchTriples(events) {
         s: parts[1],
         x: parts[2],
         h: parts[3],
-        signature: parts.slice(4, 9).join(':'),
+        signature: [parts[4] ? 'mod' : 'div', parts[5], parts[6], parts[7], parts[8]].join(':'),
         flags: fields[9],
         cells: fields[10],
       });
