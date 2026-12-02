@@ -193,6 +193,33 @@ check("level farm starts a quest", claimed and questStarted ~= nil, tostring(que
 check("humanize profile", type(app.humanize:profile()) == "string", app.humanize:profile())
 check("features report has no pending", string.find(app.features:report(), "none pending", 1, true) ~= nil, app.features:report())
 
+local function countTasks()
+	local total = 0
+	for _ in pairs(app.scheduler.tasks) do
+		total = total + 1
+	end
+	return total
+end
+
+local tasksBefore = countTasks()
+app:start()
+check("start() is idempotent", countTasks() == tasksBefore, tasksBefore .. " -> " .. countTasks())
+
+local bogus = app.remotes:invoke("NoSuchRemoteAtAll")
+check("missing remote is recorded", bogus == nil and app.remotes.failures.NoSuchRemoteAtAll ~= nil, app.remotes:report())
+
+check("settings save degrades safely", app.state:save() == false, "writefile unavailable in the harness")
+
+app.state:set("AutoFarmLevel", true)
+app:stop()
+local stillOn = 0
+for _, value in pairs(app.state.values) do
+	if value == true then
+		stillOn = stillOn + 1
+	end
+end
+check("stop() clears every toggle", app.scheduler.running == false and stillOn == 0, "left on=" .. stillOn)
+
 local passed, failed = 0, 0
 for _, result in ipairs(results) do
 	if result.pass then

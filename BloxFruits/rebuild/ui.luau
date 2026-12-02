@@ -114,6 +114,9 @@ function Ui:bindActions()
 end
 
 function Ui:build()
+	if self.window then
+		return self.window
+	end
 	self.window = Library.new(self.config.identity.Name, self.config.identity.Version)
 
 	for _, name in ipairs(TAB_ORDER) do

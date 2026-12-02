@@ -4,11 +4,9 @@ Config.identity = {
 	Name = "Quantum Onyx",
 	Version = "3.0.0",
 	ApiUrl = "https://api.quantumonyx.cc",
-	ApiKey = "secretkey-wqe231weqweqweqwe",
 	Cdn = "https://raw.githubusercontent.com/flazhy/QuantumOnyx/main/",
 	DataModule = "Util/BloxFruitModule/Preload/Data.lua",
 	VisualsModule = "Util/BloxFruitModule/Preload/Visuals.lua",
-	ItemKey = "kQ9mZ2xW7nR4vB1jY6tF3hD8pL5cG0sA",
 	SettingsFile = "QuantumOnyx.json",
 }
 

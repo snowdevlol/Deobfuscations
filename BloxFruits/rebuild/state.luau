@@ -88,6 +88,10 @@ function State:save()
 	local ok = pcall(function()
 		writefile(self.config.identity.SettingsFile, encoded)
 	end)
+	if not ok and not self.saveWarned then
+		self.saveWarned = true
+		self:record("settings could not be saved (writefile blocked)")
+	end
 	return ok
 end
 
@@ -103,13 +107,20 @@ function State:load()
 		return Services.HttpService:JSONDecode(readfile(filename))
 	end)
 	if not ok or type(decoded) ~= "table" then
+		self:record("settings file unreadable, using defaults")
 		return false
 	end
+	local applied, rejected = 0, 0
 	for key, value in pairs(decoded) do
-		if self.values[key] ~= nil then
+		local current = self.values[key]
+		if current ~= nil and type(value) == type(current) then
 			self.values[key] = value
+			applied = applied + 1
+		elseif current ~= nil then
+			rejected = rejected + 1
 		end
 	end
+	self:record(string.format("settings loaded: %d applied, %d rejected", applied, rejected))
 	return true
 end
 

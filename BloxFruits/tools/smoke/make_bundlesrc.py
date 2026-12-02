@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Arena Devs contributors
+# Licence scope: see LICENSE at the repository root and BloxFruits/NOTICE.md.
+
 import os
 import sys
 

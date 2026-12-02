@@ -1475,11 +1475,9 @@ Config.identity = {
 	Name = "Quantum Onyx",
 	Version = "3.0.0",
 	ApiUrl = "https://api.quantumonyx.cc",
-	ApiKey = "secretkey-wqe231weqweqweqwe",
 	Cdn = "https://raw.githubusercontent.com/flazhy/QuantumOnyx/main/",
 	DataModule = "Util/BloxFruitModule/Preload/Data.lua",
 	VisualsModule = "Util/BloxFruitModule/Preload/Visuals.lua",
-	ItemKey = "kQ9mZ2xW7nR4vB1jY6tF3hD8pL5cG0sA",
 	SettingsFile = "QuantumOnyx.json",
 }
 
@@ -6102,7 +6100,16 @@ function Module.PlayerStatus()
 end
 
 function Module.ServerInfo()
-	return string.format("job %s | players %d | ping %d", tostring(game.JobId), #Services.Players:GetPlayers(), math.floor(game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue()))
+	local players = Services.Players:GetPlayers()
+	local count = 0
+	for _ = 1, #players do
+		count = count + 1
+	end
+	local ping = 0
+	pcall(function()
+		ping = math.floor(game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue())
+	end)
+	return string.format("job %s | players %d | ping %d", tostring(game.JobId), count, ping)
 end
 
 function Module.EnabledCount()
@@ -6886,13 +6893,41 @@ local PATHS = {
 	CombatRemote = "RE/CombatRemote",
 }
 
-function Remotes.new()
+function Remotes.new(state)
 	local self = setmetatable({}, Remotes)
 	self.cache = {}
 	self.lastFire = {}
 	self.minimumInterval = 0.05
 	self.resolved = {}
+	self.state = state or nil
+	self.failures = {}
+	self.throttledCalls = 0
 	return self
+end
+
+function Remotes:note(name, reason)
+	local entry = self.failures[name]
+	if not entry then
+		entry = { count = 0, reason = reason }
+		self.failures[name] = entry
+		if self.state then
+			self.state:record(string.format("remote %s failed: %s", name, reason))
+		end
+	end
+	entry.count = entry.count + 1
+	entry.reason = reason
+end
+
+function Remotes:report()
+	local lines = {}
+	for name, entry in pairs(self.failures) do
+		lines[#lines + 1] = string.format("%s x%d %s", name, entry.count, entry.reason)
+	end
+	table.sort(lines)
+	if #lines == 0 then
+		return "remotes ok"
+	end
+	return "remotes: " .. table.concat(lines, " | ")
 end
 
 function Remotes:resolve(name)
@@ -6935,10 +6970,12 @@ end
 
 function Remotes:invoke(name, ...)
 	if self:throttled(name) then
+		self.throttledCalls = self.throttledCalls + 1
 		return nil
 	end
 	local remote = self:resolve(name)
 	if not remote then
+		self:note(name, "not found")
 		return nil
 	end
 	local arguments = table.pack(...)
@@ -6946,6 +6983,7 @@ function Remotes:invoke(name, ...)
 		return remote:InvokeServer(table.unpack(arguments, 1, arguments.n))
 	end)
 	if not success then
+		self:note(name, tostring(result))
 		return nil
 	end
 	return result
@@ -6953,16 +6991,22 @@ end
 
 function Remotes:fire(name, ...)
 	if self:throttled(name) then
+		self.throttledCalls = self.throttledCalls + 1
 		return false
 	end
 	local remote = self:resolve(name)
 	if not remote then
+		self:note(name, "not found")
 		return false
 	end
 	local arguments = table.pack(...)
-	return (pcall(function()
+	local ok, message = pcall(function()
 		remote:FireServer(table.unpack(arguments, 1, arguments.n))
-	end))
+	end)
+	if not ok then
+		self:note(name, tostring(message))
+	end
+	return ok
 end
 
 function Remotes:startQuest(questName, level)
@@ -7028,12 +7072,21 @@ __modules["scheduler"] = function()
 local Scheduler = {}
 Scheduler.__index = Scheduler
 
-function Scheduler.new()
+local spawn = task.spawn
+
+function Scheduler.new(state)
 	local self = setmetatable({}, Scheduler)
 	self.tasks = {}
 	self.threads = {}
 	self.running = false
+	self.state = state or nil
 	return self
+end
+
+function Scheduler:log(message)
+	if self.state then
+		self.state:record(message)
+	end
 end
 
 function Scheduler:every(name, interval, callback)
@@ -7045,6 +7098,7 @@ function Scheduler:every(name, interval, callback)
 		runs = 0,
 		errors = 0,
 		enabled = true,
+		running = false,
 	}
 	return self.tasks[name]
 end
@@ -7054,35 +7108,56 @@ function Scheduler:cancel(name)
 end
 
 function Scheduler:pause(name)
-	local task = self.tasks[name]
-	if task then
-		task.enabled = false
+	local entry = self.tasks[name]
+	if entry then
+		entry.enabled = false
 	end
 end
 
 function Scheduler:resume(name)
-	local task = self.tasks[name]
-	if task then
-		task.enabled = true
+	local entry = self.tasks[name]
+	if entry then
+		entry.enabled = true
 	end
+end
+
+function Scheduler:runTask(entry)
+	entry.running = true
+	local ok, message = pcall(entry.callback)
+	entry.running = false
+	if ok then
+		entry.runs = entry.runs + 1
+		entry.lastError = nil
+		return true
+	end
+	entry.errors = entry.errors + 1
+	entry.lastError = tostring(message)
+	if entry.errors == 3 then
+		self:log(string.format("task %s failing: %s", entry.name, tostring(message)))
+	end
+	if entry.errors > 12 then
+		entry.enabled = false
+		self:log(string.format("task %s disabled after %d errors: %s", entry.name, entry.errors, tostring(message)))
+	end
+	return false
 end
 
 function Scheduler:step()
 	local now = os.clock()
-	for _, task in pairs(self.tasks) do
-		if task.enabled and now - task.last >= task.interval then
-			task.last = now
-			local ok = pcall(task.callback)
-			if ok then
-				task.runs = task.runs + 1
-			else
-				task.errors = task.errors + 1
-				if task.errors > 12 then
-					task.enabled = false
-				end
-			end
+	local due = {}
+	for _, entry in pairs(self.tasks) do
+		if entry.enabled and not entry.running and now - entry.last >= entry.interval then
+			entry.last = now
+			entry.running = true
+			due[#due + 1] = entry
 		end
 	end
+	for _, entry in ipairs(due) do
+		spawn(function()
+			self:runTask(entry)
+		end)
+	end
+	return #due
 end
 
 function Scheduler:start()
@@ -7090,7 +7165,7 @@ function Scheduler:start()
 		return
 	end
 	self.running = true
-	self.threads.heartbeat = task.spawn(function()
+	self.threads.heartbeat = spawn(function()
 		while self.running do
 			self:step()
 			task.wait(0.03)
@@ -7104,15 +7179,21 @@ function Scheduler:stop()
 		pcall(task.cancel, self.threads.heartbeat)
 		self.threads.heartbeat = nil
 	end
-	for _, task in pairs(self.tasks) do
-		task.enabled = false
+	for _, entry in pairs(self.tasks) do
+		entry.enabled = false
 	end
 end
 
 function Scheduler:report()
 	local lines = {}
-	for name, task in pairs(self.tasks) do
-		lines[#lines + 1] = string.format("%s runs=%d errors=%d %s", name, task.runs, task.errors, task.enabled and "on" or "off")
+	for name, entry in pairs(self.tasks) do
+		lines[#lines + 1] = string.format(
+			"%s runs=%d errors=%d %s",
+			name,
+			entry.runs,
+			entry.errors,
+			entry.enabled and "on" or "off"
+		)
 	end
 	table.sort(lines)
 	return table.concat(lines, "\n")
@@ -7696,6 +7777,10 @@ function State:save()
 	local ok = pcall(function()
 		writefile(self.config.identity.SettingsFile, encoded)
 	end)
+	if not ok and not self.saveWarned then
+		self.saveWarned = true
+		self:record("settings could not be saved (writefile blocked)")
+	end
 	return ok
 end
 
@@ -7711,13 +7796,20 @@ function State:load()
 		return Services.HttpService:JSONDecode(readfile(filename))
 	end)
 	if not ok or type(decoded) ~= "table" then
+		self:record("settings file unreadable, using defaults")
 		return false
 	end
+	local applied, rejected = 0, 0
 	for key, value in pairs(decoded) do
-		if self.values[key] ~= nil then
+		local current = self.values[key]
+		if current ~= nil and type(value) == type(current) then
 			self.values[key] = value
+			applied = applied + 1
+		elseif current ~= nil then
+			rejected = rejected + 1
 		end
 	end
+	self:record(string.format("settings loaded: %d applied, %d rejected", applied, rejected))
 	return true
 end
 
@@ -8061,6 +8153,9 @@ function Ui:bindActions()
 end
 
 function Ui:build()
+	if self.window then
+		return self.window
+	end
 	self.window = Library.new(self.config.identity.Name, self.config.identity.Version)
 
 	for _, name in ipairs(TAB_ORDER) do
@@ -8898,8 +8993,8 @@ function App.new()
 	self.config = Config
 	self.state = State.new(Config)
 	self.state:load()
-	self.remotes = Remotes.new()
-	self.scheduler = Scheduler.new()
+	self.remotes = Remotes.new(self.state)
+	self.scheduler = Scheduler.new(self.state)
 	self.movement = Movement.new(self.state, self.remotes)
 	self.combat = Combat.new(self.state, self.remotes, self.movement)
 	self.farm = Farm.new(self.state, self.remotes, self.movement, self.combat)
@@ -9131,25 +9226,32 @@ function App:bindTasks()
 		self.ui:refresh()
 	end)
 
-	scheduler:every("antiAfk", 20, function()
-		if self.antiafk then
-			self.antiafk:Disconnect()
-		end
-		local virtualUser = Services.VirtualUser
+	scheduler:every("antiAfk", 5, function()
 		local player = Services.LocalPlayer
 		local idled = player and player.Idled
-		if idled then
-			self.antiafk = idled:Connect(function()
-				pcall(function()
-					virtualUser:CaptureController()
-					virtualUser:ClickButton2(Vector2.new(0, 0))
-				end)
-			end)
+		if not idled then
+			return
 		end
+		if self.antiafk and self.antiafk.Connected then
+			return
+		end
+		local virtualUser = Services.VirtualUser
+		self.antiafk = idled:Connect(function()
+			pcall(function()
+				virtualUser:CaptureController()
+				virtualUser:ClickButton2(Vector2.new(0, 0))
+			end)
+		end)
 	end)
 end
 
 function App:start()
+	if self.started then
+		self.scheduler:start()
+		Services.notify("Quantum Onyx already running")
+		return self
+	end
+	self.started = true
 	self:bindModule()
 	self:bindTasks()
 	self.scheduler:start()
@@ -9167,12 +9269,25 @@ function App:stop()
 		end)
 		self.antiafk = nil
 	end
+	for key, entry in pairs(Module.Functions) do
+		if entry.Running and entry.Stop then
+			pcall(entry.Stop)
+			entry.Running = false
+		end
+	end
+	for key, entry in pairs(Module.Loops) do
+		if entry.Running and entry.Stop then
+			pcall(entry.Stop)
+			entry.Running = false
+		end
+	end
 	self.esp:destroy()
 	for key, value in pairs(self.state.values) do
 		if type(value) == "boolean" then
 			self.state.values[key] = false
 		end
 	end
+	self.state:save()
 	self.state:record("stopped")
 	Services.notify("Quantum Onyx stopped")
 end
