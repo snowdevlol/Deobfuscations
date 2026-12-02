@@ -9,6 +9,11 @@ Two things:
 3. **`TABS.md`** — every tab, section and control (toggle / dropdown / slider / textbox / button / label) with its settings key.
 4. **`original/`** — the readable modules you recovered: `Data.lua`, `UI_Tabs.lua`, `Funcs.lua`, `helper.lua`, `bypass.lua`, `HookMeta.lua`. Libraries and the Luraph build are not vendored.
 
+A ready-to-download copy of this whole folder is committed as
+[`../BloxFruits-source.zip`](../BloxFruits-source.zip) — 75 files, 1.8 MB,
+deflated. It is a **snapshot** of this folder as of the commit that added it; if
+you edit `rebuild/`, rebuild the bundle and re-zip so the two stay in step.
+
 `QuantumOnyx.lua` is generated from `rebuild/` by `tools/bundle_rebuild.py`,
 so the two never drift: edit a module, run the bundler, the single file is rebuilt.
 
