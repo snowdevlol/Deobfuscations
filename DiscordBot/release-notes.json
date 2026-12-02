@@ -2,13 +2,13 @@
   "id": "polsec-path-lift",
   "title": "Polsec / Fulcrum Path Lift: the Branches the Wrapper Ran, Written Back as Lua",
   "new": [
-    "`.flc` lifts instead of describing: every dispatch step is resolved back to the branch that produced it, and the branches are written out in execution order with pure arithmetic folded.",
-    "Each step carries its fetch site, so the wrapper's several dispatch loops are never confused even though their state numbers collide.",
-    "A fetch written behind an extra gate (`if E then local s = …`) is traced and lifted like any other site.",
-    "`.flc --deep` spends 1,000,000 steps instead of 200,000 for a file whose path needs longer to settle.",
-    "A step is reported as a lifted statement, a state that selected no branch, or a branch that depends on unmodelled state — \"nothing ran\" is never confused with \"could not read\".",
-    "Every lifted step is printed one statement per line and labelled with the word it came from, and `J = x * D + h` is restored from the trace so constants built from it fold to real numbers.",
-    "A branch test that asks whether a memo flag is nil, or what a register holds, is answered from the fetch."
+    "`.flc` lifts instead of describing: each dispatch step is resolved back to its branch, and the branches are printed in execution order with arithmetic folded.",
+    "Each step carries its fetch site, so loops whose state numbers collide are never confused, and a fetch behind an extra gate is traced like any other.",
+    "`.flc --deep` spends 1,000,000 steps instead of 200,000 when a path needs longer to settle.",
+    "A step is reported as lifted, as selecting no branch, or as depending on unmodelled state — \"nothing ran\" is never confused with \"could not read\".",
+    "Every step prints one statement per line with its word restored (`J = x * D + h`), so the constants are the ones the wrapper used.",
+    "Branch tests that ask whether a memo flag is nil, or what a register holds, are answered at the fetch.",
+    "The fetch's own names are read, not assumed: a wrapper that calls its word or state something else traces and lifts the same way."
   ],
   "fixed": [
     "An unresolved branch keeps both of its sides, folded, under one comment, instead of being printed as if it had run.",

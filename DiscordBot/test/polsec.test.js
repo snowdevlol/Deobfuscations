@@ -8,12 +8,13 @@ const path = require('node:path');
 const luaparse = require('luaparse');
 
 const { runPolsec, analyzeSource } = require('../src/polsec');
-const { liftDispatchPath, evaluate, formatLua, respace, dispatchProbes } = require('../src/polsec-lift');
+const { liftDispatchPath, evaluate, formatLua, respace, dispatchProbes, fetchSignature } = require('../src/polsec-lift');
 const { TOOLS, parseCommand } = require('../src/commands');
 
 const DISPATCH = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-sample.lua');
 const WORD = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-word.lua');
 const PROBE = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-probe.lua');
+const RENAMED = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-renamed.lua');
 const PLAIN = path.join(__dirname, 'fixtures', 'polsec', 'plain.lua');
 
 function tempDir() {
@@ -243,5 +244,35 @@ test('a run records the probes, so the lifted path needs no guess', async () => 
   assert.doesNotMatch(source, /-- unresolved:/);
   assert.match(source, /-- dispatch: .*every step was decided from the trace/);
   assert.match(source, /W\[9\] = 'first';/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('the names in a fetch are read, not assumed', () => {
+  const source = fs.readFileSync(RENAMED, 'utf8');
+  // Nothing here is called J/x/h/s, but the shape is the same dispatch.
+  assert.equal(fetchSignature('local word = gen(U, g); local low = word // 256; local high = word % 256;'
+    + ' local state = (low // 6 + 416392) % 17;'), '256:256:6:416392:17');
+  // Three statements that do not agree are not a fetch.
+  assert.equal(fetchSignature('local low = word // 256; local high = other % 256;'
+    + ' local state = (low // 6 + 416392) % 17;'), null);
+  assert.equal(fetchSignature('local low = word // 256; local high = word % 256;'
+    + ' local state = (high // 6 + 416392) % 17;'), null);
+
+  // The word still folds under its own name, and the label uses that name.
+  const lifted = liftDispatchPath(source, [{ s: 5, x: 0x1234, h: 2, site: 0 }]);
+  assert.match(lifted.path, /-- step 1: state=5 low=4660 high=2 word=1192962/);
+  assert.match(lifted.path, /Y = \{432474486, -432474290\};/);
+  assert.equal(lifted.unresolved, 0);
+});
+
+test('a renamed wrapper is traced through the run, not just the lift', async () => {
+  const dir = tempDir();
+  const output = path.join(dir, 'renamed.flc.path.lua');
+  const result = await runPolsec(RENAMED, output, { timeoutMs: 15000, budgetSteps: 20000 });
+  assert.equal(result.status, 'budget');
+  assert.ok(result.steps >= 1, `the renamed fetch must still be traced, got ${result.steps}`);
+  const source = fs.readFileSync(output, 'utf8');
+  assert.match(source, /-- step 1: state=5 low=4660 high=2 word=1192962/);
+  assert.match(source, /t = 1192962;/);
   fs.rmSync(dir, { recursive: true, force: true });
 });

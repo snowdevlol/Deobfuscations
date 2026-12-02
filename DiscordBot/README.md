@@ -492,6 +492,11 @@ Every step is labelled with the `(s, x, h)` that selected it and with the word
 as an unknown name, and constants built from it fold to the numbers that were
 really used.
 
+The names in a fetch are read out of it — `local word = …`, `local low = word //
+256`, `local state = (low // 6 + …) % 17` — so a variant that calls them something
+else is traced and lifted the same way; if the three statements do not agree, the
+text is not treated as a fetch.
+
 The branch tests also ask two things a step's numbers do not carry: whether a
 memo flag is still `nil`, and what a register holds. Both are read at the fetch —
 where those names are still in scope — and travel with the step, so the answer
