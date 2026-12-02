@@ -92,16 +92,16 @@ test('missing channel status is visible and retried; stop after posting',async()
 });
 test('current release is a new post rather than editing away the earlier update',async()=>{
  const current=require('../release-notes.json');assert.equal(current.replaces,undefined);
- assert.equal(current.id,'lph-static-anatomy');
- assert.match(JSON.stringify(current),/Luraph Static Anatomy Without Running the Wrapper/i);
+ assert.equal(current.id,'decor-input-suggestions');
+ assert.match(JSON.stringify(current),/Non-Destructive Decoration/i);
  // The notes must describe this release, not an earlier one.
- assert.match(current.new.join(' '),/payload blocks/i);
- assert.match(current.new.join(' '),/opcode dispatcher/i);
- assert.match(current.fixed.join(' '),/locateDispatcher/);
+ assert.match(current.new.join(' '),/You mean/i);
+ assert.match(current.new.join(' '),/fenced block/i);
+ assert.match(current.fixed.join(' '),/generic deobfuscation heading/i);
  assert.match(current.removed.join(' '),/No commands were removed/i);
  // The previous release must stay readable: a new post, never a rewrite.
  let sends=0,edits=0;
  const previous={author:{id:'bot'},components:[{content:'[deobf-deployment:obscura-v5-handshake]'}],edit:async()=>edits++};
- const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/Static Anatomy/);}};
+ const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/Decoration and Input/i);}};
  assert.equal((await announceDeployment(clientFor(channel),'guild',current)).status,'posted');assert.equal(sends,1);assert.equal(edits,0);
 });

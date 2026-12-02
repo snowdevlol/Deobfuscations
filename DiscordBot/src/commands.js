@@ -1,4 +1,5 @@
 'use strict';
+const {firstUrl, urlsIn, sourceFromText} = require('./input-source');
 
 const TOOLS = Object.freeze({
   '.lbc': { key: 'luau-bytecode', label: 'Luau bytecode decompiler', outputExtension: '.luau', outputNote: 'Experimental static Luau bytecode decompilation; output is unverified' },
@@ -95,6 +96,9 @@ function parseCommand(content) {
   }
   // `.emojis` manages the application's own emoji pack; it never touches an
   // attachment except the zip the user attaches to the message.
+  if (/^\.decor(?:\s|$)/i.test(text)) {
+    return { kind: 'decor', action: text.replace(/^\.decor\s*/i, '').trim() };
+  }
   if (/^\.emojis(?:\s|$)/i.test(text)) return { kind: 'emojis', argument: text.replace(/^\.emojis\s*/i, '') };
   const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof|\.azt|\.phs|\.mnv2|\.mnv|\.eat|\.lph|\.xh|\.exfenv|\.exf|\.lus|\.77|\.25ms|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.obs|\.obsc|\.dump|\.snv|\.rbx|\.wyn|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
@@ -107,7 +111,8 @@ function parseCommand(content) {
     const target = raw ? remainder.replace(/(?:^|\s)--raw\s*$/i, '').trim() : remainder;
     return {
       kind: 'get', command, raw,
-      url: target && !/\s/.test(target) ? target : null,
+      url: firstUrl(target),
+      text: target,
       tool: { key: 'get', label: 'Roblox HTTP' },
     };
   }
@@ -225,38 +230,39 @@ function parseCommand(content) {
 }
 
 function extractHttpsUrls(text) {
-  return String(text || '')
-    .match(/https:\/\/[^\s<>]+/gi)
-    ?.map((value) => value.replace(/[),.!?]+$/g, '')) || [];
+  return urlsIn(text);
 }
 
 function attachmentsOf(message) {
   return Array.from(message?.attachments?.values?.() || []);
 }
 
-function replyUrl(replyMessage) {
-  const text = String(replyMessage?.content || '').trim();
-  if (!text) return null;
-  const urls = extractHttpsUrls(text);
-  if (!urls.length && !/https?:\/\//i.test(text)) return null;
-  if (urls.length !== 1 || text !== urls[0]) {
-    throw new Error('The replied-to message must contain exactly one direct HTTPS URL and no extra text.');
+function replySource(replyMessage) {
+  const text = String(replyMessage?.content || '');
+  if (!text.trim()) return null;
+  if (/https?:\/\//i.test(text) && !extractHttpsUrls(text).length) {
+    throw new Error('Only HTTPS links are accepted; this reply contains another kind of link.');
   }
-  return urls[0];
+  return sourceFromText(text);
 }
 
 function resolveInputChoice(message, parsed, repliedMessage = null) {
   const attachments = [...attachmentsOf(message), ...attachmentsOf(repliedMessage)];
-  const commandUrls = extractHttpsUrls(parsed.remainder);
-  const repliedUrl = replyUrl(repliedMessage);
-  const urls = repliedUrl ? [...commandUrls, repliedUrl] : commandUrls;
+  const commandSource = sourceFromText(parsed.remainder);
+  const repliedSource = replySource(repliedMessage);
   if (attachments.length > 1) throw new Error('Attach only one file per request.');
-  if (attachments.length + urls.length > 1) throw new Error('Attach one file or send one direct HTTPS URL, not both.');
-  if (attachments.length + urls.length !== 1) {
-    throw new Error('Attach one file or send one direct HTTPS URL to Lua source.');
+  if (attachments.length === 1) {
+    if (commandSource || repliedSource) throw new Error('Attach one file or send one direct HTTPS URL, not both.');
+    return { kind: 'attachment', attachment: attachments[0] };
   }
-  if (attachments.length === 1) return { kind: 'attachment', attachment: attachments[0] };
-  return { kind: 'url', url: urls[0] };
+  const chosen = commandSource || repliedSource;
+  if (chosen && chosen.kind === 'url-many') {
+    throw new Error(`Send one HTTPS URL: that text contains ${chosen.count} links.`);
+  }
+  if (!chosen) {
+    throw new Error('Attach one file, send one HTTPS URL, paste Lua in a code block, or reply to a message that has one of them.');
+  }
+  return chosen;
 }
 
-module.exports = { HELP, TOOLS, extractHttpsUrls, parseCommand, resolveInputChoice };
+module.exports = { HELP, TOOLS, extractHttpsUrls, parseCommand, replySource, resolveInputChoice };

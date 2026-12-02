@@ -1,14 +1,16 @@
 {
-  "id": "lph-static-anatomy",
-  "title": "Luraph Static Anatomy Without Running the Wrapper",
+  "id": "decor-input-suggestions",
+  "title": "Non-Destructive Decoration and Input That Meets the User Where It Is",
   "new": [
-    "`.lph --static` reads a Luraph 14.x wrapper as text and returns `<name>.luraph.static.txt`: LPH payload blocks with size range, distinct-character count and truncation, wrapper shape (functions, `while true`/`repeat until false` loops, string-literal volume), which of `loadstring`, `getfenv`, `setfenv`, `pcall`, `newproxy`, `getgenv` and `require` appear, the located opcode dispatcher with its opcode array and program counter, the inferred prototype layout, and how many of the 256 opcode branches resolve statically.",
-    "It answers on every platform: no archive engine, no StyLua, no sandbox and no vendored binary is needed, because nothing is executed.",
-    "The bot message for this mode says the result is anatomy, not a candidate: encoded payloads stay encoded and no opcode semantics are assigned."
+    "`.decor`: owner or administrator previews a decoration plan, then confirms with a button. It renames channels with a type-specific glyph and creates missing roles with their permissions. The module has no delete call for a channel, a role or a message, and a layout that changed after the preview is refused instead of half-applied.",
+    "A near-miss command is answered with `You mean … Command?` and Yes/No buttons that belong to the person who typed it; Yes re-runs the corrected command with the original arguments.",
+    "Tool commands accept pasted Lua, a ``` fenced block, `inline` code, a link buried in a loader call, or a reply whose text wraps the link. Surrounding text is reported as ignored rather than rejected.",
+    "`.get` finds the link inside code such as `loadstring(game:HttpGet(\"…\"))()` and accepts it from a reply.",
+    "Failures carry their own heading: Fetch Link Error, Input Error, Engine Error, Timed Out, Permission Error, Slow Down, Command Not Recognised."
   ],
   "fixed": [
-    "`src/luraph-dispatch-static.js` was only reachable from tests and the CLI; it now backs a bot command as read-only evidence and its locator is exported as `locateDispatcher`.",
-    "The `.lph` flag parser previously treated any unknown flag as an attachment path; `--static` is parsed, repeats and unknown flags are refused, and the flag is not accepted by other commands."
+    "`.lph` and the other commands no longer answer every failure with the generic deobfuscation heading, so a fetch problem no longer reads like an engine problem.",
+    "A reply no longer has to be nothing but a URL; two different links in one request are still refused, now with the count."
   ],
   "removed": [
     "No commands were removed in this release."

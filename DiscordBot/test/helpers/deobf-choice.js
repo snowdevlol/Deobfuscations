@@ -5,7 +5,10 @@ const { SUPPORTED_LANGUAGES, t } = require('../../src/i18n');
 // A terminal failure is a heading with the failure wording in the user's
 // language, whichever icon the pack provides — so match on the wording, never
 // on a Unicode character that the bot no longer prints.
-const FAILURE_MARKERS = [...SUPPORTED_LANGUAGES].map((lang) => t('status_failed', lang));
+const FAILURE_KEYS = ['status_failed', 'status_failed_fetch', 'status_failed_input', 'status_failed_command',
+  'status_failed_engine', 'status_failed_timeout', 'status_failed_permission', 'status_failed_busy'];
+const FAILURE_MARKERS = [...SUPPORTED_LANGUAGES].flatMap((lang) => FAILURE_KEYS.map((key) => t(key, lang)))
+  .filter((marker) => marker && !marker.startsWith('status_failed_'));
 
 /** Every button in a payload, however deeply nested. */
 function buttonsIn(payload) {
