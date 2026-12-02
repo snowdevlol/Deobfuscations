@@ -393,6 +393,33 @@ function App:diagnose()
 	add("unresolved remotes: %s", #unresolved > 0 and table.concat(unresolved, ", ") or "none")
 	local attack, hit = self.combat:registerRemotes()
 	add("attack remote: %s | hit remote: %s", tostring(attack ~= nil), tostring(hit ~= nil))
+	local netTable, netInstance = Services.netModule()
+	if type(netTable) == "table" then
+		local keys = {}
+		for key, value in pairs(netTable) do
+			keys[#keys + 1] = string.format("%s(%s)", tostring(key), typeof and typeof(value) or type(value))
+			if #keys >= 14 then
+				break
+			end
+		end
+		table.sort(keys)
+		add("Net keys: %s", table.concat(keys, ", "))
+	elseif netInstance then
+		add("Net instance: %s (%s)", tostring(netInstance:GetFullName()), tostring(netInstance.ClassName))
+	end
+	if remotes then
+		local names = {}
+		for _, child in ipairs(remotes:GetChildren()) do
+			names[#names + 1] = child.Name .. "(" .. tostring(child.ClassName) .. ")"
+			if #names >= 14 then
+				break
+			end
+		end
+		table.sort(names)
+		add("Remotes children: %s", table.concat(names, ", "))
+	end
+	local nearest, distance = self.combat:nearestTarget(400)
+	add("nearest enemy: %s at %s", nearest and nearest.Name or "none", distance and string.format("%.0f", distance) or "-")
 	local runs, errors, skipped = 0, 0, 0
 	local failing = {}
 	for name, task in pairs(self.scheduler.tasks) do
@@ -450,6 +477,47 @@ function App:toggle(key)
 	self.state:set(key, value)
 	self.state:record(string.format("%s = %s", key, tostring(value)))
 	return value
+end
+
+function App:test(action)
+	action = tostring(action or "attack")
+	local out = {}
+	local function add(format, ...)
+		out[#out + 1] = string.format(format, ...)
+	end
+	if action == "attack" then
+		local target, distance = self.combat:nearestTarget(400)
+		add("target: %s at %s", target and target.Name or "none", distance and string.format("%.0f", distance) or "-")
+		local attack, hit = self.combat:registerRemotes()
+		add("attack remote: %s | hit remote: %s", tostring(attack ~= nil), tostring(hit ~= nil))
+		local tool = self.combat:equippedTool() or self.combat:equipBestMelee()
+		add("tool: %s", tool and tool.Name or "none")
+		add("activate: %s", tostring(self.combat:activate(tool)))
+		if target then
+			local ok, err = pcall(function()
+				return self.combat:fight(target, 60)
+			end)
+			add("fight: %s (%s) attacks=%d", tostring(ok), tostring(ok and "ok" or err), self.state.counters.attacks)
+		end
+	elseif action == "move" then
+		local root = Services.rootPart()
+		local before = root and root.Position
+		local moved = self.movement:dashTo((before or Vector3.new()) + Vector3.new(0, 0, 25))
+		add("move: %s", tostring(moved))
+		add("before: %s", tostring(before))
+		add("after: %s", tostring(root and root.Position))
+	elseif action == "farm" then
+		add("level loop: %s", tostring(self.farm:levelLoop()))
+		add("chest loop: %s", tostring(self.farm:chestLoop()))
+		add("armed: %s", tostring(self:armed()))
+	else
+		add("unknown action: %s", action)
+	end
+	local text = table.concat(out, "\n")
+	self.state:record("test " .. action)
+	print("[QuantumOnyx] test " .. action)
+	print(text)
+	return text
 end
 
 function App:report()
@@ -514,6 +582,9 @@ _G.QuantumOnyx = {
 	end,
 	diagnose = function()
 		return app:diagnose()
+	end,
+	test = function(action)
+		return app:test(action)
 	end,
 	boot = { ok = bootOk, error = bootError },
 	start = function()

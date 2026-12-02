@@ -63,9 +63,51 @@ function Remotes:resolve(name)
 		return cached
 	end
 	local path = PATHS[name] or name
+	local last = string.match(path, "([^/]+)$") or path
 	local instance = Services.fromReplicated(path)
 	if not instance then
-		instance = Services.ReplicatedStorage:FindFirstChild(name, true)
+		local replicated = Services.ReplicatedStorage
+		local remotes = replicated and replicated:FindFirstChild("Remotes")
+		if remotes then
+			instance = remotes:FindFirstChild(path) or remotes:FindFirstChild(last)
+			if not instance then
+				local ok, found = pcall(function()
+					return remotes:FindFirstChild(last, true)
+				end)
+				if ok and Services.isRemote(found) then
+					instance = found
+				end
+			end
+		end
+	end
+	if not instance then
+		local replicated = Services.ReplicatedStorage
+		if replicated then
+			local direct = replicated:FindFirstChild(path) or replicated:FindFirstChild(last) or replicated:FindFirstChild(name)
+			if Services.isRemote(direct) then
+				instance = direct
+			end
+		end
+	end
+	if not instance then
+		local ok, found = pcall(function()
+			return Services.ReplicatedStorage:FindFirstChild(last, true)
+		end)
+		if ok and Services.isRemote(found) then
+			instance = found
+		end
+	end
+	if not instance then
+		local net = Services.netModule()
+		if net then
+			for _, key in ipairs({ path, name, "_" .. last, last }) do
+				local candidate = net[key]
+				if Services.isRemote(candidate) then
+					instance = candidate
+					break
+				end
+			end
+		end
 	end
 	self.cache[name] = instance
 	return instance

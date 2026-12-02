@@ -1333,27 +1333,31 @@ function Combat:net()
 		return self.netTable
 	end
 	self.netTable = false
-	local modules = Services.ReplicatedStorage and Services.ReplicatedStorage:FindFirstChild("Modules")
-	local net = modules and modules:FindFirstChild("Net")
-	if net then
-		local ok, value = pcall(function()
-			if net:IsA("ModuleScript") then
-				return require(net)
-			end
-			return net
-		end)
-		if ok and type(value) == "table" then
-			self.netTable = value
-		end
+	local net = Services.netModule()
+	if type(net) == "table" then
+		self.netTable = net
 	end
 	return self.netTable
+end
+
+function Combat:pickRemote(net, keys)
+	if type(net) ~= "table" then
+		return nil
+	end
+	for _, key in ipairs(keys) do
+		local candidate = net[key]
+		if Services.isRemote(candidate) then
+			return candidate
+		end
+	end
+	return nil
 end
 
 function Combat:registerRemotes()
 	local net = self:net()
 	if net then
-		self.attackRemote = net._RegisterAttack or net.RegisterAttack
-		self.hitRemote = net._RegisterHit or net.RegisterHit
+		self.attackRemote = self:pickRemote(net, { "_RegisterAttack", "RegisterAttack", "RE/RegisterAttack", "RegisterAttack_", "attack" })
+		self.hitRemote = self:pickRemote(net, { "_RegisterHit", "RegisterHit", "RE/RegisterHit", "RegisterHit_", "hit" })
 	end
 	if not self.attackRemote then
 		self.attackRemote = self.remotes:resolve("RegisterAttack")
@@ -6313,7 +6317,11 @@ function Movement:dashTo(position, speed)
 		return true
 	end
 	direction = direction.Unit
-	humanoid:ChangeState(Enum.HumanoidStateType.Physics)
+	if type(humanoid.ChangeState) == "function" then
+		pcall(function()
+			humanoid:ChangeState(Enum.HumanoidStateType.Physics)
+		end)
+	end
 	local started = os.clock()
 	while Services.distanceTo(position) > 4 and os.clock() - started < 0.8 do
 		if not Services.alive() then
@@ -6322,8 +6330,12 @@ function Movement:dashTo(position, speed)
 		root.AssemblyLinearVelocity = direction * (speed or 320)
 		task.wait(0.05)
 	end
-	root.AssemblyLinearVelocity = Vector3.zero
-	humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+	root.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+	if type(humanoid.ChangeState) == "function" then
+		pcall(function()
+			humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end)
+	end
 	return true
 end
 
@@ -7379,9 +7391,51 @@ function Remotes:resolve(name)
 		return cached
 	end
 	local path = PATHS[name] or name
+	local last = string.match(path, "([^/]+)$") or path
 	local instance = Services.fromReplicated(path)
 	if not instance then
-		instance = Services.ReplicatedStorage:FindFirstChild(name, true)
+		local replicated = Services.ReplicatedStorage
+		local remotes = replicated and replicated:FindFirstChild("Remotes")
+		if remotes then
+			instance = remotes:FindFirstChild(path) or remotes:FindFirstChild(last)
+			if not instance then
+				local ok, found = pcall(function()
+					return remotes:FindFirstChild(last, true)
+				end)
+				if ok and Services.isRemote(found) then
+					instance = found
+				end
+			end
+		end
+	end
+	if not instance then
+		local replicated = Services.ReplicatedStorage
+		if replicated then
+			local direct = replicated:FindFirstChild(path) or replicated:FindFirstChild(last) or replicated:FindFirstChild(name)
+			if Services.isRemote(direct) then
+				instance = direct
+			end
+		end
+	end
+	if not instance then
+		local ok, found = pcall(function()
+			return Services.ReplicatedStorage:FindFirstChild(last, true)
+		end)
+		if ok and Services.isRemote(found) then
+			instance = found
+		end
+	end
+	if not instance then
+		local net = Services.netModule()
+		if net then
+			for _, key in ipairs({ path, name, "_" .. last, last }) do
+				local candidate = net[key]
+				if Services.isRemote(candidate) then
+					instance = candidate
+					break
+				end
+			end
+		end
 	end
 	self.cache[name] = instance
 	return instance
@@ -7834,6 +7888,34 @@ function Services.fromReplicated(path)
 		end
 	end
 	return nil
+end
+
+function Services.netModule()
+	local modules = ReplicatedStorage and ReplicatedStorage:FindFirstChild("Modules")
+	local net = modules and modules:FindFirstChild("Net")
+	if not net then
+		return nil, nil
+	end
+	if net:IsA("ModuleScript") then
+		local ok, value = pcall(function()
+			return require(net)
+		end)
+		if ok and type(value) == "table" then
+			return value, net
+		end
+		return nil, net
+	end
+	return net, net
+end
+
+function Services.isRemote(instance)
+	if not instance then
+		return false
+	end
+	local ok, answer = pcall(function()
+		return instance:IsA("RemoteEvent") or instance:IsA("RemoteFunction") or instance:IsA("UnreliableRemoteEvent") or instance:IsA("BindableEvent") or instance:IsA("BindableFunction")
+	end)
+	return ok and answer
 end
 
 function Services.enemies()
@@ -10036,6 +10118,33 @@ function App:diagnose()
 	add("unresolved remotes: %s", #unresolved > 0 and table.concat(unresolved, ", ") or "none")
 	local attack, hit = self.combat:registerRemotes()
 	add("attack remote: %s | hit remote: %s", tostring(attack ~= nil), tostring(hit ~= nil))
+	local netTable, netInstance = Services.netModule()
+	if type(netTable) == "table" then
+		local keys = {}
+		for key, value in pairs(netTable) do
+			keys[#keys + 1] = string.format("%s(%s)", tostring(key), typeof and typeof(value) or type(value))
+			if #keys >= 14 then
+				break
+			end
+		end
+		table.sort(keys)
+		add("Net keys: %s", table.concat(keys, ", "))
+	elseif netInstance then
+		add("Net instance: %s (%s)", tostring(netInstance:GetFullName()), tostring(netInstance.ClassName))
+	end
+	if remotes then
+		local names = {}
+		for _, child in ipairs(remotes:GetChildren()) do
+			names[#names + 1] = child.Name .. "(" .. tostring(child.ClassName) .. ")"
+			if #names >= 14 then
+				break
+			end
+		end
+		table.sort(names)
+		add("Remotes children: %s", table.concat(names, ", "))
+	end
+	local nearest, distance = self.combat:nearestTarget(400)
+	add("nearest enemy: %s at %s", nearest and nearest.Name or "none", distance and string.format("%.0f", distance) or "-")
 	local runs, errors, skipped = 0, 0, 0
 	local failing = {}
 	for name, task in pairs(self.scheduler.tasks) do
@@ -10093,6 +10202,47 @@ function App:toggle(key)
 	self.state:set(key, value)
 	self.state:record(string.format("%s = %s", key, tostring(value)))
 	return value
+end
+
+function App:test(action)
+	action = tostring(action or "attack")
+	local out = {}
+	local function add(format, ...)
+		out[#out + 1] = string.format(format, ...)
+	end
+	if action == "attack" then
+		local target, distance = self.combat:nearestTarget(400)
+		add("target: %s at %s", target and target.Name or "none", distance and string.format("%.0f", distance) or "-")
+		local attack, hit = self.combat:registerRemotes()
+		add("attack remote: %s | hit remote: %s", tostring(attack ~= nil), tostring(hit ~= nil))
+		local tool = self.combat:equippedTool() or self.combat:equipBestMelee()
+		add("tool: %s", tool and tool.Name or "none")
+		add("activate: %s", tostring(self.combat:activate(tool)))
+		if target then
+			local ok, err = pcall(function()
+				return self.combat:fight(target, 60)
+			end)
+			add("fight: %s (%s) attacks=%d", tostring(ok), tostring(ok and "ok" or err), self.state.counters.attacks)
+		end
+	elseif action == "move" then
+		local root = Services.rootPart()
+		local before = root and root.Position
+		local moved = self.movement:dashTo((before or Vector3.new()) + Vector3.new(0, 0, 25))
+		add("move: %s", tostring(moved))
+		add("before: %s", tostring(before))
+		add("after: %s", tostring(root and root.Position))
+	elseif action == "farm" then
+		add("level loop: %s", tostring(self.farm:levelLoop()))
+		add("chest loop: %s", tostring(self.farm:chestLoop()))
+		add("armed: %s", tostring(self:armed()))
+	else
+		add("unknown action: %s", action)
+	end
+	local text = table.concat(out, "\n")
+	self.state:record("test " .. action)
+	print("[QuantumOnyx] test " .. action)
+	print(text)
+	return text
 end
 
 function App:report()
@@ -10157,6 +10307,9 @@ _G.QuantumOnyx = {
 	end,
 	diagnose = function()
 		return app:diagnose()
+	end,
+	test = function(action)
+		return app:test(action)
 	end,
 	boot = { ok = bootOk, error = bootError },
 	start = function()

@@ -308,6 +308,19 @@ local uiFuncs = app.ui.ctx and app.ui.ctx.Funcs
 if uiFuncs then
 	uiFuncs:CreateToggle(fakeSection, "Auto Farm Level", "AutoFarmLevel", false, { global = true })
 end
+local testOk, testText = pcall(function()
+	return app:test("attack")
+end)
+check("test() probes the attack path", testOk and type(testText) == "string" and string.find(testText, "attack remote:", 1, true) ~= nil and string.find(testText, "tool:", 1, true) ~= nil, testOk and string.sub(tostring(testText), 1, 70) or tostring(testText))
+local moveText = nil
+local moveOk = pcall(function()
+	task.spawn(function()
+		moveText = app:test("move")
+	end)
+end)
+run()
+check("test() probes movement", moveOk and type(moveText) == "string" and string.find(moveText, "move:", 1, true) ~= nil, moveText and string.sub(moveText, 1, 70) or "no output")
+
 check("enabling a feature auto-arms the script", state:enabled("ScriptArmed") == true and state:enabled("AutoFarmLevel") == true, "armed=" .. tostring(state:enabled("ScriptArmed")))
 
 check("api hideUI and showUI work on builtin", api.hideUI() == true and app.ui.library.guis[1].Enabled == false and api.showUI() == true and app.ui.library.guis[1].Enabled == true, tostring(app.ui.library.guis[1].Enabled))
