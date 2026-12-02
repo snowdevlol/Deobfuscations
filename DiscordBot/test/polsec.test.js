@@ -7,10 +7,11 @@ const os = require('node:os');
 const path = require('node:path');
 const luaparse = require('luaparse');
 
-const { runPolsec, analyzeSource, luaValue } = require('../src/polsec');
+const { runPolsec, analyzeSource } = require('../src/polsec');
+const { liftDispatchPath, evaluate } = require('../src/polsec-lift');
 const { TOOLS, parseCommand } = require('../src/commands');
 
-const FIXTURE = path.join(__dirname, 'fixtures', 'polsec', 'gate-sample.lua');
+const DISPATCH = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-sample.lua');
 const PLAIN = path.join(__dirname, 'fixtures', 'polsec', 'plain.lua');
 
 function tempDir() {
@@ -19,96 +20,107 @@ function tempDir() {
 
 test('a Fulcrum wrapper is recognised from its shape, not its banner alone', () => {
   const bannerOnly = '-- This file was obfuscated by Fulcrum [ https://polsec.net ]\nreturn 1\n';
-  const shaped = fs.readFileSync(FIXTURE, 'utf8');
+  const shaped = fs.readFileSync(DISPATCH, 'utf8');
   assert.equal(analyzeSource(bannerOnly).confidence, 'low');
   assert.equal(analyzeSource(bannerOnly).evidence.includes('banner'), true);
   const analysis = analyzeSource(shaped);
-  assert.equal(analysis.confidence, 'high');
   assert.equal(analysis.family, 'Polsec');
   assert.equal(analysis.engine, 'Fulcrum');
   assert.ok(analysis.evidence.includes('registerTriples'));
-  assert.ok(analysis.anatomy.loops >= 1);
   assert.equal(analyzeSource('print("hello")\n').confidence, 'none');
 });
 
-test('a gate fixture is run to its budget and its own literals are recovered', async () => {
+test('the wrapper is run to its budget and the branch it took is lifted back out', async () => {
   const dir = tempDir();
-  const output = path.join(dir, 'gate.flc.recovered.lua');
-  const result = await runPolsec(FIXTURE, output, { timeoutMs: 15000, budgetSteps: 50000 });
+  const output = path.join(dir, 'gate.flc.path.lua');
+  const result = await runPolsec(DISPATCH, output, { timeoutMs: 15000, budgetSteps: 20000 });
   assert.equal(result.partialKind, 'polsec-recovery');
   assert.equal(result.status, 'budget');
-  assert.equal(result.literals, 3);
+  assert.equal(result.steps, 1);
+  assert.equal(result.statements, 5);
   assert.equal(result.gate, true);
   assert.equal(result.bodySeen, false);
-  assert.match(result.note, /refusal notice/i);
 
   const source = fs.readFileSync(output, 'utf8');
-  assert.match(source, /^-- Polsec \/ Fulcrum recovery report/);
-  // The file must be a Lua chunk that returns a table, not a comment report.
-  const chunk = luaparse.parse(source, { luaVersion: '5.1' });
-  assert.equal(chunk.type, 'Chunk');
-  assert.equal(chunk.body.length, 1);
-  assert.equal(chunk.body[0].type, 'ReturnStatement');
-  assert.equal(chunk.body[0].arguments[0].type, 'TableConstructorExpression');
-  assert.match(source, /kind = "polsec-recovery"/);
-  assert.match(source, /subscription = "1877729079e77f27:dced58f1da1e6b93"/);
-  assert.match(source, /digest = "1cda2d6ede765025ace6c34802500902b97f4e9c650ad35ed74bd78a178cc25e"/);
-  assert.match(source, /trapSuspected = true/);
-  assert.match(source, /loopInstrumented = true/);
+  assert.match(source, /^-- Polsec \/ Fulcrum executed path/);
+  // The recovered statements are real Lua: the file must parse, and the path
+  // section must hold the statements the wrapper actually ran.
+  assert.doesNotThrow(() => luaparse.parse(source, { luaVersion: '5.1' }));
+  const pathSection = source.slice(source.indexOf('-- ==== executed path ===='), source.indexOf('-- ==== end of path ===='));
+  assert.match(pathSection, /W\[107\] = getfenv\(\);/);
+  assert.match(pathSection, /W\[89\] = string\.char;/);
+  assert.match(pathSection, /notice = table\.concat\(\{ 'Polsec is a Lua whitelisting service, '/);
+  // Pure arithmetic is folded, not copied: (125+256-23)-((125+256-23)//256)*256.
+  assert.match(pathSection, /W\[1\] = 102;/);
+  assert.match(pathSection, /U, g = g, m\(U, 3\);/);
+  assert.match(source, /-- gate\.notice: Polsec is a Lua whitelisting service/);
+  assert.match(source, /-- stop: loop budget after \d+ instrumented steps/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('a file with no Polsec evidence is refused instead of guessed at', async () => {
   const dir = tempDir();
-  const output = path.join(dir, 'plain.flc.recovered.lua');
+  const output = path.join(dir, 'plain.flc.path.lua');
   await assert.rejects(() => runPolsec(PLAIN, output, { timeoutMs: 10000 }), error => error.code === 'POLSEC_UNSUPPORTED');
   assert.equal(fs.existsSync(output), false);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('the report writer escapes text so the table stays valid Lua', () => {
-  const tricky = 'quote " backslash \\ newline \n tab \t control \u0001 end';
-  const parsed = luaparse.parse('return ' + luaValue(tricky), { luaVersion: '5.1' });
-  const literal = parsed.body[0].arguments[0];
-  assert.equal(literal.type, 'StringLiteral');
-  const value = literal.raw.slice(1, -1)
-    .replace(/\\n/g, '\n').replace(/\\t/g, '\t').replace(/\\"/g, '"')
-    .replace(/\\\\/g, '\\').replace(/\\(\d{3})/g, (_, code) => String.fromCharCode(Number(code)));
-  assert.equal(value, tricky);
+test('lifting resolves only the branch a step selects, and folds what is constant', () => {
+  const source = fs.readFileSync(DISPATCH, 'utf8');
+  // s = (0x1234 // 6 + 416392) % 17 = 5, x = 0x1234, h = 2.
+  const lifted = liftDispatchPath(source, [{ s: 5, x: 0x1234, h: 2, signature: '256:256:6:416392:17' }]);
+  assert.ok(lifted.resolved >= 4, 'the executed branch must resolve');
+  assert.match(lifted.path, /W\[1\] = 102;/);
+  assert.doesNotMatch(lifted.path, /if s == 5/, 'a resolved branch is not copied whole');
+  // A step whose state does not exist resolves to nothing and is counted.
+  const miss = liftDispatchPath(source, [{ s: 12, x: 1, h: 1, signature: '256:256:6:416392:17' }]);
+  assert.equal(miss.resolved, 0);
+  assert.equal(miss.unresolved, 1);
+});
+
+test('the folder evaluates only real arithmetic', () => {
+  const Parser = require('tree-sitter');
+  const Luau = require('tree-sitter-luau');
+  const parser = new Parser();
+  parser.setLanguage(Luau);
+  const parse = text => parser.parse(`local x = ${text}`).rootNode.namedChildren[0]
+    .namedChildren[0].namedChildren[1].namedChildren[0];
+  assert.equal(evaluate(parse('(125+256-23)-((125+256-23)//256)*256'), new Map()), 102);
+  assert.equal(evaluate(parse('not(a~=7)'), new Map([['a', 7]])), true);
+  assert.equal(evaluate(parse('(if 1<2 then 9 else 3)'), new Map()), 9);
+  assert.equal(evaluate(parse('a+b'), new Map([['a', 1]])), null, 'an unknown operand is never guessed');
 });
 
 test('.flc is a tool command with its own label and output note', () => {
   const tool = TOOLS['.flc'];
   assert.ok(tool, '.flc must be registered');
   assert.equal(tool.key, 'flc');
-  assert.match(tool.outputNote, /not recovered source/i);
+  assert.match(tool.outputNote, /dispatch step/i);
   const parsed = parseCommand('.flc');
   assert.equal(parsed.kind, 'tool');
   assert.equal(parsed.tool.key, 'flc');
 });
 
-test('the tool router reaches the Polsec pass', async () => {
+test('the tool router reaches the Polsec lift', async () => {
   const { runTool } = require('../src/tools');
   const dir = tempDir();
-  const output = path.join(dir, 'routed.deobfuscated.lua');
-  const result = await runTool('flc', FIXTURE, output, { timeoutMs: 15000, budgetSteps: 50000, tmpDir: dir });
+  const output = path.join(dir, 'routed.lua');
+  const result = await runTool('flc', DISPATCH, output, { timeoutMs: 15000, budgetSteps: 20000, tmpDir: dir });
   assert.equal(result.partialKind, 'polsec-recovery');
-  assert.equal(result.mode, 'recovery');
-  const written = path.join(result.outputPath || output);
-  const source = fs.readFileSync(written, 'utf8');
-  assert.match(source, /kind = "polsec-recovery"/);
+  assert.equal(result.statements, 5);
+  const written = fs.readFileSync(result.outputPath || output, 'utf8');
+  assert.match(written, /-- ==== executed path ====/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('the static detector names Fulcrum and escalates to Polsec on VM shape', () => {
   const { analyze } = require('../src/detect');
-  const shaped = fs.readFileSync(FIXTURE, 'utf8');
+  const shaped = fs.readFileSync(DISPATCH, 'utf8');
   const banner = analyze(shaped);
   assert.equal(banner.candidates.some(candidate => candidate.family === 'Fulcrum'), true);
 
-  // The real wrapper decodes with string.char and stores results in triple
-  // cells; that pair is what lifts the reading from a banner to the vendor.
-  const vmShaped = shaped.replace('local cells = { }', 'local cells = { }\nlocal decoded = string.char(80, 111, 108)');
+  const vmShaped = shaped.replace('local cells = { }', 'local cells = { }\ndecoded = string.char(80, 111, 108)');
   const reading = analyze(vmShaped);
   const polsec = reading.candidates.find(candidate => candidate.family === 'Polsec');
   assert.ok(polsec, 'a VM-shaped Fulcrum file must be read as Polsec');

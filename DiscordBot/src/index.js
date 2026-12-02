@@ -2033,7 +2033,7 @@ async function handleMessage(message) {
       : moonveilMachine
       ? safeOutputName(input.name, '.txt', '.machine.lua')
       : flcRecovery
-      ? safeOutputName(input.name, '.lua', '.flc.recovered')
+      ? safeOutputName(input.name, '.lua', '.flc.path')
       : aztCandidate
       ? safeOutputName(input.name, '.txt', '.azt.candidate')
       : phsPayload
@@ -2175,7 +2175,8 @@ async function handleMessage(message) {
     if (toolKey === 'flc') {
       result.engine = 'Polsec (Fulcrum)';
       result.note = t(toolResult?.gate ? 'status_flc_gate_note' : 'status_flc_note', lang,
-        { status: String(toolResult?.status || 'unknown'), literals: String(toolResult?.literals || 0) });
+        { status: String(toolResult?.status || 'unknown'), statements: String(toolResult?.statements || 0),
+          literals: String(toolResult?.literals || 0) });
       result.reviewWarning = true;
     }
     if (toolKey === 'phs1xo') result.note = t('status_phs_note', lang);

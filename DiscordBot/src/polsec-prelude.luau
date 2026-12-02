@@ -169,6 +169,13 @@ wait = function() emit('task', 'wait') return 0 end
 spawn = function() emit('task', 'spawn') return nil end
 delay = function() emit('task', 'delay') return nil end
 
+-- dispatch tracing ----------------------------------------------------
+-- The parent patches each dispatch fetch with a call here, so the sequence of
+-- (state group, opcode, operand) triples can be read back and lifted.
+__flc_trace = function(group, opcode, operand, xDiv, hMod, sDiv, sAdd, sMod)
+  emit('dispatch', realTable.concat({ group, opcode, operand, xDiv, hMod, sDiv, sAdd, sMod }, ':'))
+end
+
 -- stop conditions ------------------------------------------------------
 local steps = 0
 local budget = __step_budget_limit or 200000
