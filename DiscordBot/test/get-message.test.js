@@ -12,10 +12,12 @@ tools.runTool = async () => { throw new Error('unexpected engine'); };
 const { parseCommand } = require('../src/commands');
 const { handleMessage } = require('../src/index');
 
-test('get parsing requires one URL argument, not text or multiple URLs', () => {
+test('get parsing finds the link inside text and inside a loader call', () => {
   assert.equal(parseCommand('.GET https://example.org/a').kind, 'get');
   assert.equal(parseCommand('.get').url, null);
-  assert.equal(parseCommand('.get https://example.org/a https://example.org/b').url, null);
+  assert.equal(parseCommand('.get fetch https://example.org/a please').url, 'https://example.org/a');
+  assert.equal(parseCommand('.get loadstring(game:HttpGet("https://example.org/a"))()').url, 'https://example.org/a');
+  assert.equal(parseCommand('.get https://example.org/a https://example.org/b').url, 'https://example.org/a');
 });
 
 test('Discord get attaches exact bytes and status without executing or exposing URL', async () => {
@@ -29,14 +31,31 @@ test('Discord get attaches exact bytes and status without executing or exposing 
   assert.deepEqual(sent.allowedMentions, { parse: [] }); assert.equal(removed, true);
 });
 
-test('missing, multiple, attached and reply inputs are rejected before fetch', async () => {
-  const forms = [ ['.get', false, false], ['.get https://example.org/a extra', false, false], ['.get https://example.org/a', true, false], ['.get https://example.org/a', false, true] ];
-  for (const [i, [content, attachment, reference]] of forms.entries()) {
+test('a missing link and a wrong attachment are rejected before fetch', async () => {
+  const forms = [ ['.get', false], ['.get just words with no link', false], ['.get https://example.org/a', true] ];
+  for (const [i, [content, attachment]] of forms.entries()) {
     let answer;
-    await handleMessage({ content, attachments: { values: () => attachment ? [{}] : [] }, reference: reference ? { channelId: 'c' } : null, author: { id: `bad-get-${i}`, bot: false }, guildId: '1562196937506295928', channelId: 'c', reply: async payload => { answer = payload; } });
+    await handleMessage({ content, attachments: { values: () => attachment ? [{}] : [] }, author: { id: `bad-get-${i}`, bot: false }, guildId: '1562196937506295928', channelId: 'c', reply: async payload => { answer = payload; } });
     assert.match(JSON.stringify(answer), /\.get/);
   }
   assert.equal(calls, 1);
+});
+
+test('a reply that carries the link is accepted, and its text around it is ignored', async () => {
+  const before = calls;
+  const sent = [];
+  const channel = { send: async payload => { sent.push(payload); return { attachments: { size: 1 } }; } };
+  const status = { channel, edit: async payload => { sent.push(payload); return status; }, delete: async () => {} };
+  const message = {
+    content: '.get', attachments: { values: () => [] },
+    author: { id: 'get-reply-user', bot: false }, guildId: '1562196937506295928', channelId: 'c', channel,
+    reply: async () => status,
+    reference: { channelId: 'c' },
+    fetchReference: async () => ({ channelId: 'c', guildId: '1562196937506295928', content: 'خد هذا https://example.org/?key=secret وشكرا', attachments: { values: () => [] } }),
+  };
+  await handleMessage(message);
+  assert.equal(calls, before + 1);
+  assert.ok(sent.length >= 1);
 });
 
 test('a known script host goes through the request ladder, an ordinary host does not', async () => {

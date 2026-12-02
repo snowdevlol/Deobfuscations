@@ -77,7 +77,7 @@ test('ignores non-commands and rejects missing or multiple input sources', () =>
   assert.throws(() => resolveInputChoice(noAttachments, parseCommand('.ms2')), /Attach one file/);
   const twoFiles = { attachments: { values: () => [{ name: 'a.lua' }, { name: 'b.lua' }] } };
   assert.throws(() => resolveInputChoice(twoFiles, parseCommand('.ms3')), /Attach only one file/);
-  assert.throws(() => resolveInputChoice(noAttachments, parseCommand('.ms2 https://a.example/a.lua https://b.example/b.lua')), /Attach one file/);
+  assert.throws(() => resolveInputChoice(noAttachments, parseCommand('.ms2 https://a.example/a.lua https://b.example/b.lua')), /Send one HTTPS URL/);
 });
 
 test('accepts exactly one attachment or HTTPS URL', () => {
@@ -109,11 +109,11 @@ test('rejects ambiguous sources across the command and replied-to message', () =
   assert.throws(() => resolveInputChoice(noAttachments, parseCommand('.ms3'), twoAttachments), /Attach only one file/);
 });
 
-test('requires a reply URL to be one direct HTTPS URL with no prose', () => {
+test('a reply may wrap its link in prose, but never in plaintext HTTP', () => {
   const withProse = { attachments: { values: () => [] }, content: 'شاهد هذا: https://example.org/script.lua' };
-  assert.throws(() => resolveInputChoice(noAttachments, parseCommand('.ms2'), withProse), /one direct HTTPS URL/);
+  assert.equal(resolveInputChoice(noAttachments, parseCommand('.ms2'), withProse).url, 'https://example.org/script.lua');
   const insecure = { attachments: { values: () => [] }, content: 'http://example.org/script.lua' };
-  assert.throws(() => resolveInputChoice(noAttachments, parseCommand('.ms2'), insecure), /one direct HTTPS URL/);
+  assert.throws(() => resolveInputChoice(noAttachments, parseCommand('.ms2'), insecure), /HTTPS/);
 });
 test('PSU runtime tracing is integrated into .psu, not a separate command',()=>{
  assert.equal(parseCommand('.psulog'),null);assert.equal(parseCommand('.psulog --explore'),null);

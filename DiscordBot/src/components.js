@@ -136,10 +136,18 @@ function buildResultContainer(result, lang, t, attachmentNames = []) {
 // It must not be paired with the generic "internal error" heading: doing so
 // turned every engine failure (e.g. an unsupported Clyde VM variant) into
 // "An internal error occurred", which hides the real stage and reason.
-function buildErrorContainer(message, lang, t) {
+const FAILURE_TITLES = Object.freeze({
+  fetch: 'status_failed_fetch', input: 'status_failed_input', command: 'status_failed_command',
+  engine: 'status_failed_engine', timeout: 'status_failed_timeout',
+  permission: 'status_failed_permission', busy: 'status_failed_busy',
+});
+
+function buildErrorContainer(message, lang, t, kind = null) {
   const detail = escapeMarkdown(String(message ?? '').trim().slice(0, 1800));
+  const key = FAILURE_TITLES[kind];
+  const localized = key ? t(key, lang) : 'status_failed';
   return [card({
-    title: t('status_failed', lang),
+    title: localized === key || !key ? t('status_failed', lang) : localized,
     tone: 'fail',
     blocks: [block(t('card_block_detail', lang), detail || t('err_internal_error', lang))],
   })];

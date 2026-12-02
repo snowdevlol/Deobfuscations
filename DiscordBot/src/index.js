@@ -5,7 +5,10 @@ const os = require('node:os');
 const path = require('node:path');
 const { randomBytes } = require('node:crypto');
 const {
+  ActionRowBuilder,
   AttachmentBuilder,
+  ButtonBuilder,
+  ButtonStyle,
   Client,
   GatewayIntentBits,
   MessageFlags,
@@ -28,6 +31,8 @@ const { createJobQueue } = require('./job-queue');
 const { createDeletedAttachmentMonitor } = require('./deleted-attachment-monitor');
 const { createAntiRaid } = require('./anti-raid');
 const { createGuildSetup } = require('./guild-setup');
+const { createGuildDecorator } = require('./guild-decorate');
+const { suggestionFor } = require('./command-suggest');
 const { startDeploymentAnnouncements, announceDeployment } = require('./updates');
 const { buildResultReport } = require('./result-report');
 const { syncEmojiMap, watchEmojiChanges } = require('./emoji-autosync');
@@ -93,6 +98,12 @@ function requestDeploymentAnnouncement(client) {
 const setup = createGuildSetup({ guildId: config.guildId, ownerId: config.ownerId,
   canStart: () => activeUsers.size === 0 && resolvingUsers.size === 0 && pendingSelections.size === 0,
   onCompleted: async client => requestDeploymentAnnouncement(client) });
+// Renames channels and creates roles; it has no delete path at all.
+const decorator = createGuildDecorator({ guildId: config.guildId, ownerId: config.ownerId,
+  canStart: () => activeUsers.size === 0 && resolvingUsers.size === 0 && !setup.isRunning(),
+  onCompleted: async client => requestDeploymentAnnouncement(client) });
+const pendingSuggestions = new Map();
+const SUGGESTION_TTL_MS = 120000;
 
 // Language command: .leg en
 const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
@@ -800,6 +811,12 @@ async function obtainInput(choice, maxBytes, options = {}) {
     }
     return downloadFromUrl(choice.url, maxBytes, options);
   }
+  if (choice.kind === 'code') {
+    const buffer = Buffer.from(String(choice.code || ''), 'utf8');
+    if (!buffer.length) throw new Error('The pasted source is empty.');
+    if (buffer.length > maxBytes) throw new Error('The pasted source exceeds the size limit.');
+    return { buffer, name: 'pasted-source.luau', pasted: true };
+  }
   const attachment = choice.attachment;
   const name = validateFilename(attachment.name, options);
   if (Number(attachment.size) > maxBytes) throw new Error('The file exceeds the size limit.');
@@ -969,8 +986,49 @@ async function sendResult(channelOrMessage, result, lang, attachment) {
 /**
  * Send an error message using Components V2.
  */
-async function sendError(target, messageText, lang) {
-  const containers = buildErrorContainer(messageText, lang, t);
+async function offerSuggestion(message, suggestion) {
+  const token = randomBytes(8).toString('hex');
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`dym:${token}:yes`).setLabel('Yes').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(`dym:${token}:no`).setLabel('No').setStyle(ButtonStyle.Secondary));
+  const reply = await safeReply(message, textMessage(
+    `${suggestion.question}\n\`${suggestion.typed}\` is not a command.`, {rows: [row]}));
+  const timer = setTimeout(() => pendingSuggestions.delete(token), SUGGESTION_TTL_MS);
+  timer.unref?.();
+  pendingSuggestions.set(token, {
+    userId: message.author.id, messageId: reply?.id, channelId: message.channelId,
+    corrected: suggestion.corrected, message, expiresAt: Date.now() + SUGGESTION_TTL_MS, timer,
+  });
+}
+
+async function handleSuggestion(interaction) {
+  const customId = String(interaction?.customId || '');
+  if (!interaction?.isButton?.() || !customId.startsWith('dym:')) return false;
+  const parts = customId.split(':');
+  const item = parts.length === 3 ? pendingSuggestions.get(parts[1]) : null;
+  if (!item || Date.now() >= item.expiresAt || !['yes', 'no'].includes(parts[2]) ||
+      interaction.user?.id !== item.userId || (item.messageId && interaction.message?.id !== item.messageId)) {
+    await interaction.reply(textMessage('This suggestion expired, or it belongs to someone else.', {ephemeral: true}));
+    return true;
+  }
+  pendingSuggestions.delete(parts[1]);
+  clearTimeout(item.timer);
+  if (parts[2] === 'no') { await interaction.update(textMessage('Cancelled. Nothing was run.')); return true; }
+  const command = item.corrected.split(/\s+/)[0];
+  await interaction.update(textMessage(`Running \`${command}\`.`));
+  const source = item.message;
+  const shim = Object.create(Object.getPrototypeOf(source));
+  Object.assign(shim, source, {
+    content: item.corrected,
+    reference: source?.reference ?? null,
+    reply: async payload => interaction.followUp(withComponentsV2Flag(payload)),
+  });
+  await handleMessage(shim).catch(error => console.error('Suggested command failed:', error?.code || 'UNAVAILABLE'));
+  return true;
+}
+
+async function sendError(target, messageText, lang, kind = null) {
+  const containers = buildErrorContainer(messageText, lang, t, kind);
   const payload = {
     components: containers.map((c) => c.toJSON()),
     allowedMentions: { parse: [] },
@@ -1167,7 +1225,8 @@ async function handleMessage(message) {
   const accessCommand = parseAccessCommand(content);
   const monitorCommand = /^\.(unmonitoring|monitoring)\s*$/i.exec(content);
   // Ignore ordinary chat, but enforce bans for every recognized bot command.
-  const recognized = Boolean(accessCommand || monitorCommand || LEG_COMMAND.test(content) || parseCommand(content) || /^\.(?:set-up|update|cd)\b/i.test(content));
+  const recognized = Boolean(accessCommand || monitorCommand || LEG_COMMAND.test(content) || parseCommand(content)
+    || /^\.(?:set-up|update|cd)\b/i.test(content) || suggestionFor(content));
   if (recognized) {
     try {
       if (message.author.id !== config.ownerId && accessStore.status(message.author.id).bannedUntil) {
@@ -1323,7 +1382,11 @@ async function handleMessage(message) {
   // Avoid synchronous preference reads for ordinary chat messages.
   const legMatch = String(message.content || '').trim().match(LEG_COMMAND);
   const parsed = legMatch ? null : parseCommand(message.content);
-  if (!legMatch && !parsed) return;
+  if (!legMatch && !parsed) {
+    const suggestion = suggestionFor(message.content);
+    if (suggestion) await offerSuggestion(message, suggestion);
+    return;
+  }
   const lang = getUserLanguage(message.author.id);
 
   // ---- .leg en - language preference ----
@@ -1347,8 +1410,13 @@ async function handleMessage(message) {
     return;
   }
 
+  if (parsed.kind === 'decor') {
+    await decorator.prompt(message);
+    return;
+  }
+
   if (parsed.kind === 'invalid') {
-    await sendError(message, parsed.message, lang);
+    await sendError(message, parsed.message, lang, 'command');
     // Repeated malformed commands are the parser being probed, not a typo; the
     // warning is the answer once the threshold is crossed.
     await recordAbuse(message, 'invalid-command', lang);
@@ -1375,7 +1443,7 @@ async function handleMessage(message) {
 
   // ---- .dev on|off|status - the bot-wide pause ----
   if (parsed.kind === 'dev') {
-    if (message.author.id !== config.ownerId) { await sendError(message, t('dev_owner_only', lang), lang); return; }
+    if (message.author.id !== config.ownerId) { await sendError(message, t('dev_owner_only', lang), lang, 'permission'); return; }
     if (parsed.error) { await sendError(message, t('dev_usage', lang), lang); return; }
     try {
       if (parsed.action === 'status') {
@@ -1397,7 +1465,7 @@ async function handleMessage(message) {
 
   if (parsed.kind === 'guard') {
     const admin = message.author.id === config.ownerId || message.member?.permissions?.has('Administrator') === true;
-    if (!admin) { await sendError(message, t('guard_admin_only', lang), lang); return; }
+    if (!admin) { await sendError(message, t('guard_admin_only', lang), lang, 'permission'); return; }
     if (parsed.error) { await sendError(message, t('guard_usage', lang), lang); return; }
     try {
       if (parsed.action === 'reset') {
@@ -1483,7 +1551,7 @@ async function handleMessage(message) {
   // user's request, and a wrong pack would be visible to every reply.
   if (parsed.kind === 'emojis') {
     if (message.author.id !== config.ownerId) {
-      await sendError(message, t('emojis_owner_only', lang), lang);
+      await sendError(message, t('emojis_owner_only', lang), lang, 'permission');
       return;
     }
     const request = parseEmojiArgs(parsed.argument);
@@ -1551,13 +1619,13 @@ async function handleMessage(message) {
     await sendError(message, 'Environment logger is disabled by the server operator.', lang); return;
   }
 
-  if (setup.isRunning()) { await sendError(message, t('setup_busy', lang), lang); return; }
+  if (setup.isRunning()) { await sendError(message, t('setup_busy', lang), lang, 'busy'); return; }
   if (activeUsers.has(message.author.id) || resolvingUsers.has(message.author.id)) {
-    await sendError(message, t('job_active', lang), lang); return;
+    await sendError(message, t('job_active', lang), lang, 'busy'); return;
   }
   const remaining = remainingCooldown(message);
-  if (remaining > 0) { await sendError(message, t('cooldown', lang, { seconds: Math.ceil(remaining / 1000) }), lang); return; }
-  if (resolvingUsers.size >= config.maxQueuedJobs + 1) { await sendError(message, t('queue_full', lang), lang); return; }
+  if (remaining > 0) { await sendError(message, t('cooldown', lang, { seconds: Math.ceil(remaining / 1000) }), lang, 'busy'); return; }
+  if (resolvingUsers.size >= config.maxQueuedJobs + 1) { await sendError(message, t('queue_full', lang), lang, 'busy'); return; }
   resolvingUsers.add(message.author.id);
   let choice;
   let repliedMessage = null;
@@ -1568,24 +1636,31 @@ async function handleMessage(message) {
       // when the host refuses this bot but not the user's own browser.
       const capture = attachments.length === 1 && /\.(har|json)$/i.test(String(attachments[0].name || ''))
         ? attachments[0] : null;
-      if (!parsed.url || (attachments.length && !capture) || message.reference) throw new Error(t('get_usage', lang));
-      choice = { kind: 'url', url: parsed.url, capture };
+      let url = parsed.url;
+      if (!url && message.reference) {
+        const replied = await fetchReplySource(message);
+        const fromReply = replied ? require('./input-source').firstUrl(replied.content) : null;
+        if (fromReply) url = fromReply;
+      }
+      if (!url || (attachments.length && !capture)) throw new Error(t('get_usage', lang));
+      choice = { kind: 'url', url, capture };
     } else {
       repliedMessage = await fetchReplySource(message);
       choice = resolveInputChoice(message, parsed, repliedMessage);
     }
   } catch (error) {
-    await sendError(message, parsed.kind === 'get' ? t('get_usage', lang) : error.message, lang);
+    await sendError(message, parsed.kind === 'get' ? t('get_usage', lang) : error.message, lang,
+      parsed.kind === 'get' ? 'fetch' : 'input');
     return;
   } finally { resolvingUsers.delete(message.author.id); }
 
   // Setup deletes the original channels; do not start a job while it runs.
   // Recheck after asynchronous reply-source lookup to close the race.
-  if (setup.isRunning()) { await sendError(message, t('setup_busy', lang), lang); return; }
+  if (setup.isRunning()) { await sendError(message, t('setup_busy', lang), lang, 'busy'); return; }
 
   // Concurrency / cooldown guards.
   if (activeUsers.has(message.author.id)) {
-    await sendError(message, t('job_active', lang), lang);
+    await sendError(message, t('job_active', lang), lang, 'busy');
     return;
   }
   if (lastStarted.size > 1000) {
@@ -1596,18 +1671,18 @@ async function handleMessage(message) {
   // Access may change while a reply or URL is being resolved.
   try {
     if (message.author.id !== config.ownerId && accessStore.status(message.author.id).bannedUntil) {
-      await sendError(message, 'You are temporarily banned from using this bot.', lang); return;
+      await sendError(message, 'You are temporarily banned from using this bot.', lang, 'permission'); return;
     }
   } catch (error) { await sendError(message, accessFailure(error), lang); return; }
   // Recheck after async source resolution; another job can have started.
   const remainingAfterLookup = remainingCooldown(message);
   if (remainingAfterLookup > 0) {
-    await sendError(message, t('cooldown', lang, { seconds: Math.ceil(remainingAfterLookup / 1000) }), lang);
+    await sendError(message, t('cooldown', lang, { seconds: Math.ceil(remainingAfterLookup / 1000) }), lang, 'busy');
     return;
   }
 
   const ticket = jobQueue.reserve();
-  if (!ticket) { await sendError(message, t('queue_full', lang), lang); return; }
+  if (!ticket) { await sendError(message, t('queue_full', lang), lang, 'busy'); return; }
   activeUsers.add(message.author.id);
   lastStarted.set(message.author.id, Date.now());
 
@@ -1624,18 +1699,18 @@ async function handleMessage(message) {
   try {
     // Send Components V2 processing message.
     const displayEngine = parsed.command === '.deobf' ? 'Auto-detect' : parsed.tool.label;
-    status = await sendProcessing(message, displayEngine, choice.kind === 'attachment' ? choice.attachment.name : 'input', lang, ticket.queued);
+    status = await sendProcessing(message, displayEngine, choice.kind === 'attachment' ? choice.attachment.name : choice.kind === 'code' ? 'pasted-source.luau' : 'input', lang, ticket.queued);
     if (ticket.queued) {
       hasSlot = await ticket.ready;
-      if (!hasSlot) { await sendError(status, t('queue_expired', lang), lang); return; }
+      if (!hasSlot) { await sendError(status, t('queue_expired', lang), lang, 'busy'); return; }
       if (typeof status.edit === 'function') {
-        const processing = buildProcessingContainer(displayEngine, choice.kind === 'attachment' ? choice.attachment.name : 'input', lang, t);
+        const processing = buildProcessingContainer(displayEngine, choice.kind === 'attachment' ? choice.attachment.name : choice.kind === 'code' ? 'pasted-source.luau' : 'input', lang, t);
         status = await safeEdit(status, { components: processing.map(c => c.toJSON()), allowedMentions: { parse: [] } }, t('status_processing', lang, { engine: displayEngine }));
       }
     }
     // A queued request must not start after an administrator bans its user.
     if (message.author.id !== config.ownerId && accessStore.status(message.author.id).bannedUntil) {
-      await sendError(status, 'You are temporarily banned from using this bot.', lang); return;
+      await sendError(status, 'You are temporarily banned from using this bot.', lang, 'permission'); return;
     }
     lastStarted.set(message.author.id, Date.now());
 
@@ -2433,8 +2508,8 @@ async function handleMessage(message) {
     // cause is traceable without ever logging submitted content.
     const replyText = !diagnostic && text === t('err_internal_error', lang)
       ? internalFailureNotice(error, lang, stage) : text;
-    if (status) await sendError(status, replyText, lang);
-    else await sendError(message, replyText, lang);
+    if (status) await sendError(status, replyText, lang, 'engine');
+    else await sendError(message, replyText, lang, 'engine');
   } finally {
     if (tempDir) await fs.promises.rm(tempDir, { recursive: true, force: true }).catch(() => {});
     activeUsers.delete(message.author.id);
@@ -2486,7 +2561,11 @@ async function start() {
   client.on('interactionCreate', (interaction) => {
     (async () => {
       if (!await setup.interaction(interaction)) {
-        if (!await handleHelpPage(interaction)) await handleObfuscatorSelection(interaction);
+        if (!await handleSuggestion(interaction)) {
+          if (!await decorator.interaction(interaction)) {
+            if (!await handleHelpPage(interaction)) await handleObfuscatorSelection(interaction);
+          }
+        }
       }
     })()
       .catch(error => console.error('Interaction handler failed:', error?.code || 'UNAVAILABLE'));
@@ -2537,6 +2616,7 @@ module.exports = {
   f77FailureLog,
   exfuscatorFailureLog,
   handleMessage,
+  handleSuggestion,
   handleObfuscatorSelection,
   outputExtensionFor,
   safeOutputName,

@@ -30,6 +30,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.clyd`, `.rbx` | Clyde static deobfuscation or rbx.lol VM reconstruction |
 | `.dump` | Arena Env partial behavioral trace; executes input in a simulated environment |
 | `.lph` | Luraph 14.3/14.7: experimental candidate or partial behavior trace, otherwise a formatted/unchanged wrapper. `--static` runs no engine and returns a static anatomy report (payload blocks, wrapper shape, opcode dispatcher, prototype layout) instead of pretending to recover source |
+| `.decor` | Owner or administrator: preview channel decoration and role creation. Renames channels and creates missing roles with their permissions; it has no delete path at all |
 | `.snv` | SnowVeil dump: wrapper anatomy, payload slices decoded with the file's own alphabet, and one bounded sandbox observation of the decoder; not recovered source. `--behavior` runs the older Luau trace |
 | `.wyn` | Static wYnFuscate analysis. Default output is recovered data as a valid Lua table (variant, plain strings, dispatch shape, environment surface, trace stop); `--report` gives the annotated prose form. Never returns the encrypted body |
 | `.rename`, `.format`, `.reconstruct` | Conservative rename, formatting, or experimental Lua 5.1 reconstruction |
@@ -459,6 +460,28 @@ OS security boundary. Before a public deployment, use separately hardened,
 resource-limited filesystem/network isolation appropriate for untrusted code;
 set `PSU_RUNTIME_TRACE=0` if that optional execution is not wanted. The tests
 here do not establish that the hosting environment provides that isolation.
+
+## One input, wherever the user put it
+
+Every tool command accepts exactly one source and finds it rather than insisting
+on a bare link:
+
+| where the source is | what happens |
+|---|---|
+| attached file | used directly (one file per request) |
+| `https://…` alone | fetched |
+| a link inside other text | the link is used and the text is reported as ignored |
+| a link inside `loadstring(game:HttpGet("…"))()` or a fenced block | the link is extracted, the code around it is ignored |
+| Lua pasted after the command, ` ``` ` fenced or `inline` | used as the input, up to the input size limit |
+| a reply to a message with a file, a link or code | taken from the replied message, prose allowed |
+
+Two different links in one request is refused with the count, because picking one
+would be a guess. A near-miss command such as `.ggt` gets **"You mean Get
+Command?"** with Yes/No buttons; Yes re-runs the corrected command with the same
+arguments, No runs nothing, and the buttons belong to the person who typed the
+typo. Failures now carry their own heading — `Fetch Link Error`, `Input Error`,
+`Engine Error`, `Timed Out`, `Permission Error`, `Slow Down`, `Command Not
+Recognised` — instead of one generic "Deobfuscation failed".
 
 ## Anti-raid and logger security
 
