@@ -10,7 +10,7 @@ const luaparse = require('luaparse');
 const { runPolsec, analyzeSource } = require('../src/polsec');
 const { liftDispatchPath, evaluate, formatLua, respace, dispatchProbes, fetchSignature,
   dispatchLoops, stateTable, renderStateTable, rangeTrees, renderRangeTrees,
-  rangeLoops } = require('../src/polsec-lift');
+  rangeLoops, renderStaticTables } = require('../src/polsec-lift');
 const { TOOLS, parseCommand } = require('../src/commands');
 
 const DISPATCH = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-sample.lua');
@@ -419,6 +419,13 @@ test('--all writes the range leaves as well as the state blocks', async () => {
   const text = fs.readFileSync(output, 'utf8');
   assert.match(text, /==== range-dispatched loops \(no state variable\) ====/);
   assert.match(text, /-- when low < 5000 and low < 4700 and high == 3/);
+  // The contents list numbers the lines of the file the reader gets, so a site's
+  // entry must land on that site even with the path above it.
+  const lines = text.split('\n');
+  const entries = lines.filter(line => /^-- site \d+\s+(state|range)\s+.*line \d+  /.test(line));
+  assert.equal(entries.length, 1);
+  const found = /line (\d+)  /.exec(entries[0]);
+  assert.match(lines[Number(found[1]) - 1], /^-- site 1000:/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -449,4 +456,21 @@ test('a chain of range tests reads as an interval, or as nothing at all', () => 
   // A condition about a register is not a range: the leaf keeps its text and
   // carries no interval, rather than a bound it cannot justify.
   assert.deepEqual(boundsOf('low < 10 and W[7] == 3'), ['']);
+});
+
+test('the contents list points at the line each site starts on', () => {
+  for (const fixture of [RANGE, DISPATCH]) {
+    const source = fs.readFileSync(fixture, 'utf8');
+    const table = renderStaticTables(stateTable(source), rangeTrees(source));
+    const lines = table.split('\n');
+    const entries = lines.filter(line => /^-- site \d+\s+(state|range)\s+/.test(line));
+    assert.ok(entries.length >= 1, 'a site must be listed in the contents');
+    for (const entry of entries) {
+      const found = /^-- site (\d+)\s+(state|range)\s+.*line (\d+)  /.exec(entry);
+      assert.ok(found, `unreadable contents line: ${entry}`);
+      const target = lines[Number(found[3]) - 1];
+      assert.match(target, new RegExp(`^-- site ${found[1]}:`),
+        `contents says site ${found[1]} starts at line ${found[3]}`);
+    }
+  }
 });

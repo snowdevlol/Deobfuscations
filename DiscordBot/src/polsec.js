@@ -17,8 +17,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { fork } = require('node:child_process');
-const { liftDispatchPath, dispatchProbes, stateTable, renderStateTable, rangeTrees,
-  renderRangeTrees } = require('./polsec-lift');
+const { liftDispatchPath, dispatchProbes, stateTable, rangeTrees,
+  renderStaticTables } = require('./polsec-lift');
 
 const MAX_INPUT_BYTES = 4 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
@@ -359,10 +359,12 @@ async function runPolsec(inputPath, outputPath, options = {}) {
   if (options.allStates === true) {
     try {
       const table = stateTable(source);
-      body += renderStateTable(table);
-      stateBlocks = table.blocks;
       const ranges = rangeTrees(source);
-      body += renderRangeTrees(ranges);
+      // The contents list numbers the lines of the file the reader gets, so the
+      // path above it has to be counted.
+      const made = body.split('\n').length - 1;
+      body += renderStaticTables(table, ranges, { offset: made });
+      stateBlocks = table.blocks;
       rangeLeaves = ranges.leaves;
     } catch {
       body += '\n-- the static state table could not be built for this input\n';

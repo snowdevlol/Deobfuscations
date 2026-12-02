@@ -57,6 +57,7 @@ W[1] = 102;                             -- was (125+256-23)-((125+256-23)//256)*
 | `-- gate.*` | the licence gate when there is one: notice text, `id:key`, digest |
 | `-- literal (…)` | every literal the wrapper decoded, in order |
 | `-- ==== executed path ====` | the lifted statements, one per line, each step labelled `s`, `x`, `h`, `J` |
+| `-- ==== contents ====` | only with `--all`: every site with its kind, its count and the line this file lists it on |
 | `-- ==== every state block ====` | only with `--all`: every state block of every fetch site, written as the file has it and resolved nowhere |
 
 Rules the code enforces:
@@ -122,6 +123,11 @@ Rules the code enforces:
    register, a memo flag, two variables compared to each other — takes the leaf's
    interval away instead of leaving a wrong one, and a leaf no value can reach is
    printed as `unreachable` rather than as an empty bound.
+12. **A table is only useful if it can be navigated.** `--all` opens with a
+   contents list: every site, what kind it is, how many states or leaves it has,
+   and the line it starts on in that same file. The numbers are counted after the
+   path above it, so they point where the reader is looking, and a test follows
+   every one of them back to its site.
 
 ## How it runs
 
@@ -158,7 +164,7 @@ Input: `response (19).txt`, 454,643 bytes — one 61-byte banner line and one
 | dispatch | 32 fetch sites traced; 33 distinct steps; 19 state groups (the executed path uses 8 of the 32; the rest never ran) |
 | lifted | **82 statements** (four string decoders, the notice, register writes, the tables they are called with); 16 steps selected no branch; 0 depended on unmodelled state |
 | decoded literals | **14**, including the vendor notice, `1877729079e77f27:dced58f1da1e6b93`, `1cda2d6e…78cc25e` |
-| static table (`--all`) | **211 state blocks** across the 32 state sites, plus **379 leaves** in the 8 range-dispatched loops; the whole table parses as Luau |
+| static table (`--all`) | **211 state blocks** across the 32 state sites, plus **379 leaves** in the 8 range-dispatched loops, behind a contents list of 40 line-numbered entries; the whole table parses as Luau |
 | range loops | 8 loops branch on a range of the halves, not a state number; 379 leaves, 349 of them with a computed interval; none of these loops ran in this execution (40 sites traced, 33 steps) |
 | host calls | `game:GetService("Players")` only |
 | dynamic loads / network | none |
