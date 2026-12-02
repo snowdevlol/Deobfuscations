@@ -697,8 +697,13 @@ function dispatchLoops(source, root) {
   while ((match = all.exec(source))) {
     const parsed = parseFetch(match);
     if (!parsed) continue;
+    // The loop the fetch is written in — `while true do …`, or `repeat … until`:
+    // walking past a `repeat` would credit the fetch to an enclosing loop, or to
+    // no loop at all.
     let node = root.descendantForIndex(match.index);
-    while (node && node.type !== 'while_statement') node = node.parent;
+    while (node && node.type !== 'while_statement' && node.type !== 'repeat_statement') {
+      node = node.parent;
+    }
     if (!node) continue;
     const stateTest = new RegExp(`^${parsed.names.state.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`
       + '\\s*==\\s*\\d+$');
