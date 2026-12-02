@@ -2,7 +2,7 @@
 
 Two things:
 
-1. **`QuantumOnyx.lua`** — one single file, 9,344 lines. Paste it into a
+1. **`QuantumOnyx.lua`** — one single file, 9,351 lines. Paste it into a
    `LocalScript` in `StarterPlayerScripts` and it runs. This is the file to
    publish on your server.
 2. **`rebuild/`** — the same code as 33 readable modules you can edit.
@@ -17,12 +17,13 @@ so the two never drift: edit a module, run the bundler, the single file is rebui
 |---|---|
 | every module parses | `luau-compile --text` exit 0 (33/33) |
 | bundled file parses | `luau-compile --text QuantumOnyx.lua` exit 0 |
+| static analysis | `luau-analyze`: 0 real errors (only known Roblox globals + 5 unused params in the vendored original) |
 | no leftover `script.Parent` after bundling | 0 |
 | every `self.x:method()` in `init` exists in its module | 23/23 |
 | every key the original `UI_Tabs.lua` uses exists in config | **265 / 265** |
-| features with a real handler | **141**, 0 pending |
-| smoke test: load + ticks + all toggles on | load OK, 0 task errors, 0 handler failures, 141/141 features |
-| behaviour scenarios | **20 / 20 passing** |
+| features with a real handler | **142**, 0 pending |
+| smoke test: load + ticks + all toggles on | load OK, 0 task errors, 0 handler failures, 142/142 features |
+| behaviour scenarios | **21 / 21 passing** |
 
 ## Not verified here
 
@@ -109,14 +110,14 @@ luau BloxFruits/tools/smoke/run.lua        # load + run every path in a stub
 | UI actions with no implementation | **0** (72 referenced, 74 available) |
 | Module fields referenced by the UI but missing | **0** |
 | modules / lines | 33 / 8,6xx |
-| feature handlers | 141 (88 closures + 53 data-driven targets) |
+| feature handlers | 142 (89 closures + 53 data-driven targets) |
 
 Smoke test output:
 
 ```
 load: OK
 actions called: 74 | failures: 0
-features: 141 implemented, none pending
+features: 142 implemented, none pending
 handler failures: no handler failures
 task totals: 95 runs, 0 errors
 ```

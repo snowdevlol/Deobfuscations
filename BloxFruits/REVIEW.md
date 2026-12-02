@@ -62,6 +62,11 @@ ItemKey = "kQ9m..."
 | 9 | متوسطة | `init.luau` | `antiAfk` كان يعيد توصيل `Idled` كل 20 ثانية للأبد (churn) | **أُصلح** (توصيل مرة واحدة + إعادة تسليح عند الانقطاع فقط) |
 | 10 | منخفضة | `state.luau` | فشل `writefile` كان صامتًا للأبد | **أُصلح** (يسجل مرة) |
 | 11 | منخفضة | `ui.luau` | `Ui:build()` بلا حارس ⟹ نافذة مكرّرة لو نُودي مرتين | **أُصلح** |
+| 12 | **حرجة** | `library.luau` | `Toggle:set` ينادي `save(...)` **قبل** تعريف `local function save` ⟹ الاسم يُحلّ إلى Global غير موجود، وكل ضغطة على أي Toggle في الواجهة ترمي `attempt to call a nil value` | **أُصلح** (نُقل تعريف `save` فوق أول استخدام) |
+| 13 | متوسطة | `features.luau` | `Random_Auto` يكتب **متغيرًا عالميًا** `AutoRandomSurprise` (تلويث `_G` + الميزة نفسها بلا معالج) | **أُصلح** (مفتاح حالة + معالج حقيقي `AutoRandomSurprise`) |
+| 14 | منخفضة | `farm.luau` · `trade.luau` · `library.luau` | شيفرة ميتة: `QUEST_CATEGORIES`، `TRADE_GUI`، `width` | **أُزيلت** |
+| 15 | منخفضة | `features.luau` · `inventory.luau` | فحص نوع ضمني في `string.find` / `string.lower` (المدخل غير مضمون نصًا) | **أُصلح** (`tostring` + حرس) |
+| 16 | معلومات | `ui_tabs.luau` | 5 وسائط `Settings` غير مستخدمة | **متروكة كما هي** — الملف نسخة حرفية من الأصل |
 
 ---
 
@@ -73,6 +78,8 @@ ItemKey = "kQ9m..."
 - **الشبكة:** نداءان فقط للشبكة: `PostAsync` للـwebhook (طابور 60 عنصر، إرسال واحد كل 2 ثانية)، و`HttpGet` لملف premium (خارج `pcall`، محمي).
 - **التغطية:** 265/265 مفتاح إعداد، 27/27 جدول بيانات، 72/72 أكشن واجهة، 141/141 معالج ميزة، 33 موديول.
 - **الصياغة:** كل الموديولات + الحزمة تمر `luau-compile --text` بصفر أخطاء، وصفر تعليقات في التسليم.
+- **الأنواع واللينت (`luau-analyze`):** صفر خطأ حقيقي. كل ما يظهر إما عالم Roblox/executor معروف (20 اسمًا) أو نوع غير معرّف في بيئة CLI، أو وسائط `Settings` غير المستخدمة في ملف الأصل الحرفي.
+- **لا كتابة على Globals:** فحص نصي لكل `x = ...` في الموديولات ⇒ لا إسناد غير مقصود لمتغير عالمي.
 - **إصلاحات هذه المراجعة مُختبرة:** أُضيفت 4 سيناريوهات سلوكية جديدة (idempotent start، تسجيل remote مفقود، فشل الحفظ الآمن، إيقاف كل المفاتيح) ⟹ 20/20.
 
 ---
@@ -92,13 +99,21 @@ ItemKey = "kQ9m..."
 ## 6) التحقق بعد الإصلاح كله (تشغيل فعلي)
 
 ```
-luau-compile --text  : 33/33 موديول + الحزمة = OK
-audit.py             : 265 مفتاح · 27 جدول · 72 أكشن · 141 معالج · 33 موديول · 4×ok
-bundle_rebuild.py    : 9,344 سطر · leftover script refs = 0
-smoke/run.lua        : load OK · actions 74/0 فشل · features 141/0 pending
+luau-compile --text  : 33/33 موديول + الحزمة + 4 ملفات harness = 0 أخطاء
+luau-analyze         : 508 تشخيص للموديولات / 442 للحزمة — **0 خطأ حقيقي**
+                       (20 عالمًا معروفًا: game, task, Enum, Instance, CFrame, Vector3, Vector2,
+                        UDim, UDim2, Color3, TweenInfo, Drawing, getgenv, writefile, readfile,
+                        isfile, setclipboard, fireclickdetector, fireproximityprompt, collectgarbage
+                        + 5 وسائط Settings غير مستخدمة في ui_tabs.luau الأصلي)
+audit.py             : 265 مفتاح · 27 جدول · 72 أكشن · 142 معالج · 33 موديول · 4×ok
+bundle_rebuild.py    : 9,351 سطر · leftover script refs = 0
+smoke/run.lua        : load OK · actions 74/0 فشل · features 142/0 pending
                        handler failures: none · task totals 95 runs / 0 errors
-smoke/scenarios.lua  : 20 passed / 0 failed
+smoke/scenarios.lua  : 21 passed / 0 failed
 ```
+
+**إثبات أن سيناريو الـToggle يمسك عيب `save` فعلًا:** أُعيد الملف إلى نسخة `HEAD` (النسخة المعطوبة)
+وأُعيد بناء الحزمة ⟹ `FAIL UI toggle can be flipped`؛ وبعد الإصلاح ⟹ `PASS` (value=true).
 
 ---
 

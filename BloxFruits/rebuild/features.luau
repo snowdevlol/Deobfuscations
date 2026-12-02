@@ -337,9 +337,10 @@ local SELF_HANDLERS = {
 	TrainMethod = function(self)
 		local methods = Data.TrainMethods or {}
 		local chosen = self.app.state:get("TrainMethod")
-		if type(chosen) == "string" and #chosen > 0 then
+		local needle = type(chosen) == "string" and chosen or ""
+		if #needle > 0 then
 			for _, method in ipairs(methods) do
-				if string.find(tostring(method), chosen, 1, true) then
+				if string.find(tostring(method), needle, 1, true) then
 					self.app.inventory:masteryLoop()
 					return
 				end
@@ -538,13 +539,15 @@ local SELF_HANDLERS = {
 		end
 	end,
 	Auto_Random_Surprise = function(self)
-		local targets = self:materialTargets()
-		if #targets > 0 then
-			self.app.remotes:invoke("CommF", "BuyItem", targets[math.random(1, #targets)])
-		end
+		self:buyRandomMaterial()
+	end,
+	AutoRandomSurprise = function(self)
+		self:buyRandomMaterial()
 	end,
 	Random_Auto = function(self)
-		AutoRandomSurprise = true
+		self.app.state:set("AutoRandomSurprise", true)
+		self:buyRandomMaterial()
+		self:record("random surprise armed")
 	end,
 	GetRainbowHaki = function(self)
 		self.app.remotes:invoke("CommF", "HakiColors", "Rainbow")
@@ -626,6 +629,17 @@ function Features.new(app)
 	self.unhandled = {}
 	self.runs = 0
 	return self
+end
+
+function Features:buyRandomMaterial()
+	local targets = self:materialTargets()
+	if #targets == 0 then
+		return false
+	end
+	local choice = targets[math.random(1, #targets)]
+	local ok = self.app.remotes:invoke("CommF", "BuyItem", choice)
+	self:record("bought random material " .. tostring(choice))
+	return ok ~= nil
 end
 
 function Features:materialTargets()

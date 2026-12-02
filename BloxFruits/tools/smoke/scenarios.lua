@@ -193,6 +193,23 @@ check("level farm starts a quest", claimed and questStarted ~= nil, tostring(que
 check("humanize profile", type(app.humanize:profile()) == "string", app.humanize:profile())
 check("features report has no pending", string.find(app.features:report(), "none pending", 1, true) ~= nil, app.features:report())
 
+local uiError = nil
+local toggleOk, toggleValue = false, nil
+local builtOk, buildMsg = pcall(function()
+	local tab = app.ui.window:addTab("QA")
+	local section = tab:addSection("QA")
+	local menu = section:addMenu("QA")
+	local element = menu:addToggle("QA toggle", false, function() end, false, nil, "qa-toggle")
+	toggleOk = pcall(function()
+		element:set(true)
+	end)
+	toggleValue = element.value
+end)
+if not builtOk then
+	uiError = "ui build failed: " .. tostring(buildMsg)
+end
+check("UI toggle can be flipped", toggleOk and toggleValue == true, uiError or ("value=" .. tostring(toggleValue)))
+
 local function countTasks()
 	local total = 0
 	for _ in pairs(app.scheduler.tasks) do

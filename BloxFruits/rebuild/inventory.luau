@@ -76,8 +76,8 @@ function Inventory:storeFruit(fruitTool)
 	end
 	local check = self.state:get("FruitCheck")
 	if type(check) == "string" and check ~= "All" then
-		local rarity = self:rarityOf(fruitTool.Name)
-		if string.lower(rarity) ~= string.lower(check) then
+		local rarity = tostring(self:rarityOf(fruitTool.Name))
+		if string.lower(rarity) ~= string.lower(tostring(check)) then
 			return false
 		end
 	end

@@ -3037,10 +3037,6 @@ local Data = __require("data")
 local Farm = {}
 Farm.__index = Farm
 
-local QUEST_CATEGORIES = {
-	"Bandit", "Marine", "Sky Bandit", "Desert Bandit", "Snow Bandit", "Brute",
-	"Pirate", "Hill Bandit", "Raider", "Milestone",
-}
 
 function Farm.new(state, remotes, movement, combat)
 	local self = setmetatable({}, Farm)
@@ -3819,9 +3815,10 @@ local SELF_HANDLERS = {
 	TrainMethod = function(self)
 		local methods = Data.TrainMethods or {}
 		local chosen = self.app.state:get("TrainMethod")
-		if type(chosen) == "string" and #chosen > 0 then
+		local needle = type(chosen) == "string" and chosen or ""
+		if #needle > 0 then
 			for _, method in ipairs(methods) do
-				if string.find(tostring(method), chosen, 1, true) then
+				if string.find(tostring(method), needle, 1, true) then
 					self.app.inventory:masteryLoop()
 					return
 				end
@@ -4020,13 +4017,15 @@ local SELF_HANDLERS = {
 		end
 	end,
 	Auto_Random_Surprise = function(self)
-		local targets = self:materialTargets()
-		if #targets > 0 then
-			self.app.remotes:invoke("CommF", "BuyItem", targets[math.random(1, #targets)])
-		end
+		self:buyRandomMaterial()
+	end,
+	AutoRandomSurprise = function(self)
+		self:buyRandomMaterial()
 	end,
 	Random_Auto = function(self)
-		AutoRandomSurprise = true
+		self.app.state:set("AutoRandomSurprise", true)
+		self:buyRandomMaterial()
+		self:record("random surprise armed")
 	end,
 	GetRainbowHaki = function(self)
 		self.app.remotes:invoke("CommF", "HakiColors", "Rainbow")
@@ -4108,6 +4107,17 @@ function Features.new(app)
 	self.unhandled = {}
 	self.runs = 0
 	return self
+end
+
+function Features:buyRandomMaterial()
+	local targets = self:materialTargets()
+	if #targets == 0 then
+		return false
+	end
+	local choice = targets[math.random(1, #targets)]
+	local ok = self.app.remotes:invoke("CommF", "BuyItem", choice)
+	self:record("bought random material " .. tostring(choice))
+	return ok ~= nil
 end
 
 function Features:materialTargets()
@@ -4944,8 +4954,8 @@ function Inventory:storeFruit(fruitTool)
 	end
 	local check = self.state:get("FruitCheck")
 	if type(check) == "string" and check ~= "All" then
-		local rarity = self:rarityOf(fruitTool.Name)
-		if string.lower(rarity) ~= string.lower(check) then
+		local rarity = tostring(self:rarityOf(fruitTool.Name))
+		if string.lower(rarity) ~= string.lower(tostring(check)) then
 			return false
 		end
 	end
@@ -5383,6 +5393,17 @@ function Label:Refresh(text)
 	return self:RefreshDesc(text)
 end
 
+local storage = {}
+
+local function save(key, value)
+	if key and writefile then
+		storage[key] = value
+		pcall(function()
+			writefile("QuantumOnyx_" .. key .. ".json", Services.HttpService:JSONEncode({ value = value }))
+		end)
+	end
+end
+
 local Toggle = setmetatable({}, { __index = Element })
 Toggle.__index = Toggle
 
@@ -5444,17 +5465,6 @@ Textbox.__index = Textbox
 
 function Textbox:get()
 	return self.box.Text
-end
-
-local storage = {}
-
-local function save(key, value)
-	if key and writefile then
-		storage[key] = value
-		pcall(function()
-			writefile("QuantumOnyx_" .. key .. ".json", Services.HttpService:JSONEncode({ value = value }))
-		end)
-	end
 end
 
 local Menu = {}
@@ -5819,9 +5829,7 @@ function Tab:addSection()
 
 	local count = #self.sections + 1
 	self.sections[count] = holder
-	local width = 1
 	if count > 1 then
-		width = 0.5
 		for index, section in ipairs(self.sections) do
 			section.Size = UDim2.new(0.5, -4, 1, 0)
 			section.Position = UDim2.new((index - 1) * 0.5, (index == 1 and 0 or 4), 0, 0)
@@ -7872,7 +7880,6 @@ local Services = __require("services")
 local Trade = {}
 Trade.__index = Trade
 
-local TRADE_GUI = "TradeFrame"
 local CONFIRM_BUTTONS = { "Accept", "Confirm", "Ready" }
 
 function Trade.new(state, remotes, movement)

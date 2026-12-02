@@ -3,7 +3,6 @@ local Services = require(script.Parent.services)
 local Trade = {}
 Trade.__index = Trade
 
-local TRADE_GUI = "TradeFrame"
 local CONFIRM_BUTTONS = { "Accept", "Confirm", "Ready" }
 
 function Trade.new(state, remotes, movement)
