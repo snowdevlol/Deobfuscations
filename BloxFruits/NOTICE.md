@@ -1,76 +1,63 @@
-# Third-party notices
+# Notices, attribution and credits
 
-This repository contains work that is **derived from someone else's project**.
-Read this before publishing, forking or selling anything here.
+## Who made what
 
-## The upstream project
-
-| item | value |
+| role | name |
 |---|---|
-| project | **Quantum Onyx** |
-| author | **flazhy** |
-| source | <https://github.com/flazhy/QuantumOnyx> |
-| licence file upstream | **none** (GitHub API `license` field is `null`, checked 2026-11-16) |
-| what we took | `Util/BloxFruitModule/` — `Preload/Data.lua`, `Preload/UI_Tabs.lua`, `Preload/Funcs.lua`, `Preload/helper.lua`, `bypass.lua`, `HookMeta.lua`, plus every remote name, UI label, feature name, tropical-island table and quest row that the deobfuscated build exposed |
+| original script — **Quantum Onyx** | **flazhy** — <https://github.com/flazhy/QuantumOnyx> |
+| deobfuscation, reconstruction and tooling | **MooNard Dev** — Arena Team — <https://dsc.gg/arenateam> |
 
-**Because the upstream repository publishes no licence, no permission to
-redistribute has been granted by its author.** Public visibility on GitHub is not
-a licence. Everything below follows from that one fact.
+Version of the original that was used: an **earlier release**. The author has since
+published a newer version, so this repository documents a previous build, not the
+current one.
 
-### What that means in practice
+## Publication permission
 
-1. **Attribution is mandatory and already present.** Every file that came from the
-   upstream project is listed in [`original/NOTICE.md`](original/NOTICE.md), and
-   the project is named in `QuantumOnyx-README.md`, `REVIEW.md` and `CREDITS.md`.
-2. **Our MIT licence cannot relicense their code.** [`../LICENSE`](../LICENSE)
-   covers the tooling, the harnesses, the documentation and our own reconstruction
-   work. It does not, and cannot, grant you rights over flazhy's code.
-3. **Do not sell it or ship it as a paid product** without written permission from
-   the upstream author. Republishing the reconstructed script as "our loader" is
-   the kind of thing that gets a repository taken down.
-4. **If you want to publish the whole thing**, the clean path is:
-   - open an issue on `flazhy/QuantumOnyx` asking for permission and for the
-     licence terms they want, **or**
-   - publish only the parts we wrote: `tools/`, `tools/smoke/`, the documentation,
-     and the analysis reports — leaving `rebuild/`, `original/`, `QuantumOnyx.lua`
-     and the deobfuscated dumps out of the public repository.
+The repository owner states that the original author **granted permission to publish
+these files**, noting that the analysed build is an older release and that a newer
+release now exists. The owner confirmed this on 2026-11-16.
+
+That statement is recorded here as given by the repository owner and is not
+independently verified by anyone else. If you are the original author and it is not
+accurate, open an issue on this repository and the material will be removed.
+
+## Copyright
+
+* **Quantum Onyx**, its feature set, its 27 data tables, 93 quests, 24 bosses, 81
+  island positions, every remote name and every UI label belong to **flazhy**.
+* The deobfuscation, the readable 33-module rebuild, the single-file bundle, the
+  audit, the smoke harness and the behaviour scenarios were produced by
+  **MooNard Dev / Arena Team**.
+* Our own code is released under the MIT licence at [`../LICENSE`](../LICENSE).
+  That licence covers our work only; it does not transfer ownership of the
+  original script.
 
 ## Secrets
 
-The upstream script hard-coded two strings in `Preload/Data.lua`:
-
-```
-ApiKey  = "secretkey-..."   (redacted here)
-ItemKey = "kQ9m..."         (redacted here)
-```
-
-Neither is referenced anywhere in this rebuild, and **both have been removed from
-`rebuild/config.luau` (and therefore from `QuantumOnyx.lua`)**. They belong to the
-upstream author; publishing them would be publishing someone else's credential.
-Do not add them back.
+The upstream script hard-coded two strings in its config (`ApiKey`, `ItemKey`).
+Neither is referenced anywhere in this rebuild, and **both were removed**. They
+belong to the original author. Do not add them back.
 
 ## Vendored material that is deliberately absent
 
-The upstream project also ships `Preload/Visuals.lua`, `Preload/Weebo.lua`,
-`Library.lua`, `KaitunLibrary.lua` (minified) and `Games/BloxFruits.lua`
-(Luraph-protected). None of them are vendored or analysed here. They are still
-flazhy's code; absence from this repository is not a licence over them.
+The original project also ships `Visuals.lua`, `Weebo.lua`, `Library.lua`,
+`KaitunLibrary.lua` (minified) and `Games/BloxFruits.lua` (Luraph-protected). None
+of them are vendored or analysed here. They remain the author's code.
 
 ## Roblox
 
-Everything here targets the Roblox client. Executing a script like this inside
-Roblox requires a third-party executor and **violates the Roblox Terms of Use**.
-It is published for reverse-engineering study, not as a supported product. Using
-it can get the account banned. The authors accept no liability for that.
+Everything here targets the Roblox client. Running a script like this requires a
+third-party executor and **breaks the Roblox Terms of Use**; an account can be
+banned for it. This repository is published as reverse-engineering study material,
+not as a supported product, and the authors accept no liability for its use.
 
-## Our own work
+## Files in this folder
 
 | path | author | licence |
 |---|---|---|
-| `rebuild/*.luau` (33 modules) | this repository | MIT, see `../LICENSE` |
-| `QuantumOnyx.lua` (generated bundle) | this repository | MIT for our code, upstream terms for what it reconstructs |
-| `tools/audit.py`, `tools/bundle_rebuild.py`, `tools/reloop.py`, `tools/build_clean.py` | this repository | MIT |
-| `tools/smoke/*` | this repository | MIT |
-| `*.md` reports | this repository | MIT, attribution appreciated |
-| `original/*` | **flazhy** | no licence granted — see above |
-| `BloxFruits.*.lua` deobfuscated dumps | derived from a Luraph build of flazhy's script | no licence granted |
+| `rebuild/*.luau` — 33 modules | MooNard Dev / Arena Team | MIT |
+| `QuantumOnyx.lua` — generated bundle | MooNard Dev / Arena Team | MIT for our code; original terms for what it reconstructs |
+| `tools/*.py`, `tools/smoke/*` | MooNard Dev / Arena Team | MIT |
+| `*.md` reports and docs | MooNard Dev / Arena Team | MIT, attribution appreciated |
+| `original/*` | flazhy | published with the author's permission per the statement above |
+| `BloxFruits.*.lua` deobfuscated dumps | derived from a Luraph build of flazhy's script | same as above |
