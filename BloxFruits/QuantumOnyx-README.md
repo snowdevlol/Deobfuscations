@@ -2,7 +2,7 @@
 
 Two things:
 
-1. **`QuantumOnyx.lua`** — one single file, 10,064 lines. Paste it into a
+1. **`QuantumOnyx.lua`** — one single file, 10,179 lines. Paste it into a
    `LocalScript` in `StarterPlayerScripts` and it runs. This is the file to
    publish on your server.
 2. **`rebuild/`** — the same code as 34 readable modules you can edit.
@@ -26,6 +26,22 @@ settings saver, the webhook and anti-AFK keep running.
 If the script runs but you see a black screen, the UI is hidden behind the
 library's intro splash: the adapter disables the intro (`Intro = false`) and
 `_G.QuantumOnyx.unstickUI()` resurrects the window; **RightShift** toggles it.
+
+The script now announces itself in the console, so a silent console means the code
+never ran:
+
+```
+[QuantumOnyx] bundle loading
+[QuantumOnyx] init
+[QuantumOnyx] fetching UI library: https://raw.githubusercontent.com/ru-3/PhantomOnyx/...
+[QuantumOnyx] UI library loaded            (or: UI library failed: ... - using builtin)
+[QuantumOnyx] building builtin UI
+[QuantumOnyx] ready | library=builtin | armed=false | tabs=true | toggles=1
+<full diagnose report>
+```
+
+If the library creates no gui, a small always-on badge appears with the version,
+library source, armed state and two buttons (`Show UI`, `Diagnose`).
 
 `Console → Run Diagnostics` prints (and copies) a full health report: library
 source, armed state, character/humanoid/root, backpack tools, enemies, whether
@@ -55,7 +71,7 @@ so the two never drift: edit a module, run the bundler, the single file is rebui
 | every key the original `UI_Tabs.lua` uses exists in config | **265 / 265** |
 | features with a real handler | **143**, 0 pending |
 | smoke test: load + ticks + all toggles on | load OK, 0 task errors, 0 handler failures, 143/143 features |
-| behaviour scenarios | **48 / 48 passing** |
+| behaviour scenarios | **49 / 49 passing** |
 
 ## Not verified here
 

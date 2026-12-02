@@ -316,6 +316,8 @@ check("ui guard restores a hidden gui", app.ui:guard() == true and app.ui.librar
 api.hideUI()
 check("ui guard respects a deliberate hide", app.ui:guard() == false and app.ui.library.guis[1].Enabled == false, tostring(app.ui.library.guis[1].Enabled))
 api.showUI()
+local badgeOk = app.ui:badge("harness check")
+check("fallback status badge can be created", badgeOk == true and app.ui.badgeGui ~= nil, tostring(badgeOk))
 
 local mockLibrary, mockError = api.Library.loadSource(MOCK_LIBRARY, "mock-library")
 check("library source compiles and exposes CreateWindow", type(mockLibrary) == "table" and type(mockLibrary.CreateWindow) == "function", tostring(mockError))

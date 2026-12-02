@@ -15,7 +15,7 @@ falls back to the built-in shim and keeps working.
 | `rebuild/init.luau` | exports the adapter as `_G.QuantumOnyx.Library` and `_G.QuantumOnyx.librarySource()` |
 | `rebuild/config.luau` | two new identity keys: `UseExternalLibrary`, `LibraryUrl` |
 | `rebuild/library.luau` | untouched — still the fallback renderer |
-| `QuantumOnyx.lua` | regenerated from the modules (single file, 34 modules, 10,064 lines) |
+| `QuantumOnyx.lua` | regenerated from the modules (single file, 34 modules, 10,179 lines) |
 
 ## How the link works
 
@@ -88,6 +88,15 @@ On top of that, the adapter keeps handles to every `ScreenGui` the library creat
 
 The built-in fallback uses the same calls, so they work whichever library is active.
 
+## Boot trace
+
+The bundle prints its whole boot sequence (`[QuantumOnyx] bundle loading`, `init`,
+`fetching UI library`, `UI library loaded/failed`, `building builtin UI`,
+`ready | library=… | armed=… | tabs=…`) and then the full diagnose report. A silent
+console therefore means the file never executed. When the library produces no
+`ScreenGui`, a small badge appears with the version, the library source, the armed
+state and `Show UI` / `Diagnose` buttons.
+
 ## Diagnostics
 
 `Console → Run Diagnostics` (or `_G.QuantumOnyx.diagnose()`) returns a report with:
@@ -154,10 +163,10 @@ without network access.
 | check | result |
 |---|---|
 | `luau-compile --text` on every module | 34/34 exit 0 |
-| bundle rebuild | 0 leftover `script.Parent`, 10,064 lines |
+| bundle rebuild | 0 leftover `script.Parent`, 10,179 lines |
 | `audit.py` | 0 missing setting keys, 0 unwired data tables, 0 unimplemented actions, 0 missing module fields |
 | smoke `run.lua` | load OK, 143/143 features, 95 runs, 0 errors, 0 handler failures |
-| smoke `scenarios.lua` | **48 passed, 0 failed** |
+| smoke `scenarios.lua` | **49 passed, 0 failed** |
 | external-library scenarios | source compiles, `CreateWindow` validated, `Intro = false` forwarded, tabs + icons + toggles + sliders + dropdowns + buttons reach the library, gui collected and enabled, show/hide/toggle, `unstick`, `destroy` forwarded |
 | fallback scenario | no `HttpGet` in the sandbox → `librarySource == "builtin"` |
 
