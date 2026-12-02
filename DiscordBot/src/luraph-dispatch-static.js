@@ -276,4 +276,4 @@ function liftInstructionBatch(source, instructions) {
   });
 }
 
-module.exports = {specializeDispatcher, liftKnownInstruction, inferPrototypeLayout, liftKnownInstructionByFields, liftInstructionBatch};
+module.exports = {specializeDispatcher, liftKnownInstruction, inferPrototypeLayout, liftKnownInstructionByFields, liftInstructionBatch, locateDispatcher: locate};

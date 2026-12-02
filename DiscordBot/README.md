@@ -29,6 +29,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.ms3` / `.msc`, `.ms2` | MoonSec V3 or experimental V2 |
 | `.clyd`, `.rbx` | Clyde static deobfuscation or rbx.lol VM reconstruction |
 | `.dump` | Arena Env partial behavioral trace; executes input in a simulated environment |
+| `.lph` | Luraph 14.3/14.7: experimental candidate or partial behavior trace, otherwise a formatted/unchanged wrapper. `--static` runs no engine and returns a static anatomy report (payload blocks, wrapper shape, opcode dispatcher, prototype layout) instead of pretending to recover source |
 | `.snv` | SnowVeil dump: wrapper anatomy, payload slices decoded with the file's own alphabet, and one bounded sandbox observation of the decoder; not recovered source. `--behavior` runs the older Luau trace |
 | `.wyn` | Static wYnFuscate analysis. Default output is recovered data as a valid Lua table (variant, plain strings, dispatch shape, environment surface, trace stop); `--report` gives the annotated prose form. Never returns the encrypted body |
 | `.rename`, `.format`, `.reconstruct` | Conservative rename, formatting, or experimental Lua 5.1 reconstruction |

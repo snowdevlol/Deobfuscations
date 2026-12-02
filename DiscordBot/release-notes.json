@@ -1,15 +1,14 @@
 {
-  "id": "obscura-v5-handshake",
-  "title": "Obscura v5 Handshake and Its Refusal Codes",
+  "id": "lph-static-anatomy",
+  "title": "Luraph Static Anatomy Without Running the Wrapper",
   "new": [
-    "`.get` recognises the v5 bootstrap: the payload URL is the script URL and the project token is a standalone literal, not a path segment.",
-    "The handshake sends exactly what the bootstrap builds first (bare `?n=`), then the fuller executor parameters, instead of always adding them.",
-    "A refusal code from the host (`err=ua`) is carried into the error and the per-shape log instead of being reported as \"no nonce\".",
-    "Two known shapes of the handshake are covered by tests, `…/download` and `…/scripts/<id>`."
+    "`.lph --static` reads a Luraph 14.x wrapper as text and returns `<name>.luraph.static.txt`: LPH payload blocks with size range, distinct-character count and truncation, wrapper shape (functions, `while true`/`repeat until false` loops, string-literal volume), which of `loadstring`, `getfenv`, `setfenv`, `pcall`, `newproxy`, `getgenv` and `require` appear, the located opcode dispatcher with its opcode array and program counter, the inferred prototype layout, and how many of the 256 opcode branches resolve statically.",
+    "It answers on every platform: no archive engine, no StyLua, no sandbox and no vendored binary is needed, because nothing is executed.",
+    "The bot message for this mode says the result is anatomy, not a candidate: encoded payloads stay encoded and no opcode semantics are assigned."
   ],
   "fixed": [
-    "The v5 bootstrap was attached as if it were the script, because its payload URL is not `/download`.",
-    "Extra handshake parameters were always sent; the bootstrap sends none, and a strict host may refuse the difference."
+    "`src/luraph-dispatch-static.js` was only reachable from tests and the CLI; it now backs a bot command as read-only evidence and its locator is exported as `locateDispatcher`.",
+    "The `.lph` flag parser previously treated any unknown flag as an attachment path; `--static` is parsed, repeats and unknown flags are refused, and the flag is not accepted by other commands."
   ],
   "removed": [
     "No commands were removed in this release."

@@ -1872,6 +1872,7 @@ async function handleMessage(message) {
       snowveilDump: parsed.command === '.snv' && parsed.trace !== true && parsed.snvBehavior !== true,
       snowveilClean: parsed.command === '.snv' && parsed.trace !== true && parsed.snvBehavior === true,
       wynClean: parsed.command === '.wyn' ? parsed.wynReport !== true : undefined,
+      luraphStatic: parsed.command === '.lph' && parsed.luraphStatic === true,
       staticTamperFallback: parsed.command === '.dump' && parsed.trace !== true,
       exploreEvents: ['dump', 'exfenv'].includes(toolKey) && parsed.exploreEvents === true,
       compat: (toolKey === 'exfenv' && parsed.exfEnvCompat === true) || (toolKey === 'dump' && parsed.dumpCompat === true),
@@ -1960,7 +1961,10 @@ async function handleMessage(message) {
           ? safeOutputName(input.name, '.txt', '.eat.pseudo')
           : safeOutputName(input.name, '.lua', `.eat.${eatMode}`);
     }
-    if (toolKey === 'luraph') resultName = safeOutputName(input.name, toolResult.luraphMode !== 'unchanged' || /\.luau$/i.test(input.name) ? '.luau' : '.lua', `.luraph.${toolResult.luraphMode}`);
+    if (toolKey === 'luraph' && toolResult.luraphMode === 'static_inspection')
+      resultName = safeOutputName(input.name, '.txt', '.luraph.static');
+    else if (toolKey === 'luraph')
+      resultName = safeOutputName(input.name, toolResult.luraphMode !== 'unchanged' || /\.luau$/i.test(input.name) ? '.luau' : '.lua', `.luraph.${toolResult.luraphMode}`);
     if (toolKey === 'xhider') resultName = safeOutputName(input.name,
       ['candidate','embedded_candidate'].includes(toolResult.xhiderMode) ? '.lua' : '.txt', `.xhider.${toolResult.xhiderMode}`);
     // A vendored tool's file keeps the tool's name in it. A candidate is Lua the
@@ -2319,7 +2323,9 @@ async function handleMessage(message) {
     }
     if (toolKey === 'luraph') {
       result.reviewWarning = true;
-      result.note = toolResult.luraphMode === 'behavior_trace'
+      result.note = toolResult.luraphMode === 'static_inspection'
+        ? 'Static anatomy only: the wrapper was read and counted, not executed. Encoded LPH payloads stay encoded, no opcode semantics were assigned, and no application source was recovered or invented. Do not execute the input.'
+        : toolResult.luraphMode === 'behavior_trace'
         ? 'Behavior trace from an isolated simulated run, not deobfuscated source. Unobserved branches and behavior are missing; equivalence is not established. Do not execute untrusted code.'
         : toolResult.luraphMode === 'partial_candidate'
         ? 'Partial recovery candidate: unlifted blocks or devirtualization errors remain. This is not complete source and may not run correctly. Behavior is unverified; do not execute untrusted code.'
