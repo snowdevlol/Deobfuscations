@@ -1965,6 +1965,7 @@ async function handleMessage(message) {
       wynClean: parsed.command === '.wyn' ? parsed.wynReport !== true : undefined,
       luraphStatic: parsed.command === '.lph' && parsed.luraphStatic === true,
       budgetSteps: parsed.command === '.flc' && parsed.flcDeep === true ? 1000000 : undefined,
+      allStates: parsed.command === '.flc' && parsed.flcAll === true ? true : undefined,
       staticTamperFallback: parsed.command === '.dump' && parsed.trace !== true,
       exploreEvents: ['dump', 'exfenv'].includes(toolKey) && parsed.exploreEvents === true,
       compat: (toolKey === 'exfenv' && parsed.exfEnvCompat === true) || (toolKey === 'dump' && parsed.dumpCompat === true),

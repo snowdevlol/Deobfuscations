@@ -57,6 +57,7 @@ W[1] = 102;                             -- was (125+256-23)-((125+256-23)//256)*
 | `-- gate.*` | the licence gate when there is one: notice text, `id:key`, digest |
 | `-- literal (…)` | every literal the wrapper decoded, in order |
 | `-- ==== executed path ====` | the lifted statements, one per line, each step labelled `s`, `x`, `h`, `J` |
+| `-- ==== every state block ====` | only with `--all`: every state block of every fetch site, written as the file has it and resolved nowhere |
 
 Rules the code enforces:
 
@@ -101,6 +102,11 @@ Rules the code enforces:
 8. **Whitespace is the only thing the printer adds.** One statement per line,
    blocks indented, tokens re-spaced; a test asserts the token sequence is
    unchanged.
+9. **The table is not the path.** `--all` appends every state block of every
+   fetch site, which is code the file has and no run decided: the conditions
+   inside a block are the file's own, the arithmetic is unresolved, and a block
+   is listed because it exists. The executed path above it is the part that ran.
+   The two sections never mix, and the table says so in its own header.
 
 ## How it runs
 
@@ -112,9 +118,11 @@ node -e "require('./src/polsec').runPolsec('input.lua','out.flc.path.lua')"
 In Discord:
 
 ```
-.flc      (attachment or link)
-.deobf    (auto-detects Fulcrum / Polsec and routes here)
-.detect   (names the family without running anything)
+.flc            (attachment or link)
+.flc --deep     (a million steps instead of 200k)
+.flc --all      (also append the wrapper's whole dispatch table)
+.deobf          (auto-detects Fulcrum / Polsec and routes here)
+.detect         (names the family without running anything)
 ```
 
 Limits: a separate child process (`--max-old-space-size=256`,
@@ -135,6 +143,7 @@ Input: `response (19).txt`, 454,643 bytes — one 61-byte banner line and one
 | dispatch | 32 fetch sites traced; 33 distinct steps; 19 state groups (the executed path uses 8 of the 32; the rest never ran) |
 | lifted | **82 statements** (four string decoders, the notice, register writes, the tables they are called with); 16 steps selected no branch; 0 depended on unmodelled state |
 | decoded literals | **14**, including the vendor notice, `1877729079e77f27:dced58f1da1e6b93`, `1cda2d6e…78cc25e` |
+| static table (`--all`) | **211 state blocks** across the 32 fetch sites, 9188 lines, 861 KB; the whole table parses as Luau |
 | host calls | `game:GetService("Players")` only |
 | dynamic loads / network | none |
 | stop | loop budget at 200,001 steps; no new dispatch state after the first pass |

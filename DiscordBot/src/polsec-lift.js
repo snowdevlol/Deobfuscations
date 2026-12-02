@@ -722,6 +722,7 @@ function dispatchLoops(source, root) {
       names: parsed.names,
       divisor: parsed.divisor,
       swapped: parsed.swapped,
+      constants: parsed.constants,
       signature: parsed.signature,
     });
   }
@@ -871,11 +872,104 @@ function liftDispatchPath(source, steps) {
 
 // A step that arrived without a site index (an older trace) is matched to the
 // first loop whose fetch constants agree with it.
+// What a site's own header line says: the word it rebuilds, and how it gets its
+// state out of the half it keeps.
+function stateFormula(loop) {
+  const { x, state } = loop.names;
+  const [, sDiv, sAdd, sMod] = loop.constants;
+  const scaled = sDiv === 1 ? x : `${x} // ${sDiv}`;
+  return `${state} = (${scaled} + ${sAdd}) % ${sMod}`;
+}
+
+function wordFormula(loop) {
+  const { word, x, h } = loop.names;
+  return loop.swapped
+    ? `${word} = ${h} * ${loop.divisor} + ${x}`
+    : `${word} = ${x} * ${loop.divisor} + ${h}`;
+}
+
+// Every state block of every fetch site, printed as the file writes it. Nothing
+// here is a path: no step ran for this table, so a condition inside a block keeps
+// the code the file has, and a branch is listed because it exists, not because it
+// was taken. The executed path is the other half of the picture.
+const MAX_STATE_BLOCKS = 4000;
+
+function stateTable(source) {
+  const tree = parseSource(source);
+  const loops = dispatchLoops(source, tree.rootNode);
+  const sites = [];
+  let blocks = 0;
+  let trimmed = 0;
+  for (const loop of loops) {
+    const stateName = loop.names.state;
+    const scope = scopeIdOf(loop.node);
+    const test = new RegExp(`^${stateName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*==\\s*(\\d+)$`);
+    const found = [];
+    (function scan(node) {
+      if (node.type === 'if_statement' || node.type === 'elseif_statement') {
+        const condition = node.childForFieldName('condition') || node.namedChildren[0];
+        const match = condition && test.exec(condition.text.trim());
+        // Only the loop's own dispatch counts: a test inside a nested function is
+        // that function's dispatch, and is listed under the site it belongs to.
+        if (match && scopeIdOf(node) === scope) {
+          const body = node.childForFieldName('consequence')
+            || node.namedChildren.find(child => child.type === 'block');
+          if (body) found.push({ state: Number(match[1]), text: body.text });
+        }
+      }
+      for (const child of node.namedChildren) scan(child);
+    })(loop.node);
+    found.sort((left, right) => left.state - right.state);
+    const listed = [];
+    for (const entry of found) {
+      if (blocks >= MAX_STATE_BLOCKS) { trimmed += 1; continue; }
+      blocks += 1;
+      listed.push({
+        state: entry.state,
+        lines: layOut(formatLua(entry.text)).map(line => respace(line)),
+      });
+    }
+    sites.push({
+      index: loop.index,
+      names: loop.names,
+      header: `site ${loop.index}: ${wordFormula(loop)}, ${stateFormula(loop)}`,
+      blocks: listed,
+    });
+  }
+  return { sites, blocks, trimmed };
+}
+
+function renderStateTable(table) {
+  // One line per remark: a comment that wrapped would read as two statements.
+  const note = text => `-- ${String(text).replace(/[\r\n\t]+/g, ' ')}`;
+  const lines = [];
+  lines.push(note('==== every state block (static, not a path) ===='));
+  const total = table.sites.reduce((sum, site) => sum + site.blocks.length, 0);
+  lines.push(note(`${total} state blocks in ${table.sites.length} fetch sites, as the file writes them`));
+  lines.push(note('no step ran for this table: a condition inside a block keeps the code the file has, '
+    + 'and a branch is listed because it exists, not because it was taken'));
+  if (table.trimmed) lines.push(note(`${table.trimmed} further blocks were not listed (limit ${MAX_STATE_BLOCKS})`));
+  for (const site of table.sites) {
+    lines.push('');
+    lines.push(note(`${site.header}, ${site.blocks.length} states`));
+    if (!site.blocks.length) {
+      lines.push(note('(no state test in this loop)'));
+      continue;
+    }
+    for (const block of site.blocks) {
+      lines.push(note(`[${site.names.state}=${block.state}]`));
+      lines.push(...block.lines);
+    }
+  }
+  return lines.join('\n') + '\n';
+}
+
 function guessSite(step, loops) {
   if (!step.signature) return loops[0] ? loops[0].index : 0;
   const found = loops.find(loop => loop.signature === step.signature);
   return found ? found.index : loops[0] ? loops[0].index : 0;
 }
 
-module.exports = { liftDispatchPath, evaluate, foldExpression, formatLua, respace, dispatchProbes,
+module.exports = {
+  stateTable, renderStateTable, liftDispatchPath, evaluate, foldExpression, formatLua, respace, dispatchProbes,
   dispatchLoops, fetchSignature, parseFetch, DISPATCH_FETCH_SOURCE };
