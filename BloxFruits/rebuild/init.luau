@@ -7,6 +7,12 @@ local Movement = require(script.movement)
 local Combat = require(script.combat)
 local Farm = require(script.farm)
 local Esp = require(script.esp)
+local Trade = require(script.trade)
+local Fishing = require(script.fishing)
+local Raids = require(script.raids)
+local Events = require(script.events)
+local Shop = require(script.shop)
+local Inventory = require(script.inventory)
 local Ui = require(script.ui)
 
 local App = {}
@@ -28,6 +34,12 @@ function App.new()
 	self.combat = Combat.new(self.state, self.remotes, self.movement)
 	self.farm = Farm.new(self.state, self.remotes, self.movement, self.combat)
 	self.esp = Esp.new(self.state)
+	self.trade = Trade.new(self.state, self.remotes, self.movement)
+	self.fishing = Fishing.new(self.state, self.remotes, self.movement, self.combat)
+	self.raids = Raids.new(self.state, self.remotes, self.movement, self.combat)
+	self.events = Events.new(self.state, self.remotes, self.movement, self.combat)
+	self.shop = Shop.new(self.state, self.remotes, self.movement)
+	self.inventory = Inventory.new(self.state, self.remotes, self.movement, self.combat)
 	self.ui = Ui.new(self.state, Config)
 	self.antiafk = nil
 	instance = self
@@ -39,6 +51,11 @@ function App:bindTasks()
 	local farm = self.farm
 	local combat = self.combat
 	local state = self.state
+	local fishing = self.fishing
+	local raids = self.raids
+	local events = self.events
+	local shop = self.shop
+	local inventory = self.inventory
 
 	scheduler:every("level", 0.2, function()
 		farm:levelLoop()
@@ -81,6 +98,45 @@ function App:bindTasks()
 
 	scheduler:every("secret", 4, function()
 		farm:secretQuestLoop()
+	end)
+
+	scheduler:every("fishing", 1.5, function()
+		if state:enabled("AutoGetAnglerQuest") then
+			fishing:catchLoop()
+		end
+		if state:enabled("AutoSeaBeast") then
+			fishing:defendLoop()
+		end
+		if state:enabled("AutoSellFish") then
+			fishing:sellAll()
+		end
+	end)
+
+	scheduler:every("raids", 2, function()
+		raids:loop()
+	end)
+
+	scheduler:every("events", 5, function()
+		events:loop()
+	end)
+
+	scheduler:every("shop", 2.5, function()
+		shop:loop()
+		if state:enabled("AutoSetSpawnPoint") then
+			shop:buySpawnPoint()
+		end
+	end)
+
+	scheduler:every("inventory", 2, function()
+		inventory:fruitLoop()
+	end)
+
+	scheduler:every("stats", 3, function()
+		inventory:statsLoop()
+	end)
+
+	scheduler:every("mastery", 0.5, function()
+		inventory:masteryLoop()
 	end)
 
 	scheduler:every("esp", 0.2, function()
@@ -154,6 +210,9 @@ end
 function App:report()
 	return table.concat({
 		self.state:summary(),
+		self.inventory:report(),
+		self.events:summary(),
+		"raid stage: " .. self.raids:remaining(),
 		self.scheduler:report(),
 	}, "\n")
 end
