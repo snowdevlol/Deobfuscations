@@ -1,3 +1,13 @@
+local function alert(message)
+	if type(warn) == "function" then
+		warn(message)
+	else
+		print(message)
+	end
+end
+
+print("[QuantumOnyx] init")
+
 local Config = require(script.config)
 local Services = require(script.services)
 local Remotes = require(script.remotes)
@@ -469,7 +479,18 @@ if not bootOk then
 	pcall(function()
 		app.state:record("boot failed: " .. tostring(bootError))
 	end)
-	print("Quantum Onyx boot failed: " .. tostring(bootError))
+	alert("[QuantumOnyx] boot failed: " .. tostring(bootError))
+else
+	print(string.format(
+		"[QuantumOnyx] ready | library=%s | armed=%s | tabs=%s | toggles=%d",
+		tostring(app.ui and app.ui.librarySource),
+		tostring(app:armed()),
+		tostring(app.ui and app.ui.tabsBuilt),
+		app.state:enabledCount()
+	))
+	pcall(function()
+		print(app:diagnose())
+	end)
 end
 
 _G.QuantumOnyx = {

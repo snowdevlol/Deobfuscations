@@ -239,8 +239,89 @@ function Ui:bindVisibilityKey()
 	return ok
 end
 
+function Ui:badge(reason)
+	if self.badgeShown then
+		return false
+	end
+	self.badgeShown = true
+	local ok = pcall(function()
+		local playerGui = Services.LocalPlayer:WaitForChild("PlayerGui", 10)
+		if not playerGui then
+			return
+		end
+		local gui = Instance.new("ScreenGui")
+		gui.Name = "QuantumOnyxBadge"
+		gui.ResetOnSpawn = false
+		gui.IgnoreGuiInset = true
+		gui.DisplayOrder = 100
+		gui.Parent = playerGui
+		local frame = Instance.new("Frame")
+		frame.BackgroundColor3 = Color3.fromRGB(18, 16, 26)
+		frame.BorderSizePixel = 0
+		frame.Size = UDim2.new(0, 300, 0, 92)
+		frame.Position = UDim2.new(0, 20, 0, 90)
+		frame.Parent = gui
+		local label = Instance.new("TextLabel")
+		label.BackgroundTransparency = 1
+		label.Text = string.format(
+			"Quantum Onyx %s\nlibrary: %s\narmed: %s\n%s",
+			tostring(self.config.identity.Version),
+			tostring(self.librarySource or "none"),
+			tostring(self.app:armed()),
+			tostring(reason or "UI hidden")
+		)
+		label.TextColor3 = Color3.fromRGB(235, 235, 245)
+		label.TextSize = 13
+		label.TextXAlignment = Enum.TextXAlignment.Left
+		label.TextYAlignment = Enum.TextYAlignment.Top
+		label.Font = Enum.Font.Gotham
+		label.Size = UDim2.new(1, -16, 1, -34)
+		label.Position = UDim2.new(0, 8, 0, 6)
+		label.Parent = frame
+		local showButton = Instance.new("TextButton")
+		showButton.BackgroundColor3 = Color3.fromRGB(96, 74, 158)
+		showButton.BorderSizePixel = 0
+		showButton.Text = "Show UI"
+		showButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+		showButton.TextSize = 13
+		showButton.Font = Enum.Font.GothamBold
+		showButton.Size = UDim2.new(0, 90, 0, 22)
+		showButton.Position = UDim2.new(0, 8, 1, -28)
+		showButton.Parent = frame
+		showButton.MouseButton1Click:Connect(function()
+			self:show()
+		end)
+		local diagnoseButton = Instance.new("TextButton")
+		diagnoseButton.BackgroundColor3 = Color3.fromRGB(46, 44, 58)
+		diagnoseButton.BorderSizePixel = 0
+		diagnoseButton.Text = "Diagnose"
+		diagnoseButton.TextColor3 = Color3.fromRGB(235, 235, 245)
+		diagnoseButton.TextSize = 13
+		diagnoseButton.Font = Enum.Font.GothamBold
+		diagnoseButton.Size = UDim2.new(0, 90, 0, 22)
+		diagnoseButton.Position = UDim2.new(0, 104, 1, -28)
+		diagnoseButton.Parent = frame
+		diagnoseButton.MouseButton1Click:Connect(function()
+			print(self.app:diagnose())
+		end)
+		self.badgeGui = gui
+	end)
+	if not ok then
+		self.badgeShown = false
+	end
+	return ok
+end
+
 function Ui:guard()
-	if not self.library or self.userHidden then
+	if not self.library then
+		self:badge("no UI library")
+		return false
+	end
+	if #(self.library.guis or {}) == 0 then
+		self:badge("library created no gui")
+		return false
+	end
+	if self.userHidden then
 		return false
 	end
 	local shown = false

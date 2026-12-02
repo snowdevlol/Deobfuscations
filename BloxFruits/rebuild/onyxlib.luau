@@ -250,7 +250,18 @@ function OnyxLib.create(config, options)
 	local failure = nil
 	local seen, gui = snapshot()
 	if not library and options.useExternal ~= false and identity.UseExternalLibrary then
+		print("[QuantumOnyx] fetching UI library: " .. tostring(options.url or identity.LibraryUrl))
 		library, failure = OnyxLib.loadFromUrl(options.url or identity.LibraryUrl)
+		if library then
+			print("[QuantumOnyx] UI library loaded")
+		else
+			local message = "[QuantumOnyx] UI library failed: " .. tostring(failure) .. " - using builtin"
+			if type(warn) == "function" then
+				warn(message)
+			else
+				print(message)
+			end
+		end
 	end
 	if library then
 		local ok, window = pcall(library.CreateWindow, library, request)
@@ -261,6 +272,7 @@ function OnyxLib.create(config, options)
 		end
 		failure = failure or tostring(window)
 	end
+	print("[QuantumOnyx] building builtin UI")
 	local builtin = Builtin.new(title, version)
 	local guis = {}
 	if builtin.gui then

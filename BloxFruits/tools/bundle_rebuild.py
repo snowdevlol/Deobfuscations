@@ -9,7 +9,8 @@ import sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rebuild")
 OUTPUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "QuantumOnyx.lua")
 
-HEADER = """local __modules = {{}}
+HEADER = """print("[QuantumOnyx] bundle loading")
+local __modules = {{}}
 local __cache = {{}}
 
 local function __require(name)
