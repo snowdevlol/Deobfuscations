@@ -7,7 +7,8 @@ Two things:
    publish on your server.
 2. **`rebuild/`** — the same code as 33 readable modules you can edit.
 3. **`TABS.md`** — every tab, section and control (toggle / dropdown / slider / textbox / button / label) with its settings key.
-4. **`original/`** — the readable modules you recovered: `Data.lua`, `UI_Tabs.lua`, `Funcs.lua`, `helper.lua`, `bypass.lua`, `HookMeta.lua`. Libraries and the Luraph build are not vendored.
+4. **`BloxFruits.original.lua`** — the protected build exactly as received (1.1 MB, single line). Every other file in this folder is derived from it.
+5. **`original/`** — the readable modules you recovered: `Data.lua`, `UI_Tabs.lua`, `Funcs.lua`, `helper.lua`, `bypass.lua`, `HookMeta.lua`. Libraries and the Luraph build are not vendored.
 
 A ready-to-download copy of this whole folder is committed as
 [`../BloxFruits-source.zip`](../BloxFruits-source.zip) — 75 files, 1.8 MB,
