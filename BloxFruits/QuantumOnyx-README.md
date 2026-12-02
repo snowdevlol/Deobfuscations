@@ -2,10 +2,11 @@
 
 Two things:
 
-1. **`QuantumOnyx.lua`** — one single file, 5,229 lines. Paste it into a
+1. **`QuantumOnyx.lua`** — one single file, 6,012 lines. Paste it into a
    `LocalScript` in `StarterPlayerScripts` and it runs. This is the file to
    publish on your server.
-2. **`rebuild/`** — the same code as 26 readable modules you can edit.
+2. **`rebuild/`** — the same code as 27 readable modules you can edit.
+3. **`original/`** — the original assets recovered from `flazhy/QuantumOnyx` (`Data.lua`, `UI_Tabs.lua`, `Funcs.lua`, `helper.lua`, `bypass.lua`, `Visuals.lua`, `Weebo.lua`, `Library.lua`). See `original/NOTICE.md` for which are readable and which are still minified or Luraph-protected.
 
 `QuantumOnyx.lua` is generated from `rebuild/` by `tools/bundle_rebuild.py`,
 so the two never drift: edit a module, run the bundler, the single file is rebuilt.
@@ -53,7 +54,9 @@ in details. First run on your server is the real test, and the `Status` tab plus
 | cursed ship, doors, haunts, materials | `cursedship.luau` | ready |
 | human delays, rate budget, admin hop | `humanize.luau` | ready |
 | player targets, bounty, safe zones | `pvp.luau` | ready |
-| 23 boss spawns with timers | `bosses.luau` | ready |
+| 24 bosses from the real `BossList` (level, quest, CFrame) | `bosses.luau` | ready |
+| 93 quest rows from the real `QUESTS` table | `farm.luau` | ready |
+| 81 island CFrames for travel instead of remote teleport | `farm.luau` | ready |
 | Mirage Island find/teleport/hop | `islands.luau` | ready |
 | Kitsune Island find/teleport/hop | `islands.luau` | ready |
 | rare island ping (Prehistoric, Indra) | `islands.luau` | ready |

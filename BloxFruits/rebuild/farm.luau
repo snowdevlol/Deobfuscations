@@ -1,4 +1,5 @@
 local Services = require(script.Parent.services)
+local Data = require(script.Parent.data)
 
 local Farm = {}
 Farm.__index = Farm
@@ -182,15 +183,48 @@ function Farm:activeQuest()
 	return self.questName
 end
 
-function Farm:startLevelQuest()
-	for _, category in ipairs(QUEST_CATEGORIES) do
-		local quest = category .. "Quest"
-		local result = self.remotes:startQuest(quest, Services.level())
-		if result then
-			self.questName = quest
-			self.state:increment("quests")
-			return quest
+function Farm:questForLevel()
+	local level = Services.level()
+	for _, sea in ipairs({ "Sea_1", "Sea_2", "Sea_3" }) do
+		for _, row in ipairs(Data.QUESTS[sea] or {}) do
+			if level >= row[1] and level <= row[2] then
+				return { quest = row[4], part = row[5], mob = row[3], boss = row[6], bossLevel = row[7] }
+			end
 		end
+	end
+	return nil
+end
+
+function Farm:islandPosition(name)
+	for _, sea in pairs(Data.Islands) do
+		local known = sea[name]
+		if known then
+			return known.Position
+		end
+	end
+	return nil
+end
+
+function Farm:travelTo(name)
+	local position = self:islandPosition(name)
+	if position then
+		return self.movement:tweenTo(position, 340)
+	end
+	return self.remotes:invoke("CommF", "teleport", name) ~= nil
+end
+
+function Farm:startLevelQuest()
+	local entry = self:questForLevel()
+	if not entry then
+		return nil
+	end
+	local result = self.remotes:startQuest(entry.quest, entry.part)
+	if result then
+		self.questName = entry.quest
+		self.questMob = entry.mob
+		self.questEntry = entry
+		self.state:increment("quests")
+		return entry.quest
 	end
 	return nil
 end
@@ -213,6 +247,18 @@ function Farm:levelLoop()
 	end
 	if not self.questName then
 		self:startLevelQuest()
+	end
+	local entry = self:questForLevel()
+	if entry and entry.mob then
+		for _, mob in ipairs(Services.enemies()) do
+			if string.find(mob.Name, entry.mob, 1, true) then
+				local origin = Services.originOf(mob)
+				if origin and Services.distanceTo(origin) > 200 then
+					self.movement:tweenTo(origin, 340)
+					return true
+				end
+			end
+		end
 	end
 	if self:roamSea() then
 		return true
