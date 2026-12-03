@@ -54,6 +54,44 @@ outside decide whether a run can go further: the payload, and the response bodie
 real client received. `CAPTURE.md` says what each looks like and how to record it;
 `polsec-intake.js` refuses the ones that only look right:
 
+## A readable view, next to the record
+
+The executed path is a record: every statement the run took, in order, each with
+the dispatch step that selected it. That is what makes it checkable, and it is
+also why it reads like a machine — the wrapper's own bookkeeping sits between the
+statements that do the work:
+
+```lua
+O = J(O, 27);                                     -- the generator's next word
+f, W2, W3, F, m, W1 = F, f, W1, W2, h[1], W3;     -- a rotation of six cells
+X[146](102, 111, 114, 109, 97, 116)               -- `format`, as char codes
+```
+
+`-- readable` writes the same path with exactly those three shapes folded away,
+and nothing else touched:
+
+| shape | what happens to it |
+|---|---|
+| `O = J(…)`, `M = J(…)` | dropped and counted — a transition picks the next branch and computes no value used later |
+| `X[146] = string.char` and the calls to it | the calls use the name `string_char`, the binding is dropped, the mapping is listed in the header |
+| `string.char(102, 111, …)` with literal bytes | folded into the string it builds, so `X[94] = "format"` |
+| `a, b, c = b, c, a` | kept as a comment — it moves values between cells and changes none |
+| `X[537][1][1]`, `h[1]`, `P[1]` | named `cell1`, `h1`, `P1`; only the tables the path itself writes into are renamed |
+| everything else | byte for byte as it ran |
+
+```bash
+node DiscordBot/scripts/polsec-full.js payload.lua --out out/   # writes both files
+node DiscordBot/scripts/polsec-readable.js out/report.flc.all.lua --out readable.lua
+```
+
+Every `polsec-full` run now writes `<name>.flc.all.readable.lua` beside its
+report. Its header states how many statements of each kind were rewritten, so the
+readable file can always be checked line for line against the record it came
+from — and it compiles: on the newer build the readable view is 390 lines
+(`samples/polsec-loader-2110b36bd2979af9.flc.readable.lua`), of which 16
+transitions, 4 cleanups, 1 binding and 16 rotations are folded, one string is
+folded to `"format"`, and the Luau compiler accepts the result.
+
 ## Every link a file carries
 
 A wrapper builds its strings at run time, so `grep https://` finds the banner and

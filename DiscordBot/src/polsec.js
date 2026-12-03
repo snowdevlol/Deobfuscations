@@ -22,6 +22,7 @@ const { liftDispatchPath, dispatchProbes, stateTable, rangeTrees,
 const { compileLuau } = require('./polsec-compile');
 const { dryRunListing } = require('./polsec-dryrun');
 const { findLinks, renderLinks } = require('./polsec-links');
+const { makeReadable } = require('./polsec-readable');
 
 const MAX_INPUT_BYTES = 4 * 1024 * 1024;
 // A newer gate build lists more states than the first one did, and `--all` writes a
@@ -590,8 +591,28 @@ async function runPolsec(inputPath, outputPath, options = {}) {
   await fs.promises.rm(outputPath, { force: true }).catch(() => {});
   await fs.promises.writeFile(outputPath, bytes, { mode: 0o600 });
 
+  // The record and the readable view are written side by side: the first is what
+  // ran, the second is the same statements with the wrapper's bookkeeping folded
+  // away, so one can be checked against the other. No second run, no invention.
+  let readablePath = null;
+  let readableStats = null;
+  if (report.lift.path) {
+    try {
+      const readable = makeReadable(report.lift.path);
+      readablePath = outputPath.replace(/\.lua$/i, '') + '.readable.lua';
+      await fs.promises.rm(readablePath, { force: true }).catch(() => {});
+      await fs.promises.writeFile(readablePath, `${readable.text}\n`, { mode: 0o600 });
+      readableStats = readable.stats;
+    } catch {
+      readablePath = null;
+      readableStats = null;
+    }
+  }
+
   return {
     outputPath,
+    readablePath,
+    readableStats,
     size: bytes.length,
     family: 'Polsec',
     engine: 'Fulcrum',
