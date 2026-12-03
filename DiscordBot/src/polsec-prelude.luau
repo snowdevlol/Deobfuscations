@@ -98,11 +98,103 @@ setnamecallmethod = function() emit('executor', 'setnamecallmethod') return true
 identifyexecutor = function() emit('executor', 'identifyexecutor') return 'ArenaEnv', '1.0' end
 getconnections = function() emit('executor', 'getconnections') return {} end
 firetouchinterest = function() emit('executor', 'firetouchinterest') return nil end
+-- register image --------------------------------------------------------
+-- The wrapper keeps its state in one table per loop (`W`), and the parent marks
+-- the moment that table is built. The image below is then what the wrapper held
+-- at that moment — numbers, strings, booleans, table shapes, functions as
+-- functions — and not a reading of what it might hold. It is taken when the run
+-- first asks the host something, because that is the moment the state stops
+-- being the wrapper's own bookkeeping and starts being an answer to the outside
+-- world.
+local images = {}
+local imageWanted = __image_wanted == true
+local imageSent = false
+
+__flc_register = function(value)
+  if imageWanted and type(value) == 'table' and #images < 8 then
+    local known = false
+    for index = 1, #images do
+      if images[index] == value then known = true break end
+    end
+    if not known then images[#images + 1] = value end
+  end
+  return value
+end
+
+local function escapeText(text)
+  return (realString.gsub(text, '[%c\"\\]', function(character)
+    if character == '\"' then return '\\\"' end
+    if character == '\\' then return '\\\\' end
+    return realString.format('\\u%04x', realString.byte(character))
+  end))
+end
+
+local function imageOf(value, depth, seen, budget)
+  local kind = type(value)
+  if kind == 'number' then return tostring(value) end
+  if kind == 'boolean' then return tostring(value) end
+  if kind == 'string' then return '"' .. escapeText(value) .. '"' end
+  if kind ~= 'table' then return '"<' .. kind .. '>"' end
+  if depth <= 0 then return '"<depth>"' end
+  if seen[value] then return '"<seen>"' end
+  if budget.left <= 0 then return '"<budget>"' end
+  budget.left = budget.left - 1
+  seen[value] = true
+  local parts = {}
+  local count = #value
+  if count > 0 then
+    for index = 1, count do
+      if index > budget.items then parts[#parts + 1] = '"<rest>"' break end
+      parts[#parts + 1] = imageOf(value[index], depth - 1, seen, budget)
+    end
+    seen[value] = nil
+    return '[' .. realTable.concat(parts, ',') .. ']'
+  end
+  local keys = {}
+  for key in pairs(value) do
+    local keyKind = type(key)
+    if keyKind == 'string' or keyKind == 'number' then keys[#keys + 1] = key end
+    if #keys >= budget.items then break end
+  end
+  realTable.sort(keys, function(left, right) return tostring(left) < tostring(right) end)
+  for index = 1, #keys do
+    local key = keys[index]
+    parts[#parts + 1] = '"' .. escapeText(tostring(key)) .. '":' .. imageOf(value[key], depth - 1, seen, budget)
+  end
+  seen[value] = nil
+  return '{' .. realTable.concat(parts, ',') .. '}'
+end
+
+local function imageText()
+  local budget = { left = 4000, items = 48 }
+  local bodies = {}
+  for index = 1, #images do
+    bodies[#bodies + 1] = '{"cells":' .. imageOf(images[index], 5, {}, budget) .. '}'
+  end
+  return '{"tables":[' .. realTable.concat(bodies, ',') .. ']}'
+end
+
+-- The parent reads events in batches, so one image is sent in pieces of 8,000
+-- bytes: a single event is capped, and a cut image would not be a JSON document.
+local function sendImage()
+  if imageSent or not imageWanted then return end
+  imageSent = true
+  local ok, image = pcall(imageText)
+  if not ok or type(image) ~= 'string' then return end
+  local step = 8000
+  local total = math.ceil(#image / step)
+  for index = 1, total do
+    local piece = realString.sub(image, (index - 1) * step + 1, index * step)
+    emit('image', index .. '/' .. total .. '/' .. piece)
+  end
+end
+
 -- A host answer is only ever one the caller supplied with the run: a recording
 -- of what the real service sent. Without one the request is reported as
 -- unanswered and answered with the permissive mock, exactly as before.
 local hostAnswer = __host
 local function askHost(kind, key)
+  sendImage()
   local answer = hostAnswer and safeCall(hostAnswer, kind, key)
   if answer ~= nil then
     emit('host-answer', kind .. ' ' .. key)

@@ -74,6 +74,21 @@ function traceDispatch(source, probes) {
   for (const edit of edits) traced = traced.slice(0, edit.at) + edit.text + traced.slice(edit.at);
   return { source: traced, sites: sites + ranges };
 }
+// The wrapper builds the table it keeps its registers in once per loop, as
+// `W = {}`. Marking that line hands the table to the prelude, which can then
+// report what it held — the register image — instead of the lift guessing at it.
+// Nothing else about the line changes, and a file without it is left alone.
+const REGISTER_TABLE = /\bW = \{\s*\}/g;
+
+function markRegisters(source) {
+  let marks = 0;
+  const marked = source.replace(REGISTER_TABLE, match => {
+    marks += 1;
+    return `${match}; __flc_register(W);`;
+  });
+  return { source: marked, marks };
+}
+
 const SEND_INTERVAL_MS = 120;
 
 function loadLoopGuard() {
@@ -147,7 +162,11 @@ function start(send) {
         }, true);
       }
       state.env.set('__step_budget_limit', Math.max(1000, Math.min(Number(budgetSteps) || 200000, 2000000)), true);
-      const traced = traceDispatch(source, probes);
+      if (message.image === true) state.env.set('__image_wanted', true, true);
+      // Only a run that was asked for an image touches the source; every other run
+      // executes exactly what it executed before.
+      const marked = message.image === true ? markRegisters(source) : { source, marks: 0 };
+      const traced = traceDispatch(marked.source, probes);
       const prepared = instrument(traced.source);
       await state.loadstring(fs.readFileSync(preludePath, 'utf8'), '=polsec-prelude')();
       const chunk = state.loadstring(prepared.source, '=target');
@@ -168,6 +187,7 @@ function start(send) {
         guardReason: prepared.reason || null,
         truncated,
         dispatchSites: traced.sites,
+        registerMarks: marked.marks,
       });
     } catch (error) {
       flush();
