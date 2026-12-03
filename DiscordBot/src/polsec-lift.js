@@ -938,8 +938,107 @@ function printIfRest(node, depth, out) {
   out.push(`${indentOf(depth)}end`);
 }
 
+// `do local P; a = b; b = P end` is the VM's shuffle: one temporary and a list of
+// cell copies. When no copy reads a cell an earlier copy wrote, those same copies
+// are one parallel assignment — every right side is read before anything is
+// written — so the temporary, the `do`, and the `end` all disappear and a reader
+// sees `a, b = b, a` instead of three lines and a hidden register.
+const SIMPLE_TARGET = /^[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]+\])*$/;
+
+function mentions(text, name) {
+  return new RegExp(`(^|[^A-Za-z0-9_])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^A-Za-z0-9_]|$)`).test(text);
+}
+
+// `do local P; … end` where `P` is never read again: the declaration is dead and
+// the `do` around it scopes nothing. The statements inside are printed as they
+// are, one level out.
+function deadTemporary(node) {
+  if (node.type !== 'do_statement') return null;
+  const block = blockOf(node);
+  if (!block) return null;
+  const statements = block.namedChildren.filter(child => child.type !== 'empty_statement');
+  if (!statements.length || statements[0].type !== 'variable_declaration') return null;
+  const declared = statements[0].namedChildren.flatMap(child => (child.type === 'variable_list'
+    ? child.namedChildren.map(item => item.text) : []));
+  if (!declared.length) return null;
+  const rest = statements.slice(1);
+  if (!rest.length) return null;
+  // Any other declaration keeps the block: dropping `do` would move a local into
+  // the enclosing scope.
+  if (rest.some(statement => statement.type === 'variable_declaration')) return null;
+  const body = rest.map(statement => statement.text).join('\n');
+  if (declared.some(name => mentions(body, name))) return null;
+  return rest;
+}
+
+function swapAssignment(node) {
+  if (node.type !== 'do_statement') return null;
+  const block = blockOf(node);
+  if (!block) return null;
+  const statements = block.namedChildren.filter(child => child.type !== 'empty_statement');
+  if (statements.length < 3) return null;
+  const declaration = statements[0];
+  if (declaration.type !== 'variable_declaration') return null;
+  const declared = declaration.namedChildren.flatMap(child => (child.type === 'variable_list'
+    ? child.namedChildren.map(item => item.text) : []));
+  if (declared.length !== 1) return null;
+  const temporary = declared[0];
+
+  const targets = [];
+  const values = [];
+  const written = new Set();
+  let temporaryValue = null;
+  let temporaryRead = false;
+  for (const statement of statements.slice(1)) {
+    if (statement.type !== 'assignment_statement') return null;
+    const targetList = (statement.namedChildren.find(child => child.type === 'variable_list') || { namedChildren: [] }).namedChildren;
+    const valueList = (statement.namedChildren.find(child => child.type === 'expression_list') || { namedChildren: [] }).namedChildren;
+    if (targetList.length !== 1 || valueList.length !== 1) return null;
+    const target = targetList[0].text.trim();
+    const value = valueList[0].text.trim();
+    if (!SIMPLE_TARGET.test(target)) return null;
+    if (!/^[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]+\])*$|^-?\d+(?:\.\d+)?$|^'.*'$|^".*"$/.test(value)) return null;
+    if (target === temporary) {
+      // A capture: it holds a value the copies need after they overwrite the cell
+      // it came from. It is only worth rewriting if that value is still the one
+      // the block started with.
+      for (const earlier of written) {
+        if (mentions(value, earlier)) return null;
+      }
+      temporaryValue = value;
+      continue;
+    }
+    if (value !== temporary && mentions(value, temporary)) return null;
+    const resolved = value === temporary ? temporaryValue : value;
+    if (resolved === null) return null;
+    if (value === temporary) temporaryRead = true;
+    // Sequential and parallel agree only while no copy reads a cell an earlier
+    // copy already wrote. The check is on what the file wrote: a read of the
+    // temporary is a read of the value it captured, and that is the older one.
+    if (written.has(target)) return null;
+    for (const earlier of written) {
+      if (mentions(value, earlier)) return null;
+    }
+    written.add(target);
+    targets.push(target);
+    values.push(resolved);
+  }
+  if (!temporaryRead || !targets.length) return null;
+  return `${targets.join(', ')} = ${values.join(', ')}`;
+}
+
 function printStatement(node, depth, out) {
   const pad = indentOf(depth);
+  const shuffle = swapAssignment(node);
+  if (shuffle) {
+    out.push(`${pad}${shuffle};`);
+    return;
+  }
+  const flattened = deadTemporary(node);
+  if (flattened) {
+    for (const statement of flattened) printStatement(statement, depth, out);
+    return;
+  }
   switch (node.type) {
     case 'if_statement':
       printIf(node, depth, out);
