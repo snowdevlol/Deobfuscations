@@ -23,6 +23,7 @@ const { compileLuau } = require('./polsec-compile');
 const { dryRunListing } = require('./polsec-dryrun');
 const { findLinks, renderLinks } = require('./polsec-links');
 const { makeReadable } = require('./polsec-readable');
+const { cleanLua } = require('./polsec-clean');
 
 const MAX_INPUT_BYTES = 4 * 1024 * 1024;
 // A newer gate build lists more states than the first one did, and `--all` writes a
@@ -609,10 +610,31 @@ async function runPolsec(inputPath, outputPath, options = {}) {
     }
   }
 
+  // And a third file for reading rather than checking: the same statements, with
+  // the comments gone, constants inlined, dead writes removed and the decoders
+  // named. Built from the readable view, so the three files stay in step.
+  let cleanPath = null;
+  let cleanStats = null;
+  if (readablePath) {
+    try {
+      const readable = await fs.promises.readFile(readablePath, 'utf8');
+      const cleaned = cleanLua(readable);
+      cleanPath = outputPath.replace(/\.lua$/i, '') + '.clean.luau';
+      await fs.promises.rm(cleanPath, { force: true }).catch(() => {});
+      await fs.promises.writeFile(cleanPath, cleaned.text, { mode: 0o600 });
+      cleanStats = cleaned.stats;
+    } catch {
+      cleanPath = null;
+      cleanStats = null;
+    }
+  }
+
   return {
     outputPath,
     readablePath,
     readableStats,
+    cleanPath,
+    cleanStats,
     size: bytes.length,
     family: 'Polsec',
     engine: 'Fulcrum',

@@ -147,8 +147,11 @@ function makeReadable(source) {
   // A table the path writes into (`h[1] = …`, `P[1] = …`) is a cell slot, and
   // `h[1]` reads better as `h1`. Only the bases the path itself assigns are
   // renamed, so a function parameter like `bt[1]` keeps its name.
+  // Column 0 only: inside a function body `bF[1] = bN` writes into a local table,
+  // and renaming that to `bF1` would replace the table with a new name. The
+  // wrapper's own slots are all written at the top level of the path.
   const slotBases = new Set();
-  for (const found of text.matchAll(/^\s*([A-Za-z_]\w*)\[\d+\]\s*=/gm)) slotBases.add(found[1]);
+  for (const found of text.matchAll(/^([A-Za-z_]\w*)\[\d+\]\s*=/gm)) slotBases.add(found[1]);
   for (const found of text.matchAll(/\b([A-Za-z_]\w*)\[(\d+)\]/g)) {
     const [token, base, index] = found;
     if (!slotBases.has(base) || base === 'X' || names.has(token)) continue;
