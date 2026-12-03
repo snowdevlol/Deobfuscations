@@ -12,6 +12,7 @@ const { liftDispatchPath, evaluate, formatLua, layOut, respace, dispatchProbes, 
   dispatchLoops, stateTable, renderStateTable, rangeTrees, renderRangeTrees,
   rangeLoops, renderStaticTables } = require('../src/polsec-lift');
 const { TOOLS, parseCommand } = require('../src/commands');
+const { classifyBlock, vmOps, renderVmOps, MEANING } = require('../src/polsec-vm');
 
 const DISPATCH = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-sample.lua');
 const WORD = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-word.lua');
@@ -586,6 +587,49 @@ test('a long statement is laid out at its own commas, and nothing else moves', (
   assert.match(split[0], /^if W\[0\] == 0$/);
   assert.match(split[split.length - 1], /^  and W\[11\] == 11 then$/);
   assert.equal(split.join(' ').replace(/\s+/g, ''), condition.replace(/\s+/g, ''));
+});
+
+// Before the protected program can be written back as source, the state branches
+// have to be named: each one is an instruction implementation of the VM. The
+// classification reads the code only — no run, no guess — and the counts are what
+// says how much of the interpreter is bookkeeping.
+test('the state branches are classified as the VM instructions they implement', () => {
+  const branch = (text) => classifyBlock(text).signature;
+  assert.deepEqual(branch('W[1][1][1] = W[2][1][1];'), ['move']);
+  assert.deepEqual(branch('W[1][1][1] = (J - 342736467);'), ['arith']);
+  assert.deepEqual(branch('W[1][1][1] = {7, 8, 9};'), ['newtable']);
+  assert.deepEqual(branch("W[1][1][1] = 'ready';"), ['loadk']);
+  assert.deepEqual(branch('W[1][2][1] = W[3][9][1](p, g);'), ['call']);
+  assert.deepEqual(branch('W[4][9][1] = W[5][7][1];'), ['move']);
+  // The generator call is the program counter, not a program call.
+  assert.deepEqual(branch('v = m(v, 0x1e);'), ['advance']);
+  // A `do` block that permutes cells through a temporary is the VM shuffling.
+  assert.deepEqual(branch('do local P; V = p; p = u; P = z; z = O; O = P end;'), ['swap']);
+  // A boolean written to a plain local is the condition cell; a branch on a cell
+  // is the program's own test.
+  assert.deepEqual(branch('E = true; W[1][1][1] = E;'), ['flag', 'move']);
+  assert.deepEqual(branch('if W[9][9][1] then W[1][1][1] = 1 end;'), ['loadk', 'test']);
+  // Host and standard-library globals are visible as such.
+  assert.deepEqual(branch('W[107] = getfenv();'), ['host']);
+  assert.deepEqual(branch('W[89] = string.char;'), ['gettable']);
+  assert.deepEqual(branch('notice = table.concat({\"a\"}, \"\");'), ['host']);
+
+  const table = vmOps(fs.readFileSync(DISPATCH, 'utf8'));
+  assert.ok(table.states >= 1, 'at least one state branch');
+  assert.ok(table.sites.length >= 1, 'at least one site');
+  assert.ok(table.ops > 0, 'the file performs operations');
+  for (const op of Object.keys(table.vocabulary)) {
+    assert.ok(op in MEANING, `every counted operation is a known one: ${op}`);
+  }
+  for (const site of table.sites) {
+    for (const state of site.states) {
+      assert.ok(Array.isArray(state.signature), 'every branch has a signature');
+      assert.deepEqual([...state.signature].sort(), state.signature, 'a signature is sorted');
+    }
+  }
+  const rendered = renderVmOps(table);
+  assert.match(rendered, /instruction shapes/);
+  assert.match(rendered, /operations, of which \d+ \(\d+%\) are VM bookkeeping/);
 });
 
 test('formatting never loses a token', () => {
