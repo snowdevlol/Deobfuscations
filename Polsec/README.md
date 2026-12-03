@@ -420,11 +420,10 @@ rebuilt: 225 register cells instead of 222, 4,702 branch tests instead of 4,752.
 | network | **none** — the gate asks the host for nothing |
 
 `coverage 0` is the finding: this build does not reach a request, so there is no
-body to record and no answer to supply. In the sample the machine's first state
-comes from a value only the Polsec runtime writes (`X[167] = 666910` happens inside
-the wrapper's own setup function, not at load time), so a client that is not
-speaking to the service leaves it `nil` and the gate refuses at the comparison
-above instead of asking the service anything.
+body to record and no answer to supply. `X[167] = 666910` is written only inside
+the wrapper's own setup function, not at load time, so a run without the runtime
+leaves it `nil` and stops at the comparison above; whether a licensed client stops
+in the same place cannot be settled from this file, and is not claimed here.
 
 Two bugs came out of running this build, both fixed here:
 
@@ -432,8 +431,17 @@ Two bugs came out of running this build, both fixed here:
   error that stopped every listing. A folded value now keeps the space it needs.
 - the report cap was 4 MB, older than a 4.55 MB listing; `MAX_OUTPUT_BYTES` is 16 MB.
 
-What would move it further, in order: a recorded run from a real client (the
-`polsec-full --answers` input, `CAPTURE.md`), because that is what shows whether
-the request even leaves the wrapper on a licensed machine; failing that, a second
-build of the same licence to diff against, since the value that is `nil` here is
-written by the setup path and a differing build shows which write matters.
+The fourteen strings it decodes name the boundary it uses instead: `PolSec`,
+`Loaded`, `IsLoaded`, `Wait`, `format`, `getgenv`, `_G`, `getmetatable` — a
+runtime already inside the process, asked for the body in place of a URL. A second
+experiment backs that up: the runtime mock was changed from "any name is another
+table" to "any name is a function answering `true`", because `type(PolSec.Loaded)`
+is what a gate like this usually asks, and the lift came back identical (34 steps,
+79 statements, 137 states, the same stop). This build refuses before it asks.
+
+So `CAPTURE.md`'s recording cannot exist for this build, and `CAPTURE-RUNTIME.md`
+takes over: `samples/polsec-runtime-capture.luau` runs in the executor before the
+loader and keeps anything of 32 bytes or more that crosses `getgenv().PolSec`,
+`loadstring`/`load`/`require` or the executor's HTTP surface, one file per capture
+with a log saying which call produced it. A body captured that way is a normal
+input to `polsec-full`.
