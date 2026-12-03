@@ -31,6 +31,23 @@ test('real health HTTP server reports Discord readiness and isolates unrelated r
   assert.equal((await request(port, '/healthz')).status, 503);
 });
 
+test('the running commit is reported in the body, and not when it is unknown', async t => {
+  let ready = true;
+  const withCommit = await startHealthServer({ port: 0, isReady: () => ready, commit: 'D68157C4D21E1FFD895C9D7C4E7E0C2251611098' });
+  t.after(() => new Promise(resolve => withCommit.close(resolve)));
+  const portWith = withCommit.address().port;
+  const reported = await request(portWith, '/healthz');
+  assert.equal(reported.status, 200);
+  assert.equal(reported.body, 'ok d68157c\n');
+  ready = false;
+  assert.equal((await request(portWith, '/healthz')).body, 'not ready d68157c\n');
+  ready = true;
+
+  const without = await startHealthServer({ port: 0, isReady: () => true, commit: 'not-a-sha' });
+  t.after(() => new Promise(resolve => without.close(resolve)));
+  assert.equal((await request(without.address().port, '/healthz')).body, 'ok\n');
+});
+
 test('health config fails closed on invalid ports and callback errors', async t => {
   assert.throws(() => startHealthServer({ port: -1, isReady: () => true }), /PORT/);
   assert.throws(() => startHealthServer({ port: 65536, isReady: () => true }), /PORT/);

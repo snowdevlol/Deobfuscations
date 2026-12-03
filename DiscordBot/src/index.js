@@ -2627,7 +2627,7 @@ async function start() {
     if (process.env.PORT !== undefined) {
       const raw = process.env.PORT;
       if (!/^[1-9]\d*$/.test(raw) || Number(raw) > 65535) throw new Error('PORT must be a valid TCP port.');
-      healthServer = await startHealthServer({ port: Number(raw), isReady });
+      healthServer = await startHealthServer({ port: Number(raw), isReady, commit: process.env.RAILWAY_GIT_COMMIT_SHA });
       // Avoid hiding server errors or exposing request details.
       healthServer.on('error', error => { console.error('Health server error:', error.message); process.exit(1); });
     }
