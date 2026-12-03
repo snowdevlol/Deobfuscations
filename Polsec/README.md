@@ -616,8 +616,10 @@ console and, when the executor has `writefile`, also writes `hook-capture-N.lua`
 Either way it is a normal file that `polsec-full` can read.
 
 Bytes for the second sample are in `samples/polsec-loader-2110b36bd2979af9.hook.luau`
-(453,251 bytes: 5,181 of block and header, then the 448,065-byte input unchanged,
-sha256 `82f4aa21…`).
+(457,667 bytes: 9,601 of block and header, then the 448,065-byte input unchanged,
+sha256 `82f4aa21…`). The block copies each capture to the clipboard with
+`setclipboard`, writes one `hook-capture-all.lua` whose header lists the URLs the file
+touched, and pcall-wraps every step so a broken logger cannot break the script.
 
 Three limits are worth saying out loud, because the command is easy to over-read:
 
