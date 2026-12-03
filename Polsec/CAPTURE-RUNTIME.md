@@ -57,12 +57,21 @@ Anything of 32 bytes or more that crosses one of those is written next to the
 script as `polsec-capture-N.lua` with a one-line header saying which call produced
 it, and `polsec-capture-log.txt` lists every file written and every call seen.
 
-Use:
+The runtime table is looked for at start and then once a second for a minute, so
+it does not matter whether the executor installs `PolSec` before or during the
+run.
 
-1. put the file in the executor's folder or autoexec and execute it — it prints
-   `[polsec capture] ready`;
-2. run the loader exactly as the protected script would normally run it;
-3. send back `polsec-capture-log.txt` and every `polsec-capture-N.lua`.
+Use, when the loader already runs on the machine:
+
+1. copy `samples/polsec-runtime-capture.luau` into the executor and execute it
+   first — it prints `[polsec capture] ready` and starts watching;
+2. run the loader exactly as the protected script normally runs it;
+3. open the executor's workspace folder and send back `polsec-capture-log.txt`
+   and every `polsec-capture-N.lua` that appeared.
+
+If the executor has no `writefile`, the same script prints each capture's size and
+origin to the console instead; that console text plus the loader's own output is
+then the thing to send.
 
 The script collects no names, no accounts and no identifiers, and it says so in
 its own header: the only things written are script text and answers, plus a log of

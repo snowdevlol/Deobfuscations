@@ -79,9 +79,45 @@ local function watchTable(tbl, label)
   flush()
 end
 
-watchTable(genv.PolSec, 'PolSec')
-watchTable(genv.POLSEC, 'POLSEC')
-watchTable(genv.polsec, 'polsec')
+-- The runtime may be installed before this file runs or only when the loader
+-- starts, so a table that is missing now is looked for again for a while instead
+-- of being written off. `shared` is checked because some executors put it there.
+local watched = {}
+local function watchOnce(tbl, label)
+  if type(tbl) ~= 'table' or watched[tbl] then return false end
+  watched[tbl] = true
+  watchTable(tbl, label)
+  return true
+end
+
+local function findRuntime()
+  local places = {
+    { genv.PolSec, 'getgenv().PolSec' }, { genv.POLSEC, 'getgenv().POLSEC' }, { genv.polsec, 'getgenv().polsec' },
+    { _G.PolSec, '_G.PolSec' }, { _G.POLSEC, '_G.POLSEC' }, { _G.polsec, '_G.polsec' },
+    { type(shared) == 'table' and shared.PolSec or nil, 'shared.PolSec' },
+  }
+  local found = false
+  for _, place in ipairs(places) do
+    if watchOnce(place[1], place[2]) then found = true end
+  end
+  return found
+end
+
+if not findRuntime() then
+  say('no PolSec table yet - looking for it for 60 s')
+  flush()
+end
+
+local spawn = type(task) == 'table' and type(task.spawn) == 'function' and task.spawn or nil
+local wait = type(task) == 'table' and type(task.wait) == 'function' and task.wait or nil
+if spawn and wait then
+  spawn(function()
+    for _ = 1, 60 do
+      if findRuntime() then break end
+      pcall(wait, 1)
+    end
+  end)
+end
 
 -- 2. every chunk a loader hands to the engine ---------------------------
 for _, name in ipairs({ 'loadstring', 'load', 'require' }) do
