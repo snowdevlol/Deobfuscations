@@ -484,7 +484,7 @@ function rangeTrees(source) {
         return {
           when: when || 'every step',
           bounds,
-          lines: layOut(formatLua(branch.block.text)).map(line => respace(line)),
+          lines: layOut(formatLua(foldNumericConstants(branch.block.text))).map(line => respace(line)),
         };
       }
       for (let index = listed.length - 1; index >= 0; index -= 1) {
@@ -513,7 +513,8 @@ function renderRangeTrees(table) {
   const leaves = `${total} ${total === 1 ? 'leaf' : 'leaves'}`;
   const loops = `${table.sites.length} ${table.sites.length === 1 ? 'loop' : 'loops'}`;
   lines.push(note(`${leaves} in ${loops} that branch on the halves themselves`));
-  lines.push(note('each leaf is headed by the conditions that lead to it; nothing here was executed'));
+  lines.push(note('each leaf is headed by the conditions that lead to it; nothing here was executed'
+    + ', only constant arithmetic is folded, and an else-free chain of tests is one condition'));
   if (table.trimmed) lines.push(note(`${table.trimmed} further leaves were not listed (limit ${MAX_RANGE_LEAVES})`));
   for (const site of table.sites) {
     lines.push('');
@@ -694,6 +695,47 @@ function evaluate(node, env) {
   }
 }
 
+// A number as Lua source, or `null` when Lua would not read it back the same.
+// `String(1e21)` is `1e+21`, which is not a Lua numeral, so those are left alone.
+const EMPTY_ENV = new Map();
+function numericText(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  const text = String(value);
+  return /e/i.test(text) ? null : text;
+}
+
+/**
+ * Fold constant arithmetic in a piece of code, leaving everything else as it is.
+ *
+ * A byte table is data, but the wrapper writes it as arithmetic: 118 arrives as
+ * `(88 + 30) - 30`, and a masked byte as `x - (x // 256) * 256`. Constant
+ * arithmetic is decidable without running anything, so the static sections get
+ * the numbers a reader wants — and no branch is decided by doing it.
+ */
+function foldNumericConstants(text) {
+  let root;
+  try {
+    root = getParser().parse(text).rootNode;
+  } catch {
+    return text;
+  }
+  const edits = [];
+  (function visit(node) {
+    if (node.type === 'binary_expression' || node.type === 'unary_expression'
+        || node.type === 'parenthesized_expression') {
+      const folded = numericText(evaluate(node, EMPTY_ENV));
+      // The outermost foldable node wins: `((1 + 2) * 3)` becomes `9`, not `(3 * 3)`.
+      if (folded !== null && folded !== node.text) edits.push({ start: node.startIndex, end: node.endIndex, replacement: folded });
+      if (folded !== null) return;
+    }
+    for (const child of node.namedChildren) visit(child);
+  })(root);
+  if (!edits.length) return text;
+  let out = text;
+  for (const edit of edits.reverse()) out = out.slice(0, edit.start) + edit.replacement + out.slice(edit.end);
+  return out;
+}
+
 // Rebuild an expression with every pure constant replaced by its value.
 function foldExpression(node, env) {
   if (!node) return '';
@@ -815,19 +857,64 @@ function nextBranch(node) {
   return sibling;
 }
 
+/**
+ * Merge `if a then if b then … end end` into `if a and b then … end`.
+ *
+ * The obfuscator nests its dispatch tests one inside the other, up to 70 levels
+ * in the Polsec sample, and two thirds of the file's lines were indentation. The
+ * merge is exact — `a and b` short-circuits in the same order, and it is only
+ * done when the outer body holds nothing but the inner test and neither has an
+ * `else` — so the table reads as the conditions it tests instead of as a
+ * staircase.
+ */
+function mergedCondition(condition) {
+  const text = condition ? condition.text.trim() : '';
+  if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(text) || /^(?:not\s+)?[A-Za-z_][A-Za-z0-9_.]*$/.test(text)) return text;
+  if (/^[A-Za-z_][A-Za-z0-9_]*\s*(?:==|~=|<|<=|>|>=)\s*[A-Za-z_0-9'".-]+$/.test(text)) return text;
+  return `(${text})`;
+}
+
 function printIf(node, depth, out) {
   let current = node;
-  let keyword = 'if';
+  const chain = [];
   for (;;) {
     const condition = current.childForFieldName('condition') || current.namedChildren[0];
     const block = current.childForFieldName('consequence') || blockOf(current);
-    out.push(`${indentOf(depth)}${keyword} ${condition ? condition.text.trim() : ''} then`);
+    const next = nextBranch(current);
+    const alternative = next && (next.type === 'elseif_statement' || next.type === 'else_statement')
+      ? next : current.childForFieldName('alternative');
+    const body = block ? block.namedChildren : [];
+    // Only a chain with no `else` anywhere can be merged: an inner `else` would
+    // become the else of a condition it never belonged to (`if a then if b then
+    // x else y end end` is not `if a and b then x else y end`).
+    const inner = body.length === 1 && body[0].type === 'if_statement' ? body[0] : null;
+    if (!alternative && inner && !nextBranch(inner)
+        && !inner.childForFieldName('alternative')) {
+      chain.push(mergedCondition(condition));
+      current = body[0];
+      continue;
+    }
+    if (chain.length) {
+      chain.push(mergedCondition(condition));
+      out.push(`${indentOf(depth)}if ${chain.join(' and ')} then`);
+    } else {
+      out.push(`${indentOf(depth)}if ${condition ? condition.text.trim() : ''} then`);
+    }
     printBlock(block, depth + 1, out);
-    // Every `elseif` is a sibling of the `if` in this grammar, not a nested
-    // alternative. Following the `alternative` field reached only the first one
-    // and then printed `end`, which silently dropped every later branch — 407 KB
-    // of the Polsec sample. The chain is walked by sibling, and the field is kept
-    // as a fallback for the nested shape.
+    break;
+  }
+  printIfRest(current, depth, out);
+}
+
+// Every `elseif` is a sibling of the `if` in this grammar, not a nested
+// alternative. Following the `alternative` field reached only the first one and
+// then printed `end`, which silently dropped every later branch — 407 KB of the
+// Polsec sample. The chain is walked by sibling, and the field is kept as a
+// fallback for the nested shape.
+function printIfRest(node, depth, out) {
+  let current = node;
+  let keyword = 'elseif';
+  for (;;) {
     let next = nextBranch(current);
     if (!next || (next.type !== 'elseif_statement' && next.type !== 'else_statement')) {
       const alternative = current.childForFieldName('alternative');
@@ -840,8 +927,11 @@ function printIf(node, depth, out) {
       break;
     }
     if (next.type !== 'elseif_statement') break;
+    const condition = next.childForFieldName('condition') || next.namedChildren[0];
+    const block = next.childForFieldName('consequence') || blockOf(next);
+    out.push(`${indentOf(depth)}${keyword} ${condition ? condition.text.trim() : ''} then`);
+    printBlock(block, depth + 1, out);
     current = next;
-    keyword = 'elseif';
   }
   out.push(`${indentOf(depth)}end`);
 }
@@ -1495,7 +1585,7 @@ function stateTable(source) {
       blocks += 1;
       listed.push({
         state: entry.state,
-        lines: layOut(formatLua(entry.text)).map(line => respace(line)),
+        lines: layOut(formatLua(foldNumericConstants(entry.text))).map(line => respace(line)),
       });
     }
     sites.push({
@@ -1518,6 +1608,8 @@ function renderStateTable(table) {
     + `${table.sites.length} ${table.sites.length === 1 ? 'fetch site' : 'fetch sites'}, as the file writes them`));
   lines.push(note('no step ran for this table: a condition inside a block keeps the code the file has, '
     + 'and a branch is listed because it exists, not because it was taken'));
+  lines.push(note('only constant arithmetic is folded: it cannot depend on a run'));
+  lines.push(note('an if whose whole body is another test is written as one condition'));
   if (table.trimmed) lines.push(note(`${table.trimmed} further blocks were not listed (limit ${MAX_STATE_BLOCKS})`));
   for (const site of table.sites) {
     lines.push('');
@@ -1541,5 +1633,5 @@ function guessSite(step, loops) {
 }
 
 module.exports = {
-  stateTable, renderStateTable, rangeTrees, renderRangeTrees, renderStaticTables, rangeLoops, parseRangeFetch, RANGE_SITE_BASE, RANGE_FETCH_SOURCE, liftDispatchPath, evaluate, foldExpression, formatLua, respace, dispatchProbes,
+  stateTable, renderStateTable, rangeTrees, renderRangeTrees, renderStaticTables, rangeLoops, parseRangeFetch, RANGE_SITE_BASE, RANGE_FETCH_SOURCE, liftDispatchPath, evaluate, foldExpression, foldNumericConstants, formatLua, layOut, respace, dispatchProbes,
   dispatchLoops, fetchSignature, parseFetch, DISPATCH_FETCH_SOURCE };

@@ -342,10 +342,14 @@ test('the static table lists every state of a site, and decides nothing', () => 
   assert.equal(table.sites.length, 1);
   assert.deepEqual(table.sites[0].blocks.map(block => block.state), [5]);
   const body = table.sites[0].blocks[0].lines.join('\n');
-  // The conditions are the file's own, and the arithmetic is unresolved: this
-  // table says what the file has, not what a run did with it.
-  assert.match(body, /if 0x1234 == x then/);
-  assert.match(body, /W\[1\] = \(\(125 \+ 256 - 23\)/);
+  // The conditions are the file's own, and no branch is decided: this table says
+  // what the file has, not what a run did with it. Constant arithmetic is the one
+  // exception, because it cannot depend on the run at all: `((125 + 256 - 23) -
+  // ...) % 256` is the byte the wrapper meant.
+  // A chain of tests with no `else` anywhere is one condition: the dispatch the
+  // obfuscator nests 70 deep reads as what it tests.
+  assert.match(body, /if \(0x1234 == x\) and \(not \(h <= 1 or h >= 3\)\) then/);
+  assert.match(body, /W\[1\] = 102;/);
   const rendered = renderStateTable(table);
   assert.match(rendered, /-- site 0: J = x \* 256 \+ h, s = \(x \/\/ 6 \+ 416392\) % 17, 1 state/);
   assert.match(rendered, /-- \[s=5\]/);
@@ -476,6 +480,52 @@ test('the contents list points at the line each site starts on', () => {
   }
 });
 
+// `if a then if b then … end end` and `if a and b then … end` are the same test,
+// and the obfuscator nests the first shape up to 70 levels deep. Merging is only
+// done when neither branch has an `else`: an inner `else` belongs to the inner
+// test, not to the conjunction.
+test('an else-free chain of tests is one condition', () => {
+  const merged = formatLua('if a then if b then if c then x = 1 end end end').map(line => respace(line));
+  assert.deepEqual(merged, ['if a and b and c then', '  x = 1;', 'end']);
+  // A condition that is not a name or a comparison is parenthesised, so `and`
+  // cannot rebind it.
+  assert.deepEqual(formatLua('if a or b then if not c then x = 1 end end').map(line => respace(line)),
+    ['if (a or b) and not c then', '  x = 1;', 'end']);
+  // With an `else` inside, the two shapes are not the same program.
+  assert.deepEqual(formatLua('if a then if b then x = 1 else y = 2 end end').map(line => respace(line)),
+    ['if a then', '  if b then', '    x = 1;', '  else', '    y = 2;', '  end', 'end']);
+  // Nor when the outer test has a branch of its own.
+  assert.deepEqual(formatLua('if a then if b then x = 1 end elseif c then y = 2 end').map(line => respace(line)),
+    ['if a then', '  if b then', '    x = 1;', '  end', 'elseif c then', '  y = 2;', 'end']);
+});
+
+// The wrapper writes its data as arithmetic: a byte table is `(138 + 256 - 36) -
+// (((138 + 256 - 36)) // 256) * 256`. Constant arithmetic cannot depend on a run,
+// so the static sections fold it and a reader sees the bytes.
+test('constant arithmetic in a static block is folded, and nothing else is', () => {
+  const source = `-- This file was obfuscated by Fulcrum [ https://polsec.net ]
+local W = { }
+local gen = function(a, b) return 1 end
+local U, g = 1, 2
+while true do local J = gen(U, g); local low = J % 8192; local high = J // 8192;
+  if low < 4000 then
+    W[1] = (88 + 30) - 30
+    W[2] = { (138 + 256 - 36) - (((138 + 256 - 36)) // 256) * 256, 5 * 5, 'a' .. 'b' }
+    W[3] = low
+    W[4] = 10 ^ 21
+  end
+end
+`;
+  const leaf = rangeTrees(source).sites[0].leaves[0].lines.join('\n');
+  assert.match(leaf, /W\[1\] = 88;/, 'a constant sum is one number');
+  assert.match(leaf, /W\[2\] = \{102, 25, 'a' \.\. 'b'\};/, 'a masked byte is the byte, and a string is left alone');
+  assert.match(leaf, /W\[3\] = low;/, 'a value that depends on the run is not folded');
+  // 10 ^ 21 prints as `1e+21`, which Lua does not read back, so it stays as written.
+  assert.match(leaf, /W\[4\] = 10 \^ 21;/);
+  // The header says so, because a folded table must not look like a lifted one.
+  assert.match(renderRangeTrees(rangeTrees(source)), /only constant arithmetic is folded/);
+});
+
 // Every `elseif` is a sibling of the `if`, not a nested alternative. Following
 // the alternative field reached only the first branch and then printed `end`,
 // so a table that looked complete was missing 407 KB of the Polsec sample.
@@ -495,11 +545,19 @@ test('formatting never loses a token', () => {
   const Luau = require('tree-sitter-luau');
   const parser = new Parser();
   parser.setLanguage(Luau);
+  // The formatter may change whitespace, add a `;`, and merge an else-free chain
+  // of tests into one `and` condition. Every name a reader depends on must still
+  // be there, in the same order; the control words around them may change.
+  const CONTROL = new Set(['if', 'then', 'else', 'elseif', 'and', 'or', 'not', 'do', 'end', 'while', 'repeat', 'until', 'true', 'false', 'break']);
   const tokens = (text) => {
     const found = [];
     (function walk(node) {
       if (node.type === 'comment') return;
-      if (node.childCount === 0) { const value = node.text; if (value.trim() && value !== ';') found.push(value); return; }
+      if (node.childCount === 0) {
+        const value = node.text;
+        if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(value) && !CONTROL.has(value)) found.push(value);
+        return;
+      }
       for (const child of node.children) walk(child);
     })(parser.parse(text).rootNode);
     return found;
