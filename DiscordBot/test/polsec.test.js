@@ -693,6 +693,57 @@ test('a recorded host answer is replayed to reach the body, and nothing is inven
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+// A dry run answers "does it execute", not "is it Luau": every name the listing
+// does not define is a stub, every loop is bounded, and the cells the image
+// recorded start with the values the wrapper held.
+test('the sandbox runs the listing under stubs, and the image seeds its cells', async () => {
+  const { dryRunListing, seedFromImage } = require('../src/polsec-dryrun');
+  assert.equal(seedFromImage(JSON.stringify({ tables: [{ cells: { 7: 42, 9: 'AB', 514: { 23: { 1: 7 } } } }] })),
+    'W[7] = 42\nW[9] = "AB"\nW[514][23][1] = 7');
+
+  assert.equal((await dryRunListing('local a = 1\nlocal b = a + 2')).ran, true);
+  // A loop the wrapper never leaves is still bounded, and says which budget stopped it.
+  const looped = await dryRunListing('local a = 1\nwhile true do a = a + 1 end', { budgetSteps: 2000 });
+  assert.equal(looped.ran, false);
+  assert.match(looped.error, /DRYRUN_LOOP_BUDGET/);
+  // A comparison against a stub table is a real type error — unless the image
+  // says what the cell held, which is the whole point of taking one.
+  const listing = 'if W[7] <= 42 then local ok = true end';
+  assert.match((await dryRunListing(listing)).error, /attempt to compare table <= number/);
+  const seeded = await dryRunListing(listing, { image: JSON.stringify({ tables: [{ cells: { 7: 42 } }] }) });
+  assert.equal(seeded.ran, true);
+
+  // In a report, the sandbox line and the cell legend are printed together.
+  const dir = tempDir();
+  const fixture = path.join(__dirname, 'fixtures', 'polsec', 'image-sample.lua');
+  const out = path.join(dir, 'sandbox.flc.path.lua');
+  const result = await runPolsec(fixture, out, {
+    timeoutMs: 15000, budgetSteps: 20000, dumpFile: path.join(dir, 'image.json'), sandbox: true,
+  });
+  assert.equal(result.sandbox.ran, true);
+  const text = fs.readFileSync(out, 'utf8');
+  assert.match(text, /^-- cell: W\[7\] = 42$/m);
+  assert.match(text, /^-- cell: W\[9\] = "AB"$/m);
+  assert.match(text, /^-- sandbox: the listing ran \d+ step\(s\) with every name it does not define stubbed, then ended$/m);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// Two shuffles in a row are one shuffle: the same registers, moved twice, read as
+// a single parallel assignment — or as nothing at all when the pair cancels.
+test('two shuffles in a row are composed, and a pair that cancels is dropped', () => {
+  const printed = (source) => formatLua(source).map(line => respace(line));
+  assert.deepEqual(printed('a, b = b, a; b, c = c, b'), ['a, b, c = b, c, a;']);
+  assert.deepEqual(printed('a, b = b, a; a, b = b, a'), []);
+  assert.deepEqual(printed('a, b, c = b, c, a; a, b, c = c, a, b'), []);
+  assert.deepEqual(printed('x = 1; a, b = b, a; a, b = b, a; y = 2'), ['x = 1;', 'y = 2;']);
+  // A second shuffle that overwrites both registers simply wins.
+  assert.deepEqual(printed('a, b = b, a; a, b = c, d'), ['a, b = c, d;']);
+  // Shuffles that share no register are left as they are, and so is a cell.
+  assert.deepEqual(printed('a, b = b, a; c, d = d, c'), ['a, b = b, a;', 'c, d = d, c;']);
+  assert.deepEqual(printed('a, b = b, a; W[1], b = b, W[1]'),
+    ['a, b = b, a;', 'W[1], b = b, W[1];']);
+});
+
 // A listing is Luau only if the Luau compiler says so; the grammar and the
 // formatter are approximations of that answer, so the compiler is asked directly.
 test('the compiler decides whether a listing is Luau, and the header says so', async () => {

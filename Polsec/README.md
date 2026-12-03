@@ -143,7 +143,7 @@ produce.
 | 2 | the VM image | the program is built into the wrapper's register file; a lifter wants that file as data — cells, constants, closures — not a trace of dispatches | done: `dumpFile` writes the register file at the first host call (see below) |
 | 3 | named instructions | `vm-isa.md`: 241 state branches, 19,861 operations, 59% of them bookkeeping | done (`src/polsec-vm.js`) |
 | 4 | structure and registers | fold the dispatch back into `while`/`if`, delete `swap`/`advance`, name the surviving cells, then rename by use | partly: the shuffle, the empty `do` blocks, the dead writes and the tests with the same expression on both sides are gone; `luau-semantic-renamer.js` restores names on decompiled Luau |
-| 5 | a run that proves it | `validateLuau` on the output, then run it in the sandbox and compare with the wrapper on the same inputs | partly: `validate: true` puts the listing in front of the Luau compiler and prints its verdict (the sample compiles in 0.6 s); running it and comparing is still todo |
+| 5 | a run that proves it | `validateLuau` on the output, then run it in the sandbox and compare with the wrapper on the same inputs | partly: `validate: true` compiles the listing (the sample compiles in 0.6 s) and `sandbox: true` executes it under stubs, seeded by the image; comparing it with the wrapper on the same inputs is still todo |
 
 ### Recording the host answers
 
@@ -191,10 +191,54 @@ captures nothing and says nothing.
 The image is a reading of the run, so it is only as good as the run: at a gate
 that has not moved yet the table is nearly empty, which is exactly what it says.
 
+What it held is printed next to it, one line per cell, spelled the way the listing
+spells it:
+
+```
+-- registers: 1 table(s), 2 cells at the first host call (image 40 bytes)
+-- cell: W[7] = 42
+-- cell: W[9] = "AB"
+```
+
+Those are values, not names. Nothing is called anything the run did not show, so
+the legend can be read next to the code without a naming decision having been made
+for the reader.
+
 What no tool can recover is the author's identifiers: a compiled chunk does not
 carry them. What can be restored is what the code still shows — the operation, the
 registers it touches, the constants, the library names (`string.char`,
 `table.concat`), and the role names a renamer infers from how a value is used.
+
+### Running it under stubs
+
+Compiling says the file is Luau; it says nothing about whether it executes.
+`sandbox: true` answers that with a run: the listing is loaded into a Luau state
+where **every name it does not define is a stub** — a table that answers any
+index, any call and any arithmetic instead of stopping the run — every loop is
+bounded, and the cells the register image recorded start with the values the
+wrapper held.
+
+```js
+await runPolsec('in.lua', 'out.flc.all.lua', { allStates: true, dumpFile: 'registers.json', sandbox: true });
+```
+
+```
+-- sandbox: the listing ran 0 step(s) with every name it does not define stubbed, then ended
+```
+
+Three outcomes are reported, in their own words so a refusal cannot read like a
+pass: it finished, it stopped somewhere (with the step count and the compiler's or
+the runtime's own message), or it never started (and why). The sample in
+`samples/` stops on the first place a real value meets a real operation:
+
+```
+-- sandbox: the listing stopped after 491 step(s): listing:259: attempt to perform arithmetic (add) on string and number
+```
+
+That is the finding, not a defect: the path continues into code that needs the
+values the wrapper held, which is what the register image is for. Which is why the
+image seeds the sandbox — a cell the image recorded is set before the run starts,
+so a comparison against it is a comparison against a real value.
 
 ### Compiling the listing
 

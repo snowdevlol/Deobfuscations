@@ -20,6 +20,7 @@ const { fork } = require('node:child_process');
 const { liftDispatchPath, dispatchProbes, stateTable, rangeTrees,
   renderStaticTables } = require('./polsec-lift');
 const { compileLuau } = require('./polsec-compile');
+const { dryRunListing } = require('./polsec-dryrun');
 
 const MAX_INPUT_BYTES = 4 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
@@ -238,24 +239,45 @@ function assembleImage(parts) {
   return image;
 }
 
-function imageStats(image) {
+// Every scalar the image holds, as `W[514][23][1] = 42`: the paths the listing
+// writes are the paths the image has, so the legend can be read next to the code
+// without a lookup table of its own.
+function flattenCells(node, prefix, out, limit) {
+  if (out.length >= limit) return;
+  if (Array.isArray(node)) {
+    for (let index = 0; index < node.length; index += 1) flattenCells(node[index], `${prefix}[${index + 1}]`, out, limit);
+    return;
+  }
+  if (node && typeof node === 'object') {
+    for (const [key, item] of Object.entries(node)) flattenCells(item, `${prefix}[${key}]`, out, limit);
+    return;
+  }
+  out.push({ path: prefix, value: node });
+}
+
+function imageStats(image, options = {}) {
   if (!image) return null;
+  const limit = Math.max(0, Number(options.cells) || 12);
   let tables = 0;
   let cells = 0;
   let valid = true;
+  const values = [];
   try {
     const parsed = JSON.parse(image);
     for (const table of Array.isArray(parsed.tables) ? parsed.tables : []) {
       tables += 1;
-      if (table && table.cells && typeof table.cells === 'object') cells += Object.keys(table.cells).length;
+      if (table && table.cells && typeof table.cells === 'object') {
+        cells += Object.keys(table.cells).length;
+        if (values.length < limit) flattenCells(table.cells, 'W', values, limit);
+      }
     }
   } catch {
     valid = false;
   }
-  return { tables, cells, bytes: Buffer.byteLength(image), valid };
+  return { tables, cells, bytes: Buffer.byteLength(image), valid, values };
 }
 
-function buildReport({ analysis, events, run, budgetSteps, wallMs, lift, triples, registers }) {
+function buildReport({ analysis, events, run, budgetSteps, wallMs, lift, triples, registers, sandbox }) {
   const literals = collapseLiterals(events);
   const strings = literals.map(([, text]) => text);
   const byKind = kind => {
@@ -287,6 +309,7 @@ function buildReport({ analysis, events, run, budgetSteps, wallMs, lift, triples
     status,
     bodySeen,
     registers,
+    sandbox,
     strings,
     literals,
     notice,
@@ -346,9 +369,18 @@ function renderReport(report, analysis) {
       + `${report.hostUnanswered.length} unanswered`));
     for (const url of report.network.slice(0, 8)) lines.push(commentLine('http', url));
   }
-  if (report.registers) lines.push(commentLine('registers', report.registers.valid
-    ? `${report.registers.tables} table(s), ${report.registers.cells} cells at the first host call (image ${report.registers.bytes} bytes)`
-    : `image of ${report.registers.bytes} bytes could not be read back`));
+  if (report.registers) {
+    lines.push(commentLine('registers', report.registers.valid
+      ? `${report.registers.tables} table(s), ${report.registers.cells} cells at the first host call (image ${report.registers.bytes} bytes)`
+      : `image of ${report.registers.bytes} bytes could not be read back`));
+    // What the image held, spelled the way the listing spells it. These are
+    // values, not names: nothing here is called anything the run did not show.
+    for (const cell of report.registers.values || []) {
+      const text = typeof cell.value === 'string' ? JSON.stringify(cell.value.slice(0, 120)) : String(cell.value);
+      lines.push(commentLine('cell', `${cell.path} = ${text}`));
+    }
+  }
+  if (report.sandbox) lines.push(commentLine('sandbox', sandboxText(report.sandbox)));
   if (report.globals.length) lines.push(commentLine('environment reads', report.globals.join(', ')));
   if (report.output.length) lines.push(commentLine('printed', report.output.join(' | ')));
   lines.push(commentLine('anatomy', `${report.anatomy.registerCells} register cells, ${report.anatomy.loops} loops, `
@@ -380,6 +412,24 @@ function renderReport(report, analysis) {
 // with them — right under the anatomy, which is where the file stops describing
 // itself and starts listing code. A comment cannot change whether the file
 // compiles, which is why it is added after the check and not before it.
+// A dry run reports one of three things: it finished, it stopped somewhere, or it
+// never started. Each is said in its own words so a refusal cannot read like a
+// pass.
+function sandboxText(sandbox) {
+  const steps = Number(sandbox.steps) || 0;
+  if (sandbox.ran) return `the listing ran ${steps} step(s) with every name it does not define stubbed, then ended`;
+  if (sandbox.error) return `the listing stopped after ${steps} step(s): ${sandbox.error}`;
+  return `the listing was not run: ${sandbox.reason || 'no reason reported'}`;
+}
+
+function addCommentAfter(anchor, body, line) {
+  const lines = body.split('\n');
+  const at = lines.findIndex(text => text.startsWith(anchor));
+  if (at < 0) return `${line}\n${body}`;
+  lines.splice(at + 1, 0, line);
+  return lines.join('\n');
+}
+
 function addLuauLine(body, luau) {
   const line = luau.ok
     ? '-- luau: the compiler accepts this listing as Luau'
@@ -471,7 +521,7 @@ async function runPolsec(inputPath, outputPath, options = {}) {
   const run = await runChild(source, probes, {
     ...options, hostAnswers, image: Boolean(dumpFile) || options.image === true,
   });
-  const registers = imageStats(run.image);
+  const registers = imageStats(run.image, { cells: 12 });
   if (dumpFile && run.image) await fs.promises.writeFile(dumpFile, run.image, { mode: 0o600 });
   const events = run.events || [];
   const triples = dispatchTriples(events);
@@ -507,6 +557,20 @@ async function runPolsec(inputPath, outputPath, options = {}) {
     luau = await compileLuau(body);
     body = addLuauLine(body, luau);
   }
+  // A dry run answers a different question: not "is this Luau" but "does it
+  // execute". Every name it does not define is a stub and every loop is bounded,
+  // so what comes back is how far it got and what it reached for.
+  let sandbox = null;
+  if (options.sandbox === true) {
+    sandbox = await dryRunListing(body, {
+      timeoutMs: Number(options.sandboxTimeoutMs) || 20000,
+      budgetSteps: Number(options.sandboxSteps) || 50000,
+      // The cells the image recorded start with the values the wrapper held;
+      // everything else is a stub.
+      image: run.image,
+    });
+    body = addCommentAfter('-- anatomy:', body, commentLine('sandbox', sandboxText(sandbox)));
+  }
   const bytes = Buffer.from(body, 'utf8');
   if (bytes.length > MAX_OUTPUT_BYTES) throw fail('OUTPUT_LIMIT', 'Recovery report exceeds the output limit');
   await fs.promises.rm(outputPath, { force: true }).catch(() => {});
@@ -529,6 +593,7 @@ async function runPolsec(inputPath, outputPath, options = {}) {
     registers,
     dumpPath: dumpFile && run.image ? dumpFile : null,
     luau,
+    sandbox,
     unresolved: lift.unresolved,
     noOp: lift.noOp || 0,
     partialAnalysis: true,
