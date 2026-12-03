@@ -216,6 +216,8 @@ async function dumpEnvironmentInProcess(source, options = {}) {
   if (options.exploreEvents && options.runtime === 'legacy') throw Object.assign(new Error('Isolated exploration requires Luau.'), {code: 'DUMPER_OPTION_UNSUPPORTED'});
   if (options.runtime === 'luau' || options.exploreEvents || options.trace || options.profile || options.scheduler || options.compat) return dumpWithLuau(source, options);
   if (options.runtime && options.runtime !== 'legacy') throw Object.assign(new Error('Unknown dumper runtime.'), {code: 'DUMPER_UNAVAILABLE'});
+  const stage = (name) => { try { options.onStage?.(name); } catch {} };
+  stage('Starting sandbox');
   const LuaFactory = loadLuaFactory();
   const dumperPath = options.dumperScript || DUMPER_SCRIPT;
   let dumperSource;
@@ -255,6 +257,8 @@ async function dumpEnvironmentInProcess(source, options = {}) {
         ? loopGuardModule.instrumentLoops(source)
         : { source, instrumented: false, loops: 0, skipped: 0, reason: 'unavailable' };
     if (loopInstrumentation.instrumented) source = loopInstrumentation.source;
+    stage('Hooking environment');
+    stage('Executing script');
     const check = await runScript(engine, buildHarness(source), options);
     if (typeof check === 'string' && check.startsWith('COMPILE_ERROR:')) {
       if (options.runtime === 'legacy') {
@@ -375,6 +379,7 @@ async function dumpEnvironmentInProcess(source, options = {}) {
       }
     }
 
+    stage('Capturing dumped output');
     return { source: output.trim(), stats, log: logs, recoveredFrom, layers };
   } finally {
     try { engine.global.close(); } catch { /* VM may already be terminated */ }
@@ -522,7 +527,11 @@ async function dumpEnvironment(source, options = {}) {
   }
   const env = { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' };
   for (const key of ['TOOLS_ROOT', 'DUMPER_SCRIPT', 'DUMPER_COMPAT', 'DUMPER_CHAIN']) if (process.env[key]) env[key] = process.env[key];
+  const stage = (name) => { try { options.onStage?.(name); } catch {} };
+  stage('Starting sandbox');
+  stage('Hooking environment');
   const startedAt = Date.now();
+  stage('Executing script');
   const legacy = await new Promise((resolve, reject) => {
     const child = fork(path.join(__dirname, 'dumper-child.js'), [], {
       execArgv: ['--max-old-space-size=192', '--wasm-max-mem-pages=4096'], env,
@@ -541,6 +550,7 @@ async function dumpEnvironment(source, options = {}) {
     }
     child.on('message', msg => {
       if (!msg || msg.ok !== true) return done(Object.assign(new Error(msg?.message || 'Dumper worker failed.'), {code: msg?.code || 'DUMPER_LUAU_FAILED'}));
+      stage('Capturing dumped output');
       done(null, msg.result);
     });
     child.on('error', error => done(Object.assign(new Error('Dumper worker could not start.'), {code: 'DUMPER_LUAU_FAILED', cause: error})));

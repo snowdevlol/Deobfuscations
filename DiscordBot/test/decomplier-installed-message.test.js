@@ -15,7 +15,10 @@ async function submit(id) {
   };
   await handleMessage({ content: '.decomplier https://example.org/a.txt', attachments: { values: () => [] },
     author: { id, bot: false }, guildId: '1562196937506295928', channelId: 'channel', reply: async () => status });
-  assert.equal(edits.length, 0); assert.equal(sends.length, 1);
+  // The processing message is edited as the pipeline advances: every edit is a progress
+  // card, and the result is the one message that is sent.
+  assert.ok(edits.every(p => p.flags === (1 << 15) && p.content === undefined));
+  assert.equal(sends.length, 1);
   return sends[0];
 }
 

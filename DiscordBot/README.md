@@ -162,6 +162,27 @@ has since started. Cooldowns and queued jobs are in memory and reset on restart.
 Use exactly one bot instance: multiple replicas would each have independent
 cooldowns/queues and may post duplicate update messages.
 
+### Progress steps
+
+The processing message is not a placeholder: it is edited in place as the job moves,
+and every step it shows is reported by the code that does that work.
+
+- `.dump`, `.snv` (clean mode) and `.exfenv` show the environment logger's phases:
+  `Starting sandbox` → `Hooking environment` → `Executing script` →
+  `Capturing dumped output` (from the dumper, including the forked worker) →
+  `Cleaning dumped output` → `Verifying reconstructed source` → `Preparing download`.
+- `.hook` shows `Reading input`, `Sealing the hook block`, `Preparing download`.
+- `.flc` shows `Reading wrapper`, `Tracing fetch sites`, `Lifting the branches`,
+  `Verifying lifted source`, `Preparing download`.
+- Every other engine shows `Running the engine`, `Verifying the result`,
+  `Preparing download`.
+
+The card is the diagnosis as well as the progress: a job that stops on
+`Executing script` never came back from the sandbox (timeout or an anti-tamper loop),
+and one that stops on `Capturing dumped output` ran but produced nothing to capture.
+Edits are throttled per message, the last step reached is always drawn, and a step
+name a tool does not have is ignored rather than invented.
+
 ### Abuse guard
 
 The bot refuses rather than punishes with Discord permissions: the "ban" is this

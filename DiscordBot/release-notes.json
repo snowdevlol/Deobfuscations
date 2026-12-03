@@ -1,21 +1,17 @@
 {
- "id": "hook-layers",
- "title": "Hook Builds That Follow Every Layer, and a Logger a Copy-Paste Does Not Read",
+ "id": "progress-steps",
+ "title": "A Job You Can Watch, and a Step That Says Where It Stopped",
  "new": [
-  "`.hook` captures every layer, not just the first: `loadstring`, `load`, a refilled `setfenv` and the executor's shared table are all wrapped.",
-  "A layer that runs in its own environment still reaches the logger — the table handed to `setfenv` or `load` is proxied, so the next layer's loader is this one.",
-  "Each capture is numbered with its layer, depth and kind — `source`, `encoded`, `bytecode`, `binary`. Bytecode is saved as `.luac` instead of printed as text.",
-  "The summary names the last layer: source to paste back, bytecode to send to `.luac`/`.lbc`, or still encoded.",
-  "The logger block is generated per build: shuffled base-36 alphabet, three key streams, a substitution table, randomised names, a dispatcher over per-build opcodes.",
-  "`--plain` returns the readable block, whose `OPTIONS` can be edited when a wrapper notices the wrapper.",
-  "Layers are capped at 32 and 16 MiB, so a loop that keeps decoding cannot exhaust the client."
+  "The processing message is edited in place: each step is marked as it is reached, so a long job and a stuck job no longer look the same.",
+  "`Starting sandbox` → `Hooking environment` → `Executing script` → `Capturing dumped output` → `Cleaning dumped output` → `Verifying reconstructed source` → `Preparing download` are the environment logger's own phases, reported from inside the dumper and the cleaner rather than guessed by the caller.",
+  "`.hook` shows `Reading input`, `Sealing the hook block`, `Preparing download`; `.flc` shows `Reading wrapper`, `Tracing fetch sites`, `Lifting the branches`, `Verifying lifted source`, `Preparing download`; every other engine shows `Running the engine`, `Verifying the result`, `Preparing download`.",
+  "Edits are throttled per message and the last step reached is always drawn, so a fast pipeline cannot leave the card behind on an earlier step.",
+  "A failed edit is logged and the job continues: the result is what the user keeps."
  ],
  "fixed": [
-  "In Lua 5.4 and Luau an explicit nil environment is not the same as no environment; arguments now pass through as they arrived, so a chunk keeps its `_ENV`.",
-  "A read-only global table is reported and worked around instead of raised: the shared-table pass is skipped when it is `_G`, and an HTTP name is only replaced when it exists.",
-  "A loader whose body is remote no longer reads as a broken logger: a failed request or a 404 is named with its URL, and the summary says the layer lives there."
+  "A stalled `.dump` used to be indistinguishable from a working one; the step the card is sitting on now names the phase that did not return."
  ],
  "removed": [
-  "The single-layer assumption — and with it the claim that the first capture is the source."
+  "The single static \"Processing with X\" line."
  ]
 }
