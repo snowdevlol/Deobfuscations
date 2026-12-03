@@ -476,6 +476,67 @@ test('the contents list points at the line each site starts on', () => {
   }
 });
 
+// Every `elseif` is a sibling of the `if`, not a nested alternative. Following
+// the alternative field reached only the first branch and then printed `end`,
+// so a table that looked complete was missing 407 KB of the Polsec sample.
+test('an if with several elseif branches prints every branch', () => {
+  const source = 'if a then x = 1 elseif b then y = 2 elseif c then z = 3 else w = 4 end';
+  const lines = formatLua(source).map(line => respace(line));
+  assert.deepEqual(lines, [
+    'if a then', '  x = 1;', 'elseif b then', '  y = 2;', 'elseif c then', '  z = 3;', 'else', '  w = 4;', 'end',
+  ]);
+});
+
+// The formatter may change whitespace and add a `;`. It may not change a token:
+// a dropped branch is a table that lies about the code, and nothing downstream
+// would notice.
+test('formatting never loses a token', () => {
+  const Parser = require('tree-sitter');
+  const Luau = require('tree-sitter-luau');
+  const parser = new Parser();
+  parser.setLanguage(Luau);
+  const tokens = (text) => {
+    const found = [];
+    (function walk(node) {
+      if (node.type === 'comment') return;
+      if (node.childCount === 0) { const value = node.text; if (value.trim() && value !== ';') found.push(value); return; }
+      for (const child of node.children) walk(child);
+    })(parser.parse(text).rootNode);
+    return found;
+  };
+  const samples = [
+    'if a then do local P = 1 end E = true v, w = m(w, 3), v elseif b then x = 1 elseif c then y = 2 else z = 3 end',
+    'local f = function(a) for i = 1, 3 do if i then break end end return a end',
+    'H[1] = (function(a) return function(...) return (function(...) return 1 end)(a, ...) end end)(u, S)',
+    'while true do local J = m(U, g) if J then t = J end end',
+    'repeat local x = 1 until x',
+  ];
+  for (const source of samples) {
+    assert.deepEqual(tokens(formatLua(source).map(line => respace(line)).join('\n')), tokens(source), source.slice(0, 40));
+  }
+  // And on the real shapes the fixtures carry, block by block.
+  for (const fixture of [DISPATCH, RANGE, RANGE_RETURN]) {
+    const text = fs.readFileSync(fixture, 'utf8');
+    assert.deepEqual(tokens(formatLua(text).map(line => respace(line)).join('\n')), tokens(text), fixture);
+  }
+});
+
+// A decoder is not always a bare value. `H[1] = (function(...) ... end)(u, S, X, b)`
+// is a function that is called where it stands, and it was the longest line in
+// the table at 415,965 characters: the rule only recognised a function that was
+// the statement's whole value. Any function a statement contains is laid out.
+test('a function that is called where it stands is laid out', () => {
+  const source = 'H[1] = (function(a) return function(...) return (function(...) local L = 1 return L end)(a, ...) end end)(u, S);';
+  const lines = formatLua(source).map(line => respace(line));
+  assert.equal(lines[0], 'H[1] = (function(a)', 'the statement keeps its name and its call site');
+  assert.ok(lines.some(line => /^ {2}return function\(\.\.\.\)$/.test(line)), 'the inner function opens on its own line');
+  assert.ok(lines.some(line => /^ {4}return \(function\(\.\.\.\)$/.test(line)), 'and so does the nested one');
+  assert.equal(lines.at(-1), 'end)(u, S);', 'the tail closes the function and finishes the call');
+  assert.ok(lines.length >= 8, `${lines.length} lines`);
+  // Laying out an already laid-out statement changes nothing.
+  assert.deepEqual(formatLua(lines.join('\n')).map(line => respace(line)), lines);
+});
+
 // `local iG = function(...) ... end` arrives from the parser as a declaration
 // wrapping the assignment. The layout rule only looked at the declaration's own
 // children, found no function value, and printed the whole decoder as one line:
@@ -486,7 +547,7 @@ test('a local decoder is laid out instead of printed as one line', () => {
   assert.ok(lines.length > 1, `${lines.length} lines`);
   assert.equal(lines[0], 'local iG = function(a, b)', 'the header stays whole');
   assert.deepEqual(lines.slice(1, 3), ['  local L = a;', '  if b then']);
-  assert.equal(lines.at(-1), 'end', 'the decoder closes');
+  assert.equal(lines.at(-1), 'end;', 'the decoder closes, like every other statement');
   // The same statement without `local` was already laid out; both paths agree.
   assert.deepEqual(formatLua(source.slice('local '.length)).map(line => respace(line)),
     formatLua(source.replace('local ', '')).map(line => respace(line)));

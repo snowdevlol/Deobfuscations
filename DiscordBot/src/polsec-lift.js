@@ -807,24 +807,40 @@ function printBlock(node, depth, out) {
   for (const child of node.namedChildren) printStatement(child, depth, out);
 }
 
+// The next sibling that is a real node, skipping the punctuation tree-sitter
+// also lists (`elseif`, `then`, `end` tokens sit between the branches).
+function nextBranch(node) {
+  let sibling = node.nextSibling;
+  while (sibling && !sibling.isNamed) sibling = sibling.nextSibling;
+  return sibling;
+}
+
 function printIf(node, depth, out) {
   let current = node;
   let keyword = 'if';
-  while (current && (current.type === 'if_statement' || current.type === 'elseif_statement')) {
+  for (;;) {
     const condition = current.childForFieldName('condition') || current.namedChildren[0];
     const block = current.childForFieldName('consequence') || blockOf(current);
     out.push(`${indentOf(depth)}${keyword} ${condition ? condition.text.trim() : ''} then`);
     printBlock(block, depth + 1, out);
-    const alternative = current.childForFieldName('alternative')
-      || current.namedChildren.find(child => child.type === 'elseif_statement' || child.type === 'else_statement');
-    if (!alternative) break;
-    if (alternative.type === 'else_statement') {
+    // Every `elseif` is a sibling of the `if` in this grammar, not a nested
+    // alternative. Following the `alternative` field reached only the first one
+    // and then printed `end`, which silently dropped every later branch — 407 KB
+    // of the Polsec sample. The chain is walked by sibling, and the field is kept
+    // as a fallback for the nested shape.
+    let next = nextBranch(current);
+    if (!next || (next.type !== 'elseif_statement' && next.type !== 'else_statement')) {
+      const alternative = current.childForFieldName('alternative');
+      next = alternative && alternative !== next ? alternative : null;
+    }
+    if (!next) break;
+    if (next.type === 'else_statement') {
       out.push(`${indentOf(depth)}else`);
-      printBlock(alternative.childForFieldName('body') || blockOf(alternative), depth + 1, out);
-      current = null;
+      printBlock(next.childForFieldName('body') || blockOf(next), depth + 1, out);
       break;
     }
-    current = alternative;
+    if (next.type !== 'elseif_statement') break;
+    current = next;
     keyword = 'elseif';
   }
   out.push(`${indentOf(depth)}end`);
@@ -866,6 +882,10 @@ function printStatement(node, depth, out) {
     }
     case 'elseif_statement':
     case 'else_statement':
+      // Reached directly only if a branch was not consumed by its `if`. Printing
+      // it keeps the code; dropping it would lose a whole branch silently, and a
+      // table that does not parse is at least visible.
+      out.push(`${pad}${node.text.trim()}`);
       return;
     default: {
       if (node.type === 'empty_statement') return;
@@ -877,14 +897,15 @@ function printStatement(node, depth, out) {
       const value = node.type === 'variable_declaration'
         ? node.namedChildren.find(child => child.type === 'assignment_statement') || node
         : node;
-      let last = value.namedChildren[value.namedChildren.length - 1];
-      if (last && last.type === 'expression_list' && last.namedChildren.length === 1) last = last.namedChildren[0];
-      const block = last && last.type === 'function_definition' && last.endIndex === node.endIndex
-        ? blockOf(last) : null;
+      const block = firstFunctionBody(value);
       if (block) {
+        // Everything up to the body is the header (`x = function(a)` or
+        // `H[1] = (function(...)`), and everything after it is the tail that
+        // closes the function and finishes the statement (`end)(u, S, X, b);`).
         out.push(`${pad}${node.text.slice(0, block.startIndex - node.startIndex).trim()}`);
         printBlock(block, depth + 1, out);
-        out.push(`${pad}end`);
+        const tail = node.text.slice(block.endIndex - node.startIndex).trim();
+        out.push(`${pad}${tail.endsWith(';') ? tail : `${tail};`}`);
         return;
       }
       const text = node.text.trim();
@@ -893,6 +914,30 @@ function printStatement(node, depth, out) {
       out.push(`${pad}${text.endsWith(';') ? text : `${text};`}`);
     }
   }
+}
+
+/**
+ * The body of the first function a statement contains, outermost first.
+ *
+ * A decoder is not always `x = function() end`. It can be an immediately
+ * invoked function — `H[1] = (function(...) ... end)(u, S, X, b)` — or a value
+ * inside a call, a table or a `return`. The old rule only recognised a function
+ * that was the statement's whole value, so the Polsec sample carried a
+ * 415,965-character line. Any function body a statement contains is worth
+ * laying out; nothing is rewritten but whitespace.
+ */
+function firstFunctionBody(node) {
+  let found = null;
+  (function scan(current) {
+    if (found || !current) return;
+    if (current.type === 'function_definition' || current.type === 'function_declaration') {
+      const body = blockOf(current);
+      if (body && body.namedChildren.length) found = body;
+      return;
+    }
+    for (const child of current.namedChildren) scan(child);
+  })(node);
+  return found;
 }
 
 /**
