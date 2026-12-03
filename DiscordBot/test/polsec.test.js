@@ -8,7 +8,7 @@ const path = require('node:path');
 const luaparse = require('luaparse');
 
 const { runPolsec, analyzeSource } = require('../src/polsec');
-const { liftDispatchPath, evaluate, formatLua, respace, dispatchProbes, fetchSignature,
+const { liftDispatchPath, evaluate, formatLua, layOut, respace, dispatchProbes, fetchSignature,
   dispatchLoops, stateTable, renderStateTable, rangeTrees, renderRangeTrees,
   rangeLoops, renderStaticTables } = require('../src/polsec-lift');
 const { TOOLS, parseCommand } = require('../src/commands');
@@ -173,8 +173,8 @@ test('the dispatch word is restored exactly, so numbers built from it fold', () 
   assert.doesNotMatch(lifted.path, /\bJ\b(?!\s*=)/, 'the word must not survive as an unknown name');
   assert.match(lifted.path, /Y = \{432474486, -432474290\};/);
   assert.match(lifted.path, /t = 1192962;/);
-  // A byte table is laid out one entry per line; the entries are not reordered.
-  assert.match(lifted.path, /W\[9\] = \{\n {2}10,\n {2}11,/);
+  // A byte table that fits is one line; the entries are not reordered.
+  assert.match(lifted.path, /W\[9\] = \{10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24\};/);
 });
 
 test('a conditional the trace cannot answer keeps both sides under one comment', () => {
@@ -540,6 +540,54 @@ test('an if with several elseif branches prints every branch', () => {
 // The formatter may change whitespace and add a `;`. It may not change a token:
 // a dropped branch is a table that lies about the code, and nothing downstream
 // would notice.
+// A statement longer than a screen is broken at its own commas and `=`. The split
+// points come from a scanner that steps over strings and brackets, so a comma in
+// `'a, b'` is not one and `t[1]` is not a long bracket.
+test('a long statement is laid out at its own commas, and nothing else moves', () => {
+  const long = 'o, Y, u = (if a then x else y), (if a then y else z), (if a then z else o);';
+  assert.deepEqual(layOut([long]), [long], 'a statement that fits is left alone');
+
+  const wide = `o, ${Array.from({ length: 20 }, (_, i) => `W[${i}][${i}][1]`).join(', ')} = `
+    + `${Array.from({ length: 20 }, (_, i) => `(if a then W[${i}][1] else o)`).join(', ')};`;
+  const lines = layOut([wide]);
+  assert.ok(lines.length > 2, 'the statement is split');
+  assert.ok(lines.every(line => line.length <= 140), 'and no line is long');
+  // Every character is still there, in the same order: a layout is whitespace.
+  assert.equal(lines.join(' ').replace(/\s+/g, ''), wide.replace(/\s+/g, ''));
+
+  // A string keeps its commas: the literal is never broken, even when the line
+  // around it is too long (the value moves to its own line instead).
+  const literal = `'${'a, '.repeat(60)}z'`;
+  const quoted = `s = ${literal};`;
+  const quotedLines = layOut([quoted]);
+  assert.ok(quotedLines.some(line => line.includes(literal)), 'the string is still one piece');
+  assert.equal(quotedLines.join(' ').replace(/\s+/g, ''), quoted.replace(/\s+/g, ''));
+  assert.deepEqual(layOut(['W[1] = {{1, 2}, {3, 4}, {5, 6}};']), ['W[1] = {{1, 2}, {3, 4}, {5, 6}};']);
+
+  // A table that fits stays inline, however many fields it has: a reader wants
+  // the bytes, not a column of one byte per line.
+  assert.deepEqual(layOut(['t = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13};']),
+    ['t = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13};']);
+
+  // One that does not fit is packed, several fields per line, and the `}` closes
+  // on the last line.
+  const bytes = `t = {${Array.from({ length: 200 }, (_, i) => i % 256).join(', ')}};`;
+  const packed = layOut([bytes]);
+  assert.ok(packed.length > 3, 'the table is laid out');
+  assert.ok(packed.every(line => line.length <= 140), 'and no line is long');
+  assert.match(packed[0], /^t = \{$/);
+  assert.match(packed[packed.length - 1], /\};$/);
+  assert.equal(packed.join(' ').replace(/\s+/g, ''), bytes.replace(/\s+/g, ''));
+
+  // A condition too long for one line breaks at `and`, before the `then`.
+  const condition = `if ${Array.from({ length: 12 }, (_, i) => `W[${i}] == ${i}`).join(' and ')} then`;
+  const split = layOut([condition]);
+  assert.ok(split.length > 2, 'the condition is split');
+  assert.match(split[0], /^if W\[0\] == 0$/);
+  assert.match(split[split.length - 1], /^  and W\[11\] == 11 then$/);
+  assert.equal(split.join(' ').replace(/\s+/g, ''), condition.replace(/\s+/g, ''));
+});
+
 test('formatting never loses a token', () => {
   const Parser = require('tree-sitter');
   const Luau = require('tree-sitter-luau');
