@@ -622,6 +622,30 @@ mask holds; and it runs the file in a wasmoon VM with `package` deleted, then
 with `os`, `io`, `debug`, `require` and `load` deleted, to prove neither case can
 abort it.
 
+## Read the result without downloading it (Pastefy)
+
+With `PASTEFY_TOKEN` set, every finished job also publishes its primary output as
+one **unlisted** Pastefy paste and the card carries the link; the attachment stays
+exactly as it was. Without the variable the feature is off, not broken. The token is
+an `Authorization: Bearer` header and nothing else: it is never written to a file, a
+URL, a log line or an error message, and it must never be committed. Use a pastefy
+account token, and rotate it if it has ever been pasted somewhere shared.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PASTEFY_TOKEN` | — | account token; unset turns publishing off |
+| `PASTEFY_URL` | `https://pastefy.app` | the instance, for a self-hosted pastefy |
+| `PASTEFY_VISIBILITY` | `UNLISTED` | `PUBLIC`, `UNLISTED` or `PRIVATE`; anything else falls back to `UNLISTED` |
+| `PASTEFY_EXPIRE_HOURS` | none | sends `expireAt` that many hours ahead |
+| `PASTEFY_MAX_BYTES` | 409600 | larger results are skipped and the attachment is the only copy |
+| `PASTEFY_TIMEOUT_MS` | 8000 | a slow instance is a skipped paste, not a stalled job |
+
+Only text is published: a bytecode or otherwise binary output is skipped, as is an
+output that a credential shape matches (`credential-scrub`), because a public URL is
+outside this server's boundary. Every failure is a status on the job — `PASTEFY_TIMEOUT`,
+`PASTEFY_REJECTED`, `PASTEFY_UNREACHABLE`, `PASTEFY_TOO_LARGE`, `PASTEFY_CREDENTIAL` —
+and never an error the user sees: the result is delivered either way.
+
 ## Docker and deployment
 
 Build from the **repository root**, because the image needs the engine directories:

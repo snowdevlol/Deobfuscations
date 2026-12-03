@@ -2521,6 +2521,21 @@ async function handleMessage(message) {
       i === 0 && (autoLuac || partialAnalysis || toolResult?.inspectionOnly === true) ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
     const outputBytes = (await fs.promises.stat(outgoing[0].path)).size;
     const toolLabel = outputTool?.label || toolKey;
+    // Read the result in a browser without downloading it. Opt-in through
+    // PASTEFY_TOKEN, text-only, and never allowed to change the result: a paste
+    // that fails leaves the attachment, the note and the status as they were.
+    const paste = await require('./pastefy').attachResultPaste({
+      result,
+      filePath: outgoing[0].path,
+      title: `${toolLabel}: ${input.name}`,
+    });
+    if (paste.status === 'published') {
+      result.note = [result.note, t('status_pastefy_note', lang, { url: paste.url, bytes: paste.bytes })]
+        .filter(Boolean).join('\n\n');
+    } else if (paste.status !== 'disabled') {
+      // The reason is kept for the log, not for the card: a user cannot act on it.
+      result.pasteFailed = paste.status;
+    }
     if (toolKey !== 'ironbrew2' && toolKey !== 'mnv' && toolKey !== 'eat' && toolKey !== 'xhider' && toolKey !== 'luraph') result.report = buildResultReport({detection, toolLabel,
       toolKey, result, toolResult, autoLuac, inputBytes: input.buffer.length, outputBytes});
     result.durationMs = Date.now() - startedAt;

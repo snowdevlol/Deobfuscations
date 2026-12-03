@@ -58,3 +58,22 @@ Railway → service → *Deployments* → the newest entry → *Redeploy*. Any c
 - There is no deploy step in this repository that could push to Railway: the
   platform watches the branch. A merge that is not followed by a deploy is a
   platform setting, not a missing file.
+
+## Pastefy links (optional)
+
+Set `PASTEFY_TOKEN` in Railway's service variables to have each finished job publish
+its primary output as one unlisted paste and put the link in the card. It is read from
+the environment at request time, so a redeploy is only needed because Railway restarts
+the service — not because anything is baked into the image. Optional companions:
+`PASTEFY_URL` (self-hosted instance), `PASTEFY_VISIBILITY`, `PASTEFY_EXPIRE_HOURS`,
+`PASTEFY_MAX_BYTES`, `PASTEFY_TIMEOUT_MS`; see `DiscordBot/README.md` for the defaults.
+
+The variable must be a Railway secret, never a committed `.env`: this repository holds
+no token, and the code sends it only as an `Authorization` header. If a token has ever
+been pasted into a chat, a ticket or a commit, rotate it in Pastefy and update the
+variable — the old one is compromised regardless of where it ended up.
+
+When the variable is unset, publishing is off and nothing else changes. When it is set
+and Pastefy refuses or times out, the job still delivers its attachment and the card
+still renders; the failure is recorded as `result.pasteFailed` for the logs, not shown
+to the user as an error.
