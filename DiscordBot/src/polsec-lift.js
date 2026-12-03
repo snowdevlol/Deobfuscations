@@ -1765,6 +1765,9 @@ function stateTable(source) {
       blocks += 1;
       listed.push({
         state: entry.state,
+        // The branch body as the file writes it: a lifter reads this, not the
+        // printed lines, because folding and layout are for a reader.
+        text: entry.text,
         lines: layOut(formatLua(foldNumericConstants(entry.text)).map(line => respace(line))),
       });
     }

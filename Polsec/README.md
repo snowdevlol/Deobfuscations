@@ -129,6 +129,27 @@ Rules the code enforces:
    path above it, so they point where the reader is looking, and a test follows
    every one of them back to its site.
 
+## What runnable Luau would need
+
+The listing above is the code the wrapper *ran*, not the program it protects, and
+it is not a program in its own right: every name in it (`W`, `m`, `ad`) belongs to
+the wrapper. Turning a wrapper into Luau that runs, reads like source and can be
+executed is a decompiler, and a decompiler needs five things this pass does not
+produce.
+
+| # | what | why it is needed | state |
+|---|---|---|---|
+| 1 | a run that reaches the body | this sample stops at the gate (`status: budget; body decoded: no`), so the protected program never enters the trace at all | needs a valid key/response, or a stubbed backend that returns one |
+| 2 | the VM image | the program is built into the wrapper's register file; a lifter wants that file as data — cells, constants, closures — not a trace of dispatches | todo: dump the register file at the moment the body is built |
+| 3 | named instructions | `vm-isa.md`: 241 state branches, 19,861 operations, 59% of them bookkeeping | done (`src/polsec-vm.js`) |
+| 4 | structure and registers | fold the dispatch back into `while`/`if`, delete `swap`/`advance`, name the surviving cells, then rename by use | partly: `luau-semantic-renamer.js` restores names on decompiled Luau |
+| 5 | a run that proves it | `validateLuau` on the output, then run it in the sandbox and compare with the wrapper on the same inputs | todo |
+
+What no tool can recover is the author's identifiers: a compiled chunk does not
+carry them. What can be restored is what the code still shows — the operation, the
+registers it touches, the constants, the library names (`string.char`,
+`table.concat`), and the role names a renamer infers from how a value is used.
+
 ## How it runs
 
 ```bash
