@@ -15,6 +15,7 @@ const { TOOLS, parseCommand } = require('../src/commands');
 const { classifyBlock, vmOps, renderVmOps, MEANING } = require('../src/polsec-vm');
 const { compileLuau, runLuau } = require('../src/polsec-compile');
 const { extractFunctions, renderDecoders } = require('../src/polsec-decoders');
+const { checkPayload, checkAnswers, missingKeys, skeleton } = require('../src/polsec-intake');
 
 const DISPATCH = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-sample.lua');
 const WORD = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-word.lua');
@@ -691,6 +692,50 @@ test('a recorded host answer is replayed to reach the body, and nothing is inven
   await assert.rejects(
     runPolsec(fixture, path.join(dir, 'broken.flc.path.lua'), { hostFile: brokenFile }),
     error => error.code === 'POLSEC_HOST_FILE');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// The two files a run needs are checked before the run: a report is not a payload,
+// and a request without an answer is not an empty answer.
+test('the intake check refuses what only looks like a payload or an answer', () => {
+  const dir = tempDir();
+  const report = checkPayload(path.join(__dirname, '..', '..', 'Polsec', 'samples',
+    'polsec-gate-cb77e75b9ed3962e.flc.all.fixed.lua'));
+  assert.equal(report.ok, false);
+  assert.match(report.problems.join(' | '), /this is a report this tool wrote/);
+  assert.equal(checkPayload(path.join(__dirname, 'fixtures', 'polsec', 'host-sample.lua')).ok, true);
+  assert.equal(checkPayload(path.join(dir, 'missing.lua')).ok, false);
+
+  const good = path.join(dir, 'good.json');
+  fs.writeFileSync(good, JSON.stringify({ 'http https://example.test/body': 'BODY' }));
+  const answers = checkAnswers(good);
+  assert.equal(answers.ok, true);
+  assert.deepEqual(answers.answers, { 'http https://example.test/body': 'BODY' });
+
+  // A key without a kind, a kind nothing asks about, a placeholder, and a body
+  // that is not a string: each is named, not skipped.
+  const mixed = path.join(dir, 'mixed.json');
+  fs.writeFileSync(mixed, JSON.stringify({
+    'https://example.test/body': 'BODY',
+    'nonsense https://example.test/body': 'BODY',
+    'http https://example.test/other': { base64: 'Qk9EWQ==' },
+  }));
+  const checked = checkAnswers(mixed);
+  assert.equal(checked.ok, false);
+  assert.match(checked.problems.join(' | '), /must be `kind key`/);
+  assert.match(checked.problems.join(' | '), /not a kind this run asks about/);
+  assert.match(checked.problems.join(' | '), /a body must be a string/);
+
+  const placeholder = path.join(dir, 'placeholder.json');
+  fs.writeFileSync(placeholder, JSON.stringify({ 'http https://example.test/body': null }));
+  const pending = checkAnswers(placeholder);
+  assert.equal(pending.ok, true);
+  assert.deepEqual(pending.answers, {});
+  assert.match(pending.notes.join(' | '), /still null/);
+
+  assert.deepEqual(missingKeys(['http a', 'http b', 'http a'], { 'http a': 'x' }), ['http b']);
+  assert.equal(skeleton(['http a', 'http b'], { 'http a': 'x' }),
+    '{\n  "http a": "x",\n  "http b": null\n}\n');
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

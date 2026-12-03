@@ -46,6 +46,32 @@ W[1] = 102;                             -- was (125+256-23)-((125+256-23)//256)*
 -- ==== end of path ====
 ```
 
+## Before a run: the two files it needs
+
+A gate that has not moved is not a bug in the lift — the program it protects is not
+in the file, and the wrapper stops when the service answers nothing. Two files from
+outside decide whether a run can go further: the payload, and the response bodies a
+real client received. `CAPTURE.md` says what each looks like and how to record it;
+`polsec-intake.js` refuses the ones that only look right:
+
+```bash
+node DiscordBot/scripts/polsec-intake.js payload.lua --answers host.json --coverage
+```
+
+```
+ok   payload  payload.lua
+ok   evidence high (banner, vendor, numericSweep, registerTriples, …)
+ok   answers  host.json
+     1 answer(s), 4 byte(s)
+no   coverage 1 request(s) asked, 1 without an answer
+     - http https://service.example/body
+```
+
+`--coverage` runs the payload once with a short wall clock, so the list is what this
+payload really asks for. `--out host.json` writes a skeleton whose `null` entries are
+the requests still to be recorded — a `null` is reported unanswered, never turned
+into an empty answer.
+
 ## What the output contains
 
 | section | meaning |
