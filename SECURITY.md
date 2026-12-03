@@ -71,13 +71,43 @@ working. It is the single most effective switch for a public server, and it is
 reversible in one redeploy. `src/safe-mode.js` holds the list, and a test fails if an
 executing engine is missing from it.
 
-### Layer 2 — a volume, so an incident is answerable
+### Layer 2 — the sandbox the engines run in (implemented)
+
+`src/sandbox.js`, one choke point in `src/process-runner.js` (every engine in this
+repository is spawned there):
+
+* the engine runs under **bubblewrap**: `--unshare-all` (own PID, mount, IPC, UTS, cgroup
+  namespaces), so `/proc/1` is the child itself and the bot's environment is not in its
+  process table;
+* `/usr`, `/bin`, `/lib*` and the **engine's own directory** are mounted read-only, so a
+  run can use the tool but cannot edit it, and cannot see `DiscordBot/`, `data/`, the
+  secrets or any other path in the image;
+* the job's directory is the **only** writable location, `/tmp` is a fresh tmpfs, the
+  network is off unless `SANDBOX_NET=on`, and the directory is deleted when the run
+  ends (`createSandboxDir` / `destroySandbox`);
+* after the run, the engine's console **and** its output are scanned before anything is
+  returned. A configured secret, a `passwd` line, a `/proc/*/environ` reference or a
+  repository path means the run is **refused** (`SANDBOX_REFUSED`) — not scrubbed,
+  because a scrub would still ship a file the boundary failed to contain;
+* if the kernel refuses the boundary (some containers disable unprivileged user
+  namespaces), the job is retried once outside it and the result is marked
+  `sandbox: 'unavailable'`; the startup line says `Sandbox: none`. It never pretends.
+
+The image already ships `bubblewrap` in its runtime package list, so a normal deploy has
+`Sandbox: bwrap (own /proc, /tmp and the job dir only, engine and /usr read-only,
+network off)` in the `Config:` lines. `SANDBOX=none` turns it off explicitly.
+
+This is the answer to "the Environment logger may be stolen, but the Deobfuscations
+files must not be": an engine that escapes reaches only its own read-only mounts and its
+throwaway directory. The repository is not in its namespace at all.
+
+### Layer 3 — a volume, so an incident is answerable
 
 Mount a volume at `/app/data` (or set `AUDIT_LOG_PATH`). Without it the trail dies with
 the container, and "who did it" is unanswerable again. `.audit 100` reads it from
 Discord, owner only.
 
-### Layer 3 — least privilege on Discord
+### Layer 4 — least privilege on Discord
 
 * `ALLOWED_USER_IDS` — without it, every member of the guild can run commands.
 * Invite the bot with only the permissions it needs: Send Messages, Attach Files, Read
@@ -86,7 +116,7 @@ Discord, owner only.
   refused).
 * `ANTI_RAID_JOIN_MONITOR=1` and `ANTI_RAID_AUTO_TIMEOUT=1` for the join side.
 
-### Layer 4 — split the token from the engines (the real fix)
+### Layer 5 — split the token from the engines (the real fix)
 
 Two Railway services, one repository:
 
@@ -110,7 +140,7 @@ A cheaper intermediate, if the platform allows it: run each job in
 (or the equivalent in your orchestrator), so the child gets its own PID namespace and
 `/proc/1` is the child itself, not the bot.
 
-### Layer 5 — assume one leak will happen, and make it cheap
+### Layer 6 — assume one leak will happen, and make it cheap
 
 * Rotate `DISCORD_TOKEN` in the Developer Portal — a Railway variable change alone does
   **not** invalidate the old token.

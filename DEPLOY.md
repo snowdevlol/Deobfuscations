@@ -137,3 +137,21 @@ answer, and no secret has to be pasted anywhere to get it.
 
 For a public server the honest recommendation is `SAFE_MODE=1` until the engines run in
 a service that does not hold the Discord token — see [SECURITY.md](SECURITY.md).
+
+## The engine sandbox
+
+Every engine is spawned under `bubblewrap` (`src/sandbox.js`): own namespaces, `/proc` of
+the child, `/usr` and the engine's directory read-only, one writable job directory, a
+fresh `/tmp`, and no network. The runtime image already installs `bubblewrap`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SANDBOX` | `auto` | `auto` uses bwrap when it is present; `none` disables it; `bwrap` requires it |
+| `SANDBOX_BWRAP` | — | explicit path to the binary |
+| `SANDBOX_NET` | off | `on` keeps the network inside the sandbox, for engines that need it |
+
+The startup `Config:` line reports the truth: `Sandbox: bwrap (…)` or
+`Sandbox: none (…) — engines share the bot's filesystem`. If a job falls back because
+the kernel refused user namespaces, its result is marked `sandbox: 'unavailable'` and the
+console logs it; that container needs `--security-opt seccomp=unconfined` (or a runtime
+that permits unprivileged user namespaces) before the boundary is real.

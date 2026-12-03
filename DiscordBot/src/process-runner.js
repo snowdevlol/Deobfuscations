@@ -3,7 +3,9 @@
 const { spawn } = require('node:child_process');
 const { StringDecoder } = require('node:string_decoder');
 
-function runProcess(command, args, options = {}) {
+const sandbox = require('./sandbox');
+
+function runOnce(command, args, options = {}) {
   const timeoutMs = options.timeoutMs ?? 90000;
   const maxOutputBytes = options.maxOutputBytes ?? 1024 * 1024;
   return new Promise((resolve, reject) => {
@@ -16,12 +18,24 @@ function runProcess(command, args, options = {}) {
     let failure = null;
     let settled = false;
     let timer;
+    // After the engine exits, its text is scanned before anyone sees it. A run that
+    // reached outside the sandbox is refused — not scrubbed — because masking the
+    // evidence would still deliver a file the boundary failed to contain.
+    const screen = (result) => {
+      const scan = sandbox.scanSandboxResult({ stdout: result?.stdout, stderr: result?.stderr });
+      if (scan.verdict !== 'refused') return null;
+      return Object.assign(new Error('engine output refused by the sandbox scan'), {
+        code: 'SANDBOX_REFUSED', reasons: scan.reasons,
+      });
+    };
     const finish = (error, result) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      if (error) reject(error);
-      else resolve(result);
+      if (error) { reject(error); return; }
+      const refused = screen(result);
+      if (refused) { reject(refused); return; }
+      resolve(result);
     };
     const stop = (error) => {
       if (failure) return;
@@ -87,6 +101,33 @@ function runProcess(command, args, options = {}) {
     timer = setTimeout(() => stop(Object.assign(new Error('process timed out'), { code: 'ETIMEDOUT' })), timeoutMs);
     timer.unref?.();
   });
+}
+
+// Two things happen here and nowhere else: the engine is put inside the boundary,
+// and its text is scanned after it exits.
+//
+// A kernel that refuses the boundary (unprivileged user namespaces are disabled in
+// some containers) must not turn every command into an error, so that specific
+// failure is retried once without it and marked `sandbox: 'unavailable'` — visible,
+// not silent, and never confused with a clean sandboxed run.
+async function runProcess(command, args, options = {}) {
+  const plan = options.sandbox === false ? { mode: 'none' } : sandbox.sandboxPlan();
+  if (plan.mode !== 'bwrap') {
+    const result = await runOnce(command, args, options);
+    return { ...result, sandbox: plan.mode };
+  }
+  const wrapped = sandbox.wrapInvocation({
+    command, args, cwd: options.cwd, engineDir: options.engineDir || options.cwd,
+  }, plan);
+  try {
+    const result = await runOnce(wrapped.command, wrapped.args, options);
+    return { ...result, sandbox: 'bwrap' };
+  } catch (error) {
+    const refused = /namespace|Operation not permitted|bwrap/i.test(String(error?.stderr || ''));
+    if (error?.code !== 'ENGINE_EXIT' || !refused) throw error;
+    const result = await runOnce(command, args, options);
+    return { ...result, sandbox: 'unavailable' };
+  }
 }
 
 module.exports = { runProcess };
