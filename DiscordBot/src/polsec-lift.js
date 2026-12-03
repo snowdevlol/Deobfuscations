@@ -1136,10 +1136,97 @@ function firstFunctionBody(node) {
  * @param {string} text Lua source of one or more statements
  * @returns {string[]} lines, or `[text]` when it cannot be parsed
  */
-function formatLua(text) {
+// Two statements the wrapper emits that a reader can drop without losing a
+// single value: an `if` whose two sides are the same expression (`(if f then W
+// else W)` is `W`), and a write to a plain register that the very next statement
+// overwrites (`i = A; i = B` keeps only `B`) — as long as `A` cannot call
+// anything and `B` does not read the register it is about to replace.
+function pureExpression(node) {
+  return !/[A-Za-z_]\w*\s*[(:]/.test(node.text);
+}
+
+function simpleTarget(node) {
+  if (node.type !== 'assignment_statement') return null;
+  const targets = (node.namedChildren.find(child => child.type === 'variable_list') || { namedChildren: [] }).namedChildren;
+  const values = (node.namedChildren.find(child => child.type === 'expression_list') || { namedChildren: [] }).namedChildren;
+  if (targets.length !== 1 || values.length !== 1) return null;
+  if (targets[0].type !== 'identifier') return null;
+  return { name: targets[0].text, value: values[0] };
+}
+
+function deadWritesIn(block, edits) {
+  // `;` parses as its own statement, and it must not hide the write right after
+  // the one it separates.
+  const statements = block.namedChildren.filter(child => child.type !== 'empty_statement' && child.type !== 'comment');
+  for (let index = 0; index + 1 < statements.length; index += 1) {
+    const first = simpleTarget(statements[index]);
+    const second = simpleTarget(statements[index + 1]);
+    if (!first || !second || first.name !== second.name) continue;
+    if (!pureExpression(first.value)) continue;
+    if (mentions(second.value.text, first.name)) continue;
+    edits.push([statements[index].startIndex, statements[index + 1].startIndex, '']);
+  }
+}
+
+function normaliseStatements(text) {
+  let current = text;
+  for (let pass = 0; pass < 4; pass += 1) {
+    let root;
+    try {
+      root = getParser().parse(current).rootNode;
+    } catch (error) {
+      return current;
+    }
+    if (root.hasError) return current;
+    const edits = [];
+    (function walk(node) {
+      if (node.type === 'if_expression') {
+        const parts = node.namedChildren;
+        const alternative = parts.length === 3 && parts[2].namedChildren[0];
+        // The test itself must be free of calls: dropping it drops them too.
+        if (alternative && parts[1].text === alternative.text && pureExpression(parts[0])) {
+          // `(if c then W else W)` is `(W)` and then `W`: the parentheses around a
+          // single name carry nothing, so they go too.
+          const parent = node.parent;
+          const wrapped = parent && parent.type === 'parenthesized_expression' && parent.namedChildren.length === 1;
+          edits.push([wrapped ? parent.startIndex : node.startIndex, wrapped ? parent.endIndex : node.endIndex, parts[1].text]);
+        }
+      }
+      if (node.type === 'block' || node.type === 'chunk') deadWritesIn(node, edits);
+      for (const child of node.namedChildren) walk(child);
+    })(root);
+    if (!edits.length) return current;
+    // A statement that is dropped can hold a test that is also collapsed: only
+    // the outermost edit of each stretch is applied, and the next pass sees what
+    // is left.
+    edits.sort((left, right) => left[0] - right[0]);
+    const kept = [];
+    let reached = -1;
+    for (const edit of edits) {
+      if (edit[0] < reached) continue;
+      kept.push(edit);
+      reached = edit[1];
+    }
+    let next = current;
+    for (const [start, end, replacement] of kept.reverse()) {
+      next = next.slice(0, start) + replacement + next.slice(end);
+    }
+    current = next;
+  }
+  return current;
+}
+
+function formatLua(source) {
+  let text = normaliseStatements(source);
   const lines = [];
   try {
-    const root = getParser().parse(text).rootNode;
+    let root = getParser().parse(text).rootNode;
+    // A rewrite that does not parse is not a rewrite: the block is printed as it
+    // came in rather than as something broken.
+    if (root.hasError && text !== source) {
+      text = source;
+      root = getParser().parse(text).rootNode;
+    }
     if (root.hasError) return [text];
     printBlock(root, 0, lines);
   } catch (error) {

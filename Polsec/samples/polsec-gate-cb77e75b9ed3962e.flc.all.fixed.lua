@@ -7,8 +7,12 @@
 -- order, printed one statement per line with pure numeric expressions folded,
 -- an else-free chain of tests written as one condition, a statement too long
 -- to read on one line continued at its own commas, a shuffle through a
--- temporary written as the parallel assignment it is, and a `do` block that
--- scopes nothing dropped.
+-- temporary written as the parallel assignment it is, a `do` block that
+-- scopes nothing dropped, a test with the same expression on both sides
+-- written as that expression, and a register write the next statement
+-- overwrites dropped. A cell read is taken as free of side effects: these
+-- registers are plain tables and the path never sets a metatable on one, so
+-- only calls keep a statement alive.
 -- Each step is labelled with the (s, x, h) that selected it and with the word
 -- J = x * divisor + h the generator produced, so every line can be checked
 -- against the trace. VM registers (W[...]) keep their names — they are the
@@ -411,51 +415,49 @@ g = m(1065388804, g);
 -- ==== contents ====
 -- 40 sites; a line number points at the line in this file where that site starts
 -- site 0     state  9 states      line 000460  J = x * 256 + h, s = (x // 6 + 416392) % 17
--- site 1     state  18 states     line 024027  J = x * 32 + h, s = (x // 11 + 128985) % 17
--- site 2     state  13 states     line 025937  J = h * 16777216 + x, s = (x + 986075) % 13
--- site 3     state  12 states     line 026384  J = x * 256 + h, s = (x + 337936) % 17
--- site 4     state  7 states      line 026643  J = h * 134217728 + x, s = (x + 696003) % 7
--- site 5     state  3 states      line 026896  J = x * 128 + h, s = (x // 7 + 696221) % 7
--- site 6     state  3 states      line 026994  J = x * 1024 + h, s = (x // 4 + 526154) % 13
--- site 7     state  6 states      line 028134  J = h * 4194304 + x, s = (x + 891560) % 7
--- site 8     state  6 states      line 028305  J = h * 134217728 + x, s = (x // 7 + 196397) % 7
--- site 9     state  2 states      line 029959  J = h * 33554432 + x, s = (x + 982683) % 11
--- site 10    state  2 states      line 029989  J = x * 64 + h, s = (x + 574488) % 19
--- site 11    state  5 states      line 030025  J = h * 33554432 + x, s = (x // 13 + 894695) % 11
--- site 12    state  9 states      line 030569  J = h * 16777216 + x, s = (x // 9 + 507007) % 17
--- site 13    state  4 states      line 030758  J = h * 67108864 + x, s = (x + 628312) % 13
--- site 14    state  12 states     line 030840  J = x * 512 + h, s = (x + 26871) % 17
--- site 15    state  3 states      line 031070  J = h * 67108864 + x, s = (x + 911497) % 19
--- site 16    state  6 states      line 031126  J = h * 8388608 + x, s = (x + 110791) % 17
--- site 17    state  9 states      line 031256  J = x * 64 + h, s = (x // 12 + 986998) % 19
--- site 18    state  6 states      line 031435  J = x * 512 + h, s = (x + 57763) % 7
--- site 19    state  18 states     line 031637  J = x * 1024 + h, s = (x + 385022) % 19
--- site 20    state  3 states      line 032270  J = x * 1024 + h, s = (x + 222476) % 19
--- site 21    state  4 states      line 032331  J = h * 16777216 + x, s = (x // 5 + 240963) % 13
--- site 22    state  4 states      line 032410  J = h * 4194304 + x, s = (x // 12 + 938758) % 7
--- site 23    state  14 states     line 032515  J = x * 256 + h, s = (x // 13 + 95135) % 13
--- site 24    state  3 states      line 033084  J = h * 33554432 + x, s = (x + 448800) % 11
--- site 25    state  4 states      line 033331  J = x * 128 + h, s = (x + 684433) % 11
--- site 26    state  1 states      line 033744  J = x * 512 + h, s = (x // 12 + 266794) % 11
--- site 27    state  7 states      line 033759  J = x * 256 + h, s = (x + 625097) % 13
--- site 28    state  1 states      line 033984  J = x * 1024 + h, s = (x // 12 + 308938) % 17
--- site 29    state  11 states     line 034014  J = h * 33554432 + x, s = (x // 9 + 210511) % 17
--- site 30    state  5 states      line 034263  J = h * 8388608 + x, s = (x // 13 + 964319) % 13
--- site 31    state  1 states      line 034364  J = h * 134217728 + x, s = (x // 13 + 469571) % 17
--- site 1000  range  5 leaves      line 034382  J = h * 8388608 + x, no state — branches on a range of x and h
--- site 1001  range  71 leaves     line 035308  J = h * 134217728 + x, no state — branches on a range of x and h
--- site 1002  range  7 leaves      line 036042  J = h * 33554432 + x, no state — branches on a range of x and h
--- site 1003  range  56 leaves     line 036243  J = h * 8388608 + x, no state — branches on a range of x and h
--- site 1004  range  218 leaves    line 036780  J = x * 256 + h, no state — branches on a range of x and h
--- site 1005  range  5 leaves      line 039082  J = x * 128 + h, no state — branches on a range of x and h
--- site 1006  range  10 leaves     line 039127  J = x * 512 + h, no state — branches on a range of x and h
--- site 1007  range  7 leaves      line 039230  J = h * 134217728 + x, no state — branches on a range of x and h
+-- site 1     state  18 states     line 023873  J = x * 32 + h, s = (x // 11 + 128985) % 17
+-- site 2     state  13 states     line 025767  J = h * 16777216 + x, s = (x + 986075) % 13
+-- site 3     state  12 states     line 026212  J = x * 256 + h, s = (x + 337936) % 17
+-- site 4     state  7 states      line 026467  J = h * 134217728 + x, s = (x + 696003) % 7
+-- site 5     state  3 states      line 026718  J = x * 128 + h, s = (x // 7 + 696221) % 7
+-- site 6     state  3 states      line 026816  J = x * 1024 + h, s = (x // 4 + 526154) % 13
+-- site 7     state  6 states      line 027956  J = h * 4194304 + x, s = (x + 891560) % 7
+-- site 8     state  6 states      line 028126  J = h * 134217728 + x, s = (x // 7 + 196397) % 7
+-- site 9     state  2 states      line 029777  J = h * 33554432 + x, s = (x + 982683) % 11
+-- site 10    state  2 states      line 029807  J = x * 64 + h, s = (x + 574488) % 19
+-- site 11    state  5 states      line 029843  J = h * 33554432 + x, s = (x // 13 + 894695) % 11
+-- site 12    state  9 states      line 030387  J = h * 16777216 + x, s = (x // 9 + 507007) % 17
+-- site 13    state  4 states      line 030576  J = h * 67108864 + x, s = (x + 628312) % 13
+-- site 14    state  12 states     line 030658  J = x * 512 + h, s = (x + 26871) % 17
+-- site 15    state  3 states      line 030888  J = h * 67108864 + x, s = (x + 911497) % 19
+-- site 16    state  6 states      line 030944  J = h * 8388608 + x, s = (x + 110791) % 17
+-- site 17    state  9 states      line 031073  J = x * 64 + h, s = (x // 12 + 986998) % 19
+-- site 18    state  6 states      line 031250  J = x * 512 + h, s = (x + 57763) % 7
+-- site 19    state  18 states     line 031452  J = x * 1024 + h, s = (x + 385022) % 19
+-- site 20    state  3 states      line 032078  J = x * 1024 + h, s = (x + 222476) % 19
+-- site 21    state  4 states      line 032139  J = h * 16777216 + x, s = (x // 5 + 240963) % 13
+-- site 22    state  4 states      line 032218  J = h * 4194304 + x, s = (x // 12 + 938758) % 7
+-- site 23    state  14 states     line 032318  J = x * 256 + h, s = (x // 13 + 95135) % 13
+-- site 24    state  3 states      line 032887  J = h * 33554432 + x, s = (x + 448800) % 11
+-- site 25    state  4 states      line 033134  J = x * 128 + h, s = (x + 684433) % 11
+-- site 26    state  1 states      line 033546  J = x * 512 + h, s = (x // 12 + 266794) % 11
+-- site 27    state  7 states      line 033561  J = x * 256 + h, s = (x + 625097) % 13
+-- site 28    state  1 states      line 033781  J = x * 1024 + h, s = (x // 12 + 308938) % 17
+-- site 29    state  11 states     line 033810  J = h * 33554432 + x, s = (x // 9 + 210511) % 17
+-- site 30    state  5 states      line 034056  J = h * 8388608 + x, s = (x // 13 + 964319) % 13
+-- site 31    state  1 states      line 034156  J = h * 134217728 + x, s = (x // 13 + 469571) % 17
+-- site 1000  range  5 leaves      line 034174  J = h * 8388608 + x, no state — branches on a range of x and h
+-- site 1001  range  71 leaves     line 035100  J = h * 134217728 + x, no state — branches on a range of x and h
+-- site 1002  range  7 leaves      line 035834  J = h * 33554432 + x, no state — branches on a range of x and h
+-- site 1003  range  56 leaves     line 036035  J = h * 8388608 + x, no state — branches on a range of x and h
+-- site 1004  range  218 leaves    line 036571  J = x * 256 + h, no state — branches on a range of x and h
+-- site 1005  range  5 leaves      line 038847  J = x * 128 + h, no state — branches on a range of x and h
+-- site 1006  range  10 leaves     line 038892  J = x * 512 + h, no state — branches on a range of x and h
+-- site 1007  range  7 leaves      line 038993  J = h * 134217728 + x, no state — branches on a range of x and h
 
 -- ==== every state block (static, not a path) ====
 -- 211 state blocks in 32 fetch sites, as the file writes them
 -- no step ran for this table: a condition inside a block keeps the code the file has, and a branch is listed because it exists, not because it was taken
--- only constant arithmetic is folded: it cannot depend on a run
--- an if whose whole body is another test is written as one condition
 
 -- site 0: J = x * 256 + h, s = (x // 6 + 416392) % 17, 9 states
 -- [s=0]
@@ -965,8 +967,7 @@ if not (1066090 ~= x) then
                                 q[1] = W[514][3][1];
                                 local dz = W[514][13][1];
                                 Y, Z, O, t, d, V, W[514][23][1] =
-                                  (if dz then W[514][23][1] else O), (if dz then d else d), (if dz then O else V), (if dz then Z else Z),
-                                  (if dz then X else X), (if dz then V else W[514][23][1]), (if dz then Y else Y);
+                                  (if dz then W[514][23][1] else O), d, (if dz then O else V), Z, X, (if dz then V else W[514][23][1]), Y;
                                 E = false;
                                 v, w, aT, aR = m((if dz then 12 else 29), w), v, w, m((if dz then 107947 else 0x1a5ab), v);
                               elseif not (21 <= h or 19 >= h) then
@@ -978,9 +979,9 @@ if not (1066090 ~= x) then
                               elseif not (h ~= 1) then
                                 local dI = W[514][8][1];
                                 u, y, X, O, V, W[514][20][1], W[514][21][1], W[514][23][1] =
-                                  (if dI then u else V), (if dI then y else X), (if dI then X else y),
-                                  (if dI then W[514][21][1] else W[514][21][1]), (if dI then V else W[514][23][1]),
-                                  (if dI then W[514][20][1] else O), (if dI then O else W[514][21][1]), (if dI then W[514][23][1] else u);
+                                  (if dI then u else V), (if dI then y else X), (if dI then X else y), W[514][21][1],
+                                  (if dI then V else W[514][23][1]), (if dI then W[514][20][1] else O), (if dI then O else W[514][21][1]),
+                                  (if dI then W[514][23][1] else u);
                                 E = true;
                                 v = m(v, (if dI then 0xd18877 else 13731946));
                               end
@@ -1226,7 +1227,6 @@ if not (1066090 ~= x) then
                               end
                             elseif 797424 == x then
                               if 9 == h then
-                                d = (if W[101] == 256603 then W[517] else W[546]);
                                 d = (if W[120] then W[554] else cI);
                                 O = W[101] ~= 256603;
                                 (if W[4] then W[514][11][1] else W[545])[(if W[101] ~= 256603 then W[549] else d)] = O;
@@ -1591,7 +1591,6 @@ if not (1066090 ~= x) then
                                                           O =
                                                             (if not W[128] then (if M == W[381][4][1] then W[69] else W[128]) else W[382]);
                                                           W[381][9][1] = (if O then W[134] ~= 884890 else not W[128]);
-                                                          p = (if not W[69] then W[398] else W[430]);
                                                           p = (if W[134] == 884890 then W[381][9][1] else W[420]);
                                                           u = p;
                                                           K = not W[381][9][1];
@@ -1659,7 +1658,6 @@ if not (1066090 ~= x) then
                                                           c = k;
                                                           t[1] =
                                                             (if W[134] == 884890 then T else W[424])[(if not W[69] then W[400] else c)];
-                                                          S = (if not W[128] then W[432] else W[401]);
                                                           S = (if W[134] ~= 884890 then W[430] else br);
                                                           local iH, hv = t[1], S;
                                                           U = iH[hv];
@@ -1688,11 +1686,9 @@ if not (1066090 ~= x) then
                                                         elseif not (h ~= 9) then
                                                           b[1] = bm[1];
                                                           W[381][4][1] = eL;
-                                                          K = (if W[134] == 884890 then W else W[395]);
                                                           K = (if W[134] ~= 884890 then W[442] else bd);
                                                           local iv, jL = T, K;
                                                           o = iv[jL];
-                                                          u = (if not W[128] then W[394] else W);
                                                           u = (if W[69] then br else W);
                                                           local jh, ju = o, u;
                                                           W[381][3][1] = jh[ju];
@@ -1792,7 +1788,6 @@ if not (1066090 ~= x) then
                                                       if not (x ~= 1505030) then
                                                         if 16 == h then
                                                           N = bm[1];
-                                                          k = (if not W[128] then W[383] else W);
                                                           k = (if W[128] then W[412] else bT);
                                                           W[381][4][1] = k;
                                                           K = T[(if W[134] ~= 884890 then W else W[381][4][1])];
@@ -1948,7 +1943,6 @@ if not (1066090 ~= x) then
                                                           W[381][7][1] = C[1] ~= W[381][2][1];
                                                           g = not W[381][7][1];
                                                           y[1] = g;
-                                                          d = (if W[134] == 884890 then W[413] else W[440]);
                                                           d = (if W[134] == 884890 then y[1] else W[436]);
                                                           i, M, q, U, Y, X = K, k, U, q, X, Y;
                                                           v, w = m(w, 0x1f16be09), v;
@@ -1967,7 +1961,6 @@ if not (1066090 ~= x) then
                                                           W[381][4][1] = (if W[69] then eL else W[400]);
                                                           K = (if W[128] then W else bd);
                                                           o = T[(if W[134] ~= 884890 then W else K)];
-                                                          u = (if W[69] then W else W[414]);
                                                           u = (if not W[69] then W[423] else br);
                                                           W[381][3][1] = o[(if W[69] then u else W)];
                                                           W[381][1][1] = 8;
@@ -2008,7 +2001,6 @@ if not (1066090 ~= x) then
                                                           v = m(419430400, v);
                                                         elseif not (h ~= 18) then
                                                           W[381][7][1] = be[1];
-                                                          q = (if W[69] then W[396] else W[420]);
                                                           q = (if not W[128] then el[1] else W);
                                                           M = W[381][7][1](q);
                                                           t[1] = bT;
@@ -2165,7 +2157,6 @@ if not (1066090 ~= x) then
                                                       elseif 551891 == x then
                                                         if 2 < h and not (h >= 4) then
                                                           repeat
-                                                            X = (if W[128] then W[408] else W[425]);
                                                             X = (if W[134] == 884890 then not W[128] else W[398]);
                                                             t[1] = (if not W[128] then X else W[383]);
                                                             M = t[1];
@@ -2368,7 +2359,6 @@ if not (1066090 ~= x) then
                                                         if not (4 ~= h) then
                                                           repeat
                                                             H[1] = 14;
-                                                            d = (if not W[128] then W[418] else W[394]);
                                                             d = (if not W[69] then W[416] else H[1]);
                                                             t[1] = d >= Z;
                                                             B[1] = t[1];
@@ -2449,7 +2439,6 @@ if not (1066090 ~= x) then
                                                           O = M == W[381][4][1];
                                                           W[381][9][1] = not O;
                                                           p = W[381][9][1];
-                                                          u = (if W[69] then W else W);
                                                           u = (if not W[128] then p else W);
                                                           K = not W[381][9][1];
                                                           if K then
@@ -2731,9 +2720,7 @@ if not (1066090 ~= x) then
                                                             t =
                                                               (if W[161] ~= 405888 then W else b[1])[(if W[161] ~= 405888 then W[568] else k)];
                                                             X = q(l, t);
-                                                            l = (if W[161] == 405888 then W else W[612]);
                                                             l = (if W[161] ~= 405888 then W[607] else W[152][bE]);
-                                                            C = (if W[49] then W[598] else W);
                                                             C = (if not W[49] then aU else W[589]);
                                                             W[551][4][1] = C;
                                                             u = W[551][4][1];
@@ -2806,7 +2793,6 @@ if not (1066090 ~= x) then
                                                           elseif not (11 ~= h) then
                                                             C = ax[1];
                                                             Y = {};
-                                                            u = (if W[137] then W[598] else W);
                                                             u = (if not W[49] then cZ else W[591]);
                                                             O = fu;
                                                             W[551][3][1] = aa[1];
@@ -2817,7 +2803,6 @@ if not (1066090 ~= x) then
                                                             t = bP[1];
                                                             C = fy;
                                                             b[1] = t .. C;
-                                                            H = (if W[161] ~= 405888 then W[552] else W[569]);
                                                             H = (if not W[137] then W[558] else W[551][4][1] .. b[1]);
                                                             W[551][1][1] = k .. H;
                                                             I = O .. W[551][1][1];
@@ -3015,8 +3000,8 @@ if not (1066090 ~= x) then
                                                             local dS = k;
                                                             l, I, S, e, t, W[551][3][1], W[551][4][1] =
                                                               (if dS then l else U[1]), (if dS then W[551][4][1] else t),
-                                                              (if dS then I else e), (if dS then W[551][3][1] else W[551][3][1]),
-                                                              (if dS then t else W[551][4][1]), (if dS then e else I), (if dS then S else S);
+                                                              (if dS then I else e), W[551][3][1], (if dS then t else W[551][4][1]),
+                                                              (if dS then e else I), S;
                                                             d = m(d, (if dS then 0x5 else 511965458));
                                                           elseif not (8 ~= h) then
                                                             q, W[551][2][1], X, Z[1], t, O, l, b[1], W[551][4][1], U[1], S, C, W[551][3][1] =
@@ -3092,7 +3077,6 @@ if not (1066090 ~= x) then
                                                           X = t;
                                                           z[1] = X;
                                                           l = aX[1];
-                                                          u = (if W[137] then W[585] else W[591]);
                                                           u = (if not W[137] then W[603] else cz);
                                                           q = l[(if not W[49] then u else W[594])];
                                                           C = cy;
@@ -3103,7 +3087,6 @@ if not (1066090 ~= x) then
                                                           l = W[152][bE];
                                                           C = aU;
                                                           W[551][4][1] = C;
-                                                          u = (if W[161] ~= 405888 then W[606] else W[577]);
                                                           u = (if not W[49] then W[551][4][1] else W[602]);
                                                           q = X[(if W[161] == 405888 then u else W[556])];
                                                           c, X, W[551][3][1], U[1], t, i = B, W[551][3][1], X, t, i, U[1];
@@ -3221,7 +3204,6 @@ if not (1066090 ~= x) then
                                 W[514][13][1] = b[1];
                                 q[1] = {};
                                 W[514][8][1] = dJ;
-                                y = (if W[101] == 256603 then W[557] else W[551]);
                                 y = (if W[120] then W[561] else 0);
                                 M[1] = y;
                                 O, g, z, W[514][22][1], V = g, z, k, V, W[514][22][1];
@@ -3551,7 +3533,7 @@ if not (1066090 ~= x) then
                                                               W[437][4][1], d, V, X, M[1], C, U, N[1], n, W[437][3][1], O, W[437][2][1];
                                                             v = m(1879048192, v);
                                                           elseif not (2 <= h or 0 >= h) then
-                                                            t[1] = (if not W[198] then W[481] else W[481]);
+                                                            t[1] = W[481];
                                                             t[1] = (if W[213] == 719886 then dT else W);
                                                             N[1] = (if t[1] ~= K[1] then W[213] == 719886 else W[198]);
                                                             R = not N[1];
@@ -3577,7 +3559,6 @@ if not (1066090 ~= x) then
                                                             b, z[1], c, S, R = K[1], g, O, R, S;
                                                             w = m(w, 2415919104);
                                                           elseif not (h ~= 27) then
-                                                            e = (if not W[89] then W[500] else W[439]);
                                                             e = (if not W[198] then U else W[440]);
                                                             S = e;
                                                             g, q, Y, y, H = u, y, H, q, Y;
@@ -4069,7 +4050,6 @@ if not (1066090 ~= x) then
                                                             y = bo[1];
                                                             q = bZ;
                                                             o[1] = y[(if W[198] then W[466] else q)];
-                                                            u = (if not W[89] then W[499] else W[496]);
                                                             u = (if not W[198] then Z - o[1] else W[439]);
                                                             I, M[1], n, p[1], g, K[1], W[437][2][1], W[437][4][1] =
                                                               M[1], n, X, W[437][2][1], K[1], g, p[1], Y;
@@ -4152,7 +4132,6 @@ if not (1066090 ~= x) then
                                                           end
                                                         elseif not (339268 ~= x) then
                                                           if 8 == h then
-                                                            I = (if W[213] == 719886 then W else W[462]);
                                                             I = (if not W[89] then W[462] else (if Z ~= R then W[89] else not W[89]));
                                                             C = (if I then not W[89] else W[213] == 719886);
                                                             u = (if C then W[198] else W[89]);
@@ -4172,9 +4151,7 @@ if not (1066090 ~= x) then
                                                             Y = p[1]();
                                                             c = bo[1];
                                                             d = bZ;
-                                                            e = (if W[213] == 719886 then W[454] else W[447]);
                                                             e = (if not W[198] then d else W[453]);
-                                                            B = (if W[89] then W[449] else W);
                                                             B = (if W[198] then W else e);
                                                             c[B] = Y;
                                                             p[1], b, g, U, t[1], Y, S, y, C, W[437][2][1], z[1], Z, R, O, T, q, I, i[1], d,
@@ -4276,7 +4253,6 @@ if not (1066090 ~= x) then
                                                             g = bj;
                                                             p[1] = (if not W[198] then C else W[495])[(if not W[198] then g else W[468])];
                                                             Y = p[1]();
-                                                            c = (if not W[198] then W[447] else W[476]);
                                                             c = (if not W[198] then bo[1] else W[479]);
                                                             d = bZ;
                                                             e = d;
@@ -4320,7 +4296,6 @@ if not (1066090 ~= x) then
                                                               o[1], U, S, i[1], k, e, Y, Z, W[437][4][1], T, I, l, n, u, H;
                                                             v, w = w, m(3625958601, v);
                                                           elseif h < 10 and 8 < h then
-                                                            U = (if W[213] ~= 719886 then W else W[438]);
                                                             U = (if W[198] then 2889359 else true);
                                                             e = U;
                                                             k = bo[1];
@@ -4429,7 +4404,6 @@ if not (1066090 ~= x) then
                                                             C = dU;
                                                             H = bB[1];
                                                             d = bO;
-                                                            e = (if W[89] then W[437] else W[488]);
                                                             e = (if not W[198] then d else W[498]);
                                                             p[1] = e;
                                                             g =
@@ -4440,7 +4414,6 @@ if not (1066090 ~= x) then
                                                           elseif not (h ~= 4) then
                                                             M[1] = aU;
                                                             X = bP[1];
-                                                            d = (if W[213] == 719886 then W[477] else W[469]);
                                                             d = (if W[198] then W[453] else aY);
                                                             e = d;
                                                             i[1] = e;
@@ -4465,7 +4438,6 @@ if not (1066090 ~= x) then
                                                         elseif x == 289079 then
                                                           if 11 == h then
                                                             S = 5;
-                                                            k = (if W[89] then W[470] else W);
                                                             k = (if W[198] then W[473] else W[437][5][1] >= S);
                                                             H = k;
                                                             O, U, W[437][4][1], T, b, q = W[437][4][1], z[1], T, O, q, b;
@@ -4484,7 +4456,6 @@ if not (1066090 ~= x) then
                                                             end
                                                           elseif not (h ~= 10) then
                                                             W[437][1][1] = bo[1];
-                                                            d = (if W[89] then W[450] else W[474]);
                                                             d = (if not W[89] then W else by);
                                                             Y = d;
                                                             W[437][4][1] = Y;
@@ -4505,10 +4476,8 @@ if not (1066090 ~= x) then
                                                         elseif not (x >= 1383799) and x > 1370466 then
                                                           if 11 == h then
                                                             if W[213] == 719886 then
-                                                              S = (if W[213] == 719886 then W[442] else W[500]);
                                                               S = (if W[213] == 719886 then 5 else W[463]);
                                                               k = (if W[437][5][1] >= S then not W[198] else W[198]);
-                                                              H = (if not W[198] then W else W[469]);
                                                               H = (if W[213] ~= 719886 then W[464] else k);
                                                               U, W[437][4][1], T, O, q, b = z[1], T, O, W[437][4][1], b, q;
                                                               v, w = w, m(v, 0x10000000);
@@ -4774,7 +4743,7 @@ if not (1066090 ~= x) then
                                 M[1] = 0;
                                 q[1][W[514][8][1]] = (if W[101] ~= 256603 then W else M[1]);
                                 W[514][8][1] = (if not W[4] then W[515] else cG);
-                                M[1] = (if not W[4] then W else W);
+                                M[1] = W;
                                 M[1] = (if not W[4] then W[516] else not W[4]);
                                 q[1][W[514][8][1]] = M[1];
                                 b[1] = q[1];
@@ -4851,7 +4820,6 @@ if not (1066090 ~= x) then
                                                         b = eC;
                                                         X = {};
                                                         S = et;
-                                                        y = (if W[184] then W else W[481]);
                                                         y = (if W[207] then W[524] else eo);
                                                         H = y;
                                                         X[S] = (if W[217] ~= 442505 then W[473] else H);
@@ -4897,18 +4865,15 @@ if not (1066090 ~= x) then
                                                         b = cZ;
                                                         Z[b] = e[1];
                                                         b = cN;
-                                                        X = (if not W[184] then W[510] else W);
                                                         X = (if W[207] then W[468] else eH);
                                                         Z[b] = (if not W[184] then W[504] else X);
                                                         b = eC;
                                                         X = {};
                                                         S = et;
                                                         y = (if W[217] ~= 442505 then W else eo);
-                                                        H = (if not W[184] then W else W[464]);
                                                         H = (if W[184] then y else W[476]);
                                                         (if W[217] == 442505 then X else W[484])[(if not W[207] then S else W[482])] = H;
                                                         Z[b] = (if W[217] == 442505 then X else W[505]);
-                                                        b = (if W[217] == 442505 then W else W[473]);
                                                         b = (if not W[184] then W[470] else cy);
                                                         Z[b] = u;
                                                         return l(Z);
@@ -6899,7 +6864,6 @@ if not (1066090 ~= x) then
                                                             W[531][2][1] = (if not W[71] then W[579] else W[571]);
                                                             W[531][2][1] = (if W[205] ~= 213131 then W[593] else aR[1]);
                                                             d = bv;
-                                                            q = (if W[71] then W else W);
                                                             q = (if W[205] ~= 213131 then W[560] else d);
                                                             W[531][2][1][q] = (if W[205] == 213131 then B else W[537]);
                                                             B = aa[1];
@@ -6926,10 +6890,8 @@ if not (1066090 ~= x) then
                                                             B = H;
                                                             local de = B;
                                                             Y, l, I, S, e, C, O, q, U, W[531][4][1] =
-                                                              (if de then l else l), (if de then Y else Y), (if de then H else H),
-                                                              (if de then S else W[531][4][1]), (if de then e else k),
-                                                              (if de then I else I), (if de then U else U), (if de then q else e),
-                                                              (if de then O else O), (if de then W[531][4][1] else S);
+                                                              l, Y, H, (if de then S else W[531][4][1]), (if de then e else k), I, U,
+                                                              (if de then q else e), O, (if de then W[531][4][1] else S);
                                                             V = m(V, (if de then 0x6800000 else 48131400));
                                                           elseif not (h ~= 14) then
                                                             H = c;
@@ -9578,7 +9540,6 @@ if not (1066090 ~= x) then
                                                             i = m(805306368, i);
                                                           elseif h == 10 then
                                                             c = Y(B);
-                                                            Y = (if W[49] ~= 189086 then W[558] else W[578]);
                                                             Y = (if not W[90] then W[35][aV] else W[564]);
                                                             B = function(...)
                                                               local gv = function(...)
@@ -9961,7 +9922,6 @@ if not (1066090 ~= x) then
                                                           end
                                                         elseif not (652435 <= x or 327128 >= x) then
                                                           if h == 23 then
-                                                            e = (if W[90] then W[589] else W);
                                                             e = (if W[49] ~= 189086 then W else W[35][bW]);
                                                             O = bV;
                                                             b = O;
@@ -9999,9 +9959,9 @@ if not (1066090 ~= x) then
                                                             local cK = W[545][1][1];
                                                             Y, Z, b, B, c, I, y, e, X, W[545][1][1], W[545][3][1] =
                                                               (if cK then Y else u), (if cK then Z else b), (if cK then b else c),
-                                                              (if cK then B else X), (if cK then c else I), (if cK then y else y),
-                                                              (if cK then I else Z), (if cK then W[545][1][1] else W[545][1][1]),
-                                                              (if cK then X else B), (if cK then e else Y), (if cK then W[545][3][1] else e);
+                                                              (if cK then B else X), (if cK then c else I), y, (if cK then I else Z),
+                                                              W[545][1][1], (if cK then X else B), (if cK then e else Y),
+                                                              (if cK then W[545][3][1] else e);
                                                             q = m(q, (if cK then 3490925530 else 0xd01139ca));
                                                           end
                                                         elseif not (305101 ~= x) then
@@ -10202,10 +10162,8 @@ if not (1066090 ~= x) then
                                                             g = (if i[1] then not W[64] else W[64]);
                                                             local df = g;
                                                             o, u, l, b, I, y, X, R, M, T =
-                                                              (if df then o else R), (if df then T else T), (if df then V else V),
-                                                              (if df then I else I), (if df then b else X), (if df then y else e),
-                                                              (if df then X else b), (if df then R else o), (if df then M else t),
-                                                              (if df then u else u);
+                                                              (if df then o else R), T, V, I, (if df then b else X), (if df then y else e),
+                                                              (if df then X else b), (if df then R else o), (if df then M else t), u;
                                                             F = m(F, (if df then 1 else 1055244828));
                                                           elseif not (h ~= 16) then
                                                             y, M, W[336][3][1], g, o, R, W[336][1][1], d, X, I, W[336][2][1], k =
@@ -10310,7 +10268,6 @@ if not (1066090 ~= x) then
                                                             N, F = m(21, F), N;
                                                           elseif not (h <= 12 or h >= 15) then
                                                             W[336][1][1] = T;
-                                                            O = (if W[43] ~= 198546 then W[369] else W[381]);
                                                             O = (if W[167] then W[340] else W[336][1][1]);
                                                             R = not T;
                                                             local gP = R;
@@ -10326,7 +10283,6 @@ if not (1066090 ~= x) then
                                                             q = hf(S[1]);
                                                             k = bn;
                                                             l = k ~= q;
-                                                            y = (if W[43] ~= 198546 then W[389] else W);
                                                             y = (if not W[64] then W else not l);
                                                             W[336][1][1] = (if not W[64] then W else y);
                                                             O = W[336][1][1];
@@ -10337,9 +10293,7 @@ if not (1066090 ~= x) then
                                                             R = (if q then W[167] else not W[167]);
                                                             local dB = R;
                                                             Y, u, c, y, X, C, d, W[336][3][1] =
-                                                              (if dB then u else u), (if dB then Y else Y), (if dB then X else X),
-                                                              (if dB then y else d), (if dB then c else c),
-                                                              (if dB then d else W[336][3][1]), (if dB then C else C),
+                                                              u, Y, X, (if dB then y else d), c, (if dB then d else W[336][3][1]), C,
                                                               (if dB then W[336][3][1] else y);
                                                             F = m((if dB then 0x32a7c617 else 978185736), F);
                                                           end
@@ -10351,10 +10305,9 @@ if not (1066090 ~= x) then
                                                             W[336][3][1] = not Y;
                                                             local dt = W[336][3][1];
                                                             b, c, I, X, t, k, K, g, W[336][4][1] =
-                                                              (if dt then b else c), (if dt then c else b),
-                                                              (if dt then W[336][4][1] else W[336][4][1]), (if dt then X else k),
-                                                              (if dt then t else I), (if dt then k else X), (if dt then g else g),
-                                                              (if dt then K else K), (if dt then I else t);
+                                                              (if dt then b else c), (if dt then c else b), W[336][4][1],
+                                                              (if dt then X else k), (if dt then t else I), (if dt then k else X), g, K,
+                                                              (if dt then I else t);
                                                             N = m((if dt then 0x15 else 113033244), N);
                                                           elseif 16 == h then
                                                             X, k, W[336][4][1], T, t, b, c = k, X, T, t, W[336][4][1], c, b;
@@ -10383,7 +10336,6 @@ if not (1066090 ~= x) then
                                                             c, K = false, (if W[64] then false else 3613237);
                                                             Y = K;
                                                             K = nil;
-                                                            u = (if not W[64] then W[377] else W[354]);
                                                             u = (if W[43] ~= 198546 then W else K);
                                                             H[1], Z[1], S[1] = c, Y, u;
                                                             c = W[20][aN];
@@ -10668,9 +10620,7 @@ if not (1066090 ~= x) then
                                                           elseif not (h ~= 8) then
                                                             repeat
                                                               Y = t;
-                                                              U = (if W[43] == 198546 then W[391] else W[342]);
                                                               U = (if W[43] == 198546 then Y else W[348]);
-                                                              T = (if W[43] == 198546 then W[339] else W[390]);
                                                               T = (if W[43] ~= 198546 then W[385] else U);
                                                               o, C, b, T, K = C, b, W[336][4][1], K, T;
                                                               N = m(N, 0xe);
@@ -11109,7 +11059,6 @@ if not (1066090 ~= x) then
                                                           C = bJ;
                                                           y = t[(if W[50] then C else W[502])];
                                                           u = (if W[86] then W[503] else y)();
-                                                          H = (if not W[50] then W[504] else W[478]);
                                                           H = (if W[86] then W[485] else not b);
                                                           if H then
                                                             o, q, y, i, X, W[467][4][1], t, U = i, t, o, X, W[467][4][1], y, U, q;
@@ -11407,7 +11356,6 @@ if not (1066090 ~= x) then
                                                         if 1754036 == x then
                                                           if not (6 ~= h) then
                                                             repeat
-                                                              C = (if W[192] then W[438] else W[395]);
                                                               C = (if not W[192] then W[429] else not Y);
                                                               if not C then
                                                                 W[385][3][1], e, C, W[385][2][1], b, I, k, H =
@@ -11546,7 +11494,6 @@ if not (1066090 ~= x) then
                                                             Z = #H;
                                                             e = (if W[192] then 64 else W);
                                                             B = e > Z;
-                                                            u = (if not W[224] then W[431] else W);
                                                             u = (if W[224] then W else B);
                                                             y = u;
                                                             C = not B;
@@ -11590,12 +11537,11 @@ if not (1066090 ~= x) then
                                                         end
                                                       elseif s == 18 then
                                                         if (not (x ~= 1066062)) and (not (h ~= 2)) then
-                                                          W[385][1][1] = (if not W[224] then W else W);
+                                                          W[385][1][1] = W;
                                                           W[385][1][1] = (if W[158] == 848240 then w[1] else W);
                                                           S = by;
                                                           W[385][2][1] = W[385][1][1][S];
                                                           U = #W[385][2][1];
-                                                          X = (if not W[224] then W else W);
                                                           X = (if W[224] then 4105099 else 0);
                                                           t = X;
                                                           W[385][3][1] = (if U > t then W[158] == 848240 else W[224]);
@@ -12487,7 +12433,6 @@ if not (1066090 ~= x) then
                                                                   elseif not (h ~= 16) then
                                                                     W[358][24][1] = fV;
                                                                     W[358][7][1] = W[358][24][1] ~= i;
-                                                                    O = (if W[33] then W[405] else W[404]);
                                                                     O = (if W[192] then not W[358][7][1] else W[380]);
                                                                     M = O;
                                                                     z[1], B, p[1], l, k = i, p[1], b, k, l;
@@ -12915,13 +12860,10 @@ if not (1066090 ~= x) then
                                                             N = M;
                                                             local dj = M;
                                                             Y, I, q, i, g, R, M, p, W[397][4][1] =
-                                                              (if dj then Y else W[397][4][1]), (if dj then M else M),
-                                                              (if dj then g else g), (if dj then R else R), (if dj then q else q),
-                                                              (if dj then i else i), (if dj then I else I), (if dj then U else U),
+                                                              (if dj then Y else W[397][4][1]), M, g, R, q, i, I, U,
                                                               (if dj then W[397][4][1] else Y);
                                                             w = m((if dj then 0x4 else 0x12), w);
                                                           elseif not (h ~= 15) then
-                                                            K = (if W[81] == 268703 then W[435] else W[414]);
                                                             K = (if W[81] == 268703 then cI else W[430]);
                                                             t = d[(if W[4] then K else W[402])];
                                                             C = (if t then not W[4] else W[4]);
@@ -13140,7 +13082,6 @@ if not (1066090 ~= x) then
                                                             U = V;
                                                             X =
                                                               (if not W[4] then W[455] else W[397][1][1])[(if not W[103] then U else W[402])];
-                                                            R = (if not W[4] then W[429] else W[403]);
                                                             R = (if not W[4] then W[452] else dx);
                                                             p = l[R];
                                                             local gr = (if W[4] then X else W[401]);
@@ -13153,10 +13094,9 @@ if not (1066090 ~= x) then
                                                             local cH = O;
                                                             u, Z, H, I, C, k, U, d, g, M, z, W[397][5][1] =
                                                               (if cH then W[397][5][1] else C), (if cH then I else Z),
-                                                              (if cH then Z else H), (if cH then H else I), (if cH then u else u),
-                                                              (if cH then z else k), (if cH then M else U), (if cH then b else d),
-                                                              (if cH then T else T), (if cH then U else M), (if cH then k else z),
-                                                              (if cH then C else W[397][5][1]);
+                                                              (if cH then Z else H), (if cH then H else I), u, (if cH then z else k),
+                                                              (if cH then M else U), (if cH then b else d), T, (if cH then U else M),
+                                                              (if cH then k else z), (if cH then C else W[397][5][1]);
                                                             w = m((if cH then 0x82fbc0b else 0x13), w);
                                                           elseif 25 == h then
                                                             W[397][1][1] = W[69][bW];
@@ -13463,7 +13403,6 @@ if not (1066090 ~= x) then
                                                           if 10 > h and h > 8 then
                                                             I = B;
                                                             i = I;
-                                                            V = (if not W[103] then W[458] else W[451]);
                                                             V = (if not W[103] then not B else W[443]);
                                                             local gO = V;
                                                             if gO then
@@ -13511,7 +13450,7 @@ if not (1066090 ~= x) then
                                                             p[u] = d;
                                                             u = bq;
                                                             p[u] = W[397][2][1];
-                                                            W[397][7][1] = (if not W[4] then W else W);
+                                                            W[397][7][1] = W;
                                                             W[397][7][1] = (if not W[4] then W[440] else bf);
                                                             y = (if W[81] ~= 268703 then W[441] else W[397][7][1]);
                                                             u = y;
@@ -13529,18 +13468,14 @@ if not (1066090 ~= x) then
                                                           elseif not (h >= 11) and h > 9 then
                                                             repeat
                                                               p = 400;
-                                                              y = (if W[81] == 268703 then W[411] else W);
                                                               y = (if W[103] then W[453] else p);
-                                                              u = (if W[81] ~= 268703 then W[443] else W[399]);
                                                               u = (if not W[4] then W else y);
                                                               H = q == u;
                                                               Y, W[397][5][1], O, e, p, S = b, k, e, O, S, p;
                                                               v = m(v, 0xc);
                                                             until W[4]
                                                           elseif not (h ~= 6) then
-                                                            U = (if W[81] ~= 268703 then W else W);
                                                             U = (if W[81] == 268703 then H else W[400]);
-                                                            g = (if W[4] then W[445] else W[406]);
                                                             g = (if W[81] ~= 268703 then W[436] else not H);
                                                             if g then
                                                               y, W[397][7][1], z, k, S, Z, W[397][5][1], C =
@@ -13569,7 +13504,6 @@ if not (1066090 ~= x) then
                                                           elseif 28 == h then
                                                             U = W[4];
                                                             W[397][1][1] = U;
-                                                            X = (if W[81] == 268703 then W[425] else W);
                                                             X = (if W[4] then ew else W[432]);
                                                             W[397][6][1][X] = (if W[81] ~= 268703 then W else W[397][1][1]);
                                                             u, M, W[397][6][1] = W[397][6][1], q, u;
@@ -13580,7 +13514,6 @@ if not (1066090 ~= x) then
                                                             W[397][5][1] = b[(if W[81] == 268703 then d else W)];
                                                             W[397][6][1][B] = (if W[103] then W[411] else W[397][5][1]);
                                                             B = bd;
-                                                            u = (if not W[4] then W[402] else W);
                                                             u = (if W[81] == 268703 then cY else W[436]);
                                                             W[397][6][1][B] = u;
                                                             local iJ = (if W[4] then X else W[456]);
@@ -13590,7 +13523,6 @@ if not (1066090 ~= x) then
                                                             local jX = p;
                                                             O = jX(S);
                                                             W[397][4][1] = bK;
-                                                            N = (if W[4] then W[407] else W[398]);
                                                             N = (if not W[103] then W[397][4][1] == O else W);
                                                             local bi = N;
                                                             o, Y, u, Z, l, b, B, H, c, I, S, y, e, X, O, q, t, k, U, i, d, K, g, R, M, V, N,
@@ -13656,7 +13588,6 @@ if not (1066090 ~= x) then
                                                         elseif x == 552474 then
                                                           if not (h <= 13 or h >= 15) then
                                                             W[397][1][1] = dr;
-                                                            T = (if not W[4] then W[445] else W);
                                                             T = (if W[81] == 268703 then W[397][1][1] ~= b else W[427]);
                                                             C = (if W[81] == 268703 then not T else W[411]);
                                                             I = C;
@@ -13960,7 +13891,6 @@ if not (1066090 ~= x) then
                                                             B = aL;
                                                             V = aL;
                                                             b = i[(if not W[4] then W[419] else V)];
-                                                            d = (if W[103] then W[457] else W[425]);
                                                             d = (if W[4] then 2 else W[418]);
                                                             W[397][5][1] = b[(if W[81] ~= 268703 then W[431] else d)];
                                                             p[B] = (if not W[4] then W[418] else W[397][5][1]);
@@ -13974,7 +13904,6 @@ if not (1066090 ~= x) then
                                                             W[397][5][1] = b[(if not W[103] then d else W)];
                                                             W[397][6][1][B] = (if W[4] then W[397][5][1] else W[434]);
                                                             B = bf;
-                                                            V = (if W[81] == 268703 then W else W);
                                                             V = (if W[81] == 268703 then aL else W[399]);
                                                             b = (if not W[103] then i else W[404])[(if W[81] == 268703 then V else W[458])];
                                                             d = 4;
@@ -14041,7 +13970,6 @@ if not (1066090 ~= x) then
                                                             v = m(0x5, v);
                                                           elseif 13 == h then
                                                             p[V] = (if not W[4] then W[437] else U);
-                                                            V = (if not W[4] then W else W);
                                                             V = (if not W[103] then aL else W[423]);
                                                             p[V] = d;
                                                             V = bq;
@@ -14235,7 +14163,6 @@ if not (1066090 ~= x) then
                                                             S = (if not W[4] then W[413] else br);
                                                             W[397][6][1] = M[S];
                                                             p = 1;
-                                                            e = (if W[4] then W[412] else W[455]);
                                                             e = (if not W[103] then 12 else 3534242);
                                                             local hU = W[397][6][1];
                                                             I = hU(M, p, e);
@@ -14314,12 +14241,10 @@ if not (1066090 ~= x) then
                                                             S = br;
                                                             W[397][6][1] = M[S];
                                                             p = 1;
-                                                            e = (if W[81] ~= 268703 then W[397] else W[411]);
                                                             e = (if W[81] == 268703 then 12 else 3964406);
                                                             local iA = (if not W[103] then W[397][6][1] else W[437]);
                                                             I = iA(M, p, e);
                                                             l = eu;
-                                                            c = (if W[103] then W[412] else W[407]);
                                                             c = (if not W[4] then W else I == l);
                                                             W[397][7][1] = (if W[81] ~= 268703 then W[451] else c);
                                                             U = W[397][7][1];
@@ -14330,11 +14255,11 @@ if not (1066090 ~= x) then
                                                             u, Z, I, S, y, e, X, C, q, t, U, i, K, g, R, V, N, p, n, W[397][6][1] =
                                                               (if bL then u else I), (if bL then Z else t), (if bL then C else e),
                                                               (if bL then S else R), (if bL then K else U), (if bL then e else C),
-                                                              (if bL then X else c), (if bL then I else u), (if bL then p else p),
-                                                              (if bL then t else Z), (if bL then U else K), (if bL then i else b),
-                                                              (if bL then y else n), (if bL then g else V), (if bL then R else S),
-                                                              (if bL then V else g), (if bL then N else M), (if bL then p else X),
-                                                              (if bL then n else y), (if bL then W[397][6][1] else i);
+                                                              (if bL then X else c), (if bL then I else u), p, (if bL then t else Z),
+                                                              (if bL then U else K), (if bL then i else b), (if bL then y else n),
+                                                              (if bL then g else V), (if bL then R else S), (if bL then V else g),
+                                                              (if bL then N else M), (if bL then p else X), (if bL then n else y),
+                                                              (if bL then W[397][6][1] else i);
                                                             v, w = m((if bL then 537341957 else 537341958), w), v;
                                                           end
                                                         elseif 271656 == x then
@@ -14346,10 +14271,9 @@ if not (1066090 ~= x) then
                                                             i = (if W[103] then W else C == W[397][1][1]);
                                                             local dp = i;
                                                             c, I, S, q, t, k, i, M, W[397][6][1] =
-                                                              (if dp then M else M), (if dp then I else W[397][6][1]),
-                                                              (if dp then S else c), (if dp then q else V), (if dp then t else i),
-                                                              (if dp then X else X), (if dp then i else t), (if dp then c else S),
-                                                              (if dp then W[397][6][1] else I);
+                                                              M, (if dp then I else W[397][6][1]), (if dp then S else c),
+                                                              (if dp then q else V), (if dp then t else i), X, (if dp then i else t),
+                                                              (if dp then c else S), (if dp then W[397][6][1] else I);
                                                             w = m((if dp then 7 else 6), w);
                                                           elseif not (5 ~= h) then
                                                             W[397][7][1], t, q, S, M, n, W[397][6][1], I =
@@ -14572,7 +14496,6 @@ if not (1066090 ~= x) then
                                                                       M = 1904;
                                                                       g = M == k;
                                                                       W[508][10][1] = g;
-                                                                      T = (if W[117] ~= 405284 then W[559] else W[562]);
                                                                       T = (if W[117] ~= 405284 then W[563] else W[508][10][1]);
                                                                       W[508][27][1], u, M, H, g, V, W[508][25][1], n, B =
                                                                         M, N, Z, g, H, W[508][25][1], V, B, n;
@@ -14627,7 +14550,6 @@ if not (1066090 ~= x) then
                                                                             H[(if W[117] ~= 405284 then W[547] else W[508][2][1])];
                                                                           W[508][26][1] =
                                                                             (if W[508][16][1] ~= W[508][27][1] then not W[150] else not W[50]);
-                                                                          S = (if not W[50] then W[561] else W[520]);
                                                                           S = (if not W[50] then W[546] else not W[508][26][1]);
                                                                           N, W[508][26][1], W[508][28][1], C = W[508][26][1], N, C, M;
                                                                           w = m(18, w);
@@ -14808,7 +14730,6 @@ if not (1066090 ~= x) then
                                                                             k = (if W[508][15][1] ~= Y[1] then not W[150] else not W[50]);
                                                                             W[508][9][1] = not k;
                                                                             W[508][10][1] = (if W[50] then W[508][9][1] else W[511]);
-                                                                            y = (if W[50] then W[566] else W[520]);
                                                                             y = (if W[150] then W[522] else W[508][10][1]);
                                                                             p, t, S, l, X = S, X, p, M, V;
                                                                             w = m(529007134, w);
@@ -15140,10 +15061,10 @@ if not (1066090 ~= x) then
                                                                                   (if cE then W[508][25][1] else B),
                                                                                   (if cE then W[508][26][1] else I),
                                                                                   (if cE then I else W[508][26][1]), (if cE then g else X),
-                                                                                  (if cE then y else y), (if cE then W[508][28][1] else U),
+                                                                                  y, (if cE then W[508][28][1] else U),
                                                                                   (if cE then X else g), (if cE then B else W[508][25][1]),
-                                                                                  (if cE then W[508][27][1] else n), (if cE then V else V),
-                                                                                  (if cE then S else S), (if cE then n else W[508][27][1]);
+                                                                                  (if cE then W[508][27][1] else n), V, S,
+                                                                                  (if cE then n else W[508][27][1]);
                                                                                 w = m((if cE then 6252318 else 0x1c), w);
                                                                               elseif not (h ~= 23) then
                                                                                 W[508][11][1] = W[17][bw];
@@ -15283,7 +15204,6 @@ if not (1066090 ~= x) then
                                                                       if not (x < 1334562) then
                                                                         if not (h ~= 21) then
                                                                           W[508][1][1] = nil;
-                                                                          H = (if W[117] == 405284 then W else W[568]);
                                                                           H = (if W[50] then dH else W[567]);
                                                                           return W[508][1][1], H;
                                                                         elseif h == 1 then
@@ -15434,7 +15354,6 @@ if not (1066090 ~= x) then
                                                                     else
                                                                       if 1472456 <= x then
                                                                         if (not (x > 1472456)) and (h < 22 and not (h <= 20)) then
-                                                                          S = (if not W[150] then W[524] else W[548]);
                                                                           S = (if W[117] == 405284 then W[117] == 405284 else W[555]);
                                                                           n = S;
                                                                           W[508][2][1] = n;
@@ -15443,7 +15362,6 @@ if not (1066090 ~= x) then
                                                                           B[W[508][15][1]] =
                                                                             (if W[117] ~= 405284 then W[534] else W[508][2][1]);
                                                                           n = W[17][bk];
-                                                                          B = (if W[150] then W[554] else W);
                                                                           B = (if W[117] ~= 405284 then W[516] else bj);
                                                                           W[508][15][1] = n[(if W[117] == 405284 then B else W[521])];
                                                                           W[508][2][1] = W[508][15][1]();
@@ -15607,10 +15525,8 @@ if not (1066090 ~= x) then
                                                                       k = W[508][10][1];
                                                                       local dk = X;
                                                                       B, H, I, S, y, C, M, p, W[508][25][1] =
-                                                                        (if dk then I else I), (if dk then H else O), (if dk then B else B),
-                                                                        (if dk then S else M), (if dk then p else p), (if dk then n else n),
-                                                                        (if dk then M else S), (if dk then y else y),
-                                                                        (if dk then W[508][25][1] else H);
+                                                                        I, (if dk then H else O), B, (if dk then S else M), p, n,
+                                                                        (if dk then M else S), y, (if dk then W[508][25][1] else H);
                                                                       w = m((if dk then 0x854981c else 0x8549801), w);
                                                                     else
                                                                       W[935] = W[117];
@@ -15878,7 +15794,7 @@ if not (1066090 ~= x) then
                                                                     elseif not (h ~= 9) then
                                                                       W[508][18][1] = dy[1];
                                                                       M = cR;
-                                                                      W[508][19][1] = (if not W[150] then W else W);
+                                                                      W[508][19][1] = W;
                                                                       W[508][19][1] = (if not W[150] then M else W[530]);
                                                                       W[508][6][1] = en;
                                                                       return W[508][18][1](W[508][19][1], W[508][6][1], d[1], W[508][16][1], K[1]);
@@ -15922,12 +15838,8 @@ if not (1066090 ~= x) then
                                                                       W[508][13][1] = not g;
                                                                       local cV = W[508][13][1];
                                                                       Z, S, C, k, g, V, T, z, W[508][25][1], W[508][28][1] =
-                                                                        (if cV then W[508][25][1] else W[508][25][1]),
-                                                                        (if cV then k else k), (if cV then g else V), (if cV then S else S),
-                                                                        (if cV then z else z), (if cV then V else g),
-                                                                        (if cV then W[508][28][1] else W[508][28][1]),
-                                                                        (if cV then W[508][27][1] else W[508][27][1]),
-                                                                        (if cV then Z else Z), (if cV then u else u);
+                                                                        W[508][25][1], k, (if cV then g else V), S, z,
+                                                                        (if cV then V else g), W[508][28][1], W[508][27][1], Z, u;
                                                                       v = m(v, (if cV then 360953097 else 360953098));
                                                                     end
                                                                   else
@@ -15974,18 +15886,14 @@ if not (1066090 ~= x) then
                                                                         v = m(0x16761e04, v);
                                                                       elseif 13 == h then
                                                                         W[508][1][1] = 1;
-                                                                        p = (if W[117] == 405284 then W[557] else W[514]);
                                                                         p =
                                                                           (if W[150] then W[554] else (if W[508][1][1] ~= d[1] then W[50] else W[150]));
                                                                         Z = (if p then not W[50] else not W[150]);
                                                                         W[508][13][1] = not Z;
                                                                         local dF = W[508][13][1];
                                                                         l, H, C, t, U, g, p, W[508][25][1] =
-                                                                          (if dF then l else H), (if dF then H else l),
-                                                                          (if dF then U else U), (if dF then C else C),
-                                                                          (if dF then W[508][25][1] else W[508][25][1]),
-                                                                          (if dF then p else p), (if dF then k else k),
-                                                                          (if dF then t else t);
+                                                                          (if dF then l else H), (if dF then H else l), U, C, W[508][25][1],
+                                                                          p, k, t;
                                                                         w = m(w, (if dF then 0x6 else 5));
                                                                       elseif h == 11 then
                                                                         W[508][25][1], W[508][27][1], p, T, l, M, z, H, B, n, C,
@@ -16081,11 +15989,8 @@ if not (1066090 ~= x) then
                                                                           W[953] = W[117] + 647;
                                                                           local di = W[508][28][1];
                                                                           u, B, y, C, O, g, M, n, W[508][27][1] =
-                                                                            (if di then y else y), (if di then B else g),
-                                                                            (if di then u else y), (if di then X else X),
-                                                                            (if di then M else M), (if di then g else B),
-                                                                            (if di then M else u), (if di then O else O),
-                                                                            (if di then T else T);
+                                                                            y, (if di then B else g), (if di then u else y), X, M,
+                                                                            (if di then g else B), (if di then M else u), O, T;
                                                                           w = m((if di then 189286674 else 189286672), w);
                                                                         end
                                                                       end
@@ -16263,11 +16168,10 @@ if not (1066090 ~= x) then
                                                                       W[508][13][1] = not y;
                                                                       local dh = W[508][13][1];
                                                                       B, S, y, C, M, T, N, n, W[508][27][1] =
-                                                                        (if dh then W[508][27][1] else y), (if dh then n else S),
-                                                                        (if dh then B else B), (if dh then I else C), (if dh then Z else M),
-                                                                        (if dh then y else W[508][27][1]),
-                                                                        (if dh then W[508][26][1] else W[508][26][1]),
-                                                                        (if dh then S else n), (if dh then T else T);
+                                                                        (if dh then W[508][27][1] else y), (if dh then n else S), B,
+                                                                        (if dh then I else C), (if dh then Z else M),
+                                                                        (if dh then y else W[508][27][1]), W[508][26][1],
+                                                                        (if dh then S else n), T;
                                                                       v = m((if dh then 0x502fd1d else 0x11585e0f), v);
                                                                     end
                                                                   else
@@ -16400,7 +16304,6 @@ if not (1066090 ~= x) then
                                                                       X = not W[150];
                                                                       O = X;
                                                                       W[508][9][1] = O;
-                                                                      M = (if W[150] then W else W);
                                                                       M = (if not W[50] then W[535] else bg[1]);
                                                                       H = bS;
                                                                       local jf, hZ, jV = M, H, W[508][9][1];
@@ -16411,12 +16314,10 @@ if not (1066090 ~= x) then
                                                                       O = (if W[508][28][1] then W[150] else W[50]);
                                                                       local dg = O;
                                                                       l, H, y, X, t, p, W[508][25][1], W[508][26][1], W[508][28][1] =
-                                                                        (if dg then W[508][25][1] else W[508][25][1]),
-                                                                        (if dg then H else p),
-                                                                        (if dg then W[508][28][1] else W[508][28][1]),
-                                                                        (if dg then l else X), (if dg then n else n), (if dg then p else H),
+                                                                        W[508][25][1], (if dg then H else p), W[508][28][1],
+                                                                        (if dg then l else X), n, (if dg then p else H),
                                                                         (if dg then X else W[508][26][1]),
-                                                                        (if dg then W[508][26][1] else l), (if dg then y else y);
+                                                                        (if dg then W[508][26][1] else l), y;
                                                                       v = m(v, (if dg then 0xafef005 else 0xafef00e));
                                                                     end
                                                                   end
@@ -16428,11 +16329,8 @@ if not (1066090 ~= x) then
                                                                           W[508][13][1] = not B;
                                                                           local dm = W[508][13][1];
                                                                           u, Z, l, B, y, C, M, T, N =
-                                                                            (if dm then y else y), (if dm then k else Z),
-                                                                            (if dm then B else B), (if dm then l else l),
-                                                                            (if dm then u else u), (if dm then N else N),
-                                                                            (if dm then Z else k), (if dm then C else T),
-                                                                            (if dm then T else C);
+                                                                            y, (if dm then k else Z), B, l, u, N, (if dm then Z else k),
+                                                                            (if dm then C else T), (if dm then T else C);
                                                                           w = m(w, (if dm then 8 else 29));
                                                                         elseif h == 30 then
                                                                           W[508][28][1] = B;
@@ -16535,7 +16433,6 @@ if not (1066090 ~= x) then
                                                                               (if W[117] == 405284 then W[508][28][1] else W)[(if W[117] ~= 405284 then W else W[508][15][1])] =
                                                                                 
                                                                                 W[508][2][1];
-                                                                              V = (if not W[150] then W[557] else W[525]);
                                                                               V = (if W[50] then 1 else 6348943);
                                                                               W[508][2][1] = V;
                                                                               k =
@@ -16543,12 +16440,11 @@ if not (1066090 ~= x) then
                                                                               O = not k;
                                                                               local cB = O;
                                                                               B, H, I, X, C, O, t, k, M, z, N, W[508][26][1] =
-                                                                                (if cB then B else C), (if cB then H else B),
-                                                                                (if cB then k else k), (if cB then X else U),
-                                                                                (if cB then C else H), (if cB then O else W[508][26][1]),
-                                                                                (if cB then N else N), (if cB then I else M),
-                                                                                (if cB then z else z), (if cB then M else I),
-                                                                                (if cB then t else t), (if cB then W[508][26][1] else O);
+                                                                                (if cB then B else C), (if cB then H else B), k,
+                                                                                (if cB then X else U), (if cB then C else H),
+                                                                                (if cB then O else W[508][26][1]), N, (if cB then I else M),
+                                                                                z, (if cB then M else I), t,
+                                                                                (if cB then W[508][26][1] else O);
                                                                               v = m(v, (if cB then 0xb1f0f09 else 150036240));
                                                                             end
                                                                           else
@@ -16663,8 +16559,7 @@ if not (1066090 ~= x) then
                                                                           (if dq then u else W[508][25][1]), (if dq then y else S),
                                                                           (if dq then U else z), (if dq then W[508][27][1] else g),
                                                                           (if dq then V else W[508][27][1]), (if dq then z else U),
-                                                                          (if dq then N else V), (if dq then W[508][25][1] else u),
-                                                                          (if dq then g else g);
+                                                                          (if dq then N else V), (if dq then W[508][25][1] else u), g;
                                                                         v = m((if dq then 0xd else 0x6), v);
                                                                       elseif 17 == h then
                                                                         z = 30;
@@ -16676,11 +16571,10 @@ if not (1066090 ~= x) then
                                                                         Z = (if W[508][4][1] <= W[508][21][1] then W[50] else W[150]);
                                                                         local dE = Z;
                                                                         B, S, C, k, M, N, n, W[508][26][1] =
-                                                                          (if dE then B else k),
-                                                                          (if dE then W[508][26][1] else W[508][26][1]),
+                                                                          (if dE then B else k), W[508][26][1],
                                                                           (if dE then C else W[508][27][1]), (if dE then k else B),
                                                                           (if dE then W[508][27][1] else N), (if dE then N else n),
-                                                                          (if dE then n else V), (if dE then l else l);
+                                                                          (if dE then n else V), l;
                                                                         w = m((if dE then 0x1c else 442340375), w);
                                                                       elseif not (h ~= 6) then
                                                                         l, n, C, z, W[508][27][1], V, u, y, Z, W[508][25][1], H, O, k, B =
@@ -16746,7 +16640,6 @@ if not (1066090 ~= x) then
                                                                     if not (x > 806831) then
                                                                       if h == 17 then
                                                                         W[508][11][1] = aY;
-                                                                        u = (if W[117] == 405284 then W[552] else W[565]);
                                                                         u = (if W[50] then H .. W[508][11][1] else W[512]);
                                                                         T[I] = (if not W[50] then W else u);
                                                                         l, t, B, z, W[508][28][1] = t, l, W[508][25][1], W[508][28][1], z;
@@ -16811,11 +16704,9 @@ if not (1066090 ~= x) then
                                                                     W[508][27][1] = W[508][2][1];
                                                                     local cX = W[508][2][1];
                                                                     I, S, y, O, t, k, g, M, p, W[508][27][1] =
-                                                                      (if cX then M else M), (if cX then I else I),
-                                                                      (if cX then y else W[508][28][1]), (if cX then O else k),
-                                                                      (if cX then W[508][27][1] else W[508][27][1]), (if cX then k else O),
-                                                                      (if cX then g else y), (if cX then S else S), (if cX then y else g),
-                                                                      (if cX then t else t);
+                                                                      M, I, (if cX then y else W[508][28][1]), (if cX then O else k),
+                                                                      W[508][27][1], (if cX then k else O), (if cX then g else y), S,
+                                                                      (if cX then y else g), t;
                                                                     w = m((if cX then 0x1382de1c else 327549194), w);
                                                                   end
                                                                 end
@@ -16832,16 +16723,13 @@ if not (1066090 ~= x) then
                                                                         while W[150] do
                                                                           W[1031] = W[117];
                                                                         end
-                                                                        M = (if W[117] == 405284 then W[566] else W[546]);
                                                                         M = (if not W[50] then 6430574 else 202);
                                                                         W[508][2][1] = M;
-                                                                        k = (if not W[150] then W else W[556]);
                                                                         k = (if W[50] then i[1] == W[508][2][1] else W[510]);
                                                                         n = not k;
                                                                         local eg = n;
                                                                         l, I, O, M, z, p =
-                                                                          (if eg then Z else p), (if eg then M else M),
-                                                                          (if eg then O else Z), (if eg then I else I),
+                                                                          (if eg then Z else p), M, (if eg then O else Z), I,
                                                                           (if eg then p else z), (if eg then z else O);
                                                                         v, w = w, m((if eg then 17 else 31), v);
                                                                       elseif not (6 ~= h) then
@@ -16934,9 +16822,7 @@ if not (1066090 ~= x) then
                                                                           W[508][27][1], U, Z, W[508][26][1], H, C;
                                                                         v = m(v, 19);
                                                                       elseif not (h ~= 21) then
-                                                                        g = (if W[150] then W[526] else W[569]);
                                                                         g = (if W[117] == 405284 then W[17][bn] else W[550]);
-                                                                        N = (if not W[50] then W[530] else W[551]);
                                                                         N = (if W[117] ~= 405284 then W[535] else cQ);
                                                                         W[508][11][1] = (if W[117] == 405284 then W[535] else W[516]);
                                                                         W[508][11][1] = (if not W[150] then N else W[530]);
@@ -17002,9 +16888,8 @@ if not (1066090 ~= x) then
                                                                       local dO = W[508][13][1];
                                                                       u, Z, S, V, n, W[508][25][1], W[508][28][1] =
                                                                         (if dO then u else Z), (if dO then Z else u), (if dO then N else t),
-                                                                        (if dO then V else N), (if dO then n else V),
-                                                                        (if dO then W[508][28][1] else W[508][28][1]),
-                                                                        (if dO then W[508][25][1] else W[508][25][1]);
+                                                                        (if dO then V else N), (if dO then n else V), W[508][28][1],
+                                                                        W[508][25][1];
                                                                       v = m((if dO then 0x19 else 2), v);
                                                                     elseif not (h <= 15 or h >= 17) then
                                                                       N, W[508][27][1], Z, n, I, p, W[508][28][1], U, l, W[508][25][1],
@@ -17292,14 +17177,12 @@ if not (1066090 ~= x) then
                                                             S = b - (b // W[467][2][1]) * W[467][2][1];
                                                             X = S;
                                                             S = b - X;
-                                                            C = (if not W[133] then W[525] else W[521]);
                                                             C = (if not W[20] then 11 else 7163338);
                                                             q[1] = C * X;
                                                             U[1] = 10713;
                                                             c[1] = U[1] + q[1];
                                                             l = (if W[20] then 1749136 else 786417);
                                                             W[467][3][1] = c[1] - (c[1] // l) * l;
-                                                            O = (if W[64] ~= 680671 then W[470] else W[524]);
                                                             O = (if W[64] == 680671 then S + W[467][3][1] else W[484]);
                                                             W[467][2][1] = O;
                                                             u[1] = W[467][2][1];
@@ -17519,9 +17402,7 @@ if not (1066090 ~= x) then
                                                           u = W[401][1][1];
                                                           b = u;
                                                           U = b;
-                                                          t = (if W[223] == 901418 then W[461] else W[432]);
                                                           t = (if not W[212] then 12347 else 4000988);
-                                                          Y = (if W[211] then W[417] else W[423]);
                                                           Y = (if W[211] then U - t else W);
                                                           c[1] = (if not W[211] then W else W[402]);
                                                           c[1] = (if W[212] then 7100486 else 41);
@@ -17529,7 +17410,6 @@ if not (1066090 ~= x) then
                                                           W[401][1][1] = (if not W[211] then W else Y / c[1]);
                                                           u = W[401][1][1];
                                                           U, u = u, 731;
-                                                          t = (if W[212] then W else W[444]);
                                                           t = (if W[223] ~= 901418 then W[402] else U - u);
                                                           Y = 37;
                                                           c[1] = (if not W[212] then W else W[449]);
@@ -17546,11 +17426,9 @@ if not (1066090 ~= x) then
                                                           elseif not (h <= 25 or h >= 27) then
                                                             q = 786417;
                                                             b = q;
-                                                            u = (if W[212] then W[405] else W[412]);
                                                             u = (if W[223] == 901418 then b else W[446]);
                                                             O = B[1] - (B[1] // u) * u;
                                                             W[401][3][1] = O;
-                                                            O = (if not W[212] then W else W[451]);
                                                             O = (if W[223] ~= 901418 then W[436] else B[1] - W[401][3][1]);
                                                             q = 10713;
                                                             Z = (if W[223] ~= 901418 then W else q);
@@ -17566,7 +17444,6 @@ if not (1066090 ~= x) then
                                                             U, S[1], y, W[401][3][1] = B[1], q, W[401][3][1], y;
                                                             i = m(33554432, i);
                                                           elseif 19 > h and not (h <= 14) then
-                                                            U = (if W[212] then W[418] else W[445]);
                                                             U = (if W[211] then b else W[452]);
                                                             t, W[401][3][1], o = O, o, W[401][3][1];
                                                             i, R = R, m(0x4400000, i);
@@ -17863,7 +17740,7 @@ if not (1066090 ~= x) then
                             elseif not (x <= 1197075 or x >= 1285688) then
                               if h == 3 then
                                 b[1] = (if W[4] then W[54][dQ] else W[515]);
-                                W[514][3][1] = (if W[101] == 256603 then W else W);
+                                W[514][3][1] = W;
                                 W[514][3][1] = (if W[4] then b[1] else W);
                                 W[514][13][1] = W[514][3][1];
                                 g, V = V, g;
@@ -17964,13 +17841,10 @@ if not (1066090 ~= x) then
                                   v = m(0x1e, v);
                                 until W[4]
                               elseif not (8 ~= h) then
-                                z = (if W[4] then W[554] else W);
                                 z = (if W[101] == 256603 then W[514][11][1] else W);
                                 g = not W[514][11][1];
                                 local eM = g;
-                                Z, d, g, W[514][23][1] =
-                                  (if eM then d else Z), (if eM then W[514][23][1] else W[514][23][1]), (if eM then Z else g),
-                                  (if eM then g else d);
+                                Z, d, g, W[514][23][1] = (if eM then d else Z), W[514][23][1], (if eM then Z else g), (if eM then g else d);
                                 E = true;
                                 v = m(v, (if eM then 0x1c else 0x2));
                               elseif h == 10 then
@@ -18327,9 +18201,7 @@ if not (1066090 ~= x) then
                               elseif h == 27 then
                                 W[514][20][1] = (if Z then not W[4] else W[101] == 256603);
                                 local ei = W[514][20][1];
-                                t, k, d, V, z, p =
-                                  (if ei then k else k), (if ei then t else t), (if ei then p else p), (if ei then V else z),
-                                  (if ei then z else V), (if ei then d else d);
+                                t, k, d, V, z, p = k, t, p, (if ei then V else z), (if ei then z else V), d;
                                 E = true;
                                 v = m(v, (if ei then 0x18 else 0x13));
                               elseif h > 2 and h < 4 then
@@ -18342,7 +18214,6 @@ if not (1066090 ~= x) then
                                 E = true;
                                 v = m(4, v);
                               elseif not (h ~= 12) then
-                                V = (if W[101] ~= 256603 then W else W);
                                 V = (if W[4] then 1 else W[560]);
                                 y, z = 3, 1;
                                 W[514][18][1] = z;
@@ -18438,7 +18309,6 @@ if not (1066090 ~= x) then
                               if not (h ~= 29) then
                                 repeat
                                   T[1] = aY;
-                                  d = (if not W[120] then W[522] else W[570]);
                                   d = (if not W[120] then T[1] ~= n[1] else W[561]);
                                   W[514][9][1] = (if d then not W[4] else not W[120]);
                                   l[1] = W[514][9][1];
@@ -18507,9 +18377,8 @@ if not (1066090 ~= x) then
                                 W[514][2][1] = (if W[4] then W[514][3][1] else W[539]);
                                 local dP = W[514][9][1];
                                 c, k, U, d, p, W[514][20][1], W[514][22][1] =
-                                  (if dP then k else k), (if dP then c else c), (if dP then U else p), (if dP then p else U),
-                                  (if dP then W[514][21][1] else W[514][20][1]), (if dP then W[514][20][1] else W[514][22][1]),
-                                  (if dP then W[514][22][1] else W[514][21][1]);
+                                  k, c, (if dP then U else p), (if dP then p else U), (if dP then W[514][21][1] else W[514][20][1]),
+                                  (if dP then W[514][20][1] else W[514][22][1]), (if dP then W[514][22][1] else W[514][21][1]);
                                 E = true;
                                 w = m(w, (if dP then 0x9 else 8));
                               elseif not (h <= 24 or h >= 26) then
@@ -20285,9 +20154,7 @@ if not (1066090 ~= x) then
                                                                   W[320][2][1] = W[83][bU];
                                                                   l = W[320][2][1](y[1]);
                                                                   W[320][2][1] = l();
-                                                                  X = (if W[216] then W[337] else W[374]);
                                                                   X = (if W[111] ~= 898299 then W[355] else eq);
-                                                                  H = (if not W[108] then W[343] else W[357]);
                                                                   H = (if W[216] then X else W[373]);
                                                                   b = W[320][2][1][H];
                                                                   c = R[1];
@@ -20648,8 +20515,7 @@ if not (1066090 ~= x) then
                                                                                               Y = not o;
                                                                                               local eE = Y;
                                                                                               o, Y, u, W[514][2][1] =
-                                                                                                (if eE then u else u),
-                                                                                                (if eE then Y else o),
+                                                                                                u, (if eE then Y else o),
                                                                                                 (if eE then u else Y),
                                                                                                 (if eE then o else W[514][2][1]);
                                                                                               H = m((if eE then 28 else 0x3), H);
@@ -21127,7 +20993,7 @@ if not (1066090 ~= x) then
                                     v, w = w, m(15, v);
                                   elseif h == 26 then
                                     d[1] = gj;
-                                    W[476][11][1] = (if W[146] then W else W);
+                                    W[476][11][1] = W;
                                     W[476][11][1] = (if W[78] then W[502] else W[85] == 361254);
                                     M[1][d[1]] = (if not W[78] then W[476][11][1] else W);
                                     u, O, B, C, i = O, B, u, i, C;
@@ -21466,7 +21332,6 @@ if not (1066090 ~= x) then
                                                                 W[342][2][1] = l + H;
                                                                 W[342][3][1] = 1000000007;
                                                                 W[342][5][1] = W[342][3][1];
-                                                                V = (if W[213] ~= 345284 then W else W);
                                                                 V =
                                                                   (if W[213] == 345284 then W[342][2][1] - (W[342][2][1] // W[342][5][1]) * W[342][5][1] else W[369]);
                                                                 W[342][6][1], H, M, y, W[342][3][1], W[342][4][1] =
@@ -21475,7 +21340,6 @@ if not (1066090 ~= x) then
                                                               elseif not (h ~= 23) then
                                                                 W[342][3][1] = V;
                                                                 W[342][1][1] = W[342][3][1];
-                                                                i = (if W[213] ~= 345284 then W else W[393]);
                                                                 i = (if W[213] == 345284 then W[342][1][1] else W[387]);
                                                                 W[342][3][1] = 2;
                                                                 t = U - (U // W[342][3][1]) * W[342][3][1];
@@ -21499,7 +21363,6 @@ if not (1066090 ~= x) then
                                                                 Y = R;
                                                                 l = 1;
                                                                 p, l = l, 4;
-                                                                V = (if not W[221] then W[374] else W[344]);
                                                                 V = (if W[213] ~= 345284 then W[353] else l);
                                                                 k = 1;
                                                                 W[342][6][1], H, o, R, Y, W[342][5][1], T, d, e = R, X, e, d, T, H, Y, c, o;
@@ -21529,7 +21392,6 @@ if not (1066090 ~= x) then
                                                               elseif 5 == h then
                                                                 O = (if not W[221] then d and q else W[349]);
                                                                 Y = e and u;
-                                                                c = (if W[213] ~= 345284 then W[385] else W[373]);
                                                                 c = (if W[221] then W[350] else O or Y);
                                                                 if c then
                                                                   V, l, g, H, d, W[342][4][1], C =
@@ -21557,11 +21419,8 @@ if not (1066090 ~= x) then
                                                                   S = 19;
                                                                   u = S * i;
                                                                   k = 60493;
-                                                                  p = (if not W[221] then W[405] else W);
                                                                   p = (if W[213] ~= 345284 then W[380] else k * U);
-                                                                  C = (if not W[221] then W[349] else W[346]);
                                                                   C = (if W[213] == 345284 then p + u else W[366]);
-                                                                  M = (if W[221] then W[372] else W[378]);
                                                                   M = (if not W[221] then 97 else 2635019);
                                                                   c = C + M;
                                                                   W[342][4][1] = (if W[8] then 1000000007 else 2557737);
@@ -21580,7 +21439,6 @@ if not (1066090 ~= x) then
                                                               elseif 2 == h then
                                                                 S = (if not W[221] then 31 else 8121017);
                                                                 u = S * i;
-                                                                k = (if not W[8] then W[399] else W[369]);
                                                                 k = (if W[213] == 345284 then 74239 else 7652157);
                                                                 C = k * V;
                                                                 p = C + u;
@@ -21669,7 +21527,6 @@ if not (1066090 ~= x) then
                                                               elseif 29 > h and 27 < h then
                                                                 B = l * u;
                                                                 p = 3517;
-                                                                Z = (if W[221] then W else W[349]);
                                                                 Z = (if not W[8] then W else U * p);
                                                                 W[342][2][1] = B + Z;
                                                                 e, X = X, e;
@@ -21687,7 +21544,6 @@ if not (1066090 ~= x) then
                                                                   N = W[342][4][1];
                                                                   T = c + N;
                                                                   W[342][4][1] = 1000000007;
-                                                                  C = (if W[213] == 345284 then W else W);
                                                                   C = (if W[213] == 345284 then W[342][4][1] else W[371]);
                                                                   e = T - (T // C) * C;
                                                                   z = e;
@@ -21802,7 +21658,6 @@ if not (1066090 ~= x) then
                                                                 S = W[342][3][1];
                                                                 W[342][1][1] = S;
                                                                 R = W[342][1][1];
-                                                                S = (if not W[221] then W[377] else W[361]);
                                                                 S = (if not W[8] then W else N + Z);
                                                                 W[342][1][1] = (if W[213] == 345284 then S else W);
                                                                 N = W[342][1][1];
@@ -21900,7 +21755,6 @@ if not (1066090 ~= x) then
                                                             if h < 27 and not (h <= 0) then
                                                               Z = 173;
                                                               Y[1] = Z * u[1];
-                                                              o = (if not W[230] then W else W[556]);
                                                               o = (if W[215] then 91827364 else 5007516);
                                                               b[1] = (if W[107] == 395973 then o + Y[1] else W);
                                                               H = b[1];
@@ -22279,9 +22133,7 @@ if not (1066090 ~= x) then
                                                                     l[1] = (if O then not W[118] else not W[32]);
                                                                     local dY = l[1];
                                                                     c, e, X, U[1], W[411][2][1], W[411][3][1] =
-                                                                      (if dY then e else e), (if dY then X else X), (if dY then c else c),
-                                                                      (if dY then I[1] else I[1]),
-                                                                      (if dY then W[411][2][1] else W[411][3][1]),
+                                                                      e, X, c, I[1], (if dY then W[411][2][1] else W[411][3][1]),
                                                                       (if dY then W[411][3][1] else W[411][2][1]);
                                                                     d, M = m(M, (if dY then 102498580 else 0x341ffb3f)), d;
                                                                   end
@@ -22290,10 +22142,8 @@ if not (1066090 ~= x) then
                                                                 if (x < 1721214 and not (x <= 1677327)) and (not (1 ~= h)) then
                                                                   if W[218] == 231700 then
                                                                     q = aL;
-                                                                    i = (if not W[118] then W else W);
                                                                     i = (if W[218] == 231700 then be[1] else W);
                                                                     W[411][2][1] = aY;
-                                                                    c = (if not W[118] then W[444] else W[440]);
                                                                     c = (if not W[32] then W[411][2][1] else W[426]);
                                                                     e = c;
                                                                     C[1] = (if W[218] ~= 231700 then W[474] else W[449]);
@@ -22302,7 +22152,6 @@ if not (1066090 ~= x) then
                                                                     O[q] = (if not W[118] then W[445] else b);
                                                                     q = bf;
                                                                     b = W[143][fi];
-                                                                    c = (if W[32] then W[462] else W[422]);
                                                                     c = (if not W[32] then b else W[466]);
                                                                     i = c;
                                                                     if b then
@@ -23024,7 +22873,6 @@ if not (1066090 ~= x) then
                                                                 end
                                                               elseif not (20 <= h or 18 >= h) then
                                                                 repeat
-                                                                  y = (if not W[209] then W[554] else W);
                                                                   y = (if not W[209] then W[210][er] else W[523]);
                                                                   W[506][3][1] = y(q, u[1], C);
                                                                   Z, W[506][2][1], q, u[1], B, X, Y, W[506][4][1] =
@@ -23813,7 +23661,7 @@ if not (1066090 ~= x) then
                                     W[476][8][1] = (if W[85] == 361254 then W[536] else W[481]);
                                     W[476][8][1] = (if W[85] ~= 361254 then W else eW);
                                     W[476][9][1] = du;
-                                    k[1] = (if W[78] then W[501] else W[501]);
+                                    k[1] = W[501];
                                     k[1] = (if W[85] == 361254 then W[476][9][1] else W[507]);
                                     U[1], X[1], K[1], W[476][28][1], y[1] = W[476][19][1](W[476][8][1], k[1], W[476][23][1], W[476][27][1]);
                                     W[476][19][1] = (if U[1] then not W[146] else W[85] == 361254);
@@ -24240,7 +24088,7 @@ if not (1510899 ~= x) then
                                   W[437][4][1], d, V, X, M[1], C, U, N[1], n, W[437][3][1], O, W[437][2][1];
                                 v = m(1879048192, v);
                               elseif not (2 <= h or 0 >= h) then
-                                t[1] = (if not W[198] then W[481] else W[481]);
+                                t[1] = W[481];
                                 t[1] = (if W[213] == 719886 then dT else W);
                                 N[1] = (if t[1] ~= K[1] then W[213] == 719886 else W[198]);
                                 R = not N[1];
@@ -24265,7 +24113,6 @@ if not (1510899 ~= x) then
                                 b, z[1], c, S, R = K[1], g, O, R, S;
                                 w = m(w, 2415919104);
                               elseif not (h ~= 27) then
-                                e = (if not W[89] then W[500] else W[439]);
                                 e = (if not W[198] then U else W[440]);
                                 S = e;
                                 g, q, Y, y, H = u, y, H, q, Y;
@@ -24747,7 +24594,6 @@ if not (1510899 ~= x) then
                                 y = bo[1];
                                 q = bZ;
                                 o[1] = y[(if W[198] then W[466] else q)];
-                                u = (if not W[89] then W[499] else W[496]);
                                 u = (if not W[198] then Z - o[1] else W[439]);
                                 I, M[1], n, p[1], g, K[1], W[437][2][1], W[437][4][1] = M[1], n, X, W[437][2][1], K[1], g, p[1], Y;
                                 v = m(4160749568, v);
@@ -24827,7 +24673,6 @@ if not (1510899 ~= x) then
                               end
                             elseif not (339268 ~= x) then
                               if 8 == h then
-                                I = (if W[213] == 719886 then W else W[462]);
                                 I = (if not W[89] then W[462] else (if Z ~= R then W[89] else not W[89]));
                                 C = (if I then not W[89] else W[213] == 719886);
                                 u = (if C then W[198] else W[89]);
@@ -24847,9 +24692,7 @@ if not (1510899 ~= x) then
                                 Y = p[1]();
                                 c = bo[1];
                                 d = bZ;
-                                e = (if W[213] == 719886 then W[454] else W[447]);
                                 e = (if not W[198] then d else W[453]);
-                                B = (if W[89] then W[449] else W);
                                 B = (if W[198] then W else e);
                                 c[B] = Y;
                                 p[1], b, g, U, t[1], Y, S, y, C, W[437][2][1], z[1], Z, R, O, T, q, I, i[1], d, l, c, X, K[1], M[1],
@@ -24950,7 +24793,6 @@ if not (1510899 ~= x) then
                                 g = bj;
                                 p[1] = (if not W[198] then C else W[495])[(if not W[198] then g else W[468])];
                                 Y = p[1]();
-                                c = (if not W[198] then W[447] else W[476]);
                                 c = (if not W[198] then bo[1] else W[479]);
                                 d = bZ;
                                 e = d;
@@ -24992,7 +24834,6 @@ if not (1510899 ~= x) then
                                   o[1], U, S, i[1], k, e, Y, Z, W[437][4][1], T, I, l, n, u, H;
                                 v, w = w, m(3625958601, v);
                               elseif h < 10 and 8 < h then
-                                U = (if W[213] ~= 719886 then W else W[438]);
                                 U = (if W[198] then 2889359 else true);
                                 e = U;
                                 k = bo[1];
@@ -25098,7 +24939,6 @@ if not (1510899 ~= x) then
                                 C = dU;
                                 H = bB[1];
                                 d = bO;
-                                e = (if W[89] then W[437] else W[488]);
                                 e = (if not W[198] then d else W[498]);
                                 p[1] = e;
                                 g = (if W[213] == 719886 then H else W[499])[(if W[213] ~= 719886 then W[456] else p[1])];
@@ -25108,7 +24948,6 @@ if not (1510899 ~= x) then
                               elseif not (h ~= 4) then
                                 M[1] = aU;
                                 X = bP[1];
-                                d = (if W[213] == 719886 then W[477] else W[469]);
                                 d = (if W[198] then W[453] else aY);
                                 e = d;
                                 i[1] = e;
@@ -25132,7 +24971,6 @@ if not (1510899 ~= x) then
                             elseif x == 289079 then
                               if 11 == h then
                                 S = 5;
-                                k = (if W[89] then W[470] else W);
                                 k = (if W[198] then W[473] else W[437][5][1] >= S);
                                 H = k;
                                 O, U, W[437][4][1], T, b, q = W[437][4][1], z[1], T, O, q, b;
@@ -25151,7 +24989,6 @@ if not (1510899 ~= x) then
                                 end
                               elseif not (h ~= 10) then
                                 W[437][1][1] = bo[1];
-                                d = (if W[89] then W[450] else W[474]);
                                 d = (if not W[89] then W else by);
                                 Y = d;
                                 W[437][4][1] = Y;
@@ -25172,10 +25009,8 @@ if not (1510899 ~= x) then
                             elseif not (x >= 1383799) and x > 1370466 then
                               if 11 == h then
                                 if W[213] == 719886 then
-                                  S = (if W[213] == 719886 then W[442] else W[500]);
                                   S = (if W[213] == 719886 then 5 else W[463]);
                                   k = (if W[437][5][1] >= S then not W[198] else W[198]);
-                                  H = (if not W[198] then W else W[469]);
                                   H = (if W[213] ~= 719886 then W[464] else k);
                                   U, W[437][4][1], T, O, q, b = z[1], T, O, W[437][4][1], b, q;
                                   v, w = w, m(v, 0x10000000);
@@ -25429,7 +25264,6 @@ elseif not (x ~= 143583) then
   if not (h ~= 29) then
     repeat
       T[1] = aY;
-      d = (if not W[120] then W[522] else W[570]);
       d = (if not W[120] then T[1] ~= n[1] else W[561]);
       W[514][9][1] = (if d then not W[4] else not W[120]);
       l[1] = W[514][9][1];
@@ -25516,8 +25350,7 @@ elseif 1296470 == x then
     q[1] = W[514][3][1];
     local dz = W[514][13][1];
     Y, Z, O, t, d, V, W[514][23][1] =
-      (if dz then W[514][23][1] else O), (if dz then d else d), (if dz then O else V), (if dz then Z else Z), (if dz then X else X),
-      (if dz then V else W[514][23][1]), (if dz then Y else Y);
+      (if dz then W[514][23][1] else O), d, (if dz then O else V), Z, X, (if dz then V else W[514][23][1]), Y;
     E = false;
     v, w, aT, aR = m((if dz then 12 else 29), w), v, w, m((if dz then 107947 else 0x1a5ab), v);
   elseif not (21 <= h or 19 >= h) then
@@ -25857,7 +25690,6 @@ if 1074424 == x then
     W[514][13][1] = b[1];
     q[1] = {};
     W[514][8][1] = dJ;
-    y = (if W[101] == 256603 then W[557] else W[551]);
     y = (if W[120] then W[561] else 0);
     M[1] = y;
     O, g, z, W[514][22][1], V = g, z, k, V, W[514][22][1];
@@ -25981,7 +25813,6 @@ if not (1054783 ~= x) then
 elseif 551891 == x then
   if 2 < h and not (h >= 4) then
     repeat
-      X = (if W[128] then W[408] else W[425]);
       X = (if W[134] == 884890 then not W[128] else W[398]);
       t[1] = (if not W[128] then X else W[383]);
       M = t[1];
@@ -26115,7 +25946,6 @@ end
 if not (x ~= 1505030) then
   if 16 == h then
     N = bm[1];
-    k = (if not W[128] then W[383] else W);
     k = (if W[128] then W[412] else bT);
     W[381][4][1] = k;
     K = T[(if W[134] ~= 884890 then W else W[381][4][1])];
@@ -26441,8 +26271,8 @@ elseif 1607191 == x then
     W[551][4][1] = U[1];
     local dS = k;
     l, I, S, e, t, W[551][3][1], W[551][4][1] =
-      (if dS then l else U[1]), (if dS then W[551][4][1] else t), (if dS then I else e), (if dS then W[551][3][1] else W[551][3][1]),
-      (if dS then t else W[551][4][1]), (if dS then e else I), (if dS then S else S);
+      (if dS then l else U[1]), (if dS then W[551][4][1] else t), (if dS then I else e), W[551][3][1], (if dS then t else W[551][4][1]),
+      (if dS then e else I), S;
     d = m(d, (if dS then 0x5 else 511965458));
   elseif not (8 ~= h) then
     q, W[551][2][1], X, Z[1], t, O, l, b[1], W[551][4][1], U[1], S, C, W[551][3][1] =
@@ -26496,7 +26326,6 @@ if x == 840953 and (13 == h) then
   X = t;
   z[1] = X;
   l = aX[1];
-  u = (if W[137] then W[585] else W[591]);
   u = (if not W[137] then W[603] else cz);
   q = l[(if not W[49] then u else W[594])];
   C = cy;
@@ -26507,7 +26336,6 @@ if x == 840953 and (13 == h) then
   l = W[152][bE];
   C = aU;
   W[551][4][1] = C;
-  u = (if W[161] ~= 405888 then W[606] else W[577]);
   u = (if not W[49] then W[551][4][1] else W[602]);
   q = X[(if W[161] == 405888 then u else W[556])];
   c, X, W[551][3][1], U[1], t, i = B, W[551][3][1], X, t, i, U[1];
@@ -26603,9 +26431,7 @@ if (795418 == x) and h == 13 then
     k = W[551][4][1];
     t = (if W[161] ~= 405888 then W else b[1])[(if W[161] ~= 405888 then W[568] else k)];
     X = q(l, t);
-    l = (if W[161] == 405888 then W else W[612]);
     l = (if W[161] ~= 405888 then W[607] else W[152][bE]);
-    C = (if W[49] then W[598] else W);
     C = (if not W[49] then aU else W[589]);
     W[551][4][1] = C;
     u = W[551][4][1];
@@ -26782,7 +26608,6 @@ if not (179369 <= x or 145139 >= x) then
     b, z[1], c, S, R = K[1], g, O, R, S;
     w = m(w, 2415919104);
   elseif not (h ~= 27) then
-    e = (if not W[89] then W[500] else W[439]);
     e = (if not W[198] then U else W[440]);
     S = e;
     g, q, Y, y, H = u, y, H, q, Y;
@@ -26849,7 +26674,6 @@ if 1790025 > x and x > 1731798 then
     y = bo[1];
     q = bZ;
     o[1] = y[(if W[198] then W[466] else q)];
-    u = (if not W[89] then W[499] else W[496]);
     u = (if not W[198] then Z - o[1] else W[439]);
     I, M[1], n, p[1], g, K[1], W[437][2][1], W[437][4][1] = M[1], n, X, W[437][2][1], K[1], g, p[1], Y;
     v = m(4160749568, v);
@@ -28147,7 +27971,6 @@ if 745407 < x and x < 891470 then
     W[531][2][1] = (if not W[71] then W[579] else W[571]);
     W[531][2][1] = (if W[205] ~= 213131 then W[593] else aR[1]);
     d = bv;
-    q = (if W[71] then W else W);
     q = (if W[205] ~= 213131 then W[560] else d);
     W[531][2][1][q] = (if W[205] == 213131 then B else W[537]);
     B = aa[1];
@@ -28333,9 +28156,8 @@ if not (x <= 1227267 or x >= 1462780) then
     W[545][1][1] = not W[90];
     local cK = W[545][1][1];
     Y, Z, b, B, c, I, y, e, X, W[545][1][1], W[545][3][1] =
-      (if cK then Y else u), (if cK then Z else b), (if cK then b else c), (if cK then B else X), (if cK then c else I),
-      (if cK then y else y), (if cK then I else Z), (if cK then W[545][1][1] else W[545][1][1]), (if cK then X else B),
-      (if cK then e else Y), (if cK then W[545][3][1] else e);
+      (if cK then Y else u), (if cK then Z else b), (if cK then b else c), (if cK then B else X), (if cK then c else I), y,
+      (if cK then I else Z), W[545][1][1], (if cK then X else B), (if cK then e else Y), (if cK then W[545][3][1] else e);
     q = m(q, (if cK then 3490925530 else 0xd01139ca));
   end
 elseif not (305101 ~= x) then
@@ -29658,7 +29480,6 @@ if x == 1172476 then
     i = m(805306368, i);
   elseif h == 10 then
     c = Y(B);
-    Y = (if W[49] ~= 189086 then W[558] else W[578]);
     Y = (if not W[90] then W[35][aV] else W[564]);
     B = function(...)
       local gv = function(...)
@@ -29941,7 +29762,6 @@ if not (1863085 ~= x) then
   end
 elseif not (652435 <= x or 327128 >= x) then
   if h == 23 then
-    e = (if W[90] then W[589] else W);
     e = (if W[49] ~= 189086 then W else W[35][bW]);
     O = bV;
     b = O;
@@ -30876,8 +30696,8 @@ if 322260 == x then
     g = (if i[1] then not W[64] else W[64]);
     local df = g;
     o, u, l, b, I, y, X, R, M, T =
-      (if df then o else R), (if df then T else T), (if df then V else V), (if df then I else I), (if df then b else X),
-      (if df then y else e), (if df then X else b), (if df then R else o), (if df then M else t), (if df then u else u);
+      (if df then o else R), T, V, I, (if df then b else X), (if df then y else e), (if df then X else b), (if df then R else o),
+      (if df then M else t), u;
     F = m(F, (if df then 1 else 1055244828));
   end
 end
@@ -30905,8 +30725,8 @@ if 1051769 == x then
     W[336][3][1] = not Y;
     local dt = W[336][3][1];
     b, c, I, X, t, k, K, g, W[336][4][1] =
-      (if dt then b else c), (if dt then c else b), (if dt then W[336][4][1] else W[336][4][1]), (if dt then X else k),
-      (if dt then t else I), (if dt then k else X), (if dt then g else g), (if dt then K else K), (if dt then I else t);
+      (if dt then b else c), (if dt then c else b), W[336][4][1], (if dt then X else k), (if dt then t else I), (if dt then k else X), g, K,
+      (if dt then I else t);
     N = m((if dt then 0x15 else 113033244), N);
   elseif 16 == h then
     X, k, W[336][4][1], T, t, b, c = k, X, T, t, W[336][4][1], c, b;
@@ -31178,7 +30998,6 @@ if 947775 == x then
     C = bJ;
     y = t[(if W[50] then C else W[502])];
     u = (if W[86] then W[503] else y)();
-    H = (if not W[50] then W[504] else W[478]);
     H = (if W[86] then W[485] else not b);
     if H then
       o, q, y, i, X, W[467][4][1], t, U = i, t, o, X, W[467][4][1], y, U, q;
@@ -31339,7 +31158,6 @@ end
 if 1754036 == x then
   if not (6 ~= h) then
     repeat
-      C = (if W[192] then W[438] else W[395]);
       C = (if not W[192] then W[429] else not Y);
       if not C then
         W[385][3][1], e, C, W[385][2][1], b, I, k, H = e, W[385][3][1], W[385][2][1], C, H, k, I, b;
@@ -31418,12 +31236,11 @@ if not (x ~= 536867) then
 end
 -- [s=18]
 if (not (x ~= 1066062)) and (not (h ~= 2)) then
-  W[385][1][1] = (if not W[224] then W else W);
+  W[385][1][1] = W;
   W[385][1][1] = (if W[158] == 848240 then w[1] else W);
   S = by;
   W[385][2][1] = W[385][1][1][S];
   U = #W[385][2][1];
-  X = (if not W[224] then W else W);
   X = (if W[224] then 4105099 else 0);
   t = X;
   W[385][3][1] = (if U > t then W[158] == 848240 else W[224]);
@@ -31673,7 +31490,7 @@ if not (x ~= 1500634) then
     p[u] = d;
     u = bq;
     p[u] = W[397][2][1];
-    W[397][7][1] = (if not W[4] then W else W);
+    W[397][7][1] = W;
     W[397][7][1] = (if not W[4] then W[440] else bf);
     y = (if W[81] ~= 268703 then W[441] else W[397][7][1]);
     u = y;
@@ -31847,7 +31664,6 @@ if not (1347598 <= x or 1262712 >= x) then
     v = m(0x5, v);
   elseif 13 == h then
     p[V] = (if not W[4] then W[437] else U);
-    V = (if not W[4] then W else W);
     V = (if not W[103] then aL else W[423]);
     p[V] = d;
     V = bq;
@@ -32072,7 +31888,6 @@ if not (1777344 ~= x) then
     V = Y;
     U = V;
     X = (if not W[4] then W[455] else W[397][1][1])[(if not W[103] then U else W[402])];
-    R = (if not W[4] then W[429] else W[403]);
     R = (if not W[4] then W[452] else dx);
     p = l[R];
     local gr = (if W[4] then X else W[401]);
@@ -32106,7 +31921,6 @@ if 1245497 == x then
   elseif 28 == h then
     U = W[4];
     W[397][1][1] = U;
-    X = (if W[81] == 268703 then W[425] else W);
     X = (if W[4] then ew else W[432]);
     W[397][6][1][X] = (if W[81] ~= 268703 then W else W[397][1][1]);
     u, M, W[397][6][1] = W[397][6][1], q, u;
@@ -32117,7 +31931,6 @@ elseif x == 266465 then
     W[397][5][1] = b[(if W[81] == 268703 then d else W)];
     W[397][6][1][B] = (if W[103] then W[411] else W[397][5][1]);
     B = bd;
-    u = (if not W[4] then W[402] else W);
     u = (if W[81] == 268703 then cY else W[436]);
     W[397][6][1][B] = u;
     local iJ = (if W[4] then X else W[456]);
@@ -32127,7 +31940,6 @@ elseif x == 266465 then
     local jX = p;
     O = jX(S);
     W[397][4][1] = bK;
-    N = (if W[4] then W[407] else W[398]);
     N = (if not W[103] then W[397][4][1] == O else W);
     local bi = N;
     o, Y, u, Z, l, b, B, H, c, I, S, y, e, X, O, q, t, k, U, i, d, K, g, R, M, V, N, p, n, W[397][4][1], W[397][5][1], W[397][6][1],
@@ -32215,7 +32027,6 @@ if 510598 == x then
 elseif x == 552474 then
   if not (h <= 13 or h >= 15) then
     W[397][1][1] = dr;
-    T = (if not W[4] then W[445] else W);
     T = (if W[81] == 268703 then W[397][1][1] ~= b else W[427]);
     C = (if W[81] == 268703 then not T else W[411]);
     I = C;
@@ -32250,7 +32061,6 @@ elseif 290028 == x then
   if 10 > h and h > 8 then
     I = B;
     i = I;
-    V = (if not W[103] then W[458] else W[451]);
     V = (if not W[103] then not B else W[443]);
     local gO = V;
     if gO then
@@ -32418,9 +32228,7 @@ if (not (x ~= 1503086)) and h == 8 then
   u = W[401][1][1];
   b = u;
   U = b;
-  t = (if W[223] == 901418 then W[461] else W[432]);
   t = (if not W[212] then 12347 else 4000988);
-  Y = (if W[211] then W[417] else W[423]);
   Y = (if W[211] then U - t else W);
   c[1] = (if not W[211] then W else W[402]);
   c[1] = (if W[212] then 7100486 else 41);
@@ -32428,7 +32236,6 @@ if (not (x ~= 1503086)) and h == 8 then
   W[401][1][1] = (if not W[211] then W else Y / c[1]);
   u = W[401][1][1];
   U, u = u, 731;
-  t = (if W[212] then W else W[444]);
   t = (if W[223] ~= 901418 then W[402] else U - u);
   Y = 37;
   c[1] = (if not W[212] then W else W[449]);
@@ -32491,11 +32298,9 @@ if x == 1685855 then
   elseif not (h <= 25 or h >= 27) then
     q = 786417;
     b = q;
-    u = (if W[212] then W[405] else W[412]);
     u = (if W[223] == 901418 then b else W[446]);
     O = B[1] - (B[1] // u) * u;
     W[401][3][1] = O;
-    O = (if not W[212] then W else W[451]);
     O = (if W[223] ~= 901418 then W[436] else B[1] - W[401][3][1]);
     q = 10713;
     Z = (if W[223] ~= 901418 then W else q);
@@ -32656,7 +32461,7 @@ if not (1606881 ~= x) then
     v, w = w, m(15, v);
   elseif h == 26 then
     d[1] = gj;
-    W[476][11][1] = (if W[146] then W else W);
+    W[476][11][1] = W;
     W[476][11][1] = (if W[78] then W[502] else W[85] == 361254);
     M[1][d[1]] = (if not W[78] then W[476][11][1] else W);
     u, O, B, C, i = O, B, u, i, C;
@@ -33382,8 +33187,7 @@ if (not (x ~= 204073)) and (not (h ~= 21)) then
                             o = u;
                             Y = not o;
                             local eE = Y;
-                            o, Y, u, W[514][2][1] =
-                              (if eE then u else u), (if eE then Y else o), (if eE then u else Y), (if eE then o else W[514][2][1]);
+                            o, Y, u, W[514][2][1] = u, (if eE then Y else o), (if eE then u else Y), (if eE then o else W[514][2][1]);
                             H = m((if eE then 28 else 0x3), H);
                           elseif h < 20 and 5 < h then
                             u, Y = Y, u;
@@ -33749,7 +33553,7 @@ if not (1548414 ~= x) then
     o = u;
     Y = not o;
     local eE = Y;
-    o, Y, u, W[514][2][1] = (if eE then u else u), (if eE then Y else o), (if eE then u else Y), (if eE then o else W[514][2][1]);
+    o, Y, u, W[514][2][1] = u, (if eE then Y else o), (if eE then u else Y), (if eE then o else W[514][2][1]);
     H = m((if eE then 28 else 0x3), H);
   elseif h < 20 and 5 < h then
     u, Y = Y, u;
@@ -33832,11 +33636,8 @@ if not (252423 ~= x) then
       S = 19;
       u = S * i;
       k = 60493;
-      p = (if not W[221] then W[405] else W);
       p = (if W[213] ~= 345284 then W[380] else k * U);
-      C = (if not W[221] then W[349] else W[346]);
       C = (if W[213] == 345284 then p + u else W[366]);
-      M = (if W[221] then W[372] else W[378]);
       M = (if not W[221] then 97 else 2635019);
       c = C + M;
       W[342][4][1] = (if W[8] then 1000000007 else 2557737);
@@ -33856,7 +33657,6 @@ if 595221 == x then
     Y = R;
     l = 1;
     p, l = l, 4;
-    V = (if not W[221] then W[374] else W[344]);
     V = (if W[213] ~= 345284 then W[353] else l);
     k = 1;
     W[342][6][1], H, o, R, Y, W[342][5][1], T, d, e = R, X, e, d, T, H, Y, c, o;
@@ -33959,7 +33759,6 @@ if not (897904 ~= x) then
       N = W[342][4][1];
       T = c + N;
       W[342][4][1] = 1000000007;
-      C = (if W[213] == 345284 then W else W);
       C = (if W[213] == 345284 then W[342][4][1] else W[371]);
       e = T - (T // C) * C;
       z = e;
@@ -33987,7 +33786,6 @@ if not (x ~= 1747877) then
   if h < 27 and not (h <= 0) then
     Z = 173;
     Y[1] = Z * u[1];
-    o = (if not W[230] then W else W[556]);
     o = (if W[215] then 91827364 else 5007516);
     b[1] = (if W[107] == 395973 then o + Y[1] else W);
     H = b[1];
@@ -34172,10 +33970,8 @@ end
 if (x < 1721214 and not (x <= 1677327)) and (not (1 ~= h)) then
   if W[218] == 231700 then
     q = aL;
-    i = (if not W[118] then W else W);
     i = (if W[218] == 231700 then be[1] else W);
     W[411][2][1] = aY;
-    c = (if not W[118] then W[444] else W[440]);
     c = (if not W[32] then W[411][2][1] else W[426]);
     e = c;
     C[1] = (if W[218] ~= 231700 then W[474] else W[449]);
@@ -34184,7 +33980,6 @@ if (x < 1721214 and not (x <= 1677327)) and (not (1 ~= h)) then
     O[q] = (if not W[118] then W[445] else b);
     q = bf;
     b = W[143][fi];
-    c = (if W[32] then W[462] else W[422]);
     c = (if not W[32] then b else W[466]);
     i = c;
     if b then
@@ -34298,7 +34093,6 @@ if not (1599738 ~= x) then
     end
   elseif not (20 <= h or 18 >= h) then
     repeat
-      y = (if not W[209] then W[554] else W);
       y = (if not W[209] then W[210][er] else W[523]);
       W[506][3][1] = y(q, u[1], C);
       Z, W[506][2][1], q, u[1], B, X, Y, W[506][4][1] = b, q, u[1], W[506][3][1], X, B, W[506][4][1], Y;
@@ -34377,7 +34171,7 @@ if (x > 1696219 and not (x >= 1696845)) and (not (24 ~= h)) then
 end
 -- ==== range-dispatched loops (no state variable) ====
 -- 379 leaves in 8 loops that branch on the halves themselves
--- each leaf is headed by the conditions that lead to it; nothing here was executed, only constant arithmetic is folded, and an else-free chain of tests is one condition
+-- each leaf is headed by the conditions that lead to it; nothing here was executed
 
 -- site 1000: J = h * 8388608 + x, no state — branches on a range of x and h, 5 leaves
 -- when 187776>=x and x~=187777 and h>26 and not(h>=28) (x <= 187776, h == 27)
@@ -36582,7 +36376,6 @@ end
 do
   W[358][24][1] = fV;
   W[358][7][1] = W[358][24][1] ~= i;
-  O = (if W[33] then W[405] else W[404]);
   O = (if W[192] then not W[358][7][1] else W[380]);
   M = O;
   z[1], B, p[1], l, k = i, p[1], b, k, l;
@@ -36793,7 +36586,6 @@ do
   M = 1904;
   g = M == k;
   W[508][10][1] = g;
-  T = (if W[117] ~= 405284 then W[559] else W[562]);
   T = (if W[117] ~= 405284 then W[563] else W[508][10][1]);
   W[508][27][1], u, M, H, g, V, W[508][25][1], n, B = M, N, Z, g, H, W[508][25][1], V, B, n;
   v = m(0xf, v);
@@ -36845,7 +36637,6 @@ do
   W[508][2][1] = aL;
   W[508][27][1] = H[(if W[117] ~= 405284 then W[547] else W[508][2][1])];
   W[508][26][1] = (if W[508][16][1] ~= W[508][27][1] then not W[150] else not W[50]);
-  S = (if not W[50] then W[561] else W[520]);
   S = (if not W[50] then W[546] else not W[508][26][1]);
   N, W[508][26][1], W[508][28][1], C = W[508][26][1], N, C, M;
   w = m(18, w);
@@ -37027,7 +36818,6 @@ do
   k = (if W[508][15][1] ~= Y[1] then not W[150] else not W[50]);
   W[508][9][1] = not k;
   W[508][10][1] = (if W[50] then W[508][9][1] else W[511]);
-  y = (if W[50] then W[566] else W[520]);
   y = (if W[150] then W[522] else W[508][10][1]);
   p, t, S, l, X = S, X, p, M, V;
   w = m(529007134, w);
@@ -37310,9 +37100,9 @@ do
   W[508][13][1] = (if u then W[117] ~= 405284 else W[117] == 405284);
   local cE = W[508][13][1];
   B, I, S, X, O, U, g, V, n, W[508][25][1], W[508][26][1], W[508][27][1] =
-    (if cE then W[508][25][1] else B), (if cE then W[508][26][1] else I), (if cE then I else W[508][26][1]), (if cE then g else X),
-    (if cE then y else y), (if cE then W[508][28][1] else U), (if cE then X else g), (if cE then B else W[508][25][1]),
-    (if cE then W[508][27][1] else n), (if cE then V else V), (if cE then S else S), (if cE then n else W[508][27][1]);
+    (if cE then W[508][25][1] else B), (if cE then W[508][26][1] else I), (if cE then I else W[508][26][1]), (if cE then g else X), y,
+    (if cE then W[508][28][1] else U), (if cE then X else g), (if cE then B else W[508][25][1]), (if cE then W[508][27][1] else n), V, S,
+    (if cE then n else W[508][27][1]);
   w = m((if cE then 6252318 else 0x1c), w);
 end
 -- when 917200<=x and 1288046<x and 1732139>=x and x<=1430102 and not(x<1344688) and 1430102>x and not(x<=1344688) and not(x<=1345052) and x<=1412401 and not(h~=23) (x in 1363194..1412401, h == 23)
@@ -37443,7 +37233,6 @@ end
 -- when 917200<=x and 1288046<x and 1732139>=x and x<=1430102 and x>=1334562 and not(x<1334562) and not(h~=21) (x in 1334562..1344687, h == 21)
 do
   W[508][1][1] = nil;
-  H = (if W[117] == 405284 then W else W[568]);
   H = (if W[50] then dH else W[567]);
   return W[508][1][1], H;
 end
@@ -37585,7 +37374,6 @@ do
 end
 -- when 917200<=x and 1288046<x and 1732139>=x and x<=1472456 and 1472456<=x and not(x>1472456) and h<22 and not(h<=20) (x == 1472456, h == 21)
 do
-  S = (if not W[150] then W[524] else W[548]);
   S = (if W[117] == 405284 then W[117] == 405284 else W[555]);
   n = S;
   W[508][2][1] = n;
@@ -37593,7 +37381,6 @@ do
   W[508][15][1] = ds;
   B[W[508][15][1]] = (if W[117] ~= 405284 then W[534] else W[508][2][1]);
   n = W[17][bk];
-  B = (if W[150] then W[554] else W);
   B = (if W[117] ~= 405284 then W[516] else bj);
   W[508][15][1] = n[(if W[117] == 405284 then B else W[521])];
   W[508][2][1] = W[508][15][1]();
@@ -37752,8 +37539,7 @@ do
   k = W[508][10][1];
   local dk = X;
   B, H, I, S, y, C, M, p, W[508][25][1] =
-    (if dk then I else I), (if dk then H else O), (if dk then B else B), (if dk then S else M), (if dk then p else p), (if dk then n else n),
-    (if dk then M else S), (if dk then y else y), (if dk then W[508][25][1] else H);
+    I, (if dk then H else O), B, (if dk then S else M), p, n, (if dk then M else S), y, (if dk then W[508][25][1] else H);
   w = m((if dk then 0x854981c else 0x8549801), w);
 end
 -- when 917200<=x and 1288046<x and 1792153<x and x>=1956265 and not(h<=18 or h>=20)
@@ -37996,7 +37782,7 @@ end
 do
   W[508][18][1] = dy[1];
   M = cR;
-  W[508][19][1] = (if not W[150] then W else W);
+  W[508][19][1] = W;
   W[508][19][1] = (if not W[150] then M else W[530]);
   W[508][6][1] = en;
   return W[508][18][1](W[508][19][1], W[508][6][1], d[1], W[508][16][1], K[1]);
@@ -38046,9 +37832,7 @@ do
   W[508][13][1] = not g;
   local cV = W[508][13][1];
   Z, S, C, k, g, V, T, z, W[508][25][1], W[508][28][1] =
-    (if cV then W[508][25][1] else W[508][25][1]), (if cV then k else k), (if cV then g else V), (if cV then S else S), (if cV then z else z),
-    (if cV then V else g), (if cV then W[508][28][1] else W[508][28][1]), (if cV then W[508][27][1] else W[508][27][1]),
-    (if cV then Z else Z), (if cV then u else u);
+    W[508][25][1], k, (if cV then g else V), S, z, (if cV then V else g), W[508][28][1], W[508][27][1], Z, u;
   v = m(v, (if cV then 360953097 else 360953098));
 end
 -- when 917200<=x and 993948<=x and 1128017>x and 993948>=x and not(23~=h) (x == 993948, h == 23)
@@ -38096,14 +37880,11 @@ end
 -- when 917200<=x and 993948<=x and 1128017>x and 993948>=x and 13==h (x == 993948, h == 13)
 do
   W[508][1][1] = 1;
-  p = (if W[117] == 405284 then W[557] else W[514]);
   p = (if W[150] then W[554] else (if W[508][1][1] ~= d[1] then W[50] else W[150]));
   Z = (if p then not W[50] else not W[150]);
   W[508][13][1] = not Z;
   local dF = W[508][13][1];
-  l, H, C, t, U, g, p, W[508][25][1] =
-    (if dF then l else H), (if dF then H else l), (if dF then U else U), (if dF then C else C), (if dF then W[508][25][1] else W[508][25][1]),
-    (if dF then p else p), (if dF then k else k), (if dF then t else t);
+  l, H, C, t, U, g, p, W[508][25][1] = (if dF then l else H), (if dF then H else l), U, C, W[508][25][1], p, k, t;
   w = m(w, (if dF then 0x6 else 5));
 end
 -- when 917200<=x and 993948<=x and 1128017>x and 993948>=x and h==11 (x == 993948, h == 11)
@@ -38190,8 +37971,7 @@ do
   W[953] = W[117] + 647;
   local di = W[508][28][1];
   u, B, y, C, O, g, M, n, W[508][27][1] =
-    (if di then y else y), (if di then B else g), (if di then u else y), (if di then X else X), (if di then M else M), (if di then g else B),
-    (if di then M else u), (if di then O else O), (if di then T else T);
+    y, (if di then B else g), (if di then u else y), X, M, (if di then g else B), (if di then M else u), O, T;
   w = m((if di then 189286674 else 189286672), w);
 end
 -- when 917200<=x and 993948<=x and x~=1163635 and h==7 (x == 1163634 or in 1163636..1226920, h == 7)
@@ -38346,8 +38126,8 @@ do
   W[508][13][1] = not y;
   local dh = W[508][13][1];
   B, S, y, C, M, T, N, n, W[508][27][1] =
-    (if dh then W[508][27][1] else y), (if dh then n else S), (if dh then B else B), (if dh then I else C), (if dh then Z else M),
-    (if dh then y else W[508][27][1]), (if dh then W[508][26][1] else W[508][26][1]), (if dh then S else n), (if dh then T else T);
+    (if dh then W[508][27][1] else y), (if dh then n else S), B, (if dh then I else C), (if dh then Z else M),
+    (if dh then y else W[508][27][1]), W[508][26][1], (if dh then S else n), T;
   v = m((if dh then 0x502fd1d else 0x11585e0f), v);
 end
 -- when not(x>470934) and 231261<x and 248975<x and 290749<x and 391448>=x and not(h<=27 or h>=29) (x in 290750..391448, h == 28)
@@ -38467,7 +38247,6 @@ do
   X = not W[150];
   O = X;
   W[508][9][1] = O;
-  M = (if W[150] then W else W);
   M = (if not W[50] then W[535] else bg[1]);
   H = bS;
   local jf, hZ, jV = M, H, W[508][9][1];
@@ -38477,18 +38256,15 @@ do
   O = (if W[508][28][1] then W[150] else W[50]);
   local dg = O;
   l, H, y, X, t, p, W[508][25][1], W[508][26][1], W[508][28][1] =
-    (if dg then W[508][25][1] else W[508][25][1]), (if dg then H else p), (if dg then W[508][28][1] else W[508][28][1]),
-    (if dg then l else X), (if dg then n else n), (if dg then p else H), (if dg then X else W[508][26][1]), (if dg then W[508][26][1] else l),
-    (if dg then y else y);
+    W[508][25][1], (if dg then H else p), W[508][28][1], (if dg then l else X), n, (if dg then p else H), (if dg then X else W[508][26][1]),
+    (if dg then W[508][26][1] else l), y;
   v = m(v, (if dg then 0xafef005 else 0xafef00e));
 end
 -- when not(x>470934) and 173040<x and x<231261 and not(x<202604) and not(3~=h) (x in 202604..231260, h == 3)
 do
   W[508][13][1] = not B;
   local dm = W[508][13][1];
-  u, Z, l, B, y, C, M, T, N =
-    (if dm then y else y), (if dm then k else Z), (if dm then B else B), (if dm then l else l), (if dm then u else u), (if dm then N else N),
-    (if dm then Z else k), (if dm then C else T), (if dm then T else C);
+  u, Z, l, B, y, C, M, T, N = y, (if dm then k else Z), B, l, u, N, (if dm then Z else k), (if dm then C else T), (if dm then T else C);
   w = m(w, (if dm then 8 else 29));
 end
 -- when not(x>470934) and 173040<x and x<231261 and not(x<202604) and h==30 (x in 202604..231260, h == 30)
@@ -38588,16 +38364,14 @@ do
   W[508][28][1] = bg[1];
   W[508][15][1] = (if not W[150] then bS else W[522]);
   (if W[117] == 405284 then W[508][28][1] else W)[(if W[117] ~= 405284 then W else W[508][15][1])] = W[508][2][1];
-  V = (if not W[150] then W[557] else W[525]);
   V = (if W[50] then 1 else 6348943);
   W[508][2][1] = V;
   k = (if d[1] ~= W[508][2][1] then W[117] == 405284 else W[150]);
   O = not k;
   local cB = O;
   B, H, I, X, C, O, t, k, M, z, N, W[508][26][1] =
-    (if cB then B else C), (if cB then H else B), (if cB then k else k), (if cB then X else U), (if cB then C else H),
-    (if cB then O else W[508][26][1]), (if cB then N else N), (if cB then I else M), (if cB then z else z), (if cB then M else I),
-    (if cB then t else t), (if cB then W[508][26][1] else O);
+    (if cB then B else C), (if cB then H else B), k, (if cB then X else U), (if cB then C else H), (if cB then O else W[508][26][1]), N,
+    (if cB then I else M), z, (if cB then M else I), t, (if cB then W[508][26][1] else O);
   v = m(v, (if cB then 0xb1f0f09 else 150036240));
 end
 -- when not(x>470934) and x>113882 and 151918>x and not(x<142699) and 7==h (x in 142699..151917, h == 7)
@@ -38690,7 +38464,7 @@ do
   local dq = W[508][13][1];
   u, y, U, g, V, z, N, W[508][25][1], W[508][27][1] =
     (if dq then u else W[508][25][1]), (if dq then y else S), (if dq then U else z), (if dq then W[508][27][1] else g),
-    (if dq then V else W[508][27][1]), (if dq then z else U), (if dq then N else V), (if dq then W[508][25][1] else u), (if dq then g else g);
+    (if dq then V else W[508][27][1]), (if dq then z else U), (if dq then N else V), (if dq then W[508][25][1] else u), g;
   v = m((if dq then 0xd else 0x6), v);
 end
 -- when x>647891 and 658678<x and 748485>=x and 748485<=x and x~=748486 and 17==h (x == 748485, h == 17)
@@ -38706,8 +38480,8 @@ do
   Z = (if W[508][4][1] <= W[508][21][1] then W[50] else W[150]);
   local dE = Z;
   B, S, C, k, M, N, n, W[508][26][1] =
-    (if dE then B else k), (if dE then W[508][26][1] else W[508][26][1]), (if dE then C else W[508][27][1]), (if dE then k else B),
-    (if dE then W[508][27][1] else N), (if dE then N else n), (if dE then n else V), (if dE then l else l);
+    (if dE then B else k), W[508][26][1], (if dE then C else W[508][27][1]), (if dE then k else B), (if dE then W[508][27][1] else N),
+    (if dE then N else n), (if dE then n else V), l;
   w = m((if dE then 0x1c else 442340375), w);
 end
 -- when x>647891 and 658678<x and 748485>=x and 748485<=x and x~=748486 and not(h~=6) (x == 748485, h == 6)
@@ -38778,7 +38552,6 @@ end
 -- when x>647891 and 658678<x and not(x>806831) and h==17 (x in 748486..806831, h == 17)
 do
   W[508][11][1] = aY;
-  u = (if W[117] == 405284 then W[552] else W[565]);
   u = (if W[50] then H .. W[508][11][1] else W[512]);
   T[I] = (if not W[50] then W else u);
   l, t, B, z, W[508][28][1] = t, l, W[508][25][1], W[508][28][1], z;
@@ -38844,9 +38617,8 @@ do
   W[508][27][1] = W[508][2][1];
   local cX = W[508][2][1];
   I, S, y, O, t, k, g, M, p, W[508][27][1] =
-    (if cX then M else M), (if cX then I else I), (if cX then y else W[508][28][1]), (if cX then O else k),
-    (if cX then W[508][27][1] else W[508][27][1]), (if cX then k else O), (if cX then g else y), (if cX then S else S), (if cX then y else g),
-    (if cX then t else t);
+    M, I, (if cX then y else W[508][28][1]), (if cX then O else k), W[508][27][1], (if cX then k else O), (if cX then g else y), S,
+    (if cX then y else g), t;
   w = m((if cX then 0x1382de1c else 327549194), w);
 end
 -- when not(x<591010) and not(x<617329) and 647891>x and x~=617330 and h==28 (x == 617329 or in 617331..647890, h == 28)
@@ -38859,15 +38631,12 @@ do
   while W[150] do
     W[1031] = W[117];
   end
-  M = (if W[117] == 405284 then W[566] else W[546]);
   M = (if not W[50] then 6430574 else 202);
   W[508][2][1] = M;
-  k = (if not W[150] then W else W[556]);
   k = (if W[50] then i[1] == W[508][2][1] else W[510]);
   n = not k;
   local eg = n;
-  l, I, O, M, z, p =
-    (if eg then Z else p), (if eg then M else M), (if eg then O else Z), (if eg then I else I), (if eg then p else z), (if eg then z else O);
+  l, I, O, M, z, p = (if eg then Z else p), M, (if eg then O else Z), I, (if eg then p else z), (if eg then z else O);
   v, w = w, m((if eg then 17 else 31), v);
 end
 -- when not(x<591010) and not(x<617329) and 647891>x and x~=617330 and not(6~=h) (x == 617329 or in 617331..647890, h == 6)
@@ -38958,9 +38727,7 @@ do
 end
 -- when not(x<591010) and x>=591010 and not(h~=21) (x == 591010, h == 21)
 do
-  g = (if W[150] then W[526] else W[569]);
   g = (if W[117] == 405284 then W[17][bn] else W[550]);
-  N = (if not W[50] then W[530] else W[551]);
   N = (if W[117] ~= 405284 then W[535] else cQ);
   W[508][11][1] = (if W[117] == 405284 then W[535] else W[516]);
   W[508][11][1] = (if not W[150] then N else W[530]);
@@ -39019,8 +38786,8 @@ do
   W[508][13][1] = (if u then W[117] ~= 405284 else W[117] == 405284);
   local dO = W[508][13][1];
   u, Z, S, V, n, W[508][25][1], W[508][28][1] =
-    (if dO then u else Z), (if dO then Z else u), (if dO then N else t), (if dO then V else N), (if dO then n else V),
-    (if dO then W[508][28][1] else W[508][28][1]), (if dO then W[508][25][1] else W[508][25][1]);
+    (if dO then u else Z), (if dO then Z else u), (if dO then N else t), (if dO then V else N), (if dO then n else V), W[508][28][1],
+    W[508][25][1];
   v = m((if dO then 0x19 else 2), v);
 end
 -- when 551399<=x and not(x<551399) and not(h<=15 or h>=17) (x in 551399..591009, h == 16)
@@ -39150,9 +38917,7 @@ do
   W[320][2][1] = W[83][bU];
   l = W[320][2][1](y[1]);
   W[320][2][1] = l();
-  X = (if W[216] then W[337] else W[374]);
   X = (if W[111] ~= 898299 then W[355] else eq);
-  H = (if not W[108] then W[343] else W[357]);
   H = (if W[216] then X else W[373]);
   b = W[320][2][1][H];
   c = R[1];
