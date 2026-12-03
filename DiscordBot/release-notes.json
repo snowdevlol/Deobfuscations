@@ -12,7 +12,8 @@
  ],
  "fixed": [
   "In Lua 5.4 and Luau an explicit nil environment is not the same as no environment; arguments now pass through as they arrived, so a chunk keeps its `_ENV`.",
-  "A read-only global table is reported and worked around instead of raised: the shared-table pass is skipped when it is `_G`, and an HTTP name is only replaced when it exists."
+  "A read-only global table is reported and worked around instead of raised: the shared-table pass is skipped when it is `_G`, and an HTTP name is only replaced when it exists.",
+  "A loader whose body is remote no longer reads as a broken logger: a failed request or a 404 is named with its URL, and the summary says the layer lives there."
  ],
  "removed": [
   "The single-layer assumption — and with it the claim that the first capture is the source."

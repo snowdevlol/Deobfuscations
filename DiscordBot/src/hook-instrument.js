@@ -59,6 +59,7 @@ local SAVE_PREFIX = 'hook-capture-'
 local captured, totalBytes, depth = 0, 0, 0
 local seen, chunks, origins, depths, kinds = {}, {}, {}, {}, {}
 local files, urls, seenUrl = {}, {}, {}
+local httpFailures = {}
 local overLimit = false
 
 -- Every helper below is allowed to fail. A logger that breaks the script it is
@@ -216,8 +217,18 @@ local function summary()
   end
   if #urls > 0 then say('summary: urls', table.concat(urls, ' ')) end
   if #files > 0 then say('summary: saved', table.concat(files, ', ')) end
+  if #httpFailures > 0 then
+    say('summary: http failed —', table.concat(httpFailures, ' | '))
+  end
   if captured == 0 then
     say('summary: nothing was captured — either the script refused to run, or it never decoded a chunk')
+    if #urls > 0 then
+      say('summary: this file asked for', table.concat(urls, ' '))
+    end
+    if #httpFailures > 0 then
+      say('summary: those requests failed above, so the layer this file loads from them was never handed over.' ..
+        ' Fetch that URL (paste it back to the bot) and hook the answer instead.')
+    end
     return
   end
   local last = kinds[captured]
@@ -340,12 +351,46 @@ if OPTIONS.wrapLoadstring then
 end
 
 if OPTIONS.wrapHttp then
+  -- A loader that keeps its body at a URL is the normal case, and when that request
+  -- fails there is nothing to capture — which used to read as "the logger is broken".
+  -- Both outcomes are named: the error the request raised, and a 4xx/5xx status a
+  -- request table carried without raising.
+  local function reportHttp(name, url, ok, value)
+    if not ok then
+      httpFailures[#httpFailures + 1] = tostring(url) .. ' (' .. tostring(value) .. ')'
+      say('http', name, 'failed for', tostring(url) .. ':', tostring(value))
+      return
+    end
+    local status = nil
+    if type(value) == 'table' then
+      status = value.StatusCode or value.status or value.code or value.Status
+    elseif type(value) == 'string' then
+      local code = string.match(value, 'HTTP%s+(%d%d%d)')
+      if code then status = tonumber(code) end
+    end
+    if type(status) == 'number' and status >= 400 then
+      httpFailures[#httpFailures + 1] = tostring(url) .. ' (HTTP ' .. status .. ')'
+      say('http', name, 'answered', status, 'for', tostring(url) .. ' — the body this file wanted is not here')
+    end
+  end
   local function hookHttp(name, original)
     return function(url, ...)
-      pcall(remember, url)
-      local answer = original(url, ...)
+      -- request takes a table, not a string: the URL is one of its fields, and that is
+      -- what has to be named when the answer is a 404.
+      local target = url
+      if type(target) == 'table' then
+        target = target.Url or target.url or target.URL or target[1] or target
+      end
+      pcall(remember, target)
+      local results = pack(pcall(original, url, ...))
+      if not results[1] then
+        pcall(reportHttp, name, target, false, results[2])
+        error(results[2], 0)
+      end
+      local answer = results[2]
       pcall(keep, answer, name .. ' answer')
-      return answer
+      pcall(reportHttp, name, target, true, answer)
+      return unpack(results, 2, results.n)
     end
   end
   if type(HttpGet) == 'function' then pcall(function() HttpGet = hookHttp('HttpGet', HttpGet) end) end
@@ -401,8 +446,8 @@ if OPTIONS.wrapRuntime then
   end
 end
 
-say('logger installed: loadstring, load, setfenv, http and runtime hooks are on;' ..
-  ' every layer of ' .. OPTIONS.minimumBytes .. '+ bytes is printed, numbered and copied')
+say('===== logger installed ===== loadstring, load, setfenv, http and runtime hooks are on;' ..
+  ' every layer of ' .. OPTIONS.minimumBytes .. '+ bytes is printed, numbered and copied.')
 
 -- The summary runs even if the script errors or returns early, because it was
 -- spawned before the script started.
@@ -647,6 +692,9 @@ function hookNotes({ sha256, bytes, name, plain = false }) {
     'each is printed between "captured source" markers with its layer number, depth and kind',
     '(source, encoded, bytecode), copied to the clipboard as it arrives, and saved as',
     'hook-capture-N.lua plus one hook-capture-all.lua when the executor has writefile.',
+    'A body kept at a URL is named when the request fails: the console shows "http … failed"',
+    'or "answered 404" with that URL, and the summary says the missing layer lives there —',
+    'send the URL to the bot (.get) and hook what it answers instead.',
     'The last layer is the one to look at: if it is source, paste it back here; if it is',
     'bytecode, paste that back for .luac/.lbc instead — bytecode is not source.',
     plain ? 'The logger block is the readable copy (--plain).'

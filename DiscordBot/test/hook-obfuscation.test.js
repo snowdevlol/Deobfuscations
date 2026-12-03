@@ -24,7 +24,7 @@ function luaLong(text) {
   throw new Error('no long-bracket level fits');
 }
 
-async function runLua(source) {
+async function runLua(source, { preamble = [] } = {}) {
   const { LuaFactory } = require('wasmoon');
   const lua = await new LuaFactory().createEngine();
   const printed = [];
@@ -41,6 +41,7 @@ async function runLua(source) {
     // A real executor waits seconds; here the summary is run after the payload by
     // hand, so the captures it reports are the payload's.
     'task = { delay = function(_, fn) __later = fn end }',
+    ...preamble,
   ].join('\n'));
   await lua.doString(source);
   await lua.doString('if __later then __later() end');
@@ -132,4 +133,39 @@ test('a --plain build carries the same behaviour and the readable block', async 
   assert.equal(built.plain, true);
   const { output } = await runLua(built.text);
   assert.equal([...output.matchAll(/captured source \d+ \(\d+ bytes, layer \d+/g)].length, 2);
+});
+
+// The screenshot that started this: a loader whose body is remote, a 404 from `request`
+// and a NetFail from HttpGet. Nothing decodes in that case, and a hook that only prints
+// "nothing was captured" makes it look like the logger is broken.
+test('a failed or 404 request is named, and the summary says why nothing decoded', async () => {
+  const built = hookScript([
+    'pcall(HttpGet, "https://cdn.example.test/body.lua")',
+    'pcall(request, { Url = "https://cdn.example.test/gate" })',
+    '',
+  ].join('\n'), { name: 'remote.lua' });
+  const { output } = await runLua(built.text, {
+    preamble: [
+      'function HttpGet(url) error("HttpError: NetFail") end',
+      'function request(options) return { StatusCode = 404 } end',
+    ],
+  });
+  assert.match(output, /http HttpGet failed for https:\/\/cdn\.example\.test\/body\.lua: .*HttpError: NetFail/);
+  assert.match(output, /http request answered 404 for https:\/\/cdn\.example\.test\/gate/);
+  assert.match(output, /summary: http failed — .*body\.lua.*gate/);
+  assert.match(output, /summary: this file asked for https:\/\/cdn\.example\.test\/body\.lua/);
+  assert.match(output, /Fetch that URL \(paste it back to the bot\) and hook the answer instead/);
+  // The URL of a request table is named, not the table.
+  assert.doesNotMatch(output, /answered 404 for table:/);
+});
+
+test('an answer that arrives is captured as its own layer', async () => {
+  const body = 'local decoded = "this came from the URL" print(decoded)';
+  const built = hookScript('HttpGet("https://cdn.example.test/body.lua")\n', { name: 'remote.lua' });
+  const { output } = await runLua(built.text, {
+    preamble: [`function HttpGet(url) return ${JSON.stringify(body)} end`],
+  });
+  assert.match(output, /captured source 1 \(\d+ bytes, layer 1, depth \d+, kind source\) from HttpGet answer/);
+  assert.ok(output.includes('this came from the URL'));
+  assert.doesNotMatch(output, /http HttpGet failed/);
 });
