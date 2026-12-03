@@ -1193,6 +1193,9 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
 
 // One bounded final static scan for source output of the eight independent engines.
 async function runTool(toolKey, inputPath, outputPath, options = {}) {
+  // Safe mode stops anything that would execute the submission before the file is
+  // read, so the refusal costs nothing and touches no disk.
+  require('./safe-mode').assertToolAllowed(toolKey, options.env || process.env);
   const startedAt = Date.now();
   let result = await runToolRaw(toolKey, inputPath, outputPath, options);
   // A hook build is a copy of the input with a logger in front: it must leave here

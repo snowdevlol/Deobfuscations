@@ -127,3 +127,13 @@ Config: Hostile alerts: go to ADMIN_ALERT_CHANNEL_ID
 If a line still says `off`, `not set` or `MISSING` after a redeploy, the variable is on
 a different service, a different environment, or it was not saved — the line is the
 answer, and no secret has to be pasted anywhere to get it.
+
+## Safe mode and hostile blocking
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SAFE_MODE` | off | `1` refuses every engine that executes the submitted file, before reading it; static commands keep working |
+| `HOSTILE_BLOCK` | `permanent` | a hostile upload blocks that account from this bot permanently (`strikes` restores the 5m/30m/permanent ladder) |
+
+For a public server the honest recommendation is `SAFE_MODE=1` until the engines run in
+a service that does not hold the Discord token — see [SECURITY.md](SECURITY.md).

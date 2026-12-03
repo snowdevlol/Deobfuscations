@@ -551,6 +551,16 @@ typo. Failures now carry their own heading — `Fetch Link Error`, `Input Error`
 `Engine Error`, `Timed Out`, `Permission Error`, `Slow Down`, `Command Not
 Recognised` — instead of one generic "Deobfuscation failed".
 
+## Safe mode, and the security model
+
+`SAFE_MODE=1` turns off every command that **executes** the submitted file (`.dump`,
+`.snv`, `.psu`, `.flc`, `.exfenv`, `.luraph`, `.mnv`) and leaves the read-only ones
+(`.detect`, `.deobf`, `.hook`, `.format`, `.rename`, `.clean`) working. The refusal
+happens before the file is read. A hostile upload now blocks that account permanently
+by default (`HOSTILE_BLOCK=strikes` restores the 5m/30m/permanent ladder). The threat
+model, the layers in the order they pay off, and the two-service split that actually
+separates the token from the engines are in [SECURITY.md](../SECURITY.md).
+
 ## Who did it: the audit trail, message logs and deleted files
 
 An incident needs an identity that outlives the message. Three pieces, all optional

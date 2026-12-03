@@ -9,6 +9,7 @@
 // the place the secret is stored.
 const { pastefyConfig } = require('./pastefy');
 const { defaultPath } = require('./audit-log');
+const { describeSafeMode } = require('./safe-mode');
 
 function flag(value, fallback = 'off') {
   const text = String(value ?? '').trim().toLowerCase();
@@ -35,6 +36,8 @@ function describeEnv(env = process.env) {
     `Message log channel: ${env.LOG_CHANNEL_ID ? 'set' : 'not set — the audit file is the only copy'}`,
     `Message log detail: content ${flag(env.LOG_MESSAGE_CONTENT, 'on')}, new messages ${flag(env.LOG_MESSAGES, 'off')}`,
     `Hostile alerts: ${env.ADMIN_ALERT_CHANNEL_ID ? 'go to ADMIN_ALERT_CHANNEL_ID' : "go to the owner's DMs"}`,
+    `Safe mode: ${describeSafeMode(env)}`,
+    `Hostile uploads: ${String(env.HOSTILE_BLOCK || 'permanent').toLowerCase() === 'strikes' ? 'ladder (5m, 30m, permanent)' : 'permanent block of this bot for the account'}`,
     `Anti-raid: timeout ${flag(env.ANTI_RAID_AUTO_TIMEOUT)}, join monitoring ${flag(env.ANTI_RAID_JOIN_MONITOR)}`,
     `Health: ${env.PORT ? `GET /healthz on :${env.PORT}` : 'no HTTP port set'}`,
   ];

@@ -259,7 +259,10 @@ async function recordAbuse(message, kind, lang) {
   catch { return false; }
   if (!reason) return false;
   let outcome;
-  try { outcome = abuseGuard.record(userId, { reason }); }
+  // A hostile upload is an attack, not a mistake: the default is a permanent block
+  // of this bot's command surface (never a Discord ban), liftable with `.guard reset`.
+  const blockPermanent = String(process.env.HOSTILE_BLOCK || 'permanent').toLowerCase() === 'permanent' && reason === 'hostile-upload';
+  try { outcome = abuseGuard.record(userId, { reason, permanent: blockPermanent }); }
   catch (error) {
     console.warn(`Abuse guard storage failure: ${/^[A-Za-z0-9_]{1,40}$/.test(String(error?.code || '')) ? error.code : 'unknown'}`);
     return false;
@@ -516,6 +519,7 @@ function userError(error, lang) {
   // The job is stopped, not degraded: say so, and say why, without repeating the
   // file's own content.
   if (code === 'HOSTILE_INPUT') return t('err_hostile_input', resolvedLang);
+  if (code === 'SAFE_MODE') return 'Safe mode is on: this command executes the submitted file, so it is disabled for now. Static commands still work — `.detect`, `.hook`, `.deobf`, `.format`. An operator can turn it off with SAFE_MODE=0.';
   // `.obs` only speaks for the two Obscura shapes it can actually read. Saying
   // which ones, and pointing at the engines that may know the input, is the
   // answer; an "internal error" hid that behind a fault that never happened.

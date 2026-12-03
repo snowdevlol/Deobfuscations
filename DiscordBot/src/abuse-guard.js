@@ -133,14 +133,18 @@ function createAbuseGuard({
    * Record one violation and apply the next rung of the ladder.
    * @returns {{strike:number, action:'temporary'|'permanent', mutedUntil:number, remainingMs:number, reason:string|null, escalated:boolean}}
    */
-  function record(userId, { reason = null, detail = null } = {}) {
+  function record(userId, { reason = null, detail = null, permanent: forcePermanent = false } = {}) {
     const id = String(userId ?? '');
     if (!ID.test(id)) throw new Error('Invalid user id');
     const current = now();
     const state = read();
     const previous = state.users[id];
     const fresh = previous && current - previous.lastAt <= strikeTtlMs ? previous.strikes : 0;
-    const strikes = Math.min(previous?.permanent ? ladder.length : fresh + 1, ladder.length);
+    // `permanent: true` is used for an attack (a hostile upload), where the ladder's
+    // first rung — five minutes — would be the attacker's best-case outcome.
+    const strikes = forcePermanent
+      ? ladder.length
+      : Math.min(previous?.permanent ? ladder.length : fresh + 1, ladder.length);
     const step = ladder.find(entry => entry.strike === strikes) || ladder[ladder.length - 1];
     const permanent = step.ms === 0;
     const entry = {
