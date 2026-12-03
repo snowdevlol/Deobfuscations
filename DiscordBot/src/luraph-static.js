@@ -9,7 +9,11 @@ const MAX_SOURCE = 4 * 1024 * 1024;
 const MAX_PAYLOADS = 64;
 const WATCHED_CALLS = ['loadstring', 'getfenv', 'setfenv', 'pcall', 'newproxy', 'getgenv', 'require'];
 
-const BANNER = /^\s*--\s*This file was protected using Luraph Obfuscator v(14\.\d+)(?:\.\d+)?/im;
+// Any version is reported; whether this pass *reads* that version is a separate
+// line. A v15 file used to come back as "unrecognised banner", which reads as a
+// parse failure when it is really a version the reader does not handle.
+const BANNER = /^\s*--\s*This file was protected using Luraph Obfuscator v(\d+(?:\.\d+)+)/im;
+const SUPPORTED_VERSION = /^14\.(?:3|7)(?:\.\d+)?$/;
 
 function sha256(bytes) {
   return crypto.createHash('sha256').update(bytes).digest('hex');
@@ -107,6 +111,7 @@ function analyseLuraph(source, options = {}) {
   if (Buffer.byteLength(source) > MAX_SOURCE) throw new Error('Luraph input too large');
   const banner = BANNER.exec(source.slice(0, 8192));
   const version = banner ? banner[1] : null;
+  const supported = version ? SUPPORTED_VERSION.test(version) : false;
   const scan = scanPayloads(source);
   const bodies = scan.blocks.map(block => block.body);
   const sizes = scan.blocks.map(block => block.bytes);
@@ -128,6 +133,7 @@ function analyseLuraph(source, options = {}) {
     bytes: Buffer.byteLength(source, 'utf8'),
     lines: source.split(/\r\n|\r|\n/).length,
     version,
+    supported,
     banner: banner ? banner[0].trim() : null,
     payloads,
     wrapper,
@@ -151,6 +157,9 @@ function renderStaticReport(analysis) {
   lines.push('lines      : ' + analysis.lines);
   lines.push('sha256     : ' + analysis.sha256);
   lines.push('version    : ' + (analysis.version || 'unrecognised banner'));
+  lines.push('supported  : ' + (analysis.supported
+    ? 'yes (14.3 / 14.7)'
+    : 'no — this pass reads 14.3 and 14.7; the anatomy below is still the file itself'));
   if (analysis.banner) lines.push('banner     : ' + analysis.banner);
   lines.push('');
   const payloads = analysis.payloads;
