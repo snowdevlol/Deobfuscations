@@ -24,13 +24,15 @@
 -- stop: loop budget after 200001 instrumented steps (budget 200000, wall 20000 ms, 264 loops instrumented, 40 dispatch sites traced) — POLSEC_LOOP_BUDGET
 -- dispatch: 34 distinct steps after collapsing repeats; 40 fetch sites; 19 state groups; 79 statements lifted; 13 steps selected no branch; 2 steps depended on state this pass does not model
 -- literals: 14 decoded by the wrapper
+-- links: 1 found (1 url); 0 numeric array(s) decoded as text
+-- link: url https://polsec.net  (literal, line 1)
 -- gate.subscription: 1877729079e77f27:2110b36bd2979af9
 -- gate.digest: 9c92e1fa3a0953b7662105606420732547aa7aa020f4d54c72d3c66ed56b4171
 -- gate.notice: Polsec is a Lua whitelisting service, and attempting to deobfuscate, reverse-engineer, or otherwise bypass its protections is against the service’s Terms of Service. Continuing to do so could potentially get the owner or other involved parties in trouble, including account or service consequences. Stop attempting to deobfuscate or bypass Polsec and leave the protected code alone.
 -- host calls: Players
 -- environment reads: getfenv, print
 -- anatomy: 225 register cells, 264 loops, 4702 branch tests, 35 string.char sites, 4072 long numeric constants, 2 source lines
--- sandbox: the listing stopped after 62 step(s): listing:566: attempt to compare number < table
+-- sandbox: the listing stopped after 62 step(s): listing:568: attempt to compare number < table
 -- luau: the compiler accepts this listing as Luau
 -- note: The wrapper built its own refusal notice and then stopped calling the host. No protected body was decoded, so the path below is the gate it ran.
 
@@ -451,46 +453,46 @@ O = J(107467953, O);
 -- input bytes: 448065
 -- ==== contents ====
 -- 40 sites; a line number points at the line in this file where that site starts
--- site 0     state  13 states     line 000499  W = T * 32 + s, Q = (T // 9 + 425815) % 17
--- site 1     state  5 states      line 026765  W = T * 256 + s, Q = (T // 3 + 993493) % 19
--- site 2     state  7 states      line 027337  W = T * 32 + s, Q = (T // 13 + 234263) % 17
--- site 3     state  4 states      line 027620  W = T * 32 + s, Q = (T + 809537) % 19
--- site 4     state  2 states      line 027733  W = T * 256 + s, Q = (T // 10 + 227276) % 19
--- site 5     state  6 states      line 027792  W = T * 64 + s, Q = (T + 974913) % 13
--- site 6     state  6 states      line 028004  W = s * 134217728 + T, Q = (T // 6 + 546508) % 7
--- site 7     state  7 states      line 028245  W = s * 4194304 + T, Q = (T + 265537) % 7
--- site 8     state  2 states      line 030281  W = s * 67108864 + T, Q = (T // 13 + 640583) % 13
--- site 9     state  7 states      line 030329  W = T * 256 + s, Q = (T + 816758) % 7
--- site 10    state  11 states     line 031317  W = T * 32 + s, Q = (T // 7 + 937529) % 17
--- site 11    state  3 states      line 031742  W = s * 33554432 + T, Q = (T + 412070) % 7
--- site 12    state  2 states      line 032804  W = T * 1024 + s, Q = (T + 474452) % 17
--- site 13    state  12 states     line 033643  W = s * 33554432 + T, Q = (T // 9 + 255439) % 13
--- site 14    state  7 states      line 034258  W = T * 1024 + s, Q = (T + 536891) % 11
--- site 15    state  19 states     line 034505  W = s * 16777216 + T, Q = (T // 11 + 896397) % 19
--- site 16    state  8 states      line 039182  W = T * 128 + s, Q = (T + 663996) % 13
--- site 17    state  1 state       line 039509  W = T * 512 + s, Q = (T + 31413) % 19
--- site 18    state  1 state       line 039540  W = s * 16777216 + T, Q = (T // 10 + 899420) % 7
--- site 19    state  2 states      line 039609  W = T * 32 + s, Q = (T // 4 + 704990) % 7
--- site 20    state  1 state       line 040057  W = s * 134217728 + T, Q = (T + 822861) % 7
--- site 21    state  2 states      line 040082  W = T * 64 + s, Q = (T // 12 + 359386) % 7
--- site 22    state  3 states      line 040154  W = s * 4194304 + T, Q = (T // 8 + 115026) % 11
--- site 23    state  1 state       line 040427  W = T * 32 + s, Q = (T // 13 + 438227) % 7
--- site 24    state  5 states      line 040467  W = s * 67108864 + T, Q = (T + 443450) % 17
--- site 1000  range  191 leaves    line 040637  W = s * 33554432 + T, no state — branches on a range of T and s
--- site 1001  range  19 leaves     line 056739  W = s * 134217728 + T, no state — branches on a range of T and s
--- site 1002  range  8 leaves      line 058438  W = T * 1024 + s, no state — branches on a range of T and s
--- site 1003  range  4 leaves      line 058644  W = T * 256 + s, no state — branches on a range of T and s
--- site 1004  range  7 leaves      line 058673  W = T * 1024 + s, no state — branches on a range of T and s
--- site 1005  range  50 leaves     line 059427  W = T * 64 + s, no state — branches on a range of T and s
--- site 1006  range  23 leaves     line 060075  W = T * 32 + s, no state — branches on a range of T and s
--- site 1007  range  53 leaves     line 060294  W = s * 16777216 + T, no state — branches on a range of T and s
--- site 1008  range  165 leaves    line 060809  W = T * 512 + s, no state — branches on a range of T and s
--- site 1009  range  24 leaves     line 062442  W = s * 33554432 + T, no state — branches on a range of T and s
--- site 1010  range  105 leaves    line 062691  W = s * 16777216 + T, no state — branches on a range of T and s
--- site 1011  range  13 leaves     line 063739  W = T * 512 + s, no state — branches on a range of T and s
--- site 1012  range  15 leaves     line 063877  W = s * 16777216 + T, no state — branches on a range of T and s
--- site 1013  range  42 leaves     line 064019  W = T * 32 + s, no state — branches on a range of T and s
--- site 1014  range  1 leaf        line 064433  W = s * 67108864 + T, no state — branches on a range of T and s
+-- site 0     state  13 states     line 000501  W = T * 32 + s, Q = (T // 9 + 425815) % 17
+-- site 1     state  5 states      line 026767  W = T * 256 + s, Q = (T // 3 + 993493) % 19
+-- site 2     state  7 states      line 027339  W = T * 32 + s, Q = (T // 13 + 234263) % 17
+-- site 3     state  4 states      line 027622  W = T * 32 + s, Q = (T + 809537) % 19
+-- site 4     state  2 states      line 027735  W = T * 256 + s, Q = (T // 10 + 227276) % 19
+-- site 5     state  6 states      line 027794  W = T * 64 + s, Q = (T + 974913) % 13
+-- site 6     state  6 states      line 028006  W = s * 134217728 + T, Q = (T // 6 + 546508) % 7
+-- site 7     state  7 states      line 028247  W = s * 4194304 + T, Q = (T + 265537) % 7
+-- site 8     state  2 states      line 030283  W = s * 67108864 + T, Q = (T // 13 + 640583) % 13
+-- site 9     state  7 states      line 030331  W = T * 256 + s, Q = (T + 816758) % 7
+-- site 10    state  11 states     line 031319  W = T * 32 + s, Q = (T // 7 + 937529) % 17
+-- site 11    state  3 states      line 031744  W = s * 33554432 + T, Q = (T + 412070) % 7
+-- site 12    state  2 states      line 032806  W = T * 1024 + s, Q = (T + 474452) % 17
+-- site 13    state  12 states     line 033645  W = s * 33554432 + T, Q = (T // 9 + 255439) % 13
+-- site 14    state  7 states      line 034260  W = T * 1024 + s, Q = (T + 536891) % 11
+-- site 15    state  19 states     line 034507  W = s * 16777216 + T, Q = (T // 11 + 896397) % 19
+-- site 16    state  8 states      line 039184  W = T * 128 + s, Q = (T + 663996) % 13
+-- site 17    state  1 state       line 039511  W = T * 512 + s, Q = (T + 31413) % 19
+-- site 18    state  1 state       line 039542  W = s * 16777216 + T, Q = (T // 10 + 899420) % 7
+-- site 19    state  2 states      line 039611  W = T * 32 + s, Q = (T // 4 + 704990) % 7
+-- site 20    state  1 state       line 040059  W = s * 134217728 + T, Q = (T + 822861) % 7
+-- site 21    state  2 states      line 040084  W = T * 64 + s, Q = (T // 12 + 359386) % 7
+-- site 22    state  3 states      line 040156  W = s * 4194304 + T, Q = (T // 8 + 115026) % 11
+-- site 23    state  1 state       line 040429  W = T * 32 + s, Q = (T // 13 + 438227) % 7
+-- site 24    state  5 states      line 040469  W = s * 67108864 + T, Q = (T + 443450) % 17
+-- site 1000  range  191 leaves    line 040639  W = s * 33554432 + T, no state — branches on a range of T and s
+-- site 1001  range  19 leaves     line 056741  W = s * 134217728 + T, no state — branches on a range of T and s
+-- site 1002  range  8 leaves      line 058440  W = T * 1024 + s, no state — branches on a range of T and s
+-- site 1003  range  4 leaves      line 058646  W = T * 256 + s, no state — branches on a range of T and s
+-- site 1004  range  7 leaves      line 058675  W = T * 1024 + s, no state — branches on a range of T and s
+-- site 1005  range  50 leaves     line 059429  W = T * 64 + s, no state — branches on a range of T and s
+-- site 1006  range  23 leaves     line 060077  W = T * 32 + s, no state — branches on a range of T and s
+-- site 1007  range  53 leaves     line 060296  W = s * 16777216 + T, no state — branches on a range of T and s
+-- site 1008  range  165 leaves    line 060811  W = T * 512 + s, no state — branches on a range of T and s
+-- site 1009  range  24 leaves     line 062444  W = s * 33554432 + T, no state — branches on a range of T and s
+-- site 1010  range  105 leaves    line 062693  W = s * 16777216 + T, no state — branches on a range of T and s
+-- site 1011  range  13 leaves     line 063741  W = T * 512 + s, no state — branches on a range of T and s
+-- site 1012  range  15 leaves     line 063879  W = s * 16777216 + T, no state — branches on a range of T and s
+-- site 1013  range  42 leaves     line 064021  W = T * 32 + s, no state — branches on a range of T and s
+-- site 1014  range  1 leaf        line 064435  W = s * 67108864 + T, no state — branches on a range of T and s
 
 -- ==== every state block (static, not a path) ====
 -- 137 state blocks in 25 fetch sites, as the file writes them
