@@ -19,6 +19,7 @@ const path = require('node:path');
 const { fork } = require('node:child_process');
 const { liftDispatchPath, dispatchProbes, stateTable, rangeTrees,
   renderStaticTables } = require('./polsec-lift');
+const { compileLuau } = require('./polsec-compile');
 
 const MAX_INPUT_BYTES = 4 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
@@ -375,6 +376,21 @@ function renderReport(report, analysis) {
 
 // One child process per input. The wall clock belongs to the parent, so a target
 // that ignores its loop budget is killed rather than trusted to stop.
+// The compiler's verdict is a comment like every other header line, so it goes
+// with them — right under the anatomy, which is where the file stops describing
+// itself and starts listing code. A comment cannot change whether the file
+// compiles, which is why it is added after the check and not before it.
+function addLuauLine(body, luau) {
+  const line = luau.ok
+    ? '-- luau: the compiler accepts this listing as Luau'
+    : `-- luau: ${luau.count} compile error(s): ${luau.errors.slice(0, 3).join(' | ')}`;
+  const lines = body.split('\n');
+  const index = lines.findIndex(text => text.startsWith('-- anatomy:'));
+  if (index < 0) return `${line}\n${body}`;
+  lines.splice(index + 1, 0, line);
+  return lines.join('\n');
+}
+
 function runChild(source, probes, options) {
   const wallMs = Math.max(1000, Math.min(Number(options.timeoutMs) || DEFAULT_WALL_MS, MAX_WALL_MS));
   const budgetSteps = Math.max(1000, Math.min(Number(options.budgetSteps) || DEFAULT_BUDGET_STEPS, MAX_BUDGET_STEPS));
@@ -484,6 +500,13 @@ async function runPolsec(inputPath, outputPath, options = {}) {
       body += '\n-- the static state table could not be built for this input\n';
     }
   }
+  // Asked for, the listing is put in front of the Luau compiler, and the verdict
+  // is printed with the rest of the header instead of being left to the reader.
+  let luau = null;
+  if (options.validate === true) {
+    luau = await compileLuau(body);
+    body = addLuauLine(body, luau);
+  }
   const bytes = Buffer.from(body, 'utf8');
   if (bytes.length > MAX_OUTPUT_BYTES) throw fail('OUTPUT_LIMIT', 'Recovery report exceeds the output limit');
   await fs.promises.rm(outputPath, { force: true }).catch(() => {});
@@ -505,6 +528,7 @@ async function runPolsec(inputPath, outputPath, options = {}) {
     rangeLeaves,
     registers,
     dumpPath: dumpFile && run.image ? dumpFile : null,
+    luau,
     unresolved: lift.unresolved,
     noOp: lift.noOp || 0,
     partialAnalysis: true,
