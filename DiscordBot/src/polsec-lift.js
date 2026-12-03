@@ -870,8 +870,14 @@ function printStatement(node, depth, out) {
     default: {
       if (node.type === 'empty_statement') return;
       // A decoder is an assignment whose value is a whole function; it is laid
-      // out like one instead of staying a 3 KB line.
-      let last = node.namedChildren[node.namedChildren.length - 1];
+      // out like one instead of staying a 3 KB line. `local x = …` reaches this
+      // point as a declaration that wraps the assignment, so the declaration's
+      // own children never hold the function value: one 21 KB decoder in the
+      // Polsec sample stayed a single line because of that wrapper.
+      const value = node.type === 'variable_declaration'
+        ? node.namedChildren.find(child => child.type === 'assignment_statement') || node
+        : node;
+      let last = value.namedChildren[value.namedChildren.length - 1];
       if (last && last.type === 'expression_list' && last.namedChildren.length === 1) last = last.namedChildren[0];
       const block = last && last.type === 'function_definition' && last.endIndex === node.endIndex
         ? blockOf(last) : null;
