@@ -12,10 +12,15 @@
 //     status, never thrown at the caller: a result that could not be published is
 //     still a result, and the attachment is still there.
 //
-// The API shape is the published OpenAPI document of pastefy
-// (docs/openapi.json in Interaapps/pastefy): `POST {endpoint}/api/v2/paste` with
-// `{title, content, visibility, type, expireAt}`, a bearer token, and
-// `{paste: {id, raw_url, …}}` back. The browser view is `{endpoint}/{id}`.
+// The API shape is checked against both references pastefy publishes: its OpenAPI
+// document (`docs/openapi.json`) and the official client (`@interaapps/pastefy`
+// 1.0.1, whose constructor is `super(`${baseURL}/api/v2`)` and whose createPaste is
+// `(await this.post('/paste', paste)).data.paste`). So: one `POST
+// {endpoint}/api/v2/paste` with a JSON body, a bearer token, and `{paste: {id, …}}`
+// back. The body carries the same fields the official client sends — no `type`,
+// which defaults to `PASTE` — because a field the reference client omits is a field
+// that has never been exercised against their server. The browser view is
+// `{endpoint}/{id}`.
 const MAX_PASTE_BYTES = 400 * 1024;
 const DEFAULT_ENDPOINT = 'https://pastefy.app';
 const DEFAULT_TIMEOUT_MS = 8000;
@@ -39,6 +44,7 @@ function pastefyConfig(env = process.env) {
     endpoint,
     visibility,
     expireHours: positiveInteger(env.PASTEFY_EXPIRE_HOURS, 0, 24 * 365),
+    tags: String(env.PASTEFY_TAGS || '').split(',').map(tag => tag.trim()).filter(Boolean).slice(0, 5),
     maxBytes: positiveInteger(env.PASTEFY_MAX_BYTES, MAX_PASTE_BYTES, 4 * 1024 * 1024),
     timeoutMs: positiveInteger(env.PASTEFY_TIMEOUT_MS, DEFAULT_TIMEOUT_MS, 30000),
   };
@@ -69,8 +75,9 @@ async function createPaste({ title, content, config, fetchImpl = globalThis.fetc
     throw Object.assign(new Error('content carries a credential shape'), { code: 'PASTEFY_CREDENTIAL' });
   }
 
-  const body = { content, type: 'PASTE', visibility: config.visibility };
+  const body = { content, visibility: config.visibility };
   if (title) body.title = String(title).slice(0, 120);
+  if (Array.isArray(config.tags) && config.tags.length > 0) body.tags = config.tags;
   if (config.expireHours > 0) body.expireAt = new Date(Date.now() + config.expireHours * 3600_000).toISOString();
 
   const controller = new AbortController();

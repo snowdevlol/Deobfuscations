@@ -57,7 +57,9 @@ test('a paste is one POST with the content and a bearer header', async () => {
   assert.equal(body.content, 'local a = 1\n');
   assert.equal(body.title, 'demo');
   assert.equal(body.visibility, 'UNLISTED');
-  assert.equal(body.type, 'PASTE');
+  // The official client (@interaapps/pastefy 1.0.1) sends only these fields, so
+  // neither does this module: an untested field is a field that can be rejected.
+  assert.deepEqual(Object.keys(body).sort(), ['content', 'title', 'visibility']);
   assert.equal(body.expireAt, undefined, 'no expiry unless asked for');
   assert.equal(result.id, 'AbC123');
   assert.equal(result.url, 'https://pastefy.app/AbC123');
@@ -157,6 +159,62 @@ test('a finished job gets the paste on its result, and a failure leaves it alone
 
   const missing = await attachResultPaste({ result: {}, filePath: path.join(dir, 'nope.lua'), env: ENV, fetchImpl: fakeFetch() });
   assert.equal(missing.status, 'PASTEFY_UNREADABLE');
+
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('tags are sent only when configured', async () => {
+  const record = [];
+  await createPaste({ content: 'local a = 1\n', config: CONFIG, fetchImpl: fakeFetch({ record }) });
+  assert.equal(JSON.parse(record[0].init.body).tags, undefined);
+  const tagged = pastefyConfig({ PASTEFY_TOKEN: TOKEN, PASTEFY_TAGS: 'lua, luau ,, ' });
+  assert.deepEqual(tagged.tags, ['lua', 'luau']);
+  const second = [];
+  await createPaste({ content: 'local a = 1\n', config: tagged, fetchImpl: fakeFetch({ record: second }) });
+  assert.deepEqual(JSON.parse(second[0].init.body).tags, ['lua', 'luau']);
+});
+
+// The smoke script is how an operator checks the token before the bot depends on
+// it, so it is exercised end to end: a child process against a local server.
+test('the smoke script publishes a file and prints only the link', async () => {
+  const { execFile } = require('node:child_process');
+  const http = require('node:http');
+  const script = path.join(__dirname, '..', 'scripts', 'pastefy-smoke.js');
+  const requests = [];
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', chunk => { body += chunk; });
+    req.on('end', () => {
+      requests.push({ url: req.url, auth: req.headers.authorization, body });
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ paste: { id: 'Smoke1', raw_url: 'RAW' } }));
+    });
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pastefy-smoke-'));
+  const file = path.join(dir, 'result.lua');
+  fs.writeFileSync(file, 'local decoded = true\n');
+
+  const run = (args, env) => new Promise(resolve => {
+    execFile(process.execPath, [script, ...args], { env: { ...process.env, ...env } }, (error, stdout, stderr) => {
+      resolve({ code: error ? error.code : 0, stdout: String(stdout), stderr: String(stderr) });
+    });
+  });
+
+  const ok = await run([file], { PASTEFY_TOKEN: TOKEN, PASTEFY_URL: base });
+  server.close();
+  assert.equal(ok.code, 0);
+  assert.match(ok.stdout, new RegExp(`${base.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}/Smoke1`));
+  assert.equal(ok.stdout.includes(TOKEN), false, 'the token is not echoed');
+  assert.equal(requests[0].url, '/api/v2/paste');
+  assert.equal(requests[0].auth, `Bearer ${TOKEN}`);
+  assert.equal(JSON.parse(requests[0].body).content, 'local decoded = true\n');
+  assert.equal(JSON.parse(requests[0].body).title, 'result.lua');
+
+  const noToken = await run(['--text', 'hello'], { PASTEFY_TOKEN: '', PASTEFY_URL: base });
+  assert.equal(noToken.code, 2);
+  assert.match(noToken.stderr, /PASTEFY_TOKEN is not set/);
 
   fs.rmSync(dir, { recursive: true, force: true });
 });

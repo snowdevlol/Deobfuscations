@@ -637,8 +637,23 @@ account token, and rotate it if it has ever been pasted somewhere shared.
 | `PASTEFY_URL` | `https://pastefy.app` | the instance, for a self-hosted pastefy |
 | `PASTEFY_VISIBILITY` | `UNLISTED` | `PUBLIC`, `UNLISTED` or `PRIVATE`; anything else falls back to `UNLISTED` |
 | `PASTEFY_EXPIRE_HOURS` | none | sends `expireAt` that many hours ahead |
+| `PASTEFY_TAGS` | none | comma-separated tags, at most five |
 | `PASTEFY_MAX_BYTES` | 409600 | larger results are skipped and the attachment is the only copy |
 | `PASTEFY_TIMEOUT_MS` | 8000 | a slow instance is a skipped paste, not a stalled job |
+
+The request is the one pastefy's own client (`@interaapps/pastefy` 1.0.1) makes:
+`POST {PASTEFY_URL}/api/v2/paste`, bearer token, and the same JSON fields —
+`content`, `title`, `visibility`, plus `expireAt`/`tags` when configured — read back
+as `{paste: {id, raw_url}}`. No `type` field is sent, because the reference client
+does not send one.
+
+Check the token before the bot depends on it; the script prints the URL or the failure
+code and never the token:
+
+```sh
+PASTEFY_TOKEN=… node DiscordBot/scripts/pastefy-smoke.js out.lua
+PASTEFY_TOKEN=… node DiscordBot/scripts/pastefy-smoke.js --text "hello" --title demo
+```
 
 Only text is published: a bytecode or otherwise binary output is skipped, as is an
 output that a credential shape matches (`credential-scrub`), because a public URL is

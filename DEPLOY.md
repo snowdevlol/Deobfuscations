@@ -68,6 +68,14 @@ the service — not because anything is baked into the image. Optional companion
 `PASTEFY_URL` (self-hosted instance), `PASTEFY_VISIBILITY`, `PASTEFY_EXPIRE_HOURS`,
 `PASTEFY_MAX_BYTES`, `PASTEFY_TIMEOUT_MS`; see `DiscordBot/README.md` for the defaults.
 
+To check a token or a self-hosted instance before the bot uses it:
+
+```sh
+PASTEFY_TOKEN=… node DiscordBot/scripts/pastefy-smoke.js out.lua
+```
+
+It prints the paste URL or a failure code, never the token.
+
 The variable must be a Railway secret, never a committed `.env`: this repository holds
 no token, and the code sends it only as an `Authorization` header. If a token has ever
 been pasted into a chat, a ticket or a commit, rotate it in Pastefy and update the
