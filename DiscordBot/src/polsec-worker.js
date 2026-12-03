@@ -129,13 +129,23 @@ function start(send) {
 
   process.on('message', async message => {
     if (!message || message.type !== 'run') return;
-    const { source, probes, budgetSteps, preludePath } = message;
+    const { source, probes, budgetSteps, preludePath, hostAnswers } = message;
     let state;
     try {
       const runtimePath = await findRuntime();
       const { LuauState } = await import(require('node:url').pathToFileURL(runtimePath).href);
       state = await LuauState.createAsync();
       state.env.set('__emit', emit, true);
+      // Recorded host answers, keyed `kind key` (`http https://…`). A key that is
+      // not here is nil, and the prelude reports it as unanswered: this pass never
+      // makes up a response to reach a body.
+      if (hostAnswers && Object.keys(hostAnswers).length) {
+        state.env.set('__host', (kind, key) => {
+          const composite = `${String(kind)} ${String(key)}`;
+          const value = Object.prototype.hasOwnProperty.call(hostAnswers, composite) ? hostAnswers[composite] : null;
+          return value === null ? null : String(value);
+        }, true);
+      }
       state.env.set('__step_budget_limit', Math.max(1000, Math.min(Number(budgetSteps) || 200000, 2000000)), true);
       const traced = traceDispatch(source, probes);
       const prepared = instrument(traced.source);
