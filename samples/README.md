@@ -55,3 +55,22 @@ and the version is stated; whether this pass reads that version is now its own l
 No source is produced for either file, and the anatomy report says so in its own
 last lines. What would move them forward: Cantrom is a Luraph wrapper, so the road
 is a v15 dispatcher pass (opcode table + prototype layout), not the Fulcrum one.
+
+## Taking the comments out of any file
+
+`samples/diepvy/` is a good place to try the comment cleaner, because one of the
+two files is a banner and nothing else while the other is 2.1 MB of packed code:
+
+```bash
+node DiscordBot/scripts/lua-comments.js samples/diepvy/cantrom-aa47fa22.lua --keep-banner
+node DiscordBot/scripts/lua-comments.js samples/diepvy/BloxFruits-a0697cad.lua --keep-banner --check
+```
+
+A `--` is only a comment when it is not inside a string, and Lua has four places
+one can hide: `"…"`, `'…'`, `[[…]]` and the levelled `[==[…]==]`. The cleaner walks
+the file once instead of applying a regular expression, so a `--` inside any of
+those survives, and a `--[[ … ]]` goes whole — newlines included, so a block
+comment does not leave a file full of blank lines. `--keep-banner` keeps the
+leading comment block, which is what names the tool a file came from; without it
+the file is only code (and the Luraph sample then cannot be identified as v15 any
+more). `--check` asks the Luau compiler about the result.
