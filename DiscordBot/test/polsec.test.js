@@ -8,7 +8,7 @@ const path = require('node:path');
 const luaparse = require('luaparse');
 
 const { runPolsec, analyzeSource } = require('../src/polsec');
-const { liftDispatchPath, evaluate, formatLua, layOut, respace, dispatchProbes, fetchSignature,
+const { liftDispatchPath, evaluate, formatLua, layOut, respace, foldNumericConstants, dispatchProbes, fetchSignature,
   dispatchLoops, stateTable, renderStateTable, rangeTrees, renderRangeTrees,
   rangeLoops, renderStaticTables } = require('../src/polsec-lift');
 const { TOOLS, parseCommand } = require('../src/commands');
@@ -482,6 +482,14 @@ test('the contents list points at the line each site starts on', () => {
         `contents says site ${found[1]} starts at line ${found[3]}`);
     }
   }
+});
+
+// The obfuscator writes `then(199+1)else` with no spaces; folding the constant must
+// not glue the value to the keywords, because `then200else` is not Luau.
+test('a folded constant keeps the space it needs', () => {
+  assert.equal(foldNumericConstants('O = (if c == 1 then(199+1)else X);'), 'O = (if c == 1 then 200 else X);');
+  assert.equal(foldNumericConstants('O = (if c == 1 then (199+1) else X);'), 'O = (if c == 1 then 200 else X);');
+  assert.equal(foldNumericConstants('x = a*(2+3)'), 'x = a*5');
 });
 
 // Two statements the wrapper writes that carry no value: a test whose two sides

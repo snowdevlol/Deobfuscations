@@ -23,7 +23,10 @@ const { compileLuau } = require('./polsec-compile');
 const { dryRunListing } = require('./polsec-dryrun');
 
 const MAX_INPUT_BYTES = 4 * 1024 * 1024;
-const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
+// A newer gate build lists more states than the first one did, and `--all` writes a
+// line per statement: the cap is a guard against a runaway report, not a judgement
+// about size, so it is well above what a real gate produces.
+const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 const DEFAULT_WALL_MS = 20000;
 const MAX_WALL_MS = 45000;
 const DEFAULT_BUDGET_STEPS = 200000;

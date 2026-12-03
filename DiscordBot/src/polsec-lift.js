@@ -733,6 +733,15 @@ function foldNumericConstants(text) {
     for (const child of node.namedChildren) visit(child);
   })(root);
   if (!edits.length) return text;
+  // A value dropped into a spot the obfuscator left tight — `then(199+1)else` — would
+  // read `then200else`, which is not Luau. A space goes in wherever a digit now
+  // meets a word character.
+  for (const edit of edits) {
+    const before = text[edit.start - 1] || '';
+    const after = text[edit.end] || '';
+    if (/[A-Za-z0-9_]/.test(before) && /^[0-9]/.test(edit.replacement)) edit.replacement = ` ${edit.replacement}`;
+    if (/[A-Za-z0-9_]/.test(after) && /[0-9]$/.test(edit.replacement)) edit.replacement = `${edit.replacement} `;
+  }
   let out = text;
   for (const edit of edits.reverse()) out = out.slice(0, edit.start) + edit.replacement + out.slice(edit.end);
   return out;
