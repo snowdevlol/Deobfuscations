@@ -510,12 +510,14 @@ function renderRangeTrees(table) {
   const lines = [];
   lines.push(note('==== range-dispatched loops (no state variable) ===='));
   const total = table.sites.reduce((sum, site) => sum + site.leaves.length, 0);
-  lines.push(note(`${total} leaves in ${table.sites.length} loops that branch on the halves themselves`));
+  const leaves = `${total} ${total === 1 ? 'leaf' : 'leaves'}`;
+  const loops = `${table.sites.length} ${table.sites.length === 1 ? 'loop' : 'loops'}`;
+  lines.push(note(`${leaves} in ${loops} that branch on the halves themselves`));
   lines.push(note('each leaf is headed by the conditions that lead to it; nothing here was executed'));
   if (table.trimmed) lines.push(note(`${table.trimmed} further leaves were not listed (limit ${MAX_RANGE_LEAVES})`));
   for (const site of table.sites) {
     lines.push('');
-    lines.push(note(`${site.header}, ${site.leaves.length} leaves`));
+    lines.push(note(`${site.header}, ${site.leaves.length} ${site.leaves.length === 1 ? 'leaf' : 'leaves'}`));
     if (!site.leaves.length) {
       lines.push(note('(no range test found in this loop)'));
       continue;
@@ -523,7 +525,12 @@ function renderRangeTrees(table) {
     for (const leaf of site.leaves) {
       const when = leaf.when.length > 300 ? `${leaf.when.slice(0, 300)} …` : leaf.when;
       lines.push(note(`when ${when}${leaf.bounds ? ` (${leaf.bounds})` : ''}`));
-      lines.push(...leaf.lines);
+      // A leaf is a block lifted out of a loop body: it may end in `return`,
+      // which Lua allows only as the last statement of a block, and the next
+      // leaf's statements follow it. Each leaf is therefore written as its own
+      // block, so the table is Lua that parses instead of statements stacked
+      // after a return.
+      lines.push(...asBlock(leaf.lines, { always: true }));
     }
   }
   return lines.join('\n') + '\n';
@@ -539,7 +546,7 @@ function renderStaticTables(stateTables, rangeTables, options = {}) {
   const body = [...stateLines, ...rangeLines];
   const headers = [];
   body.forEach((line, position) => {
-    const match = /^-- site (\d+): (.*), (\d+) (states|leaves)$/.exec(line);
+    const match = /^-- site (\d+): (.*), (\d+) (states?|leaf|leaves)$/.exec(line);
     if (match) headers.push({ position, index: Number(match[1]), formula: match[2], count: match[3], unit: match[4] });
   });
   // Two lines of heading, then one line per site; the width of a line number does
@@ -552,7 +559,7 @@ function renderStaticTables(stateTables, rangeTables, options = {}) {
   contents.push(`-- ${headers.length} sites; a line number points at the line in this file where that site starts`);
   for (const header of headers) {
     const line = String(offset + contentsLength + header.position + 2).padStart(6, '0');
-    const kind = header.unit === 'states' ? 'state' : 'range';
+    const kind = /^state/.test(header.unit) ? 'state' : 'range';
     contents.push(`-- site ${String(header.index).padEnd(5)} ${kind.padEnd(6)} `
       + `${String(`${header.count} ${header.unit}`).padEnd(13)} line ${line}  ${header.formula}`);
   }
@@ -897,6 +904,20 @@ function formatLua(text) {
     return [text];
   }
   return lines.length ? lines : [text];
+}
+
+// Lua allows `return` only as the last statement of a block, and `break` only
+// inside a loop. A block lifted out of a branch can contain either, and the next
+// block's statements follow it in this file — which made the 15,000-line table
+// source that does not parse. A block that returns is written as `do ... end`,
+// one that breaks as `while true do ... end` (the loop the break came from). A
+// block with neither is left untouched, so the common case does not pay for it.
+function asBlock(lines, options = {}) {
+  const breaks = lines.some(line => /^break\b/.test(line));
+  const returns = lines.some(line => /^return\b/.test(line));
+  if (!options.always && !breaks && !returns) return lines;
+  const opener = breaks ? 'while true do' : 'do';
+  return [opener, ...lines.map(line => (line ? `  ${line}` : line)), 'end'];
 }
 
 // A folded byte table is one long line. Laying it out one entry per line keeps
@@ -1358,7 +1379,7 @@ function liftDispatchPath(source, steps) {
       : `-- step ${stepIndex + 1}: range ${names.x}=${x} ${names.h}=${h} ${names.word}=${word}`);
     for (const { item, text } of fresh) {
       if (item.unresolved) unresolved += 1; else resolved += 1;
-      lines.push(...layOut(formatLua(text)).map(line => respace(line)));
+      lines.push(...asBlock(layOut(formatLua(text)).map(line => respace(line))));
       if (lines.length >= MAX_LISTED_STATEMENTS) break;
     }
     if (lines.length >= MAX_LISTED_STATEMENTS) break;
@@ -1442,20 +1463,21 @@ function renderStateTable(table) {
   const lines = [];
   lines.push(note('==== every state block (static, not a path) ===='));
   const total = table.sites.reduce((sum, site) => sum + site.blocks.length, 0);
-  lines.push(note(`${total} state blocks in ${table.sites.length} fetch sites, as the file writes them`));
+  lines.push(note(`${total} ${total === 1 ? 'state block' : 'state blocks'} in `
+    + `${table.sites.length} ${table.sites.length === 1 ? 'fetch site' : 'fetch sites'}, as the file writes them`));
   lines.push(note('no step ran for this table: a condition inside a block keeps the code the file has, '
     + 'and a branch is listed because it exists, not because it was taken'));
   if (table.trimmed) lines.push(note(`${table.trimmed} further blocks were not listed (limit ${MAX_STATE_BLOCKS})`));
   for (const site of table.sites) {
     lines.push('');
-    lines.push(note(`${site.header}, ${site.blocks.length} states`));
+    lines.push(note(`${site.header}, ${site.blocks.length} ${site.blocks.length === 1 ? 'state' : 'states'}`));
     if (!site.blocks.length) {
       lines.push(note('(no state test in this loop)'));
       continue;
     }
     for (const block of site.blocks) {
       lines.push(note(`[${site.names.state}=${block.state}]`));
-      lines.push(...block.lines);
+      lines.push(...asBlock(block.lines));
     }
   }
   return lines.join('\n') + '\n';
