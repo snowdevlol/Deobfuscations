@@ -692,6 +692,33 @@ test('a recorded host answer is replayed to reach the body, and nothing is inven
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+// What the wrapper held when it first called out is a fact of the run, not a
+// reading of the code: the image is the state table itself, written out with the
+// registers in it. Without `dumpFile` nothing is captured.
+test('the register image is taken at the first host call, and only when it is asked for', async () => {
+  const dir = tempDir();
+  const fixture = path.join(__dirname, 'fixtures', 'polsec', 'image-sample.lua');
+  const out = path.join(dir, 'image.flc.path.lua');
+  const imagePath = path.join(dir, 'registers.json');
+  const result = await runPolsec(fixture, out, { timeoutMs: 15000, budgetSteps: 20000, dumpFile: imagePath });
+  assert.equal(result.registers.tables, 1);
+  assert.equal(result.registers.cells, 2);
+  assert.equal(result.registers.valid, true);
+  const image = JSON.parse(fs.readFileSync(imagePath, 'utf8'));
+  assert.equal(image.tables.length, 1);
+  // `42` was written straight into the register, `AB` came out of string.char.
+  assert.equal(image.tables[0].cells['7'], 42);
+  assert.equal(image.tables[0].cells['9'], 'AB');
+  assert.match(fs.readFileSync(out, 'utf8'), /-- registers: 1 table\(s\), 2 cells at the first host call/);
+
+  // A run that was not asked for an image carries none, and says nothing about one.
+  const quiet = path.join(dir, 'quiet.flc.path.lua');
+  const plain = await runPolsec(fixture, quiet, { timeoutMs: 15000, budgetSteps: 20000 });
+  assert.equal(plain.registers, null);
+  assert.doesNotMatch(fs.readFileSync(quiet, 'utf8'), /-- registers:/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('the state branches are classified as the VM instructions they implement', () => {
   const branch = (text) => classifyBlock(text).signature;
   assert.deepEqual(branch('W[1][1][1] = W[2][1][1];'), ['move']);

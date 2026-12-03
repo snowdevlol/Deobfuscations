@@ -210,7 +210,51 @@ function dispatchTriples(events) {
   return steps;
 }
 
-function buildReport({ analysis, events, run, budgetSteps, wallMs, lift, triples }) {
+// The register image arrives in pieces, because one event is capped. A piece is
+// `index/total/text`; anything else is dropped, and a gap means no image rather
+// than half an image.
+function assembleImage(parts) {
+  const pieces = new Map();
+  let total = 0;
+  for (const raw of parts) {
+    const text = String(raw);
+    const first = text.indexOf('/');
+    const second = first < 0 ? -1 : text.indexOf('/', first + 1);
+    if (first < 1 || second < 0) continue;
+    const index = Number(text.slice(0, first));
+    const count = Number(text.slice(first + 1, second));
+    if (!Number.isInteger(index) || !Number.isInteger(count) || index < 1 || count < 1) continue;
+    total = Math.max(total, count);
+    pieces.set(index, text.slice(second + 1));
+  }
+  if (!pieces.size || pieces.size !== total) return null;
+  let image = '';
+  for (let index = 1; index <= total; index += 1) {
+    const piece = pieces.get(index);
+    if (piece === undefined) return null;
+    image += piece;
+  }
+  return image;
+}
+
+function imageStats(image) {
+  if (!image) return null;
+  let tables = 0;
+  let cells = 0;
+  let valid = true;
+  try {
+    const parsed = JSON.parse(image);
+    for (const table of Array.isArray(parsed.tables) ? parsed.tables : []) {
+      tables += 1;
+      if (table && table.cells && typeof table.cells === 'object') cells += Object.keys(table.cells).length;
+    }
+  } catch {
+    valid = false;
+  }
+  return { tables, cells, bytes: Buffer.byteLength(image), valid };
+}
+
+function buildReport({ analysis, events, run, budgetSteps, wallMs, lift, triples, registers }) {
   const literals = collapseLiterals(events);
   const strings = literals.map(([, text]) => text);
   const byKind = kind => {
@@ -241,6 +285,7 @@ function buildReport({ analysis, events, run, budgetSteps, wallMs, lift, triples
   return {
     status,
     bodySeen,
+    registers,
     strings,
     literals,
     notice,
@@ -300,6 +345,9 @@ function renderReport(report, analysis) {
       + `${report.hostUnanswered.length} unanswered`));
     for (const url of report.network.slice(0, 8)) lines.push(commentLine('http', url));
   }
+  if (report.registers) lines.push(commentLine('registers', report.registers.valid
+    ? `${report.registers.tables} table(s), ${report.registers.cells} cells at the first host call (image ${report.registers.bytes} bytes)`
+    : `image of ${report.registers.bytes} bytes could not be read back`));
   if (report.globals.length) lines.push(commentLine('environment reads', report.globals.join(', ')));
   if (report.output.length) lines.push(commentLine('printed', report.output.join(' | ')));
   lines.push(commentLine('anatomy', `${report.anatomy.registerCells} register cells, ${report.anatomy.loops} loops, `
@@ -337,6 +385,7 @@ function runChild(source, probes, options) {
       stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     });
     const events = [];
+    const images = [];
     let settled = false;
     const finish = (value, error) => {
       if (settled) return;
@@ -352,12 +401,17 @@ function runChild(source, probes, options) {
     child.on('message', message => {
       if (!message) return;
       if (message.type === 'events' && Array.isArray(message.events)) {
-        for (const event of message.events) if (Array.isArray(event)) events.push(event);
+        for (const event of message.events) {
+          if (!Array.isArray(event)) continue;
+          // The image never enters `events`: it is data for a file, not a finding.
+          if (event[0] === 'image') { images.push(event[1]); continue; }
+          events.push(event);
+        }
         return;
       }
       if (message.type === 'done') {
         if (message.code === 'POLSEC_UNAVAILABLE') return finish(null, fail('POLSEC_UNAVAILABLE', 'Luau runtime unavailable'));
-        finish({ ...message, events });
+        finish({ ...message, events, image: assembleImage(images) });
       }
     });
     child.on('error', () => finish(null, fail('POLSEC_FAILED', 'Recovery worker could not start')));
@@ -368,7 +422,8 @@ function runChild(source, probes, options) {
         if (!settled) finish({ ok: false, error: `POLSEC_WORKER_EXIT:${signal || code}`, steps: 0, events });
       }, 150);
     });
-    child.send({ type: 'run', source, probes, budgetSteps, preludePath: PRELUDE, hostAnswers: options.hostAnswers || {} }, error => {
+    child.send({ type: 'run', source, probes, budgetSteps, preludePath: PRELUDE,
+      hostAnswers: options.hostAnswers || {}, image: options.image === true }, error => {
       if (error) finish(null, fail('POLSEC_FAILED', 'Recovery worker could not start'));
     });
   });
@@ -396,14 +451,19 @@ async function runPolsec(inputPath, outputPath, options = {}) {
   let probes = [];
   try { probes = dispatchProbes(source); } catch { probes = []; }
   const hostAnswers = readHostAnswers(options);
-  const run = await runChild(source, probes, { ...options, hostAnswers });
+  const dumpFile = typeof options.dumpFile === 'string' && options.dumpFile ? path.resolve(options.dumpFile) : '';
+  const run = await runChild(source, probes, {
+    ...options, hostAnswers, image: Boolean(dumpFile) || options.image === true,
+  });
+  const registers = imageStats(run.image);
+  if (dumpFile && run.image) await fs.promises.writeFile(dumpFile, run.image, { mode: 0o600 });
   const events = run.events || [];
   const triples = dispatchTriples(events);
   let lift = { path: '', steps: 0, resolved: 0, unresolved: 0, states: 0 };
   try { lift = liftDispatchPath(source, triples); }
   catch { lift = { path: '', steps: triples.length, resolved: 0, unresolved: triples.length, states: 0, reason: 'lift-failed' }; }
 
-  const report = buildReport({ analysis, events, run, budgetSteps, wallMs, lift, triples });
+  const report = buildReport({ analysis, events, run, budgetSteps, wallMs, lift, triples, registers });
   let body = renderReport(report, analysis);
   // `--all` asks for the other half of the picture. The executed path is what ran;
   // the dispatch table is what else the file has — every state block of every
@@ -443,6 +503,8 @@ async function runPolsec(inputPath, outputPath, options = {}) {
     steps: triples.length,
     stateBlocks,
     rangeLeaves,
+    registers,
+    dumpPath: dumpFile && run.image ? dumpFile : null,
     unresolved: lift.unresolved,
     noOp: lift.noOp || 0,
     partialAnalysis: true,
