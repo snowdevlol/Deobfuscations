@@ -71,7 +71,7 @@ function stripComments(source) {
 }
 
 /** Words that name a real host of the bot's own data, not a game asset. */
-const SENSITIVE_PATH = /\.env\b|\.env\.|config\.json|credentials|secret|password|passwd|token|\.ssh\b|id_rsa|\.aws\b|\/etc\/|\.git\/|DiscordBot|node_modules|process\.env/i;
+const SENSITIVE_PATH = /\.env\b|\.env\.|config\.json|configs\.json|credentials|secret|password|passwd|token|\.ssh\b|id_rsa|\.aws\b|\/etc\/|\/proc\/|\/home\/container|\.git\/|DiscordBot|node_modules|process\.env|dex_bot_data/i;
 
 /** Shell fragments that destroy files when handed to os.execute/io.popen. */
 const DESTRUCTIVE_SHELL = /\brm\s+-[a-z]*[rf]|\brmdir\s+\/s|\bdel\s+\/[fqs]|\bformat\s+[a-z]:|shutil\.rmtree|remove-item\s+-recurse/i;
@@ -95,7 +95,7 @@ const NETWORK_CALLS = /\b(?:syn\.request|http_request|http\.request|request|Http
 const ENV_PROBE = /\b(?:os\.getenv|process\.env\s*\[|getenv\s*\(|env\s*\[\s*["'])/;
 
 /** Shapes that only make sense when escaping a sandbox. */
-const ESCAPE_CALLS = /\b(?:io\.popen|os\.execute|require\s*\(\s*["'](?:fs|child_process|@lune\/fs|@lute\/fs|@zune\/fs)["']|getgenv\s*\(\s*\)\s*\.\s*\w+|process\.env)\b/;
+const ESCAPE_CALLS = /\b(?:io\.popen|os\.execute|require\s*\(\s*["'](?:fs|child_process|@lune\/fs|@lute\/fs|@zune\/fs|@lune\/process|@lune\/net)["']|getgenv\s*\(\s*\)\s*\.\s*\w+|process\.env|process\.spawn|child_process\.\w+|\.spawn\s*\(\s*["'](?:cat|sh|bash|curl|wget|env|printenv)["'])/;
 
 const RULES = [
   {
@@ -139,6 +139,14 @@ const RULES = [
     severity: 'high',
     test: (source) => ENV_PROBE.test(source),
     detail: 'reads environment variables, which is how a script learns where it is running',
+  },
+  {
+    id: 'host-probe',
+    category: 'host reconnaissance',
+    severity: 'critical',
+    test: (source) => /\/proc\/(?:self|1)\/|\/proc\/version|\/etc\/(?:passwd|hosts|os-release)/i.test(source)
+      && READ_CALLS.test(source),
+    detail: 'reads the process table or container files, which is how a payload looks for a token outside the sandbox',
   },
   {
     id: 'exfiltration',
@@ -213,6 +221,7 @@ const EVIDENCE_PATTERN = {
   'fs-enumerate': LIST_CALLS,
   'fs-sensitive-read': READ_CALLS,
   'shell-escape': ESCAPE_CALLS,
+  'host-probe': READ_CALLS,
   'env-probe': ENV_PROBE,
   exfiltration: NETWORK_CALLS,
   'credential-harvest': GRABBER_ENDPOINT,
@@ -226,7 +235,7 @@ const EVIDENCE_PATTERN = {
  * milliseconds, and almost every upload contains none of these words at all, so
  * the full pass only runs when it could possibly find something.
  */
-const PREFILTER = /delfile|delfolder|deletefile|deletefolder|listfiles|readdir|scandir|getfiles|readfile|writefile|os\.execute|os\.remove|io\.popen|rmdir|unlink|HttpPost|HttpGet|http_request|syn\.request|fetch\s*\(|require\s*\(\s*["'](?:fs|child_process|@lune\/fs|@lute\/fs|@zune\/fs)["']|discord(?:app)?\.com\/api|webhooks\/|\bBot\s+[\w-]{20,}|\bBearer\s|mfa\.|[MNO][A-Za-z\d]{23,27}\.[\w-]{6,7}\.|\btoken[\s_-]?(?:checker|check|grabber|stealer|valid)/i;
+const PREFILTER = /\/proc\/|delfile|delfolder|deletefile|deletefolder|listfiles|readdir|scandir|getfiles|readfile|writefile|os\.execute|os\.remove|io\.popen|rmdir|unlink|HttpPost|HttpGet|http_request|syn\.request|fetch\s*\(|require\s*\(\s*["'](?:fs|child_process|@lune\/fs|@lute\/fs|@zune\/fs)["']|discord(?:app)?\.com\/api|webhooks\/|\bBot\s+[\w-]{20,}|\bBearer\s|mfa\.|[MNO][A-Za-z\d]{23,27}\.[\w-]{6,7}\.|\btoken[\s_-]?(?:checker|check|grabber|stealer|valid)/i;
 
 function scanHostileSource(source) {
   if (typeof source !== 'string' || !source.trim()) return { verdict: 'clear', severity: 'none', findings: [] };

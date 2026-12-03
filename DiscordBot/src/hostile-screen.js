@@ -12,19 +12,34 @@ const { scanHostileSource } = require('./hostile-source');
 const { quarantineSource } = require('./quarantine');
 const { buildHostileAlert, createAlertDeduper, submitterNotice } = require('./hostile-alert');
 
-/** The configured channel, else the one the file arrived in. */
-async function defaultChannelResolver({ client, message, config }) {
+/**
+ * Where a hostile-upload alert goes: the configured admin channel, else the owner's
+ * DMs — and never the channel the file arrived in.
+ *
+ * Falling back to `message.channel` looked harmless and was not: an upload in a DM
+ * resolves to the *submitter's* DM, so the alert about an attacker went straight to
+ * the attacker and the owner learned nothing. An alert that can be delivered to the
+ * person it is about is not an alert.
+ */
+async function resolveAlertChannel({ client, config }) {
   const wanted = config?.adminAlertChannelId;
   if (wanted && client?.channels?.fetch) {
     try {
       const channel = await client.channels.fetch(wanted);
       if (channel?.send) return channel;
-    } catch { /* fall back to the channel the file arrived in */ }
+    } catch { /* fall through to the owner */ }
   }
-  return message?.channel && typeof message.channel.send === 'function' ? message.channel : null;
+  const ownerId = config?.ownerId;
+  if (ownerId && client?.users?.fetch) {
+    try {
+      const owner = await client.users.fetch(ownerId);
+      if (owner?.send) return owner;
+    } catch { /* no owner DM available */ }
+  }
+  return null;
 }
 
-function createHostileScreen({ config, deduper = createAlertDeduper(), quarantiner = quarantineSource, channelResolver = defaultChannelResolver } = {}) {
+function createHostileScreen({ config, audit = null, deduper = createAlertDeduper(), quarantiner = quarantineSource, channelResolver = resolveAlertChannel } = {}) {
   /**
    * @returns {null | {scan:object, stored:object, alerted:boolean}} null when the
    * input is clean or cannot be read as text.
@@ -54,8 +69,9 @@ function createHostileScreen({ config, deduper = createAlertDeduper(), quarantin
     });
 
     let alerted = false;
+    let alertDelivered = 'suppressed';
     if (deduper.shouldSend(message?.author?.id, stored.sha256)) {
-      const channel = await channelResolver({ client: message?.client, message, config });
+      const channel = await channelResolver({ client: message?.client, config });
       if (channel?.send) {
         const alert = buildHostileAlert({
           scan,
@@ -73,9 +89,23 @@ function createHostileScreen({ config, deduper = createAlertDeduper(), quarantin
         try {
           await channel.send({ ...alert.payload, allowedMentions: alert.allowedMentions });
           alerted = true;
-        } catch { alerted = false; }
+          alertDelivered = 'sent';
+        } catch { alerted = false; alertDelivered = 'failed'; }
+      } else {
+        alertDelivered = 'no-channel';
       }
     }
+
+    // The trail outlives the message: who sent it, what it tried, and whether the
+    // owner was actually told.
+    if (audit) audit.record('hostile_upload', {
+      userId: message?.author?.id, userTag: message?.author?.username,
+      guildId: message?.guildId, channelId: message?.channelId,
+      fileName: input.name, bytes: input.buffer.length, sha256: stored.sha256,
+      verdict: scan.verdict, severity: scan.severity,
+      findings: scan.findings.map(finding => ({ id: finding.id, severity: finding.severity })),
+      quarantined: stored.stored === true, alerted, alertDelivered,
+    });
 
     // The submitter is told what happened, without a ping, and never with the
     // stored copy or its location.
@@ -99,4 +129,4 @@ function blocksJob(scan) {
   return scan?.verdict === 'hostile';
 }
 
-module.exports = { blocksJob, createHostileScreen, defaultChannelResolver };
+module.exports = { blocksJob, createHostileScreen, resolveAlertChannel, defaultChannelResolver: resolveAlertChannel };

@@ -852,7 +852,16 @@ async function obtainInput(choice, maxBytes, options = {}) {
 // A submitted file that tries to delete, enumerate or exfiltrate files is
 // recorded before anything analyses it: the operator needs the account and the
 // file itself, and the analysis may be the step the file is designed to skip.
-const screenSubmittedSource = createHostileScreen({ config });
+//
+// The same record is written to the audit log, which is what makes the answer
+// "who tried" survive the message: an alert in a channel can be missed, a JSON
+// line on disk cannot be un-sent. See `audit-log.js`.
+const auditLog = require('./audit-log').createAuditLog({
+  filePath: process.env.AUDIT_LOG_PATH ? String(process.env.AUDIT_LOG_PATH).trim() : undefined,
+  maxBytes: Number.parseInt(process.env.AUDIT_LOG_MAX_BYTES || '', 10) > 0
+    ? Number.parseInt(process.env.AUDIT_LOG_MAX_BYTES, 10) : undefined,
+});
+const screenSubmittedSource = createHostileScreen({ config, audit: auditLog });
 
 async function safeReply(message, payload) {
   return message.reply(withComponentsV2Flag(payload));
@@ -1251,6 +1260,27 @@ async function handleMessage(message) {
   const receivedAt = Date.now();
 
   const content = String(message.content || '').trim();
+  // `.audit [n]` — the owner's view of the trail: who submitted what, which upload
+  // was refused as hostile, and which files were deleted. Owner only, because the
+  // records name accounts and quote message text.
+  const auditCommand = /^\.audit(?:\s+(\d{1,3}))?\s*$/i.exec(content);
+  if (auditCommand) {
+    if (message.author.id !== config.ownerId) {
+      await safeReply(message, textMessage('Only the bot owner can read the audit log.'));
+      return;
+    }
+    const wanted = Math.max(1, Math.min(100, Number.parseInt(auditCommand[1] || '20', 10) || 20));
+    const events = auditLog.tail(wanted);
+    const stats = auditLog.stats();
+    if (events.length === 0) {
+      await safeReply(message, textMessage(`No audit events yet. The log is written to \`${stats.path}\`; mount a volume there or set AUDIT_LOG_PATH to a persistent directory.`));
+      return;
+    }
+    const text = events.map(event => require('./audit-log').formatEvent(event)).join('\n');
+    const body = text.length <= 1700 ? text : `${text.slice(text.length - 1700)}`;
+    await safeReply(message, textMessage(`Audit log: \`${stats.path}\` (${stats.bytes} bytes, last ${events.length})\n\`\`\`\n${body}\n\`\`\``));
+    return;
+  }
   const accessCommand = parseAccessCommand(content);
   const monitorCommand = /^\.(unmonitoring|monitoring)\s*$/i.exec(content);
   // Ignore ordinary chat, but enforce bans for every recognized bot command.
@@ -1820,6 +1850,12 @@ async function handleMessage(message) {
     // fetched itself — an Obscura bootstrap answering its own entry — calls
     // `game:HttpGet` because that is what it is, and alerting on it would be
     // reporting the bot's own request back to the user as an attack.
+    auditLog.record('command', {
+      userId: message.author?.id, userTag: message.author?.username,
+      guildId: message.guildId, channelId: message.channelId,
+      command: parsed.command || null, tool: toolKey,
+      fileName: input.name, bytes: input.buffer?.length ?? null,
+    });
     const screened = input.obtained === 'bootstrap' ? null : await screenSubmittedSource(message, input, {
       reply: (text) => safeReply(message, textMessage(text)),
     }).catch(() => null);
@@ -2610,6 +2646,22 @@ async function start() {
       .then(({ added, found }) => console.log(`Emoji map: ${found} visible, ${added} added.`))
       .catch(() => console.error('Emoji sync failed.'));
     watchEmojiChanges(readyClient, { guildId: config.guildId });
+    // Message and file logging. Deleted messages are the only record of a file
+    // someone removed, so both a channel and the audit file are written; the
+    // channel is optional, the file is the durable copy.
+    const logChannelId = String(process.env.LOG_CHANNEL_ID || '').trim();
+    Promise.resolve(logChannelId && readyClient.channels?.fetch ? readyClient.channels.fetch(logChannelId) : null)
+      .then(channel => {
+        require('./event-log').attachEventLogging({
+          client: readyClient,
+          audit: auditLog,
+          channel: channel && typeof channel.send === 'function' ? channel : null,
+          logCreates: process.env.LOG_MESSAGES === '1',
+          logContent: process.env.LOG_MESSAGE_CONTENT !== '0',
+        });
+        if (!channel) console.log('Message logging: audit file only (set LOG_CHANNEL_ID for a channel).');
+      })
+      .catch(() => require('./event-log').attachEventLogging({ client: readyClient, audit: auditLog }));
     requestDeploymentAnnouncement(readyClient);
   });
   const antiRaid = createAntiRaid({guildId:config.guildId, ownerId:config.ownerId, autoTimeout:config.antiRaidAutoTimeout});

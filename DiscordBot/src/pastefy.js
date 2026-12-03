@@ -74,6 +74,11 @@ async function createPaste({ title, content, config, fetchImpl = globalThis.fetc
   if (require('./credential-scrub').hasCredential(content)) {
     throw Object.assign(new Error('content carries a credential shape'), { code: 'PASTEFY_CREDENTIAL' });
   }
+  // Shapes are not enough for the bot's own secrets: an exact match means the host's
+  // environment reached the output, and publishing it would be the leak itself.
+  if (require('./sensitive-output').containsConfiguredSecret(content)) {
+    throw Object.assign(new Error('content carries a configured secret'), { code: 'PASTEFY_CREDENTIAL' });
+  }
 
   const body = { content, visibility: config.visibility };
   if (title) body.title = String(title).slice(0, 120);

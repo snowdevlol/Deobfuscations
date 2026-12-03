@@ -551,6 +551,38 @@ typo. Failures now carry their own heading — `Fetch Link Error`, `Input Error`
 `Engine Error`, `Timed Out`, `Permission Error`, `Slow Down`, `Command Not
 Recognised` — instead of one generic "Deobfuscation failed".
 
+## Who did it: the audit trail, message logs and deleted files
+
+An incident needs an identity that outlives the message. Three pieces, all optional
+except the first:
+
+* **Audit log** (`src/audit-log.js`) — one JSON line per event in
+  `${AUDIT_LOG_PATH:-<cwd>/data/audit.jsonl}`: every submitted command with the
+  account, guild, channel, tool, file name and size; every hostile verdict with the
+  SHA-256 of the stored copy and whether the owner was actually told; and every
+  deleted or edited message with its attachments. It rotates once at `AUDIT_LOG_MAX_BYTES`
+  (8 MiB default) into `<file>.1`, is written `0600`, and is read back with
+  `.audit [n]` — owner only, because the records name accounts and quote text.
+  Every string is passed through `credential-scrub` and clipped, and fields named
+  `token`/`authorization`/`password` are dropped by name: the trail must never become
+  a second place a stolen token can be read.
+* **Message and file logs** (`src/event-log.js`) — `messageDelete`,
+  `messageDeleteBulk` and `messageUpdate` are recorded with author, channel, a clipped
+  content snippet, and every attachment's name, size, type and URL. That is the only
+  record of a file someone removed: Discord hands a deleted message over the gateway
+  once. `LOG_CHANNEL_ID` also posts each event to a channel; `LOG_MESSAGES=1` adds
+  `messageCreate`, and `LOG_MESSAGE_CONTENT=0` keeps only metadata.
+* **Hostile uploads** (`src/hostile-screen.js`) — screened before any engine runs, not
+  only alerted. The alert now goes to `ADMIN_ALERT_CHANNEL_ID`, else the **owner's
+  DMs**, and never to the channel the file arrived in: an upload in a DM resolves to
+  the submitter's own DM, so that fallback delivered the report to the attacker. The
+  file is quarantined, the submitter is told, and the event is written to the audit log
+  with `alerted`/`alertDelivered` so a missed notification is visible.
+
+`/app/data` exists in the image and is owned by `node`; on a platform with an ephemeral
+filesystem, mount a volume there (or point `AUDIT_LOG_PATH` at one) or the trail dies
+with the container.
+
 ## Anti-raid and logger security
 
 The bot monitors message bursts in the configured guild and alerts a **unique**

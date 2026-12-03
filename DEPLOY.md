@@ -85,3 +85,28 @@ When the variable is unset, publishing is off and nothing else changes. When it 
 and Pastefy refuses or times out, the job still delivers its attachment and the card
 still renders; the failure is recorded as `result.pasteFailed` for the logs, not shown
 to the user as an error.
+
+## Audit trail and message logs (do this after an incident)
+
+The bot writes one JSON line per event to `${AUDIT_LOG_PATH:-/app/data/audit.jsonl}`:
+each submitted command with the account that sent it, each hostile upload with the
+file's SHA-256, and each deleted or edited message with its attachments. `/app/data`
+is created in the image and owned by `node`; **mount a Railway volume at `/app/data`**
+(or set `AUDIT_LOG_PATH`) or the trail is lost on every redeploy.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `AUDIT_LOG_PATH` | `/app/data/audit.jsonl` | where the trail is written (`0600`, rotates to `.1` at 8 MiB) |
+| `AUDIT_LOG_MAX_BYTES` | `8388608` | rotation size |
+| `LOG_CHANNEL_ID` | — | also post each message/file event to this channel |
+| `LOG_MESSAGES` | off | log `messageCreate` too, not only edits and deletions |
+| `LOG_MESSAGE_CONTENT` | on | `0` keeps metadata (author, attachments) without message text |
+| `ADMIN_ALERT_CHANNEL_ID` | — | where hostile-upload alerts go; without it they go to the owner's DMs, never to the submitter |
+
+`.audit [n]` (owner only) prints the last `n` events. The first thing to run after an
+incident: `.audit 100`, then check `/app/data/audit.jsonl` itself if the volume is new.
+
+If a token was exposed: rotate it in the Discord developer portal, update the Railway
+variable, and remember that the bot's token is only one of the secrets — rotate
+`PASTEFY_TOKEN` and any other value in the service too. Rotating does not undo what an
+attacker already read; the audit log and the host's own logs are what tell you when.
