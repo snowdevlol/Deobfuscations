@@ -24,6 +24,7 @@ const { dryRunListing } = require('./polsec-dryrun');
 const { findLinks, renderLinks } = require('./polsec-links');
 const { makeReadable } = require('./polsec-readable');
 const { cleanLua } = require('./polsec-clean');
+const { compositionOf, describeComposition } = require('./polsec-composition');
 
 const MAX_INPUT_BYTES = 4 * 1024 * 1024;
 // A newer gate build lists more states than the first one did, and `--all` writes a
@@ -376,6 +377,13 @@ function renderReport(report, analysis) {
   // Every place the file could talk to, including links it writes as numbers:
   // the caller wants all of them, not the first one a grep finds.
   for (const line of renderLinks(report.links, { limit: 20 })) lines.push(line);
+  // What the path is made of, in the report's own words. A count of statements
+  // reads like recovered program unless the report says which part is the wrapper.
+  if (report.lift.path) {
+    const composition = describeComposition(compositionOf(report.lift.path), { bodySeen: report.bodySeen });
+    lines.push(commentLine('composition', composition.line.replace(/^composition: /, '')));
+    lines.push(commentLine('what this is', composition.verdict));
+  }
   if (report.subscription) lines.push(commentLine('gate.subscription', report.subscription));
   if (report.digest) lines.push(commentLine('gate.digest', report.digest));
   if (report.notice) lines.push(commentLine('gate.notice', report.notice));
