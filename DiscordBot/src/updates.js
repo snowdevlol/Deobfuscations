@@ -5,7 +5,43 @@ const UPDATE_TOPIC = 'deobf-bot:deployment-updates:v1';
 // Changing notes requires a new ID so restarts and redeploys do not repost it.
 const fs = require('node:fs');
 const path = require('node:path');
-const { textMessage } = require('./v2');
+
+// One release, one message, four coloured blocks: an accent header and a block per
+// section in the colour that section deserves. This is the only embed in the bot, and
+// it is deliberate — an update post should look like an announcement, not like a job
+// result.
+const ACCENT = 0x8b5cf6;
+const SECTION_STYLE = [
+  { key: 'new', name: '✨ New', color: 0x3ba55d },
+  { key: 'fixed', name: '🛠️ Fixed', color: 0xfaa61a },
+  { key: 'removed', name: '🗑️ Removed', color: 0xed4245 },
+];
+
+function buildUpdateMessage(notes, marker, user = {}) {
+  const avatar = typeof user.displayAvatarURL === 'function' ? user.displayAvatarURL({ size: 128 }) : undefined;
+  const counts = SECTION_STYLE
+    .map(section => ({ name: section.key, count: notes[section.key].length }))
+    .filter(entry => entry.count)
+    .map(entry => `${entry.count} ${entry.name}`)
+    .join('  ·  ');
+  const header = {
+    author: { name: 'Deobfuscations · Release' },
+    title: notes.title,
+    description: counts || undefined,
+    color: ACCENT,
+    thumbnail: avatar ? { url: avatar } : undefined,
+    footer: { text: `${marker} · Deobfuscations` },
+    timestamp: new Date().toISOString(),
+  };
+  const sections = SECTION_STYLE
+    .filter(section => notes[section.key].length)
+    .map(section => ({
+      title: section.name,
+      color: section.color,
+      description: notes[section.key].map(item => `• ${item}`).join('\n').slice(0, 4096),
+    }));
+  return { embeds: [header, ...sections], allowedMentions: { parse: [] } };
+}
 function loadNotes() {
   try { return JSON.parse(fs.readFileSync(path.join(__dirname, '../release-notes.json'), 'utf8')); }
   catch { return null; }
@@ -45,14 +81,14 @@ async function announceDeployment(client, guildId, notes = loadNotes(), { channe
     if (!node || typeof node !== 'object') return false;
     const value = typeof node.toJSON === 'function' ? node.toJSON() : node;
     if (typeof value.content === 'string' && value.content.includes(wanted)) return true;
+    if (Array.isArray(value.embeds) && value.embeds.some(embed => String(embed?.footer?.text || '').includes(wanted))) return true;
     return Array.isArray(value.components) && value.components.some(child => hasMarker(child, wanted));
   };
   const ownMessages = [...history.values()].filter(m => m.author?.id === client.user.id);
-  if (ownMessages.some(m => m.content?.includes(marker) || m.embeds?.some(embed => embed.footer?.text === marker)
+  if (ownMessages.some(m => m.content?.includes(marker)
+      || m.embeds?.some(embed => String(embed?.footer?.text || '').includes(marker))
       || m.components?.some(component => hasMarker(component, marker)))) return { status: 'already-posted' };
-  const sections = [['new', 'New'], ['fixed', 'Fixed'], ['removed', 'Removed']].map(([key, name]) =>
-    `## ${name}\n${notes[key].length ? notes[key].map(item => `• ${item}`).join('\n') : 'None in this release.'}`);
-  const payload = textMessage(`## ${notes.title}\n\n${sections.join('\n\n')}\n\n-# ${marker}`);
+  const payload = buildUpdateMessage(notes, marker, client.user);
   if (notes.replaces) {
     const oldMarker = `[deobf-deployment:${notes.replaces}]`;
     // Only replace a unique, bot-authored V2 announcement in this channel.
@@ -88,4 +124,7 @@ function startDeploymentAnnouncements(client, guildId, { announce = announceDepl
   void run();
   return () => { stopped = true; if (timer) clearTimeout(timer); };
 }
-module.exports = { UPDATE_TOPIC, validNotes, announceDeployment, startDeploymentAnnouncements };
+module.exports = {
+  UPDATE_TOPIC, ACCENT, SECTION_STYLE, validNotes, buildUpdateMessage, announceDeployment,
+  startDeploymentAnnouncements,
+};

@@ -1,22 +1,20 @@
 {
- "id": "polsec-path-lift",
- "title": "Polsec / Fulcrum Path Lift: the Branches the Wrapper Ran, Written Back as Lua",
+ "id": "sandboxed-engines",
+ "title": "Sandboxed Engines: Own Namespaces, a Throwaway Directory, and No Way Into the Repository",
  "new": [
-  "`.flc` lifts instead of describing: each step is resolved to its branch and printed in execution order, arithmetic folded.",
-  "Each step carries its fetch site, so loops whose state numbers collide are never confused; a gated fetch traces too.",
-  "`.flc --deep` spends a million steps instead of 200k.",
-  "A step is lifted, selects no branch, or depends on unmodelled state \u2014 \"nothing ran\" is never \"could not read\".",
-  "Its word is restored from either split (`x = J // D` or `x = J % D`); a state with no division (`(x + A) % M`) is the same dispatch, and a loop is a site only if it tests that state.",
-  "Tests on a memo flag or a register are answered at the fetch.",
-  "The fetch's own names are read, not assumed: a wrapper that names its word or state differently traces and lifts the same way.",
-  "`.flc --all` appends every state block and every range loop, each leaf headed by the bounds it covers; a range loop is traced too, its leaf decided from the step's numbers."
+  "Every engine runs under bubblewrap: `--unshare-all` gives the run its own PID, mount and IPC namespaces, so `/proc/1` is the engine and never the bot's token.",
+  "`/usr` and the engine's directory are read-only; the job directory is the only writable path, `/tmp` is fresh, and the network is off.",
+  "The job directory holds the submitted file and nothing else: no path from `DiscordBot/`, `data/` or the repository exists in the run.",
+  "It is deleted when the run ends, and the result is scanned before delivery — a secret, a `passwd` line, a `/proc/*/environ` reference or a repository path refuses it (`SANDBOX_REFUSED`) rather than returning it.",
+  "Startup states the truth: `Sandbox: bwrap (…)` or `Sandbox: none (…)`. A kernel that refuses namespaces retries visibly as `sandbox: 'unavailable'`.",
+  "`SANDBOX=auto|bwrap|none`, `SANDBOX_NET=off`, `SANDBOX_BWRAP`. The image already ships bubblewrap."
  ],
  "fixed": [
-  "An unresolved branch keeps both of its sides, folded, under one comment, instead of being printed as if it had run.",
-  "The worker replies over IPC before disconnecting, so a finished run is no longer reported as a lost one.",
-  "A banner alone can no longer lift the verdict above low confidence."
+  "A loader that fetches its body from a URL, writes a file, lists files or loads `fs`/`@lune/fs` is reported to the audit log and analysed, instead of refused as hostile.",
+  "Only an act on the host stops a job now: deleting, running a command, reading `/proc`/`.env`/`configs.json`, or carrying and harvesting tokens.",
+  "`HOSTILE_SCREEN=off` skips the pre-filter entirely; the sandbox remains the boundary."
  ],
  "removed": [
-  "No commands were removed in this release."
+  "The blanket block on network calls and host-module loading in submitted files — the strict rule that was dropping the files this bot exists to read."
  ]
 }

@@ -341,7 +341,11 @@ backup and reviewing the confirmation.
 ### Automatic update announcements
 
 After startup, the bot posts the explicitly authored `release-notes.json` as a
-new Components V2 message. It uses `UPDATES_CHANNEL_ID` when set (a Discord
+new message of coloured embeds — an accent header with the title, the release
+count and the bot's avatar, then one block per section in its own colour
+(✨ green, 🛠️ amber, 🗑️ red) and a footer carrying the release marker. It is the
+only embed in the bot, and it is intentionally readable as an announcement. It
+uses `UPDATES_CHANNEL_ID` when set (a Discord
 channel ID in this server). Otherwise it prefers the unique text/announcement
 channel with topic `deobf-bot:deployment-updates:v1`, then the unique text
 channel named `updates`. Ambiguous or inaccessible destinations fail closed.
@@ -357,7 +361,8 @@ and choose a new unique `id` (letters, numbers, `.`, `_`, `-`, max 64 characters
 Empty categories display “None in this release.” Missing or malformed notes are
 not posted; deployment SHAs are not release notes. The bot checks the last 100
 messages for its own marker before posting. `replaces` can edit a unique prior
-bot-authored Components V2 message, but edits may not create a new notification;
+bot-authored announcement message (embed or V2), but edits may not create a new
+notification;
 omit it for an ordinary new update. Missing channels and transient errors retry
 up to four times. Delivery is best-effort, not exactly-once across instances or
 beyond the history window. Discord connection and deployment must both be live.
