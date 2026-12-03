@@ -54,6 +54,35 @@ outside decide whether a run can go further: the payload, and the response bodie
 real client received. `CAPTURE.md` says what each looks like and how to record it;
 `polsec-intake.js` refuses the ones that only look right:
 
+## Every link a file carries
+
+A wrapper builds its strings at run time, so `grep https://` finds the banner and
+nothing else. `polsec-links.js` reads the file the way the wrapper does — every
+numeric array and every `string.char(...)` list whose entries are all bytes is
+decoded to text, then scanned — and prints every URL, host, `ip:port`, endpoint
+path and fetch call it finds, each with the line it came from:
+
+```bash
+node DiscordBot/scripts/polsec-links.js payload.lua
+```
+
+```
+-- links: 6 found (4 url, 1 ip, 1 endpoint); 2 numeric array(s) decoded as text
+-- link: url https://polsec.net  (literal, line 1)
+-- link: url https://api.example.com/v1/loader?key=1  (literal, line 3)
+-- link: ip 192.168.1.9:8080  (literal, line 6)
+-- link: url https://evil.net/abc  (string.char at line 4)
+-- link: url http://bad.xyz/x  (byte array at line 5)
+-- link: endpoint /api/v2/verify  (literal, line 7)
+-- link calls: HttpGet at line 3, request at line 9, syn.request at line 9, HttpService at line 2, loadstring at line 3
+```
+
+`(literal, line N)` is text that is in the file as text; the other origins are
+text that only exists once the numbers are read, and the line is where those
+numbers are. Every `polsec-full` report carries the same list under its
+`-- literals:` line, capped at twenty entries, and a file with no link prints
+`-- links: none` rather than nothing at all.
+
 ```bash
 node DiscordBot/scripts/polsec-intake.js payload.lua --answers host.json --coverage
 ```

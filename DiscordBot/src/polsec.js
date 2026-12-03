@@ -21,6 +21,7 @@ const { liftDispatchPath, dispatchProbes, stateTable, rangeTrees,
   renderStaticTables } = require('./polsec-lift');
 const { compileLuau } = require('./polsec-compile');
 const { dryRunListing } = require('./polsec-dryrun');
+const { findLinks, renderLinks } = require('./polsec-links');
 
 const MAX_INPUT_BYTES = 4 * 1024 * 1024;
 // A newer gate build lists more states than the first one did, and `--all` writes a
@@ -280,7 +281,7 @@ function imageStats(image, options = {}) {
   return { tables, cells, bytes: Buffer.byteLength(image), valid, values };
 }
 
-function buildReport({ analysis, events, run, budgetSteps, wallMs, lift, triples, registers, sandbox }) {
+function buildReport({ analysis, events, source, run, budgetSteps, wallMs, lift, triples, registers, sandbox }) {
   const literals = collapseLiterals(events);
   const strings = literals.map(([, text]) => text);
   const byKind = kind => {
@@ -319,6 +320,9 @@ function buildReport({ analysis, events, run, budgetSteps, wallMs, lift, triples
     sandbox,
     strings,
     literals,
+    // Every link the file carries, decoded from arrays where that is where it
+    // lives, plus the calls that could send it. Computed once, printed above.
+    links: findLinks(source),
     notice,
     subscription,
     digest,
@@ -367,6 +371,9 @@ function renderReport(report, analysis) {
     + `${report.lift.resolved} statements lifted; ${report.lift.noOp} steps selected no branch; `
     + undecided));
   lines.push(commentLine('literals', `${report.strings.length} decoded by the wrapper`));
+  // Every place the file could talk to, including links it writes as numbers:
+  // the caller wants all of them, not the first one a grep finds.
+  for (const line of renderLinks(report.links, { limit: 20 })) lines.push(line);
   if (report.subscription) lines.push(commentLine('gate.subscription', report.subscription));
   if (report.digest) lines.push(commentLine('gate.digest', report.digest));
   if (report.notice) lines.push(commentLine('gate.notice', report.notice));
@@ -536,7 +543,7 @@ async function runPolsec(inputPath, outputPath, options = {}) {
   try { lift = liftDispatchPath(source, triples); }
   catch { lift = { path: '', steps: triples.length, resolved: 0, unresolved: triples.length, states: 0, reason: 'lift-failed' }; }
 
-  const report = buildReport({ analysis, events, run, budgetSteps, wallMs, lift, triples, registers });
+  const report = buildReport({ analysis, events, source, run, budgetSteps, wallMs, lift, triples, registers });
   let body = renderReport(report, analysis);
   // `--all` asks for the other half of the picture. The executed path is what ran;
   // the dispatch table is what else the file has — every state block of every
