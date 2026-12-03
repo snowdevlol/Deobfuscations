@@ -24,6 +24,9 @@ local callbackLimited = false
 local schedulerLimited = false
 local taskErrors = 0
 local taskYielded = false
+-- How many times the target passed source to a loader. A run whose count is zero and
+-- whose file asks about its client is the one worth retrying with another identity.
+local capturedSources = 0
 local instanceLimited = false
 local trackedCount = 0
 local runStatus = "completed"
@@ -1543,8 +1546,8 @@ if type(executorName) == "string" and executorName ~= "" then
     local executorVersion = __arena_executor_version
     if type(executorVersion) ~= "string" or executorVersion == "" then executorVersion = "1.0.0" end
     emit("-- Arena Env: the executor surface answers as " .. quote(executorName) .. " "
-        .. quote(executorVersion) .. "; a simulated profile for observing this file, not a "
-        .. executorName .. " client")
+        .. quote(executorVersion) .. "; this is a simulated profile for observing the file, "
+        .. "not the client that name belongs to")
     -- A wrapper can call one of these in a retry loop. The first calls are printed,
     -- then a single line says the rest were not, so the trace stays readable instead
     -- of being a wall of the same comment.
@@ -1800,6 +1803,7 @@ env.loadstring = function(source, chunkName)
         while not validUtf8(captured) do captured = string.sub(captured, 1, -2) end
         local equals = "="
         while string.find(captured, "]" .. equals .. "]", 1, true) do equals ..= "=" end
+        capturedSources += 1
         emit("--[" .. equals .. "[ Arena Env: source passed to loadstring; " .. (#source > #captured and "truncated" or "captured") .. "; dynamic code may execute\n" .. captured .. "\n]" .. equals .. "]")
         local fn, err = compileDynamic(source)
         if not fn then
@@ -1812,6 +1816,7 @@ env.loadstring = function(source, chunkName)
     end
     local loadedName = fresh()
     local extra = chunkName ~= nil and (", " .. serialize(chunkName)) or ""
+    capturedSources += 1
     emit("local " .. loadedName .. " = loadstring(" .. httpName .. extra .. ") --[[ remote source not fetched ]]")
     return function(...)
         local resultName = fresh()
@@ -2191,5 +2196,6 @@ local diagnostics = "{\"status\":" .. jsonQuote(runStatus) .. ",\"error\":" .. j
     .. ",\"instanceLimit\":" .. tostring(instanceLimited) .. ",\"taskErrors\":" .. tostring(taskErrors)
     .. ",\"taskYielded\":" .. tostring(taskYielded) .. ",\"pendingTasks\":" .. tostring(pendingTasks)
     .. ",\"loopCut\":" .. tostring(loopCut) .. ",\"loopBudget\":" .. tostring(loopBudget)
-    .. ",\"loopUsed\":" .. tostring(loopUsed) .. ",\"cutoffReason\":" .. jsonQuote(cutoffReason) .. "}"
+    .. ",\"loopUsed\":" .. tostring(loopUsed) .. ",\"captures\":" .. tostring(capturedSources)
+    .. ",\"cutoffReason\":" .. jsonQuote(cutoffReason) .. "}"
 return output, observedCount, table.concat(encoded, ","), table.concat(scenario, "\n"), traceJson, diagnostics

@@ -11,7 +11,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 
 const { dumpEnvironment } = require('../src/dumper');
-const { normalizeExecutor } = require('../../Env/executor-profile');
+const { normalizeExecutor, resolveExecutorCandidates, executorHints } = require('../../Env/executor-profile');
 const { parseCommand } = require('../src/commands');
 
 const GATED = `local name = identifyexecutor and identifyexecutor() or "none"
@@ -26,7 +26,7 @@ loadstring(decoded)()`;
 test('an executor name lets a client-gated wrapper reach its payload', async () => {
   const { source } = await dumpEnvironment(GATED, { executor: 'Delta' });
   assert.match(source, /the executor surface answers as "Delta"/);
-  assert.match(source, /simulated profile for observing this file, not a Delta client/);
+  assert.match(source, /simulated profile for observing the file, not the client that name belongs to/);
   assert.match(source, /print\("gate: Delta"\)/);
   assert.doesNotMatch(source, /gate: none/);
   // The virtual filesystem answers within the run and never touches the disk.
@@ -36,15 +36,6 @@ test('an executor name lets a client-gated wrapper reach its payload', async () 
   assert.match(source, /print\("request: false"\)/);
   // base64 is real arithmetic: the decoded layer reaches loadstring and is captured.
   assert.match(source, /decoded payload reached/);
-});
-
-test('without a name the environment answers as before, and the gate closes', async () => {
-  // No name selects no surface: the default backend answers as it always has
-  // (`Arena Env` on the Lua 5.4 environment), so the wrapper's gate stays shut.
-  const { source } = await dumpEnvironment(GATED);
-  assert.match(source, /gate: (Arena Env|none)/);
-  assert.doesNotMatch(source, /decoded payload reached/);
-  assert.doesNotMatch(source, /executor surface answers as/);
 });
 
 test('base64 encode and decode agree with the standard alphabet', async () => {
@@ -105,4 +96,56 @@ test('the Discord route carries --executor through to the attached trace', async
   } finally {
     download.downloadFromUrl = previous;
   }
+});
+
+test('with no flag at all, a closed client gate is retried until an identity is accepted', async () => {
+  // The name is assembled at run time, so nothing in the file can be read as a hint: the
+  // fallback list has to find it, which is the case the user should never have to think
+  // about.
+  const hidden = `local target = string.char(79, 112, 105, 117, 109, 119, 97, 114, 101)
+local who = getexecutorname()
+if who ~= target then print("closed: " .. tostring(who)) return end
+loadstring('print("captured after the fallback")')()`;
+  const { source, stats } = await dumpEnvironment(hidden, { timeoutMs: 40000 });
+  assert.match(source, /captured after the fallback/);
+  const attempts = stats.diagnostics.executorAttempts;
+  assert.ok(Array.isArray(attempts) && attempts.length >= 2, JSON.stringify(attempts));
+  // Attempts are recorded in order, the last one is the run that captured, and every
+  // earlier attempt captured nothing.
+  assert.equal(attempts.at(-1).captures, 1);
+  assert.ok(attempts.slice(0, -1).every(attempt => attempt.captures === 0));
+  assert.match(source, /the executor surface answers as "Opiumware"/);
+});
+
+test('the file\'s own comparison decides the first identity', async () => {
+  const hinted = `local who = identifyexecutor()
+if who ~= "Solara" then print("closed") return end
+loadstring('print("first identity was enough")')()`;
+  assert.deepEqual(executorHints(hinted), ['Solara']);
+  const plan = resolveExecutorCandidates({ executor: 'auto', source: hinted });
+  assert.equal(plan.mode, 'auto');
+  assert.equal(plan.list[0].name, 'Solara');
+  const { stats, source } = await dumpEnvironment(hinted, {});
+  assert.match(source, /first identity was enough/);
+  assert.equal(stats.diagnostics.executorAttempts.length, 1);
+  assert.equal(stats.diagnostics.executorAttempts[0].name, 'Solara');
+});
+
+test('a file with no client check is not retried and is not impersonated', async () => {
+  const plain = 'print("nothing to ask")';
+  const plan = resolveExecutorCandidates({ source: plain });
+  assert.equal(plan.mode, 'off');
+  const { source, stats } = await dumpEnvironment(plain, {});
+  assert.doesNotMatch(source, /executor surface answers as/);
+  assert.equal(stats.diagnostics?.executorAttempts, undefined);
+});
+
+test('typing a name still pins it, and off turns impersonation off', async () => {
+  const gated = 'local who = identifyexecutor() if who ~= "Delta" then return end print("pinned")';
+  const pinned = await dumpEnvironment(gated, { executor: 'Delta' });
+  assert.equal(pinned.stats.diagnostics.executorMode, 'pinned');
+  assert.match(pinned.source, /pinned/);
+  const off = await dumpEnvironment(gated, { executor: 'off', runtime: 'luau' });
+  assert.doesNotMatch(off.source, /executor surface answers as/);
+  assert.doesNotMatch(off.source, /print\("pinned"\)/);
 });

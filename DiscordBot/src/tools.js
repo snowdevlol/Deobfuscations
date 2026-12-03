@@ -689,9 +689,11 @@ async function runDump(inputPath, outputPath, options = {}) {
         if (remaining < 1000) throw Object.assign(new Error('No time left for the sandbox run.'), { code: 'ETIMEDOUT' });
         return require('./dumper').dumpEnvironment(code, {
           runtime: 'luau', timeoutMs: remaining, loopGuard: true,
-          // The SnowVeil observation is one Run in the same simulated client, so a
-          // requested executor name applies to it too.
-          executor: options.executor, executorVersion: options.executorVersion,
+          // The SnowVeil observation is one run in the same simulated client, so a
+          // requested name applies to it; with no request the automatic choice applies,
+          // which only impersonates when the decoder asks about its client.
+          executor: options.executor === undefined ? 'auto' : options.executor,
+          executorVersion: options.executorVersion,
         })
           .then(result => result.source);
       },

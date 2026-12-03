@@ -1,17 +1,18 @@
 {
- "id": "executor-surface",
- "title": "An Answer for the Wrapper That Asks Which Executor It Is In",
+ "id": "executor-auto",
+ "title": "The Client Check Is Answered Without Being Asked",
  "new": [
-  "`.dump --executor Name` (also accepted by `.snv`) makes the simulated environment answer `identifyexecutor()` and `getexecutorname()` with that name, for a wrapper that stops before decoding when it does not recognise its client and leaves an output that still looks encoded.",
-  "The same option adds the rest of the published UNC surface: closures and hooks, metatables and read flags, a virtual filesystem, clipboard, `request`, base64, reflection (`getgc`, `getrenv`, `getinstances`, `getconnections`, …), `Drawing`, `cache` and `WebSocket`.",
-  "`base64_encode` and `base64_decode` are real arithmetic, so an encoded layer that decodes here reaches `loadstring` and is captured as a layer instead of ending the run.",
-  "The name travels with the artifact: the trace's first line and `trace.executor` state that the profile is simulated."
+  "No flag is needed any more: when an input mentions a client check (`identifyexecutor`, `getexecutorname`, `isexecutorclosure`), the simulated environment answers as the client the file itself compares against — `== \"…\"`, `:find(\"…\")`, `:lower() == \"…\"`, also when the answer is stored on the line before.",
+  "If the file names nobody, a short list is tried in order — `Delta`, `Solara`, `Hydrogen`, `Opiumware` — one run each, stopping at the first attempt that actually captured source.",
+  "Every attempt is recorded in the trace diagnostics (`executorAttempts`: identity, captures, status), so an answer that changed between runs is visible rather than implied.",
+  "A file that never mentions its client is run once and is not impersonated at all.",
+  "`--executor Name` still pins one identity, and `--executor off` turns the surface off."
  ],
  "fixed": [
-  "A run that ended early because a client check failed used to look like a file that was still encoded; the trace now shows the answer the wrapper received.",
-  "A name that is not a product name is refused in the command parser and again in the environment, including `Arena Env`, which is the simulator itself."
+  "A run that stopped on a client check used to leave an output that looked encoded; it is now retried automatically with an accepted identity before the result is returned.",
+  "The first run's result is kept unless a retry captured source, so an automatic retry can never replace evidence with a worse trace."
  ],
  "removed": [
-  "Nothing. The surface is opt-in, and without `--executor` the environment answers exactly as before."
+  "The requirement to know and type an executor name before a gated file could be observed."
  ]
 }

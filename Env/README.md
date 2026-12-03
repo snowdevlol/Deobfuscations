@@ -52,13 +52,29 @@ For [one narrowly recognized tamper VM](examples/larp-tamper/README.md), Discord
 
 The default checks Lua 5.4 syntax and uses the legacy logger if accepted; otherwise it falls back to Luau. If the legacy run hits the specific table-iteration runtime incompatibility, it retries in Luau with compatibility metadata, within the same deadline; the previous trace is retained as inert comments. If the retry fails, the legacy result is retained. Use `--luau` to force Luau for shared syntax. `--legacy` prevents fallback. The production Luau backend is `luau-web`, a WASM fork of Luau, not the official binary.
 
-## Executor surface (`--executor Name`)
+## Executor surface (automatic, `--executor Name` to pin)
 
 A protected wrapper often asks which client it is running in — `identifyexecutor()`,
 `getexecutorname()`, `getrawmetatable`, `request`, `base64_decode` — and stops, or errors,
 before it decodes anything. With no answer, the run ends early and the file looks like it
-is still encoded. `--executor Name` (or `.dump --executor Name`, `.snv --executor Name`)
-adds a simulated executor surface and makes `identifyexecutor()` answer with that name.
+is still encoded.
+
+**This is automatic; no flag is needed.** When the input mentions a client check, the
+simulated environment answers as the client the file itself asks for: the literal it
+compares against (`identifyexecutor() == "…"`, `:find("…")`, `:lower() == "…"`, also when
+the answer is stored first) is tried first, then `Delta`, `Solara`, `Hydrogen`, `Opiumware`
+in that order. Each attempt is a separate run, and attempts stop at the first one that
+captured source; if none does, the first observation is kept and every attempt is listed.
+A file that never *compares* the identity is run once and is not impersonated — printing
+`identifyexecutor()` or listing the environment's keys is not a gate, and answering those
+as a client would only make the environment advertise itself. The
+candidates, the attempt count and `trace.executor` are in the diagnostics
+(`executorAttempts`), so an answer that changed along the way is always visible.
+
+`--executor Name` pins one identity (one run), `--executor auto` asks for the automatic
+search explicitly, and `--executor off` disables the surface completely. A direct call to
+`Env/luau-dumper.js` with no option gets no surface at all: the decision belongs to the
+layer that read the file. `.dump --executor Name` / `.snv --executor Name` do the same from Discord.
 
 - The names and signatures follow the published UNC/sUNC list that executors are measured
   against: identity, closures and hooks, metatables, a virtual filesystem, clipboard,

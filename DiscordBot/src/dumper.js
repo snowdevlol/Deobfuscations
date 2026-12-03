@@ -217,6 +217,12 @@ async function dumpEnvironmentInProcess(source, options = {}) {
   // The executor surface lives in the Luau runtime: the Lua 5.4 environment has its own
   // answers and does not take a name, so asking for one selects the backend that does.
   if (options.executor && !options.runtime) options = {...options, runtime: 'luau'};
+  // A file that asks which client it is in is the case this surface exists for, so it is
+  // enabled without a flag: the identity the file itself asks for is tried first, then the
+  // shipped names. Explicit `--legacy` and `--executor off` are left alone.
+  if (options.executor === undefined && options.runtime !== 'legacy' && looksLikeClientCheck(source)) {
+    options = {...options, runtime: 'luau', executor: 'auto'};
+  }
   if (options.runtime === 'luau' || options.exploreEvents || options.trace || options.profile || options.scheduler || options.compat) return dumpWithLuau(source, options);
   if (options.runtime && options.runtime !== 'legacy') throw Object.assign(new Error('Unknown dumper runtime.'), {code: 'DUMPER_UNAVAILABLE'});
   const stage = (name) => { try { options.onStage?.(name); } catch {} };
@@ -516,7 +522,24 @@ function parseStats(logs) {
 // Luau has its own disposable, capped child. The legacy/auto path also needs
 // an outer process: a synchronous infinite WASM loop cannot be interrupted by
 // Promise.race on the bot's own event loop.
-async function dumpEnvironment(source, options = {}) {
+// The marker this module uses to decide whether a rescue is worth a run. A file that
+// only prints the identity is left alone; a file that compares it is the case here.
+const CAPTURED = /Arena Env: source passed to loadstring/;
+
+function looksLikeClientCheck(source) {
+  if (typeof source !== 'string') return false;
+  try {
+    return require(path.join(REPO_ROOT, 'Env', 'executor-profile.js')).wantsClientIdentity(source);
+  } catch {
+    return false;
+  }
+}
+
+function capturedDynamicSource(text) {
+  return typeof text === 'string' && CAPTURED.test(text);
+}
+
+async function dumpPrimary(source, options = {}) {
   if (typeof source !== 'string' || Buffer.byteLength(source, 'utf8') > 4 * 1024 * 1024) {
     throw Object.assign(new Error('Input exceeds the dumper limit.'), {code: 'DUMPER_INPUT_LIMIT'});
   }
@@ -586,6 +609,37 @@ async function dumpEnvironment(source, options = {}) {
     }
   }
   return legacy;
+}
+
+/**
+ * A file that asks which client it is in can return before it decodes anything, and the
+ * trace then looks like a file that is still encoded. When the caller did not pin a name,
+ * one automatic attempt is made on the Luau backend with the identity the file asks for
+ * (then the shipped names). Only a run that actually captured source replaces the first
+ * result, and the trace says the earlier attempt captured nothing.
+ */
+async function dumpEnvironment(source, options = {}) {
+  const startedAt = Date.now();
+  const budget = Math.max(1, Math.min(Number(options.timeoutMs) || 45000, 120000));
+  const result = await dumpPrimary(source, options);
+  if (options.executor !== undefined || options.runtime === 'legacy') return result;
+  if (!looksLikeClientCheck(source)) return result;
+  if (capturedDynamicSource(result.source)) return result;
+  const remaining = budget - (Date.now() - startedAt);
+  if (remaining < 6000) return result;
+  try {
+    const retry = await dumpWithLuau(source, {...options, runtime: 'luau', executor: 'auto', timeoutMs: remaining});
+    if (!capturedDynamicSource(retry.source)) return result;
+    retry.stats.diagnostics.executorRescue = true;
+    retry.stats.diagnostics.priorStatus = result.stats && result.stats.diagnostics ? result.stats.diagnostics.status || null : null;
+    retry.source = '-- Arena Env: the first run returned before it captured any dynamic source; '
+      + 'it was repeated automatically with a client identity the file accepts (see executorAttempts).\n'
+      + retry.source;
+    return retry;
+  } catch {
+    // A rescue that cannot finish leaves the first observation in place.
+    return result;
+  }
 }
 
 module.exports = { COMPAT_SCRIPT, DUMPER_CANDIDATES, DUMPER_SCRIPT, dumpEnvironment, dumpEnvironmentInProcess, parseStats, resolveFirstExisting };
