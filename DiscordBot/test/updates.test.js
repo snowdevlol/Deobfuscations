@@ -146,16 +146,15 @@ test('missing channel status is visible and retried; stop after posting',async()
 });
 test('current release is a new post rather than editing away the earlier update',async()=>{
  const current=require('../release-notes.json');assert.equal(current.replaces,undefined);
- assert.equal(current.id,'progress-steps');
- assert.match(current.title,/A Job You Can Watch/i);
- assert.match(current.new.join(' '),/Starting sandbox/);
- assert.match(current.new.join(' '),/Verifying reconstructed source/);
- assert.match(current.new.join(' '),/throttled per message/);
- assert.match(current.fixed.join(' '),/stalled/);
- assert.match(current.removed.join(' '),/Processing with X/);
+ assert.equal(current.id,'executor-surface');
+ assert.match(current.title,/Which Executor/i);
+ assert.match(current.new.join(' '),/--executor Name/);
+ assert.match(current.new.join(' '),/base64_decode/);
+ assert.match(current.fixed.join(' '),/client check/);
+ assert.match(current.removed.join(' '),/opt-in/);
  // The previous release must stay readable: a new post, never a rewrite.
  let sends=0,edits=0;
  const previous={author:{id:'bot'},components:[{type:17,components:[{type:10,content:'-# [deobf-deployment:sandboxed-engines]'}]}],edit:async()=>edits++};
- const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/A Job You Can Watch/i);}};
+ const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/Which Executor/i);}};
  assert.equal((await announceDeployment(clientFor(channel),'guild',current)).status,'posted');assert.equal(sends,1);assert.equal(edits,0);
 });

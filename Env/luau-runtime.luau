@@ -1530,6 +1530,261 @@ env.compareinstances = function(a, b)
     local ia, ib = proxyInfo[a], proxyInfo[b]
     return (ia and ia.reference or a) == (ib and ib.reference or b)
 end
+
+-- An executor surface is opt-in, and it exists because of a specific failure: a
+-- protected wrapper asks which client it is in before it decodes anything, and a
+-- missing name ends the run with an empty trace. The names and signatures below
+-- follow the published UNC/sUNC list that executors are measured against; every
+-- answer is simulated inside this recorder, and the trace's first line says so.
+-- This is an impersonated profile for observation, not a client: nothing here
+-- reaches Roblox, an executor, or a host, and no request leaves the process.
+local executorName = __arena_executor_name
+if type(executorName) == "string" and executorName ~= "" then
+    local executorVersion = __arena_executor_version
+    if type(executorVersion) ~= "string" or executorVersion == "" then executorVersion = "1.0.0" end
+    emit("-- Arena Env: the executor surface answers as " .. quote(executorName) .. " "
+        .. quote(executorVersion) .. "; a simulated profile for observing this file, not a "
+        .. executorName .. " client")
+    -- A wrapper can call one of these in a retry loop. The first calls are printed,
+    -- then a single line says the rest were not, so the trace stays readable instead
+    -- of being a wall of the same comment.
+    local simulatedSeen = {}
+    local function simulated(name, detail)
+        local count = (simulatedSeen[name] or 0) + 1
+        simulatedSeen[name] = count
+        if count <= 8 then
+            emit("-- Arena Env: " .. name .. "(" .. (detail or "") .. ") simulated")
+        elseif count == 9 then
+            emit("-- Arena Env: further " .. name .. " calls are simulated and not printed")
+        end
+    end
+    local function noop(name)
+        return function()
+            simulated(name)
+            return nil
+        end
+    end
+    -- Identity. Two answers, because both names appear in real scripts.
+    env.identifyexecutor = function() return executorName, executorVersion end
+    env.getexecutorname = function() return executorName, executorVersion end
+    -- Closures and hooks. A hook is recorded and the original is returned: the
+    -- caller keeps working, and the trace shows that a hook was asked for.
+    env.checkcaller = function() return false end
+    env.iscclosure = function() return false end
+    env.islclosure = function(value) return type(value) == "function" end
+    env.isexecutorclosure = function(value) return type(value) == "function" end
+    env.newcclosure = function(fn) return fn end
+    env.clonefunction = function(fn) return fn end
+    env.restorefunction = function(fn) return fn end
+    env.hookfunction = function(fn)
+        simulated("hookfunction")
+        return fn
+    end
+    env.hookmetamethod = function(object, name)
+        simulated("hookmetamethod", quote(tostring(name)))
+        local mt = getmetatable(object)
+        return mt and mt[name]
+    end
+    env.getfunctionhash = function()
+        simulated("getfunctionhash")
+        return ""
+    end
+    env.getnamecallmethod = function() return nil end
+    -- Metatables. The raw metatable is the real one this recorder holds; write
+    -- flags are reported without pretending to protect anything.
+    env.getrawmetatable = function(value) return getmetatable(value) end
+    env.setrawmetatable = function(value, mt)
+        simulated("setrawmetatable")
+        return (pcall(setmetatable, value, mt))
+    end
+    env.setreadonly = function() return true end
+    env.isreadonly = function() return false end
+    env.make_writeable = env.setreadonly
+    -- A virtual filesystem: a wrapper that writes a key file or reads a config
+    -- gets an answer it can branch on, and nothing touches the disk.
+    local simulatedFiles, simulatedFolders = {}, {}
+    env.writefile = function(filePath, data)
+        simulated("writefile", quote(tostring(filePath)))
+        simulatedFiles[tostring(filePath)] = tostring(data)
+        return nil
+    end
+    env.appendfile = function(filePath, data)
+        local key = tostring(filePath)
+        simulatedFiles[key] = (simulatedFiles[key] or "") .. tostring(data)
+        return nil
+    end
+    env.readfile = function(filePath)
+        local key = tostring(filePath)
+        if simulatedFiles[key] == nil then
+            error("Arena Env: no simulated file at " .. key, 2)
+        end
+        return simulatedFiles[key]
+    end
+    env.isfile = function(filePath) return simulatedFiles[tostring(filePath)] ~= nil end
+    env.isfolder = function(folderPath) return simulatedFolders[tostring(folderPath)] == true end
+    env.makefolder = function(folderPath)
+        simulatedFolders[tostring(folderPath)] = true
+        return nil
+    end
+    env.delfolder = function(folderPath)
+        simulatedFolders[tostring(folderPath)] = nil
+        return nil
+    end
+    env.delfile = function(filePath)
+        simulatedFiles[tostring(filePath)] = nil
+        return nil
+    end
+    env.listfiles = function(folderPath)
+        local prefix, names = tostring(folderPath), {}
+        for name in simulatedFiles do
+            if string.sub(name, 1, #prefix) == prefix then names[#names + 1] = name end
+        end
+        table.sort(names)
+        return names
+    end
+    env.loadfile = function(filePath)
+        return env.loadstring(env.readfile(filePath), "=simulated-file")
+    end
+    env.setclipboard = function(text)
+        simulated("setclipboard", quote(tostring(text)))
+        return nil
+    end
+    env.toclipboard = env.setclipboard
+    env.getclipboard = function() return "" end
+    -- No network is configured, so a request is recorded and answered as a
+    -- failure rather than being invented or attempted.
+    local function noNetwork(request)
+        local url = ""
+        if type(request) == "table" then
+            url = tostring(request.Url or request.url or request.URL or "")
+        end
+        simulated("request", quote(url))
+        return {
+            StatusCode = 0, StatusMessage = "Arena Env: no network", Body = "",
+            Headers = {}, Success = false,
+        }
+    end
+    env.request = noNetwork
+    env.http_request = noNetwork
+    env.syn = {request = noNetwork}
+    env.http = {request = noNetwork}
+    -- Base64 is real arithmetic, so it is implemented rather than stubbed: an
+    -- encoded layer that decodes here reaches the loader above and is captured.
+    local b64Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    local function b64Encode(data)
+        local text = tostring(data)
+        local out, index = {}, 1
+        while index <= #text do
+            local a, b, c = string.byte(text, index, index + 2)
+            local packed = a * 65536 + (b or 0) * 256 + (c or 0)
+            out[#out + 1] = string.sub(b64Alphabet, math.floor(packed / 262144) % 64 + 1, math.floor(packed / 262144) % 64 + 1)
+                .. string.sub(b64Alphabet, math.floor(packed / 4096) % 64 + 1, math.floor(packed / 4096) % 64 + 1)
+                .. (b and string.sub(b64Alphabet, math.floor(packed / 64) % 64 + 1, math.floor(packed / 64) % 64 + 1) or "=")
+                .. (c and string.sub(b64Alphabet, packed % 64 + 1, packed % 64 + 1) or "=")
+            index += 3
+        end
+        return table.concat(out)
+    end
+    local function b64Decode(data)
+        local clean = string.gsub(tostring(data), "[^%w%+/=]", "")
+        local out = {}
+        for block in string.gmatch(clean, "....") do
+            local packed = 0
+            for position = 1, 4 do
+                local char = string.sub(block, position, position)
+                local value = 0
+                if char ~= "=" then
+                    local found = string.find(b64Alphabet, char, 1, true)
+                    if found then value = found - 1 end
+                end
+                packed = packed * 64 + value
+            end
+            out[#out + 1] = string.char(math.floor(packed / 65536) % 256)
+            if string.sub(block, 3, 3) ~= "=" then out[#out + 1] = string.char(math.floor(packed / 256) % 256) end
+            if string.sub(block, 4, 4) ~= "=" then out[#out + 1] = string.char(packed % 256) end
+        end
+        return table.concat(out)
+    end
+    env.base64_encode = b64Encode
+    env.base64_decode = b64Decode
+    env.lz4compress = function()
+        simulated("lz4compress")
+        return nil, "Arena Env: compression is not simulated"
+    end
+    env.lz4decompress = function()
+        simulated("lz4decompress")
+        return nil, "Arena Env: compression is not simulated"
+    end
+    -- Reflection and script introspection answer with what this recorder
+    -- actually has: an empty list or nothing, never a fabricated script.
+    env.getgc = function() return {} end
+    env.getreg = function() return {} end
+    env.getrenv = function() return env end
+    env.getsenv = function() return env end
+    env.getloadedmodules = function() return {} end
+    env.getscripts = function() return {} end
+    env.getrunningscripts = function() return {} end
+    env.getnilinstances = function() return {} end
+    env.getinstances = function() return {} end
+    env.getconnections = function()
+        simulated("getconnections")
+        return {}
+    end
+    env.getcallbackvalue = function() return nil end
+    env.getcallbackmember = function() return nil end
+    env.getcallingscript = function() return nil end
+    env.getscriptbytecode = function()
+        simulated("getscriptbytecode")
+        return nil, "Arena Env: script bytecode is not available here"
+    end
+    env.getscriptclosure = function() return nil end
+    env.getscripthash = function() return "" end
+    env.getscriptfromthread = function() return nil end
+    env.filtergc = function() return {} end
+    env.getthreadidentity = function() return 7 end
+    env.setthreadidentity = function() return nil end
+    env.setstackhidden = function() return nil end
+    env.queue_on_teleport = function() return nil end
+    env.gethui = function()
+        simulated("gethui")
+        return {}
+    end
+    env.getcustomasset = function()
+        simulated("getcustomasset")
+        return ""
+    end
+    -- Rendering and signals are simulated no-ops: a wrapper that guards on them
+    -- continues, and the trace records that nothing was drawn or fired.
+    env.isrenderobj = function() return false end
+    env.cleardrawcache = noop("cleardrawcache")
+    env.setrenderproperty = function()
+        simulated("setrenderproperty")
+        return nil
+    end
+    env.getrenderproperty = function() return nil end
+    env.Drawing = {
+        Fonts = {UI = 0, System = 1, Plex = 2, Monospace = 3},
+        new = function(kind)
+            simulated("Drawing.new", quote(tostring(kind)))
+            return {Visible = false, Remove = function() return nil end}
+        end,
+    }
+    env.cache = {
+        iscached = function() return false end,
+        invalidate = function() return nil end,
+        replace = function() return true end,
+    }
+    env.WebSocket = {
+        connect = function(url)
+            simulated("WebSocket.connect", quote(tostring(url)))
+            return nil, "Arena Env: no network"
+        end,
+    }
+    for _, label in ipairs({"fireclickdetector", "fireproximityprompt", "firetouchinterest",
+        "firesignal", "replicatesignal", "setrenderproperty"}) do
+        if env[label] == nil then env[label] = noop(label) end
+    end
+end
 env.loadstring = function(source, chunkName)
     local httpName = type(source) == "string" and httpResults[source] or nil
     if not httpName then
@@ -1918,7 +2173,14 @@ local function eventJson(event)
 end
 local jsonEvents = {}
 for _, event in ipairs(events) do jsonEvents[#jsonEvents + 1] = eventJson(event) end
+-- The simulated executor name travels with the trace, so an artifact can never be
+-- read as if it came from that client.
+local executorField = "null"
+if type(executorName) == "string" and executorName ~= "" then
+    executorField = "{\"name\":" .. jsonQuote(executorName) .. ",\"simulated\":true}"
+end
 local traceJson = "{\"schemaVersion\":1,\"runtime\":\"luau-web\",\"profile\":" .. jsonQuote(profileName)
+    .. ",\"executor\":" .. executorField
     .. ",\"scheduler\":" .. jsonQuote(schedulerMode) .. ",\"complete\":" .. ((truncated or snapshotLimited or callbackLimited or schedulerLimited or instanceLimited or taskErrors > 0 or taskYielded or pendingTasks > 0 or runStatus ~= "completed") and "false" or "true")
     .. ",\"events\":[" .. table.concat(jsonEvents, ",") .. "]"
     .. ",\"counts\":{\"events\":" .. tostring(#events) .. ",\"callbacks\":" .. tostring(#callbacks)

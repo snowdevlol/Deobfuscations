@@ -2042,6 +2042,9 @@ async function handleMessage(message) {
       staticTamperFallback: parsed.command === '.dump' && parsed.trace !== true,
       exploreEvents: ['dump', 'exfenv'].includes(toolKey) && parsed.exploreEvents === true,
       compat: (toolKey === 'exfenv' && parsed.exfEnvCompat === true) || (toolKey === 'dump' && parsed.dumpCompat === true),
+      // `.dump --executor Delta`: the simulated environment answers identifyexecutor()
+      // with that name, for a wrapper that stops before decoding without it.
+      executor: ['dump', 'snv'].includes(toolKey) ? parsed.executor : undefined,
       trace: toolKey === 'dump' && parsed.trace === true,
       profile: toolKey === 'dump' ? parsed.profile : undefined,
       scheduler: toolKey === 'dump' ? parsed.scheduler : undefined,

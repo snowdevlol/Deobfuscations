@@ -210,10 +210,13 @@ return "OK"
  * @returns {Promise<{source: string, stats: object, log: string[]}>}
  */
 async function dumpEnvironmentInProcess(source, options = {}) {
-  if (options.runtime === 'legacy' && (options.trace || options.profile || options.scheduler || options.compat)) {
+  if (options.runtime === 'legacy' && (options.trace || options.profile || options.scheduler || options.compat || options.executor)) {
     throw Object.assign(new Error('Trace, profiles, and deterministic scheduling require the Luau runtime.'), {code: 'DUMPER_OPTION_UNSUPPORTED'});
   }
   if (options.exploreEvents && options.runtime === 'legacy') throw Object.assign(new Error('Isolated exploration requires Luau.'), {code: 'DUMPER_OPTION_UNSUPPORTED'});
+  // The executor surface lives in the Luau runtime: the Lua 5.4 environment has its own
+  // answers and does not take a name, so asking for one selects the backend that does.
+  if (options.executor && !options.runtime) options = {...options, runtime: 'luau'};
   if (options.runtime === 'luau' || options.exploreEvents || options.trace || options.profile || options.scheduler || options.compat) return dumpWithLuau(source, options);
   if (options.runtime && options.runtime !== 'legacy') throw Object.assign(new Error('Unknown dumper runtime.'), {code: 'DUMPER_UNAVAILABLE'});
   const stage = (name) => { try { options.onStage?.(name); } catch {} };
@@ -517,12 +520,12 @@ async function dumpEnvironment(source, options = {}) {
   if (typeof source !== 'string' || Buffer.byteLength(source, 'utf8') > 4 * 1024 * 1024) {
     throw Object.assign(new Error('Input exceeds the dumper limit.'), {code: 'DUMPER_INPUT_LIMIT'});
   }
-  if (options.runtime === 'luau' || options.exploreEvents || options.trace || options.profile || options.scheduler || options.compat) {
+  if (options.runtime === 'luau' || options.exploreEvents || options.trace || options.profile || options.scheduler || options.compat || options.executor) {
     return dumpEnvironmentInProcess(source, options);
   }
   const timeout = Math.max(1, Math.min(Number(options.timeoutMs) || 45000, 120000));
   const forwarded = {};
-  for (const key of ['timeoutMs', 'runtime', 'exploreCallbacks', 'exploreEvents', 'trace', 'profile', 'scheduler', 'compat', 'dumperScript', 'compatScript', 'maxLayers', 'loopGuard']) {
+  for (const key of ['timeoutMs', 'runtime', 'exploreCallbacks', 'exploreEvents', 'trace', 'profile', 'scheduler', 'compat', 'dumperScript', 'compatScript', 'maxLayers', 'loopGuard', 'executor', 'executorVersion']) {
     if (options[key] !== undefined) forwarded[key] = options[key];
   }
   const env = { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' };

@@ -119,7 +119,7 @@ function parseCommand(content) {
     };
   }
   if (LABELS[command]) remainder = remainder.replace(LABELS[command], '').trim();
-  let runtime, exploreEvents = false, trace = false, profile, scheduler, explicitLegacy = false, rawGoofy = false, dumpCompat = false, snvClean = false, snvBehavior = false, wynReport = false, luraphStatic = false, flcDeep = false,
+  let runtime, exploreEvents = false, trace = false, profile, scheduler, executor, explicitLegacy = false, rawGoofy = false, dumpCompat = false, snvClean = false, snvBehavior = false, wynReport = false, luraphStatic = false, flcDeep = false,
     flcAll = false, hookPlain = false;
   let eatSeed, eatLayout, eatProfile, eatSeedScan;
   if (command === '.eat') {
@@ -226,7 +226,7 @@ function parseCommand(content) {
   if (command === '.dump' || command === '.snv') {
     if (command === '.snv') runtime = 'luau';
     for (;;) {
-      const mode = /^--(luau|legacy|explore|trace|profile|scheduler|compat|clean|behavior)(?:=([^\s]+)|\s+|$)/i.exec(remainder);
+      const mode = /^--(luau|legacy|explore|trace|profile|scheduler|compat|clean|behavior|executor)(?:=([^\s]+)|\s+|$)/i.exec(remainder);
       if (!mode) break;
       const flag = mode[1].toLowerCase();
       const inlineValue = mode[2];
@@ -241,7 +241,16 @@ function parseCommand(content) {
         const value = inlineValue ? null : /^([^\s]+)(?:\s+|$)/.exec(remainder);
         if (!inlineValue && !value) return {kind: 'invalid', message: `--${flag} requires a value`};
         const selected = inlineValue || value[1];
-        if (flag === 'profile') profile = selected; else scheduler = selected;
+        if (flag === 'profile') profile = selected;
+        else if (flag === 'executor') {
+          // A client name is echoed into a trace comment, so it is limited to what a
+          // product name is made of; the environment validates it again on the way in.
+          if (executor !== undefined) return {kind:'invalid', message:'--executor was given more than once'};
+          if (!/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,23}$/.test(selected)) return {kind:'invalid', message:'An executor name uses letters, digits, spaces, dot, dash and underscore (24 characters at most)'};
+          if (/^arena env$/i.test(selected)) return {kind:'invalid', message:'Arena Env is this simulator; name the client the file expects, for example --executor Delta'};
+          executor = selected;
+        }
+        else scheduler = selected;
         if (value) remainder = remainder.slice(value[0].length).trim();
       }
     }
@@ -254,10 +263,10 @@ function parseCommand(content) {
     if (command === '.snv' && !snvBehavior && profile) return {kind:'invalid', message:'--profile applies to --behavior runs; add --behavior'};
     if (command === '.snv' && !snvBehavior && scheduler) return {kind:'invalid', message:'--scheduler applies to --behavior runs; add --behavior'};
     if (command === '.snv' && remainder.startsWith('--')) return {kind:'invalid', message:'Invalid SnowVeil Dumper option'};
-    if ((trace || profile || scheduler || dumpCompat) && explicitLegacy) return {kind: 'invalid', message: 'trace, profile, scheduler, and compat options require the Luau runtime; remove --legacy'};
-    if (trace || profile || scheduler || dumpCompat) runtime = 'luau';
+    if ((trace || profile || scheduler || dumpCompat || executor) && explicitLegacy) return {kind: 'invalid', message: 'trace, profile, scheduler, compat and executor options require the Luau runtime; remove --legacy'};
+    if (trace || profile || scheduler || dumpCompat || executor) runtime = 'luau';
   }
-  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(luraphStatic ? {luraphStatic:true} : {}), ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(eatProfile ? {eatProfile} : {}), ...(eatSeedScan ? {eatSeedScan} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(exfEnv ? {exfEnv:true} : {}), ...(exfEnvCompat ? {exfEnvCompat:true} : {}), ...(dumpCompat ? {dumpCompat:true} : {}), ...(snvClean ? {snvClean:true} : {}), ...(snvBehavior ? {snvBehavior:true} : {}), ...(wynReport ? {wynReport:true} : {}), ...(flcDeep ? {flcDeep:true} : {}), ...(flcAll ? {flcAll:true} : {}), ...(hookPlain ? {hookPlain:true} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
+  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(luraphStatic ? {luraphStatic:true} : {}), ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(eatProfile ? {eatProfile} : {}), ...(eatSeedScan ? {eatSeedScan} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(exfEnv ? {exfEnv:true} : {}), ...(exfEnvCompat ? {exfEnvCompat:true} : {}), ...(dumpCompat ? {dumpCompat:true} : {}), ...(snvClean ? {snvClean:true} : {}), ...(snvBehavior ? {snvBehavior:true} : {}), ...(wynReport ? {wynReport:true} : {}), ...(flcDeep ? {flcDeep:true} : {}), ...(flcAll ? {flcAll:true} : {}), ...(hookPlain ? {hookPlain:true} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}), ...(executor ? {executor} : {}) };
 }
 
 function extractHttpsUrls(text) {

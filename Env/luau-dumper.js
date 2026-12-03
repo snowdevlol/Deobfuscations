@@ -3,6 +3,7 @@ const path = require('node:path');
 const { fork } = require('node:child_process');
 const { luaLongString } = require('./callback-sources');
 const {loadProfile} = require('./profiles');
+const {normalizeExecutor} = require('./executor-profile');
 
 // Optional: a stripped image without the guard module still dumps, but a
 // non-yielding target is then only stopped by the wall clock.
@@ -69,13 +70,19 @@ async function dumpLuau(source, options = {}) {
   const scheduler = options.scheduler || selected.scheduler;
   if (!['immediate', 'deterministic'].includes(scheduler)) throw Object.assign(new Error('Unknown Arena Env scheduler.'), {code: 'DUMPER_OPTION_INVALID'});
   const profile = {...selected, scheduler};
+  // Asking for an executor name is a separate axis from the world profile: it
+  // decides what `identifyexecutor()` answers, not how many players exist.
+  const executor = normalizeExecutor(options.executor, options.executorVersion);
   const instrumentation = {instrumented: instrumented.instrumented, loops: instrumented.loops, skipped: instrumented.skipped, reason: instrumented.reason || null};
-  const baseline = await runWorker(source, runtimePath, timeout, {profile, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation});
+  const baseline = await runWorker(source, runtimePath, timeout, {profile, executor, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation});
   let output = baseline.output;
   let diagnostics;
   try { diagnostics = JSON.parse(baseline.diagnostics); }
   catch { throw Object.assign(new Error('Arena Env could not encode diagnostics.'), {code: 'DUMPER_LUAU_FAILED'}); }
   if (options.compat === true) diagnostics.compat = true;
+  // The diagnostics carry the simulated identity as well, so a consumer that only
+  // reads diagnostics still learns the environment impersonated a client.
+  if (executor) diagnostics.executor = { name: executor.name, version: executor.version, simulated: true };
   diagnostics.loopGuard = instrumentation;
   let explored = 0;
   const scenarios = [];
@@ -87,7 +94,7 @@ async function dumpLuau(source, options = {}) {
       let trace, status = 'completed';
       try {
         const scenario = await runWorker(source, runtimePath, Math.min(remaining, 8000), {
-          exploreIndex: i + 1, exploreFingerprint: candidates[i], profile, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation,
+          exploreIndex: i + 1, exploreFingerprint: candidates[i], profile, executor, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation,
         });
         trace = scenario.scenario || '-- Arena Env: no synthetic trace available';
         if (trace.includes('-- Arena Env: synthetic callback skipped: replay registration changed')) status = 'skipped';

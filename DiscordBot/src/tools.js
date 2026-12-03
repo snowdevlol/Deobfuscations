@@ -687,7 +687,12 @@ async function runDump(inputPath, outputPath, options = {}) {
       runSandbox: (code) => {
         const remaining = timeoutMs - (Date.now() - started) - 2000;
         if (remaining < 1000) throw Object.assign(new Error('No time left for the sandbox run.'), { code: 'ETIMEDOUT' });
-        return require('./dumper').dumpEnvironment(code, { runtime: 'luau', timeoutMs: remaining, loopGuard: true })
+        return require('./dumper').dumpEnvironment(code, {
+          runtime: 'luau', timeoutMs: remaining, loopGuard: true,
+          // The SnowVeil observation is one Run in the same simulated client, so a
+          // requested executor name applies to it too.
+          executor: options.executor, executorVersion: options.executorVersion,
+        })
           .then(result => result.source);
       },
     });
@@ -735,6 +740,8 @@ async function runDump(inputPath, outputPath, options = {}) {
     scheduler: options.scheduler,
     compat: options.compat === true,
     loopGuard: options.loopGuard !== false,
+    executor: options.executor,
+    executorVersion: options.executorVersion,
     // The pipeline's own phases are reported from inside the dumper, so the card shows
     // the step that is running rather than the step the caller guessed.
     onStage: options.onStage,

@@ -1,17 +1,17 @@
 {
- "id": "progress-steps",
- "title": "A Job You Can Watch, and a Step That Says Where It Stopped",
+ "id": "executor-surface",
+ "title": "An Answer for the Wrapper That Asks Which Executor It Is In",
  "new": [
-  "The processing message is edited in place: each step is marked as it is reached, so a long job and a stuck job no longer look the same.",
-  "`Starting sandbox` → `Hooking environment` → `Executing script` → `Capturing dumped output` → `Cleaning dumped output` → `Verifying reconstructed source` → `Preparing download` are the environment logger's own phases, reported from inside the dumper and the cleaner rather than guessed by the caller.",
-  "`.hook` shows `Reading input`, `Sealing the hook block`, `Preparing download`; `.flc` shows `Reading wrapper`, `Tracing fetch sites`, `Lifting the branches`, `Verifying lifted source`, `Preparing download`; every other engine shows `Running the engine`, `Verifying the result`, `Preparing download`.",
-  "Edits are throttled per message and the last step reached is always drawn, so a fast pipeline cannot leave the card behind on an earlier step.",
-  "A failed edit is logged and the job continues: the result is what the user keeps."
+  "`.dump --executor Name` (also accepted by `.snv`) makes the simulated environment answer `identifyexecutor()` and `getexecutorname()` with that name, for a wrapper that stops before decoding when it does not recognise its client and leaves an output that still looks encoded.",
+  "The same option adds the rest of the published UNC surface: closures and hooks, metatables and read flags, a virtual filesystem, clipboard, `request`, base64, reflection (`getgc`, `getrenv`, `getinstances`, `getconnections`, …), `Drawing`, `cache` and `WebSocket`.",
+  "`base64_encode` and `base64_decode` are real arithmetic, so an encoded layer that decodes here reaches `loadstring` and is captured as a layer instead of ending the run.",
+  "The name travels with the artifact: the trace's first line and `trace.executor` state that the profile is simulated."
  ],
  "fixed": [
-  "A stalled `.dump` used to be indistinguishable from a working one; the step the card is sitting on now names the phase that did not return."
+  "A run that ended early because a client check failed used to look like a file that was still encoded; the trace now shows the answer the wrapper received.",
+  "A name that is not a product name is refused in the command parser and again in the environment, including `Arena Env`, which is the simulator itself."
  ],
  "removed": [
-  "The single static \"Processing with X\" line."
+  "Nothing. The surface is opt-in, and without `--executor` the environment answers exactly as before."
  ]
 }
