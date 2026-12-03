@@ -1,0 +1,28 @@
+-- Luraph static anatomy. No input bytes were executed and no source was recovered.
+-- Same sha256 means the uploaded wrapper was read, not run.
+
+file       : (attachment)
+bytes      : 264291
+lines      : 4
+sha256     : d8e73045c7a31149eef5a17318b6e4fe8a724591981629a8fa60ab3847c24eaf
+version    : 15.0
+supported  : no — this pass reads 14.3 and 14.7; the anatomy below is still the file itself
+banner     : -- This file was protected using Luraph Obfuscator v15.0
+
+payloads   : 1 LPH block(s)
+  encoded  : 119865 bytes over 1 line(s)
+  sizes    : 119865..119865 bytes, 1 unique
+  alphabet : 94 distinct non-space characters
+
+wrapper    : parsed as Luau
+  functions: 198
+  loops    : 17 (while true / repeat until false)
+  literals : 28 string(s), 120033 bytes
+  watched  : getfenv x1, pcall x1, setfenv x1
+
+dispatcher : not located (ambiguous or unsupported dispatcher)
+
+limit      : this is a reading of the wrapper. The encoded payload is not
+             decoded, no opcode semantics are assigned, and no application
+             source is produced. Do not execute the input or this report.
+
