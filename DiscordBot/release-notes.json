@@ -1,20 +1,20 @@
 {
- "id": "sandboxed-engines",
- "title": "Sandboxed Engines: Own Namespaces, a Throwaway Directory, and No Way Into the Repository",
+ "id": "hook-layers",
+ "title": "Hook Builds That Follow Every Layer, and a Logger a Copy-Paste Does Not Read",
  "new": [
-  "Every engine runs under bubblewrap: `--unshare-all` gives the run its own PID, mount and IPC namespaces, so `/proc/1` is the engine and never the bot's token.",
-  "`/usr` and the engine's directory are read-only; the job directory is the only writable path, `/tmp` is fresh, and the network is off.",
-  "The job directory holds the submitted file and nothing else: no path from `DiscordBot/`, `data/` or the repository exists in the run.",
-  "It is deleted when the run ends, and the result is scanned before delivery — a secret, a `passwd` line, a `/proc/*/environ` reference or a repository path refuses it (`SANDBOX_REFUSED`) rather than returning it.",
-  "Startup states the truth: `Sandbox: bwrap (…)` or `Sandbox: none (…)`. A kernel that refuses namespaces retries visibly as `sandbox: 'unavailable'`.",
-  "`SANDBOX=auto|bwrap|none`, `SANDBOX_NET=off`, `SANDBOX_BWRAP`. The image already ships bubblewrap."
+  "`.hook` captures every layer, not just the first: `loadstring`, `load`, a refilled `setfenv` and the executor's shared table are all wrapped.",
+  "A layer that runs in its own environment still reaches the logger — the table handed to `setfenv` or `load` is proxied, so the next layer's loader is this one.",
+  "Each capture is numbered with its layer, depth and kind — `source`, `encoded`, `bytecode`, `binary`. Bytecode is saved as `.luac` instead of printed as text.",
+  "The summary names the last layer: source to paste back, bytecode to send to `.luac`/`.lbc`, or still encoded.",
+  "The logger block is generated per build: shuffled base-36 alphabet, three key streams, a substitution table, randomised names, a dispatcher over per-build opcodes.",
+  "`--plain` returns the readable block, whose `OPTIONS` can be edited when a wrapper notices the wrapper.",
+  "Layers are capped at 32 and 16 MiB, so a loop that keeps decoding cannot exhaust the client."
  ],
  "fixed": [
-  "A loader that fetches its body from a URL, writes a file, lists files or loads `fs`/`@lune/fs` is reported to the audit log and analysed, instead of refused as hostile.",
-  "Only an act on the host stops a job now: deleting, running a command, reading `/proc`/`.env`/`configs.json`, or carrying and harvesting tokens.",
-  "`HOSTILE_SCREEN=off` skips the pre-filter entirely; the sandbox remains the boundary."
+  "In Lua 5.4 and Luau an explicit nil environment is not the same as no environment; arguments now pass through as they arrived, so a chunk keeps its `_ENV`.",
+  "A read-only global table is reported and worked around instead of raised: the shared-table pass is skipped when it is `_G`, and an HTTP name is only replaced when it exists."
  ],
  "removed": [
-  "The blanket block on network calls and host-module loading in submitted files — the strict rule that was dropping the files this bot exists to read."
+  "The single-layer assumption — and with it the claim that the first capture is the source."
  ]
 }

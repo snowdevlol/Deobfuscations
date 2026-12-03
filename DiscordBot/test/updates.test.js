@@ -146,16 +146,16 @@ test('missing channel status is visible and retried; stop after posting',async()
 });
 test('current release is a new post rather than editing away the earlier update',async()=>{
  const current=require('../release-notes.json');assert.equal(current.replaces,undefined);
- assert.equal(current.id,'sandboxed-engines');
- assert.match(current.title,/Sandboxed Engines/i);
- assert.match(current.new.join(' '),/bubblewrap/);
- assert.match(current.new.join(' '),/refuses it|refuses the result|SANDBOX_REFUSED/i);
- assert.match(current.new.join(' '),/`SANDBOX=none`|SANDBOX=auto/);
- assert.match(current.fixed.join(' '),/@lune\/fs/);
- assert.match(current.removed.join(' '),/blanket block/i);
+ assert.equal(current.id,'hook-layers');
+ assert.match(current.title,/Every Layer/i);
+ assert.match(current.new.join(' '),/loadstring/);
+ assert.match(current.new.join(' '),/setfenv/);
+ assert.match(current.new.join(' '),/--plain/);
+ assert.match(current.fixed.join(' '),/_ENV/);
+ assert.match(current.removed.join(' '),/single-layer/i);
  // The previous release must stay readable: a new post, never a rewrite.
  let sends=0,edits=0;
- const previous={author:{id:'bot'},components:[{type:17,components:[{type:10,content:'-# [deobf-deployment:polsec-path-lift]'}]}],edit:async()=>edits++};
- const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/Sandboxed Engines/i);}};
+ const previous={author:{id:'bot'},components:[{type:17,components:[{type:10,content:'-# [deobf-deployment:sandboxed-engines]'}]}],edit:async()=>edits++};
+ const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/Every Layer/i);}};
  assert.equal((await announceDeployment(clientFor(channel),'guild',current)).status,'posted');assert.equal(sends,1);assert.equal(edits,0);
 });

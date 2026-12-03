@@ -36,7 +36,7 @@ const TOOLS = Object.freeze({
   '.ms2': { key: 'moonsecv2', label: 'MoonSec V2', outputExtension: '.lua', outputNote: 'Experimental output; some MoonSec V2 variants are unsupported' },
   '.clyd': { key: 'clyde', label: 'Clyde V2', outputExtension: '.lua', outputNote: 'Static Clyde V2 output; input is not executed' },
   '.snv': { key: 'dump', label: 'SnowVeil Dumper', outputExtension: '.luau', outputNote: 'SnowVeil dump: wrapper anatomy, decoded payload slices and one bounded sandbox observation; not recovered source' },
-  '.hook': { key: 'hook', label: 'Hook build (run it yourself)', outputExtension: '.luau', outputNote: 'The input with a logging block in front of it. Nothing is executed or recovered here: run this copy in the client where the script works, and the source it decodes is printed in that console and saved as hook-capture-N.lua when the executor has writefile' },
+  '.hook': { key: 'hook', label: 'Hook build (run it yourself)', outputExtension: '.luau', outputNote: 'The input with a logging block in front of it. Nothing is executed or recovered here: run this copy in the client where the script works, and every layer it decodes is printed, numbered and saved as hook-capture-N.lua when the executor has writefile. --plain keeps the readable logging block' },
   '.dump': { key: 'dump', label: 'Arena Env', outputExtension: '.luau', outputNote: 'Executes input in a simulated Roblox environment; output is a partial behavioral trace, not original source' },
   '.flc': { key: 'flc', label: 'Polsec / Fulcrum (dynamic recovery)', outputExtension: '.lua', outputNote: 'Runs the input in a simulated Luau state with a loop budget, records every dispatch step, and writes the branches it took back out as Lua with pure constants folded. Also lists the licence gate, decoded literals and host calls' },
   '.obs': { key: 'obscura', label: 'Obscura VM (static)', outputExtension: '.lua', outputNote: 'Static Obscura shape analysis: the family, the recovered strings and constants, and the bootstrap or loader fields. Nothing is decrypted, executed or lifted back into source' },
@@ -120,7 +120,7 @@ function parseCommand(content) {
   }
   if (LABELS[command]) remainder = remainder.replace(LABELS[command], '').trim();
   let runtime, exploreEvents = false, trace = false, profile, scheduler, explicitLegacy = false, rawGoofy = false, dumpCompat = false, snvClean = false, snvBehavior = false, wynReport = false, luraphStatic = false, flcDeep = false,
-    flcAll = false;
+    flcAll = false, hookPlain = false;
   let eatSeed, eatLayout, eatProfile, eatSeedScan;
   if (command === '.eat') {
     while (remainder.startsWith('--')) {
@@ -176,8 +176,16 @@ function parseCommand(content) {
       remainder = remainder.slice(token[0].length).trim();
     }
   }
-  if (command === '.hook' && remainder.startsWith('--')) {
-    return { kind: 'invalid', message: '.hook takes no options: attach the file, or give its URL.' };
+  if (command === '.hook') {
+    // --plain hands back the readable logger block instead of the generated one.
+    while (remainder.startsWith('--')) {
+      const token = /^(--[^\s]+)(?:\s+|$)/.exec(remainder);
+      if (!token || token[1] !== '--plain' || hookPlain) {
+        return { kind: 'invalid', message: '.hook takes --plain (the readable logger block) or nothing: attach the file, or give its URL.' };
+      }
+      hookPlain = true;
+      remainder = remainder.slice(token[0].length).trim();
+    }
   }
   if (command === '.lph') {
     // --static reads the wrapper instead of running a capture backend.
@@ -249,7 +257,7 @@ function parseCommand(content) {
     if ((trace || profile || scheduler || dumpCompat) && explicitLegacy) return {kind: 'invalid', message: 'trace, profile, scheduler, and compat options require the Luau runtime; remove --legacy'};
     if (trace || profile || scheduler || dumpCompat) runtime = 'luau';
   }
-  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(luraphStatic ? {luraphStatic:true} : {}), ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(eatProfile ? {eatProfile} : {}), ...(eatSeedScan ? {eatSeedScan} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(exfEnv ? {exfEnv:true} : {}), ...(exfEnvCompat ? {exfEnvCompat:true} : {}), ...(dumpCompat ? {dumpCompat:true} : {}), ...(snvClean ? {snvClean:true} : {}), ...(snvBehavior ? {snvBehavior:true} : {}), ...(wynReport ? {wynReport:true} : {}), ...(flcDeep ? {flcDeep:true} : {}), ...(flcAll ? {flcAll:true} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
+  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(luraphStatic ? {luraphStatic:true} : {}), ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(eatProfile ? {eatProfile} : {}), ...(eatSeedScan ? {eatSeedScan} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(exfEnv ? {exfEnv:true} : {}), ...(exfEnvCompat ? {exfEnvCompat:true} : {}), ...(dumpCompat ? {dumpCompat:true} : {}), ...(snvClean ? {snvClean:true} : {}), ...(snvBehavior ? {snvBehavior:true} : {}), ...(wynReport ? {wynReport:true} : {}), ...(flcDeep ? {flcDeep:true} : {}), ...(flcAll ? {flcAll:true} : {}), ...(hookPlain ? {hookPlain:true} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
 }
 
 function extractHttpsUrls(text) {

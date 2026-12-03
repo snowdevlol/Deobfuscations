@@ -22,7 +22,7 @@ async function runHook(inputPath, outputPath, options = {}) {
   if (Buffer.byteLength(source, 'utf8') > limit) {
     throw Object.assign(new Error('input is too large for a hook build'), { code: 'HOOK_TOO_LARGE' });
   }
-  const built = hookScript(source, { name: path.basename(inputPath) });
+  const built = hookScript(source, { name: path.basename(inputPath), plain: options.plain === true });
   // The payload is appended byte for byte, so the copy is written as-is and never
   // passes through a formatter or a cleaner on the way out.
   await fs.promises.writeFile(outputPath, built.text, { encoding: 'utf8', mode: 0o600 });
@@ -32,7 +32,7 @@ async function runHook(inputPath, outputPath, options = {}) {
     bytes: Buffer.byteLength(built.text, 'utf8'),
     payloadBytes: built.bytes,
     sha256: built.sha256,
-    hook: hookNotes({ sha256: built.sha256, bytes: built.bytes, name: path.basename(inputPath) }),
+    hook: hookNotes({ sha256: built.sha256, bytes: built.bytes, name: path.basename(inputPath), plain: built.plain }),
   };
 }
 
