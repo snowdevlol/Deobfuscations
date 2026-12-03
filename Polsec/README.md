@@ -92,6 +92,34 @@ from — and it compiles: on the newer build the readable view is 390 lines
 transitions, 4 cleanups, 1 binding and 16 rotations are folded, one string is
 folded to `"format"`, and the Luau compiler accepts the result.
 
+## A clean Luau file
+
+The readable view keeps the record honest: a label per step, a name per cell, a
+semicolon per statement. The cleaner writes what reads like a script instead — and
+still changes nothing but the shapes it can prove:
+
+| what | becomes |
+|---|---|
+| `-- step N: …`, `-- shuffle: …`, every other comment | removed, counted in the header |
+| `cell1 = ''` … a cell written once with a literal or a global, then read | the value at every read: `X[159][X[94]]` with `X[94] = "format"` becomes `string["format"]` |
+| a write of a literal nobody reads | removed; a write with a call on the right is kept, because a call can do something even when its result is dropped |
+| `string.char(102, 111, …)` | the text it builds, `"format"` |
+| `E = function(…)`, `k`, `ab`, `j` | `local decode_v1 = function(…)` … in definition order, with the mapping in the header |
+| `X[230]` still live | `v230`, and the header says the index is the wrapper's own |
+| `string_char(cM)` (a name the readable view invented) | back to `string.char(cM)` |
+| a trailing `;`, runs of blank lines | gone |
+
+```bash
+node DiscordBot/scripts/polsec-full.js payload.lua --out out/    # report + readable + clean
+node DiscordBot/scripts/polsec-clean.js report.flc.all.lua --out clean.luau --check
+```
+
+`<name>.clean.luau` is written beside the other two on every run. On the newer
+build it is **350 lines / 9,803 bytes** against 390 for the readable view and 480
+for the raw path: 48 comments and step labels removed, 1 binding and 2 constant
+cells inlined, 4 decoders named, and the Luau compiler accepts it. The report,
+the path section and the readable file all clean to the same bytes.
+
 ## Every link a file carries
 
 A wrapper builds its strings at run time, so `grep https://` finds the banner and
