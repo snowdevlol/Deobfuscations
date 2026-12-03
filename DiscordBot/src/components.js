@@ -424,6 +424,7 @@ function helpSections(lang, t) {
     { title: t('help_category_modern', lang) || 'Modern', icon: 'shield', lines: [
       line('help_cmd_wrd'), line('help_cmd_25ms'), line('help_cmd_wyn'), line('help_cmd_77'), line('help_cmd_clyd'),
       line('help_cmd_ms2'), line('help_cmd_ms3'), line('help_cmd_msc'), line('help_cmd_rbx'), line('help_cmd_dump'), line('help_cmd_snv'),
+      line('help_cmd_hook'),
     ] },
     { title: t('help_category_tools', lang) || 'Tools', icon: 'tools', lines: [
       line('help_cmd_format'), line('help_cmd_rename'), line('help_cmd_reconstruct'), line('help_cmd_emojis'),

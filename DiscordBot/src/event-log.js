@@ -16,6 +16,7 @@
 // log channel. Attachment metadata (name, size, type, URL) is recorded even when the
 // content is not, because the file is the thing being tracked.
 const { formatEvent } = require('./audit-log');
+const { card, cardMessage, cardBrand, fact, block, subjectLine, measureV2, fitV2 } = require('./card');
 
 const MAX_CONTENT = 300;
 const MAX_ATTACHMENTS = 6;
@@ -72,6 +73,65 @@ function messageEvent(kind, message, extra = {}) {
   };
 }
 
+/** Each logged event gets the same small vocabulary the rest of the bot uses. */
+const EVENT_STYLE = {
+  message_delete: { title: 'Message deleted', tone: 'file' },
+  message_delete_bulk: { title: 'Messages deleted in bulk', tone: 'fail' },
+  message_delete_bulk_truncated: { title: 'Bulk delete truncated', tone: 'warn' },
+  message_update: { title: 'Message edited', tone: 'note' },
+  message_create: { title: 'Message sent', tone: 'info' },
+  log_failure: { title: 'Log handler failed', tone: 'warn' },
+};
+
+function humanise(type) {
+  return String(type || 'event').replace(/_/g, ' ').replace(/^./, letter => letter.toUpperCase());
+}
+
+/**
+ * The log channel's message: the same card shell as every other reply, with the
+ * message id, the author, the files and — when content logging is on — the text that
+ * was removed or replaced, quoted. No colour and no embed: a container, an icon from
+ * the server's pack, a divider and the brand line.
+ */
+function eventCard(event, { footer } = {}) {
+  const style = EVENT_STYLE[event?.type] || { title: humanise(event?.type), tone: 'note' };
+  const facts = [];
+  if (event?.channelId) facts.push(fact('Channel', `\`${String(event.channelId).slice(0, 32)}\``));
+  if (event?.messageId) facts.push(fact('Message', `\`${String(event.messageId).slice(0, 32)}\``));
+  if (event?.guildId) facts.push(fact('Server', `\`${String(event.guildId).slice(0, 32)}\``));
+  if (event?.files) facts.push(fact('Files', String(event.files)));
+  if (event?.bulk) facts.push(fact('In batch', String(event.bulk)));
+  if (event?.logged && event?.total) facts.push(fact('Logged', `${event.logged} of ${event.total}`));
+  if (event?.contentChanged === false) facts.push(fact('Content', 'unchanged'));
+
+  const blocks = [];
+  if (event?.content) blocks.push(block('Content', event.content));
+  if (event?.before) blocks.push(block('Before', event.before));
+  if (Array.isArray(event?.attachments) && event.attachments.length) {
+    blocks.push(block('Files', event.attachments.map(file => {
+      const size = file.bytes === null ? '' : ` (${file.bytes} bytes)`;
+      return `${file.name}${size}${file.type ? ` ${file.type}` : ''}`;
+    }).join('\n')));
+  }
+
+  const container = card({
+    title: style.title,
+    tone: style.tone,
+    subject: event?.authorId ? subjectLine('Author', event.authorTag || 'unknown', event.authorId) : null,
+    facts,
+    blocks,
+    footer: footer || `${cardBrand()} · ${new Date().toISOString()}`,
+  });
+  const components = [container.toJSON()];
+  const measured = measureV2(components);
+  if (measured.text > 4000 || measured.nodes > 40) {
+    // A clipped content line cannot realistically reach this, but a card that Discord
+    // would reject is fitted rather than dropped on the floor.
+    if (fitV2(components) === null) return null;
+  }
+  return cardMessage(components);
+}
+
 function formatForChannel(event) {
   const parts = [formatEvent(event)];
   if (Array.isArray(event.attachments) && event.attachments.length > 0) {
@@ -93,7 +153,11 @@ function attachEventLogging({ client, audit, channel = null, logContent = true, 
     if (channel && typeof channel.send === 'function') {
       // A log channel is best effort: a permission error must not stop the handler.
       Promise.resolve()
-        .then(() => channel.send(`\`\`\`\n${formatForChannel(event)}\n\`\`\``))
+        .then(() => {
+          const payload = eventCard(event);
+          if (payload) return channel.send(payload);
+          return channel.send(`\`\`\`\n${formatForChannel(event)}\n\`\`\``);
+        })
         .catch(() => {});
     }
     return event;
@@ -152,4 +216,6 @@ function attachEventLogging({ client, audit, channel = null, logContent = true, 
   };
 }
 
-module.exports = { attachEventLogging, messageEvent, formatForChannel, attachmentsOf, clip, MAX_BULK };
+module.exports = {
+  attachEventLogging, messageEvent, eventCard, EVENT_STYLE, formatForChannel, attachmentsOf, clip, MAX_BULK,
+};

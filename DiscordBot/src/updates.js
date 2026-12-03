@@ -12,11 +12,11 @@ const {
 } = require('discord.js');
 const { cardBrand, bound, chunks, heading, measureV2, fitV2 } = require('./card');
 
-// One release, one Components V2 card: an accent-coloured container, the title with the
-// bot's avatar beside it, then one divider-separated block per section. The icons are the
-// server's emojis (`src/icons.js`); a slot the pack does not cover renders as nothing at
-// all, because a Unicode character here would look different on every platform.
-const ACCENT = 0x8b5cf6;
+// One release, one Components V2 card: the title with the bot's avatar beside it, then one
+// divider-separated block per section. No accent colour — the shape and the server's emojis
+// carry the hierarchy. The icons come from `src/icons.js`; a slot the pack does not cover
+// renders as nothing at all, because a Unicode character here would look different on every
+// platform.
 const SECTIONS = [
   { key: 'new', name: 'New', tone: 'done' },
   { key: 'fixed', name: 'Fixed', tone: 'warn' },
@@ -39,7 +39,7 @@ function buildUpdateMessage(notes, marker, user = {}) {
     .join('  ·  ');
   const head = [heading(notes.title), counts].filter(Boolean).join('\n');
 
-  const container = new ContainerBuilder().setAccentColor(ACCENT);
+  const container = new ContainerBuilder();
   if (avatar) {
     container.addSectionComponents(new SectionBuilder()
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(bound(head)))
@@ -157,6 +157,6 @@ function startDeploymentAnnouncements(client, guildId, { announce = announceDepl
   return () => { stopped = true; if (timer) clearTimeout(timer); };
 }
 module.exports = {
-  UPDATE_TOPIC, ACCENT, SECTIONS, validNotes, buildUpdateMessage, announceDeployment,
+  UPDATE_TOPIC, SECTIONS, validNotes, buildUpdateMessage, announceDeployment,
   startDeploymentAnnouncements,
 };

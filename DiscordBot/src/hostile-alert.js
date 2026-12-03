@@ -115,7 +115,7 @@ function submitterNotice(scan, quarantine) {
     quarantine?.stored
       ? 'A copy was stored for review and the administrators were notified.'
       : 'The administrators were notified.',
-    'The sandbox never grants real file access, so nothing outside it was touched.',
+    'Nothing was analysed and no output was produced.',
   ].join(' ');
 }
 

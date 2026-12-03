@@ -341,15 +341,15 @@ backup and reviewing the confirmation.
 ### Automatic update announcements
 
 After startup, the bot posts the explicitly authored `release-notes.json` as a
-new **Components V2** card: an accent-coloured container, the title with the
-bot's avatar as a section thumbnail, a `6 new · 3 fixed · 1 removed` summary,
-then one divider-separated block per section led by the **server's own emoji**
-(the pack behind `src/icons.js`: `done`/`verified` for New, `warn` for Fixed,
-`fail` for Removed) and closed by a `-#` footer holding the release marker. Only
-server emojis are used — a slot the pack does not cover renders as nothing,
-never as a Unicode character that looks different on every platform — and the
-card is measured against the V2 limits (40 components, 4000 characters) before
-it is sent. It uses `UPDATES_CHANNEL_ID` when set (a Discord
+new **Components V2** card: the title with the bot's avatar as a section
+thumbnail, a `6 new · 3 fixed · 1 removed` summary, then one divider-separated
+block per section, and a `-#` footer holding the release marker. There is **no
+accent colour** anywhere — the shape and the emoji carry the hierarchy — and the
+block headings use the **server's own emoji** from the pack behind `src/icons.js`
+(`done`/`verified` for New, `warn` for Fixed, `fail` for Removed). Only server
+emojis are used: a slot the pack does not cover renders as nothing, never as a
+Unicode character that looks different on every platform. The card is measured
+against the V2 limits (40 components, 4000 characters) before it is sent. It uses `UPDATES_CHANNEL_ID` when set (a Discord
 channel ID in this server). Otherwise it prefers the unique text/announcement
 channel with topic `deobf-bot:deployment-updates:v1`, then the unique text
 channel named `updates`. Ambiguous or inaccessible destinations fail closed.
@@ -589,8 +589,11 @@ except the first:
   `messageDeleteBulk` and `messageUpdate` are recorded with author, channel, a clipped
   content snippet, and every attachment's name, size, type and URL. That is the only
   record of a file someone removed: Discord hands a deleted message over the gateway
-  once. `LOG_CHANNEL_ID` also posts each event to a channel; `LOG_MESSAGES=1` adds
-  `messageCreate`, and `LOG_MESSAGE_CONTENT=0` keeps only metadata.
+  once. `LOG_CHANNEL_ID` also posts each event to a channel as a Components V2 card in
+  the same shell as every reply — `## <icon> Message deleted`, the author, the channel
+  and message ids, the files, the content quoted, then the brand line and a timestamp —
+  with no code fence, no embed and no colour. `LOG_MESSAGES=1` adds `messageCreate`,
+  and `LOG_MESSAGE_CONTENT=0` keeps only metadata.
 * **Hostile uploads** (`src/hostile-screen.js`) — screened before any engine runs, not
   only alerted, and only an **act on the host** stops the job (delete, run a command,
   read `/proc`/`.env`/`configs.json`, carry or harvest a token). A loader that fetches a

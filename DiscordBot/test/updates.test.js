@@ -37,7 +37,8 @@ test('posts one Components V2 card per authored release, once, including after a
   assert.equal(payload.content,undefined);assert.equal(payload.embeds,undefined);
   assert.deepEqual(payload.allowedMentions,{parse:[]});
   const container=payload.components[0];
-  assert.equal(container.type,17);assert.equal(container.accent_color,0x8b5cf6);
+  assert.equal(container.type,17);
+  assert.equal(container.accent_color,undefined,'no colour is set on the card');
   const texts=textsOf(payload);
   assert.equal(texts[0],'## Release\n1 new  ·  1 fixed  ·  1 removed');
   assert.ok(texts.some(t=>t.startsWith('## <:verified:111111111111111111> New')));
