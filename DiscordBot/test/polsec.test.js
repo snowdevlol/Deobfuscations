@@ -481,6 +481,37 @@ test('the contents list points at the line each site starts on', () => {
   }
 });
 
+// A `do` block that declares a temporary nothing reads scopes nothing either: the
+// statements move out and the wrapper disappears. A block that declares a real
+// local keeps its `do`, because that local would otherwise escape.
+test('a dead temporary takes its do block with it, and a real local does not', () => {
+  const printed = (source) => formatLua(source).map(line => respace(line));
+  assert.deepEqual(printed('do local P; a = b; b = c end'), ['a = b;', 'b = c;']);
+  assert.deepEqual(printed('do local P; local q = 1; a = q end'),
+    ['do', '  local P;', '  local q = 1;', '  a = q;', 'end']);
+  assert.deepEqual(printed('do local P; a = P end'),
+    ['do', '  local P;', '  a = P;', 'end']);
+});
+
+// The wrapper shuffles its register file through one temporary:
+// `do local P; P = a; a = b; b = P end`. The copies read the block's own older
+// values, so they are one parallel assignment, and the temporary disappears.
+test('a shuffle through a temporary is printed as one parallel assignment', () => {
+  const printed = (source) => formatLua(source).map(line => respace(line));
+  assert.deepEqual(printed('do local P; P = t; t = p; p = P end'), ['t, p = p, t;']);
+  assert.deepEqual(printed('do local P; P = a; a = b; b = c; c = P end'), ['a, b, c = b, c, a;']);
+  assert.deepEqual(printed('do local P; P = x; a = b; b = P end'), ['a, b = b, x;']);
+  // A rotation written without a capture of the whole cycle keeps its shape: a
+  // value written before it is read cannot be reordered into a parallel form.
+  assert.deepEqual(printed('do local P; a = 1; b = a; P = b end'),
+    ['do', '  local P;', '  a = 1;', '  b = a;', '  P = b;', 'end']);
+  assert.deepEqual(printed('do local P; P = a; a = b; b = a end'),
+    ['do', '  local P;', '  P = a;', '  a = b;', '  b = a;', 'end']);
+  // A temporary that is read but never captured is not a shuffle: `b` gets nil.
+  assert.deepEqual(printed('do local P; a = b; b = P end'),
+    ['do', '  local P;', '  a = b;', '  b = P;', 'end']);
+});
+
 // `if a then if b then … end end` and `if a and b then … end` are the same test,
 // and the obfuscator nests the first shape up to 70 levels deep. Merging is only
 // done when neither branch has an `else`: an inner `else` belongs to the inner
