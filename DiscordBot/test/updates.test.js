@@ -1,8 +1,10 @@
 'use strict';
 const {test}=require('node:test');const assert=require('node:assert/strict');
-const {UPDATE_TOPIC,validNotes,announceDeployment,startDeploymentAnnouncements}=require('../src/updates');
+const fs=require('node:fs');const os=require('node:os');const path=require('node:path');
+const {UPDATE_TOPIC,validNotes,buildUpdateMessage,announceDeployment,startDeploymentAnnouncements}=require('../src/updates');
+const {measureV2}=require('../src/card');const icons=require('../src/icons');
 const notes = {id:'v1',title:'Release',new:['New tool'],fixed:['A bug'],removed:['Old option']};
-function clientFor(channel){return {user:{id:'bot'},guilds:{fetch:async()=>({channels:{fetch:async()=>new Map([['c',channel]])}})}};}
+function clientFor(channel){return {user:{id:'bot',displayAvatarURL:()=> 'https://cdn.test/avatar.png'},guilds:{fetch:async()=>({channels:{fetch:async()=>new Map([['c',channel]])}})}};}
 test('release notes must be bounded, explicit and nonempty',()=>{
  assert.equal(validNotes(notes),true);assert.equal(validNotes({}),false);assert.equal(validNotes({...notes,id:'@everyone'}),false);
  assert.equal(validNotes({...notes,new:[],fixed:[],removed:[]}),false);assert.equal(validNotes({...notes,new:['a'.repeat(1024)]}),false);
@@ -13,32 +15,63 @@ test('current authored release notes use English rather than Arabic',()=>{
  assert.equal(validNotes(current),true);
  assert.doesNotMatch(JSON.stringify(current),/[\u0600-\u06ff]/);
 });
-test('posts one styled embed per authored release, once, including after a restart',async()=>{
- const messages=[],channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map(messages.map((m,i)=>[i,m]))},send:async payload=>messages.push({author:{id:'bot'},...payload})};
- const client=clientFor(channel);
- assert.equal((await announceDeployment(client,'guild',notes)).status,'posted');assert.equal((await announceDeployment(client,'guild',notes)).status,'already-posted');
- assert.equal((await announceDeployment(client,'guild',{...notes,id:'v2'})).status,'posted');assert.equal(messages.length,2);
- const [header,...sections]=messages[0].embeds;
- assert.deepEqual(messages[0].allowedMentions,{parse:[]});assert.equal(messages[0].content,undefined);assert.equal(messages[0].components,undefined);
- assert.equal(header.title,'Release');assert.equal(header.author.name,'Deobfuscations · Release');
- assert.equal(header.description,'1 new  ·  1 fixed  ·  1 removed');
- assert.match(header.footer.text,/\[deobf-deployment:v1\]/);assert.doesNotThrow(()=>new Date(header.timestamp));
- assert.deepEqual(sections.map(section=>section.title),['✨ New','🛠️ Fixed','🗑️ Removed']);
- assert.deepEqual(sections.map(section=>section.color),[0x3ba55d,0xfaa61a,0xed4245]);
- assert.deepEqual(sections.map(section=>section.description),['• New tool','• A bug','• Old option']);
- assert.notEqual(header.color,sections[0].color,'the header is not one of the section colours');
+function textsOf(payload) {
+ const out=[];const walk=node=>{if(!node)return;if(node.type===10)out.push(String(node.content??''));(node.components||[]).forEach(walk);};walk(payload.components[0]);return out;
+}
+function withIconMap(map) {
+ const file=path.join(os.tmpdir(),`icons-${process.pid}-${Math.random().toString(16).slice(2)}.json`);
+ fs.writeFileSync(file,JSON.stringify(map));const save=process.env.EMOJI_MAP;process.env.EMOJI_MAP=file;icons.resetCache();
+ return ()=>{if(save===undefined)delete process.env.EMOJI_MAP;else process.env.EMOJI_MAP=save;icons.resetCache();fs.rmSync(file,{force:true});};
+}
+
+test('posts one Components V2 card per authored release, once, including after a restart',async()=>{
+ const restore=withIconMap({verified:'111111111111111111',warning:'222222222222222222',no:'333333333333333333'});
+ try {
+  const messages=[],channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map(messages.map((m,i)=>[i,m]))},send:async payload=>messages.push({author:{id:'bot'},...payload})};
+  const client=clientFor(channel);
+  assert.equal((await announceDeployment(client,'guild',notes)).status,'posted');
+  assert.equal((await announceDeployment(client,'guild',notes)).status,'already-posted');
+  assert.equal((await announceDeployment(client,'guild',{...notes,id:'v2'})).status,'posted');assert.equal(messages.length,2);
+  const payload=messages[0];
+  assert.equal(payload.flags,1<<15,'Components V2, nothing else');
+  assert.equal(payload.content,undefined);assert.equal(payload.embeds,undefined);
+  assert.deepEqual(payload.allowedMentions,{parse:[]});
+  const container=payload.components[0];
+  assert.equal(container.type,17);assert.equal(container.accent_color,0x8b5cf6);
+  const texts=textsOf(payload);
+  assert.equal(texts[0],'## Release\n1 new  ·  1 fixed  ·  1 removed');
+  assert.ok(texts.some(t=>t.startsWith('## <:verified:111111111111111111> New')));
+  assert.ok(texts.some(t=>t.startsWith('## <:warning:222222222222222222> Fixed')));
+  assert.ok(texts.some(t=>t.startsWith('## <:no:333333333333333333> Removed')));
+  for(const line of ['• New tool','• A bug','• Old option']) assert.ok(texts.some(t=>t.includes(line)));
+  assert.match(texts.at(-1),/^-# \[deobf-deployment:v1\] · /);
+  // Section thumbnail is the bot's own avatar, in a Section, not an embed image.
+  const section=(container.components||[]).find(node=>node.type===9);
+  assert.equal(section.accessory.type,11);assert.equal(section.accessory.media.url,'https://cdn.test/avatar.png');
+ } finally { restore(); }
 });
-test('the embed stays inside Discord limits for the longest notes it accepts',()=>{
- const {buildUpdateMessage,validNotes}=require('../src/updates');
+
+test('only server emojis are used: no Unicode emoji ever reaches the message',async()=>{
+ const restore=withIconMap({});
+ try {
+  const payload=buildUpdateMessage(notes,'[deobf-deployment:v1]',{});
+  const all=textsOf(payload).join('\n');
+  assert.doesNotMatch(all,/\p{Extended_Pictographic}/u,'a Unicode emoji would look different on every platform');
+  assert.ok(all.includes('## New')&&all.includes('## Fixed')&&all.includes('## Removed'),'an uncovered slot renders as nothing');
+  assert.doesNotMatch(all,/<:\w+:\d+>/);
+ } finally { restore(); }
+});
+
+test('a maximum-length release still fits the Components V2 limits',()=>{
  const longNotes={id:'x'.repeat(64),title:'T'.repeat(252),new:['n'.repeat(1022)],fixed:['f'.repeat(1022)],removed:['r'.repeat(1022)]};
  assert.equal(validNotes(longNotes),true);
  const payload=buildUpdateMessage(longNotes,'[deobf-deployment:x]',{});
- assert.ok(payload.embeds.length<=10);
- assert.ok(payload.embeds.length===4);
- for(const embed of payload.embeds){assert.ok((embed.title?.length||0)<=256);assert.ok((embed.description?.length||0)<=4096);}
- const total=payload.embeds.reduce((sum,embed)=>(sum+(embed.title||'').length+(embed.description||'').length+(embed.footer?.text.length||0)),0);
- assert.ok(total<=6000,`total ${total}`);
+ assert.ok(payload,'a maximum release must be postable, not refused');
+ const {nodes,text}=measureV2(payload.components);
+ assert.ok(nodes<=40,`nodes ${nodes}`);assert.ok(text<=4000,`text ${text}`);
+ assert.ok(textsOf(payload).at(-1).includes('[deobf-deployment:x]'));
 });
+
 test('a correction edits the unique bot-owned release, then deduplicates',async()=>{
  const old='[deobf-deployment:old]', messages=[{author:{id:'other'},components:[{content:old}]}];
  let edits=0,sends=0;
@@ -48,7 +81,9 @@ test('a correction edits the unique bot-owned release, then deduplicates',async(
  const corrected={...notes,replaces:'old'};
  assert.equal((await announceDeployment(clientFor(channel),'guild',corrected)).status,'updated');
  assert.equal(edits,1);assert.equal(sends,0);assert.equal((await announceDeployment(clientFor(channel),'guild',corrected)).status,'already-posted');
- assert.match(previous.embeds[0].footer.text,/deobf-deployment:v1/);
+ const correctedTexts=(payload => {const out=[];const walk=n=>{if(!n)return;if(n.type===10)out.push(String(n.content??''));(n.components||[]).forEach(walk);};walk(payload.components?.[0]);return out.join('\n');})(previous);
+ assert.match(correctedTexts,/deobf-deployment:v1/);
+ assert.equal(previous.components[0].type,17,'the correction is a V2 container, not an embed');
 });
 test('corrections send if the old release is absent, but do not edit ambiguous releases',async()=>{
  const marker='[deobf-deployment:old]'; let messages=[],sends=0;
@@ -64,9 +99,9 @@ test('maximum release notes retain the marker and deduplicate V2 and legacy anno
  const messages=[],channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map(messages.map((m,i)=>[i,m]))},send:async payload=>messages.push({author:{id:'bot'},...payload})};
  const client=clientFor(channel),marker=`[deobf-deployment:${longNotes.id}]`;
  assert.equal((await announceDeployment(client,'guild',longNotes)).status,'posted');
- assert.ok(messages[0].embeds[0].footer.text.includes(marker));
+ assert.match(JSON.stringify(messages[0].components),new RegExp(marker.replace(/[[\]]/g,'\\$&')));
  assert.equal((await announceDeployment(client,'guild',longNotes)).status,'already-posted');
- messages.splice(0,1,{author:{id:'bot'},embeds:[{footer:{text:marker}}]});
+ messages.splice(0,1,{author:{id:'bot'},components:[{type:17,components:[{type:10,content:`-# ${marker}`}]}]});
  assert.equal((await announceDeployment(client,'guild',longNotes)).status,'already-posted');
 });
 test('invalid notes and unavailable history fail closed; ambiguous channels are not selected',async()=>{
@@ -119,7 +154,7 @@ test('current release is a new post rather than editing away the earlier update'
  assert.match(current.removed.join(' '),/blanket block/i);
  // The previous release must stay readable: a new post, never a rewrite.
  let sends=0,edits=0;
- const previous={author:{id:'bot'},embeds:[{footer:{text:'[deobf-deployment:polsec-path-lift]'}}],edit:async()=>edits++};
- const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.embeds),/Sandboxed Engines/i);}};
+ const previous={author:{id:'bot'},components:[{type:17,components:[{type:10,content:'-# [deobf-deployment:polsec-path-lift]'}]}],edit:async()=>edits++};
+ const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/Sandboxed Engines/i);}};
  assert.equal((await announceDeployment(clientFor(channel),'guild',current)).status,'posted');assert.equal(sends,1);assert.equal(edits,0);
 });

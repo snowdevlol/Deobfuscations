@@ -341,11 +341,15 @@ backup and reviewing the confirmation.
 ### Automatic update announcements
 
 After startup, the bot posts the explicitly authored `release-notes.json` as a
-new message of coloured embeds — an accent header with the title, the release
-count and the bot's avatar, then one block per section in its own colour
-(✨ green, 🛠️ amber, 🗑️ red) and a footer carrying the release marker. It is the
-only embed in the bot, and it is intentionally readable as an announcement. It
-uses `UPDATES_CHANNEL_ID` when set (a Discord
+new **Components V2** card: an accent-coloured container, the title with the
+bot's avatar as a section thumbnail, a `6 new · 3 fixed · 1 removed` summary,
+then one divider-separated block per section led by the **server's own emoji**
+(the pack behind `src/icons.js`: `done`/`verified` for New, `warn` for Fixed,
+`fail` for Removed) and closed by a `-#` footer holding the release marker. Only
+server emojis are used — a slot the pack does not cover renders as nothing,
+never as a Unicode character that looks different on every platform — and the
+card is measured against the V2 limits (40 components, 4000 characters) before
+it is sent. It uses `UPDATES_CHANNEL_ID` when set (a Discord
 channel ID in this server). Otherwise it prefers the unique text/announcement
 channel with topic `deobf-bot:deployment-updates:v1`, then the unique text
 channel named `updates`. Ambiguous or inaccessible destinations fail closed.
@@ -358,10 +362,10 @@ The bot needs View Channel, Send Messages and Read Message History permission.
 
 For each release, update the title and the `new`, `fixed`, and `removed` arrays
 and choose a new unique `id` (letters, numbers, `.`, `_`, `-`, max 64 characters).
-Empty categories display “None in this release.” Missing or malformed notes are
+Empty categories are left out entirely. Missing or malformed notes are
 not posted; deployment SHAs are not release notes. The bot checks the last 100
 messages for its own marker before posting. `replaces` can edit a unique prior
-bot-authored announcement message (embed or V2), but edits may not create a new
+bot-authored Components V2 announcement, but edits may not create a new
 notification;
 omit it for an ordinary new update. Missing channels and transient errors retry
 up to four times. Delivery is best-effort, not exactly-once across instances or

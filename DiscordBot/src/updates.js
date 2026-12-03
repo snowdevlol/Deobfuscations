@@ -6,42 +6,74 @@ const UPDATE_TOPIC = 'deobf-bot:deployment-updates:v1';
 const fs = require('node:fs');
 const path = require('node:path');
 
-// One release, one message, four coloured blocks: an accent header and a block per
-// section in the colour that section deserves. This is the only embed in the bot, and
-// it is deliberate — an update post should look like an announcement, not like a job
-// result.
+const {
+  ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize,
+  SectionBuilder, ThumbnailBuilder, MessageFlags,
+} = require('discord.js');
+const { cardBrand, bound, chunks, heading, measureV2, fitV2 } = require('./card');
+
+// One release, one Components V2 card: an accent-coloured container, the title with the
+// bot's avatar beside it, then one divider-separated block per section. The icons are the
+// server's emojis (`src/icons.js`); a slot the pack does not cover renders as nothing at
+// all, because a Unicode character here would look different on every platform.
 const ACCENT = 0x8b5cf6;
-const SECTION_STYLE = [
-  { key: 'new', name: '✨ New', color: 0x3ba55d },
-  { key: 'fixed', name: '🛠️ Fixed', color: 0xfaa61a },
-  { key: 'removed', name: '🗑️ Removed', color: 0xed4245 },
+const SECTIONS = [
+  { key: 'new', name: 'New', tone: 'done' },
+  { key: 'fixed', name: 'Fixed', tone: 'warn' },
+  { key: 'removed', name: 'Removed', tone: 'fail' },
 ];
 
+/**
+ * Build the announcement as one Components V2 payload.
+ *
+ * @param {{id:string,title:string,new:string[],fixed:string[],removed:string[]}} notes
+ * @param {string} marker the release marker that stops a restart from reposting
+ * @param {{displayAvatarURL?:Function}} [user] the bot user, for the thumbnail
+ */
 function buildUpdateMessage(notes, marker, user = {}) {
-  const avatar = typeof user.displayAvatarURL === 'function' ? user.displayAvatarURL({ size: 128 }) : undefined;
-  const counts = SECTION_STYLE
-    .map(section => ({ name: section.key, count: notes[section.key].length }))
-    .filter(entry => entry.count)
-    .map(entry => `${entry.count} ${entry.name}`)
-    .join('  ·  ');
-  const header = {
-    author: { name: 'Deobfuscations · Release' },
-    title: notes.title,
-    description: counts || undefined,
-    color: ACCENT,
-    thumbnail: avatar ? { url: avatar } : undefined,
-    footer: { text: `${marker} · Deobfuscations` },
-    timestamp: new Date().toISOString(),
-  };
-  const sections = SECTION_STYLE
+  const avatar = typeof user.displayAvatarURL === 'function'
+    ? String(user.displayAvatarURL({ size: 128 }) || '') : '';
+  const counts = SECTIONS
     .filter(section => notes[section.key].length)
-    .map(section => ({
-      title: section.name,
-      color: section.color,
-      description: notes[section.key].map(item => `• ${item}`).join('\n').slice(0, 4096),
-    }));
-  return { embeds: [header, ...sections], allowedMentions: { parse: [] } };
+    .map(section => `${notes[section.key].length} ${section.name.toLowerCase()}`)
+    .join('  ·  ');
+  const head = [heading(notes.title), counts].filter(Boolean).join('\n');
+
+  const container = new ContainerBuilder().setAccentColor(ACCENT);
+  if (avatar) {
+    container.addSectionComponents(new SectionBuilder()
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(bound(head)))
+      .setThumbnailAccessory(new ThumbnailBuilder().setURL(avatar)));
+  } else {
+    container.addTextDisplayComponents(new TextDisplayBuilder().setContent(bound(head)));
+  }
+
+  for (const section of SECTIONS) {
+    if (!notes[section.key].length) continue;
+    container.addSeparatorComponents(
+      new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true));
+    const body = [heading(section.name, section.tone), ...notes[section.key].map(item => `• ${item}`)].join('\n');
+    // A section is split at line boundaries, never cut mid-item, so a long release still
+    // reads in order across displays.
+    for (const chunk of chunks(body)) {
+      container.addTextDisplayComponents(new TextDisplayBuilder().setContent(chunk));
+    }
+  }
+
+  container.addSeparatorComponents(
+    new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true));
+  container.addTextDisplayComponents(
+    new TextDisplayBuilder().setContent(bound(`-# ${marker} · ${cardBrand()}`)));
+
+  const components = [container.toJSON()];
+  // Discord rejects a V2 payload over 40 components or 4000 characters outright; fitting
+  // it here keeps a maximum-length release postable instead of failing at send time.
+  const fit = measureV2(components).text > 4000 || measureV2(components).nodes > 40
+    ? fitV2(components) : null;
+  if (fit === null && (measureV2(components).text > 4000 || measureV2(components).nodes > 40)) return null;
+  return { components, flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } };
 }
+
 function loadNotes() {
   try { return JSON.parse(fs.readFileSync(path.join(__dirname, '../release-notes.json'), 'utf8')); }
   catch { return null; }
@@ -125,6 +157,6 @@ function startDeploymentAnnouncements(client, guildId, { announce = announceDepl
   return () => { stopped = true; if (timer) clearTimeout(timer); };
 }
 module.exports = {
-  UPDATE_TOPIC, ACCENT, SECTION_STYLE, validNotes, buildUpdateMessage, announceDeployment,
+  UPDATE_TOPIC, ACCENT, SECTIONS, validNotes, buildUpdateMessage, announceDeployment,
   startDeploymentAnnouncements,
 };
