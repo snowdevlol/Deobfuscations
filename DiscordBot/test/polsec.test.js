@@ -476,6 +476,22 @@ test('the contents list points at the line each site starts on', () => {
   }
 });
 
+// `local iG = function(...) ... end` arrives from the parser as a declaration
+// wrapping the assignment. The layout rule only looked at the declaration's own
+// children, found no function value, and printed the whole decoder as one line:
+// 21,766 characters in the Polsec sample, the longest line in the table.
+test('a local decoder is laid out instead of printed as one line', () => {
+  const source = 'local iG = function(a, b) local L = a if b then L = b end return L end';
+  const lines = formatLua(source).map(line => respace(line));
+  assert.ok(lines.length > 1, `${lines.length} lines`);
+  assert.equal(lines[0], 'local iG = function(a, b)', 'the header stays whole');
+  assert.deepEqual(lines.slice(1, 3), ['  local L = a;', '  if b then']);
+  assert.equal(lines.at(-1), 'end', 'the decoder closes');
+  // The same statement without `local` was already laid out; both paths agree.
+  assert.deepEqual(formatLua(source.slice('local '.length)).map(line => respace(line)),
+    formatLua(source.replace('local ', '')).map(line => respace(line)));
+});
+
 // A leaf is a block lifted out of a loop body, so it may end in `return`, which
 // Lua allows only as the last statement of a block. Two leaves in a row meant
 // the second leaf's statements followed a `return`, and the 15,000-line table
