@@ -110,3 +110,20 @@ If a token was exposed: rotate it in the Discord developer portal, update the Ra
 variable, and remember that the bot's token is only one of the secrets — rotate
 `PASTEFY_TOKEN` and any other value in the service too. Rotating does not undo what an
 attacker already read; the audit log and the host's own logs are what tell you when.
+
+### Checking that a variable took effect
+
+At startup the bot prints one `Config:` line per setting — presence and shape only,
+never a value:
+
+```
+Config: Discord token: set
+Config: Pastefy: on (pastefy.app, UNLISTED)
+Config: Audit log: /app/data/audit.jsonl (cap 8 MiB)
+Config: Message log channel: set
+Config: Hostile alerts: go to ADMIN_ALERT_CHANNEL_ID
+```
+
+If a line still says `off`, `not set` or `MISSING` after a redeploy, the variable is on
+a different service, a different environment, or it was not saved — the line is the
+answer, and no secret has to be pasted anywhere to get it.

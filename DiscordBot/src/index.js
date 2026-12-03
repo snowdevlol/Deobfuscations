@@ -2637,6 +2637,9 @@ async function start() {
   });
   client.once('ready', (readyClient) => {
     console.log(`Deobfuscations bot ready as ${readyClient.user.tag}`);
+    // Settings as the process sees them: presence, not values. This is what an
+    // operator checks after changing a Railway variable.
+    for (const line of require('./env-report').describeEnv()) console.log(`Config: ${line}`);
     // Every card signs itself with the bot's own name, so the footer is the
     // account people are talking to rather than a constant in the source.
     setCardBrand(readyClient.user.username);

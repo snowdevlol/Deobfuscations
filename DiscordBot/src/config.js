@@ -44,8 +44,9 @@ module.exports = {
   guildId: '1562196937506295928',
   ownerId: '1568317536465068124',
   updatesChannelId: String(process.env.UPDATES_CHANNEL_ID || '').trim(),
-  // Where a hostile upload is reported. Falls back to the channel it arrived in,
-  // so the alert is never silently dropped when this is unset.
+  // Where a hostile upload is reported. When this is unset the alert goes to the
+  // owner's DMs — never to the channel the file arrived in, which is a channel the
+  // submitter can read.
   adminAlertChannelId: String(process.env.ADMIN_ALERT_CHANNEL_ID || '').trim(),
   // Optional role to ping alongside the owner. An id, never a name.
   adminRoleId: /^\d{16,20}$/.test(String(process.env.ADMIN_ROLE_ID || '').trim())
