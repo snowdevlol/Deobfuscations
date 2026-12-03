@@ -113,7 +113,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
   '.luac', '.lbc', '.psu', '.ib2', '.hec', '.irv', '.gof', '.exf', '.phs', '.azt', '.mnv', '.mnv2', '.eat', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
-  '.dump', '.snv', '.exfenv', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier', '.xh', '.lph', '.flc',
+  '.hook', '.dump', '.snv', '.exfenv', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier', '.xh', '.lph', '.flc',
   // .25ms and .wyn were both added to commands.js without being registered here,
   // so the router treated them as ordinary chat and never dispatched them.
   '.25ms', '.wyn', '.obsc', '.obs',
@@ -2307,6 +2307,14 @@ async function handleMessage(message) {
       if (diagnostic?.status === 'runtime_error') result.note += '\n' + t('status_dump_runtime_error', lang);
       if (diagnostic && ['outputLimit', 'snapshotLimit', 'callbackLimit', 'schedulerLimit', 'instanceLimit'].some(key => diagnostic[key] === true)) result.note += '\n' + t('status_dump_limits', lang);
       if (diagnostic && (diagnostic.taskYielded === true || diagnostic.taskErrors > 0 || diagnostic.pendingTasks > 0)) result.note += '\n' + t('status_dump_tasks_incomplete', lang);
+      result.reviewWarning = true;
+    }
+    if (toolKey === 'hook') {
+      result.engine = 'hook';
+      result.note = t('status_hook_note', lang);
+      if (toolResult?.hookBuild && Number.isSafeInteger(toolResult.payloadBytes)) {
+        result.note += `\n\n${toolResult.payloadBytes} bytes of input, copied byte for byte (sha256 ${String(toolResult.sha256 || '').slice(0, 16)}…).`;
+      }
       result.reviewWarning = true;
     }
     if (toolKey === 'dump') {

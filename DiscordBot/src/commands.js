@@ -36,6 +36,7 @@ const TOOLS = Object.freeze({
   '.ms2': { key: 'moonsecv2', label: 'MoonSec V2', outputExtension: '.lua', outputNote: 'Experimental output; some MoonSec V2 variants are unsupported' },
   '.clyd': { key: 'clyde', label: 'Clyde V2', outputExtension: '.lua', outputNote: 'Static Clyde V2 output; input is not executed' },
   '.snv': { key: 'dump', label: 'SnowVeil Dumper', outputExtension: '.luau', outputNote: 'SnowVeil dump: wrapper anatomy, decoded payload slices and one bounded sandbox observation; not recovered source' },
+  '.hook': { key: 'hook', label: 'Hook build (run it yourself)', outputExtension: '.luau', outputNote: 'The input with a logging block in front of it. Nothing is executed or recovered here: run this copy in the client where the script works, and the source it decodes is printed in that console and saved as hook-capture-N.lua when the executor has writefile' },
   '.dump': { key: 'dump', label: 'Arena Env', outputExtension: '.luau', outputNote: 'Executes input in a simulated Roblox environment; output is a partial behavioral trace, not original source' },
   '.flc': { key: 'flc', label: 'Polsec / Fulcrum (dynamic recovery)', outputExtension: '.lua', outputNote: 'Runs the input in a simulated Luau state with a loop budget, records every dispatch step, and writes the branches it took back out as Lua with pure constants folded. Also lists the licence gate, decoded literals and host calls' },
   '.obs': { key: 'obscura', label: 'Obscura VM (static)', outputExtension: '.lua', outputNote: 'Static Obscura shape analysis: the family, the recovered strings and constants, and the bootstrap or loader fields. Nothing is decrypted, executed or lifted back into source' },
@@ -101,7 +102,7 @@ function parseCommand(content) {
     return { kind: 'decor', action: text.replace(/^\.decor\s*/i, '').trim() };
   }
   if (/^\.emojis(?:\s|$)/i.test(text)) return { kind: 'emojis', argument: text.replace(/^\.emojis\s*/i, '') };
-  const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof|\.azt|\.phs|\.mnv2|\.mnv|\.eat|\.lph|\.xh|\.exfenv|\.exf|\.lus|\.77|\.25ms|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.obs|\.obsc|\.dump|\.snv|\.rbx|\.wyn|\.flc|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
+  const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof|\.azt|\.phs|\.mnv2|\.mnv|\.eat|\.lph|\.xh|\.exfenv|\.exf|\.lus|\.77|\.25ms|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.obs|\.obsc|\.hook|\.dump|\.snv|\.rbx|\.wyn|\.flc|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();
@@ -174,6 +175,9 @@ function parseCommand(content) {
       else return {kind:'invalid', message:'Invalid or repeated ExFuscator Env option.'};
       remainder = remainder.slice(token[0].length).trim();
     }
+  }
+  if (command === '.hook' && remainder.startsWith('--')) {
+    return { kind: 'invalid', message: '.hook takes no options: attach the file, or give its URL.' };
   }
   if (command === '.lph') {
     // --static reads the wrapper instead of running a capture backend.

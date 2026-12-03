@@ -28,6 +28,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.25ms` | Rebuilds the operator macros a 25ms/Prometheus emitter writes; the output is still a VM |
 | `.ms3` / `.msc`, `.ms2` | MoonSec V3 or experimental V2 |
 | `.clyd`, `.rbx` | Clyde static deobfuscation or rbx.lol VM reconstruction |
+| `.hook` | Instrumented copy, for the user to run: a logging block is prepended and the input is copied byte for byte below it. Run the copy in a real client and every chunk the wrapper hands to `loadstring`/`load` — the decrypted source — is printed between `captured source` markers there and saved as `hook-capture-N.lua` when the executor has `writefile`. Nothing is executed, sent, or recovered on this side |
 | `.dump` | Arena Env partial behavioral trace; executes input in a simulated environment |
 | `.lph` | Luraph 14.3/14.7: experimental candidate or partial behavior trace, otherwise a formatted/unchanged wrapper. `--static` runs no engine and returns a static anatomy report (payload blocks, wrapper shape, opcode dispatcher, prototype layout) instead of pretending to recover source |
 | `.flc` | Polsec / Fulcrum recovery: runs the input in a simulated Luau state with a bounded loop budget and returns what the protection decoded — literals, environment reads, dynamic loads, host calls, and the gate it stopped at. It does not devirtualise the VM |

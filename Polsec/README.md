@@ -601,3 +601,32 @@ loader and keeps anything of 32 bytes or more that crosses `getgenv().PolSec`,
 `loadstring`/`load`/`require` or the executor's HTTP surface, one file per capture
 with a log saying which call produced it. A body captured that way is a normal
 input to `polsec-full`.
+
+## `.hook`: the copy the user runs
+
+`CAPTURE-RUNTIME.md` describes a recorder the user pastes in before the loader.
+`.hook` packages the same idea as one file: the bot prepends the logging block and
+appends the uploaded file below it, byte for byte, and sends the result back. The
+bot runs nothing — the copy is built here and executed there, in the client where
+the loader's gate is satisfied.
+
+When the wrapper decodes its body and hands it to `loadstring`, that string is the
+decrypted source. The block prints it between `captured source` markers in that
+console and, when the executor has `writefile`, also writes `hook-capture-N.lua`.
+Either way it is a normal file that `polsec-full` can read.
+
+Bytes for the second sample are in `samples/polsec-loader-2110b36bd2979af9.hook.luau`
+(453,251 bytes: 5,181 of block and header, then the 448,065-byte input unchanged,
+sha256 `82f4aa21…`).
+
+Three limits are worth saying out loud, because the command is easy to over-read:
+
+* A wrapper that inspects `loadstring` (its identity, its closure kind) can see the
+  wrapper around it and refuse to run. `OPTIONS.wrapLoadstring = false` at the top
+  of the file disables that hook; `OPTIONS` also controls the HTTP and runtime
+  hooks and whether a capture is saved.
+* A capture only exists if the wrapper actually decodes something in that session.
+  A build that refuses before it fetches its body — this sample does — produces a
+  log and no capture, which is a finding about the gate, not a failure of the hook.
+* Nothing is recovered on the bot's side, so `.hook` is not a deobfuscation and its
+  output is not source. It is the input, plus a logger, for the user to run.

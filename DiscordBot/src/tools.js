@@ -897,6 +897,7 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
     }
     await fs.promises.rm(outputPath, { force: true }).catch(() => {});
   }
+  if (toolKey === 'hook') return require('./hook').runHook(inputPath, outputPath, options);
   if (toolKey === 'luau-bytecode') return require('./luau-bytecode').decompileLuauBytecode(inputPath, outputPath, options);
   if (toolKey === 'luac') return require('./luac').decompileBytecode(inputPath, outputPath, options);
   if (toolKey === '25ms') {
@@ -1194,6 +1195,9 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
 async function runTool(toolKey, inputPath, outputPath, options = {}) {
   const startedAt = Date.now();
   let result = await runToolRaw(toolKey, inputPath, outputPath, options);
+  // A hook build is a copy of the input with a logger in front: it must leave here
+  // exactly as it was assembled, so no final scan or formatter touches it.
+  if (toolKey === 'hook') return result;
   if (toolKey === 'luac' || toolKey === 'luau-bytecode' || toolKey === 'mnv' || toolKey === 'mnv2' || toolKey === 'eat' || toolKey === 'xhider' || toolKey === 'luraph' || toolKey === 'obscura') return result;
   // Binary engine results must bypass text-only final scans.
   const candidatePath = result.outputPath || outputPath;
