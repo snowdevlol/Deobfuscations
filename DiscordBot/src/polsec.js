@@ -25,6 +25,7 @@ const { findLinks, renderLinks } = require('./polsec-links');
 const { makeReadable } = require('./polsec-readable');
 const { cleanLua } = require('./polsec-clean');
 const { compositionOf, describeComposition } = require('./polsec-composition');
+const { buildSource } = require('./polsec-source');
 
 const MAX_INPUT_BYTES = 4 * 1024 * 1024;
 // A newer gate build lists more states than the first one did, and `--all` writes a
@@ -637,12 +638,27 @@ async function runPolsec(inputPath, outputPath, options = {}) {
     }
   }
 
+  // A fourth file, and the only one with no machine in it: what the gate does,
+  // written as plain Lua, with the strings it decoded quoted as it decoded them.
+  let sourcePath = null;
+  if (report.bodySeen === false || report.bodySeen === undefined) {
+    try {
+      const built = buildSource(report);
+      sourcePath = outputPath.replace(/\.lua$/i, '') + '.source.luau';
+      await fs.promises.rm(sourcePath, { force: true }).catch(() => {});
+      await fs.promises.writeFile(sourcePath, built.text, { mode: 0o600 });
+    } catch {
+      sourcePath = null;
+    }
+  }
+
   return {
     outputPath,
     readablePath,
     readableStats,
     cleanPath,
     cleanStats,
+    sourcePath,
     size: bytes.length,
     family: 'Polsec',
     engine: 'Fulcrum',

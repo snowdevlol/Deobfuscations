@@ -46,6 +46,34 @@ W[1] = 102;                             -- was (125+256-23)-((125+256-23)//256)*
 -- ==== end of path ====
 ```
 
+## The plain-Lua view: no VM at all
+
+The readable and clean files are still built out of the wrapper — decoder calls,
+cells, a dispatch record. `--source` is the other direction: what the file *does*,
+written as ordinary Lua, with nothing of the machine left in it.
+
+```bash
+node DiscordBot/scripts/polsec-source.js report.flc.all.lua --out source.luau
+```
+
+Everything in it is quoted from the run's own report:
+
+- `local licence = "1877729079e77f27:2110b36bd2979af9"` — the licence the wrapper carries;
+- `local digest = "9c92e1fa…"` — the digest it carries (of something that is not this file);
+- `local notice = "Polsec is a Lua whitelisting service, …"` — its refusal, verbatim;
+- `local built = { "format", "Wait", "getmetatable", "IsLoaded", … }` — the strings it
+  built, in the order it built them;
+- `local env = getfenv()` and `local players = game:GetService("Players")` — written as
+  code only because the run made those calls, and `print(notice)` only if it printed.
+
+On the newer build that is a 40-line file
+(`samples/polsec-loader-2110b36bd2979af9.source.luau`) that the Luau compiler accepts,
+and every line of it can be checked against the report it came from.
+
+It is written only for a gate. A report whose run decoded a body is refused
+(`--force` overrides), because in that case the statements *are* the program and a
+gate-shaped file would misrepresent them.
+
 ## Decoder engine, or deobfuscation?
 
 The distinction matters, so every report now states which one it produced. A
