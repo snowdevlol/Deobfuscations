@@ -1154,6 +1154,47 @@ function simpleTarget(node) {
   return { name: targets[0].text, value: values[0] };
 }
 
+// Two shuffles in a row move the same registers twice, and the pair is worth
+// reading as one: `a, b = b, a; b, c = c, b` is `a, b, c = b, c, b`, and a pair
+// that ends where it started (`a, b = b, a` twice) is not a statement at all.
+// Only plain names are composed — an index expression can read a table the other
+// statement writes — and only when the two share a register.
+function parallelParts(node) {
+  if (node.type !== 'assignment_statement') return null;
+  const targets = (node.namedChildren.find(child => child.type === 'variable_list') || { namedChildren: [] }).namedChildren;
+  const values = (node.namedChildren.find(child => child.type === 'expression_list') || { namedChildren: [] }).namedChildren;
+  if (targets.length !== values.length || targets.length < 2) return null;
+  if (!targets.every(child => child.type === 'identifier')) return null;
+  if (!values.every(child => child.type === 'identifier')) return null;
+  return {
+    targets: targets.map(child => child.text),
+    values: values.map(child => child.text),
+    start: node.startIndex,
+    end: node.endIndex,
+  };
+}
+
+function composeShuffles(block, edits) {
+  const statements = block.namedChildren.filter(child => child.type !== 'empty_statement' && child.type !== 'comment');
+  for (let index = 0; index + 1 < statements.length; index += 1) {
+    const first = parallelParts(statements[index]);
+    const second = parallelParts(statements[index + 1]);
+    if (!first || !second) continue;
+    if (!second.targets.some(target => first.targets.includes(target))) continue;
+    const carried = new Map();
+    first.targets.forEach((target, at) => carried.set(target, first.values[at]));
+    const final = new Map(carried);
+    second.targets.forEach((target, at) => {
+      const value = second.values[at];
+      final.set(target, carried.has(value) ? carried.get(value) : value);
+    });
+    const targets = [...final.keys()];
+    const values = targets.map(target => final.get(target));
+    const same = targets.every((target, at) => values[at] === target);
+    edits.push([first.start, second.end, same ? '' : `${targets.join(', ')} = ${values.join(', ')}`]);
+  }
+}
+
 function deadWritesIn(block, edits) {
   // `;` parses as its own statement, and it must not hide the write right after
   // the one it separates.
@@ -1192,7 +1233,10 @@ function normaliseStatements(text) {
           edits.push([wrapped ? parent.startIndex : node.startIndex, wrapped ? parent.endIndex : node.endIndex, parts[1].text]);
         }
       }
-      if (node.type === 'block' || node.type === 'chunk') deadWritesIn(node, edits);
+      if (node.type === 'block' || node.type === 'chunk') {
+        deadWritesIn(node, edits);
+        composeShuffles(node, edits);
+      }
       for (const child of node.namedChildren) walk(child);
     })(root);
     if (!edits.length) return current;
@@ -1218,6 +1262,8 @@ function normaliseStatements(text) {
 
 function formatLua(source) {
   let text = normaliseStatements(source);
+  // A shuffle pair that cancels leaves nothing behind, and nothing is not a line.
+  if (!text.trim()) return [];
   const lines = [];
   try {
     let root = getParser().parse(text).rootNode;

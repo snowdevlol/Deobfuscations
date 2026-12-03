@@ -71,7 +71,7 @@ function bodyKeywordOffset(source, from, repeatStyle) {
   return -1;
 }
 
-function collectWithTreeSitter(source) {
+function collectWithTreeSitter(source, limits = {}) {
   const Parser = require(require.resolve('tree-sitter', { paths: SEARCH }));
   const grammar = require(require.resolve('tree-sitter-luau', { paths: SEARCH }));
   const parser = new Parser();
@@ -80,11 +80,13 @@ function collectWithTreeSitter(source) {
   try {
     if (tree.rootNode.hasError) return null;
     const positions = [];
+    const maxNodes = limits.maxNodes || 250000;
+    const maxLoops = limits.maxLoops || MAX_LOOPS;
     let loops = 0, skipped = 0, visited = 0;
     const stack = [tree.rootNode];
     while (stack.length) {
       const node = stack.pop();
-      if (++visited > 250000) return null;
+      if (++visited > maxNodes) return null;
       if (LOOP_NODES.has(node.type)) {
         loops += 1;
         const block = node.childForFieldName('body') ||
@@ -92,11 +94,11 @@ function collectWithTreeSitter(source) {
         // An empty body has no statement to precede; insert right after the
         // block opener instead so `while true do end` is still bounded.
         if (block) {
-          if (positions.length >= MAX_LOOPS) skipped += 1;
+          if (positions.length >= maxLoops) skipped += 1;
           else positions.push({ at: block.startIndex, text: '__step_budget() ' });
         } else {
           const at = bodyKeywordOffset(source, node.startIndex, node.type === 'repeat_statement');
-          if (positions.length >= MAX_LOOPS) skipped += 1;
+          if (positions.length >= maxLoops) skipped += 1;
           else if (at < 0) skipped += 1;
           else positions.push({ at, text: ' __step_budget() ' });
         }
@@ -150,12 +152,18 @@ function collectWithLuaparse(source) {
  * @param {string} source Lua/Luau target source.
  * @returns {{source: string, instrumented: boolean, loops: number, skipped: number, reason?: string}}
  */
-function instrumentLoops(source) {
+function instrumentLoops(source, options = {}) {
   if (typeof source !== 'string' || source.length === 0) {
     return { source, instrumented: false, loops: 0, skipped: 0, reason: 'empty' };
   }
   let collected = null;
-  try { collected = collectWithTreeSitter(source); } catch { collected = null; }
+  // A caller that runs the target itself may want every loop bounded, not the
+  // first 256: the caps move, the defaults do not.
+  const limits = {
+    maxNodes: Math.max(0, Number(options.maxNodes) || 0) || 250000,
+    maxLoops: Math.max(0, Number(options.maxLoops) || 0) || MAX_LOOPS,
+  };
+  try { collected = collectWithTreeSitter(source, limits); } catch { collected = null; }
   if (!collected) {
     try { collected = collectWithLuaparse(source); } catch {
       // A target the parsers reject (syntax they do not support) is left
