@@ -139,7 +139,7 @@ produce.
 
 | # | what | why it is needed | state |
 |---|---|---|---|
-| 1 | a run that reaches the body | this sample stops at the gate (`status: budget; body decoded: no`), so the protected program never enters the trace at all | needs a valid key/response, or a stubbed backend that returns one |
+| 1 | a run that reaches the body | this sample stops at the gate (`status: budget; body decoded: no`), so the protected program never enters the trace at all | needs a valid key/response — `scripts/polsec-full.js --answers` takes it; nothing is ever invented to stand in for it |
 | 2 | the VM image | the program is built into the wrapper's register file; a lifter wants that file as data — cells, constants, closures — not a trace of dispatches | done: `dumpFile` writes the register file at the first host call (see below) |
 | 3 | named instructions | `vm-isa.md`: 241 state branches, 19,861 operations, 59% of them bookkeeping | done (`src/polsec-vm.js`) |
 | 4 | structure and registers | fold the dispatch back into `while`/`if`, delete `swap`/`advance`, name the surviving cells, then rename by use | partly: the shuffle, the empty `do` blocks, the dead writes and the tests with the same expression on both sides are gone; `luau-semantic-renamer.js` restores names on decompiled Luau |
@@ -266,6 +266,31 @@ so the claim in its header cannot drift away from the file.
 What compiling does *not* claim is that the listing runs on its own: it is the
 path the wrapper took, so the names in it are the wrapper's registers and its
 helper functions. See the table above for what is still missing there.
+
+### One command
+
+```bash
+node DiscordBot/scripts/polsec-full.js payload.lua [--answers host.json] [--out DIR]
+```
+
+Runs the payload, lists the path it took and the states it did not, writes the
+register image, compiles the listing, runs it under stubs, and then says — in
+plain words — what still stands between the report and the protected body:
+
+```
+registers    1 table(s), 0 cells -> out/payload.registers.json
+luau         compiler accepts the listing
+sandbox      ran 0 step(s)
+
+what is missing: an answer for every request below, keyed `kind key` in a JSON file,
+passed back with `--answers`. A guessed answer is never used: an empty one stops the run,
+which is exactly what a stock client sees.
+  "http https://example.test/body": "<the response body a real client received>"
+```
+
+If every request it made was answered and it still ended without a body, it says
+that too, with the status it ended on, so a run that got past the gate is never
+confused with one that reached the program.
 
 ## How it runs
 
