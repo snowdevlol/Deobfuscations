@@ -298,7 +298,11 @@ function buildReport({ analysis, events, run, budgetSteps, wallMs, lift, triples
   const network = byKind('http');
   const answeredHost = events.filter(([kind]) => kind === 'host-answer').map(([, text]) => text);
   const unansweredHost = events.filter(([kind]) => kind === 'host-unanswered').map(([, text]) => text);
-  const bodySeen = dynamicLoads.length > 0 || network.length > 0 || strings.some(text => text.length > 4096);
+  // A request is not a body. What counts here is text the wrapper actually took
+  // in and could decode: a dynamic load carrying a payload, or a literal too long
+  // to be anything but one. An unanswered request must never read as "decoded".
+  const loadedBodies = dynamicLoads.filter(text => text.length > 256);
+  const bodySeen = loadedBodies.length > 0 || strings.some(text => text.length > 4096);
 
   const status = run.ok ? 'complete'
     : /POLSEC_LOOP_BUDGET/.test(String(run.error || '')) ? 'budget'

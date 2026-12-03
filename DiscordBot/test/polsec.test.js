@@ -693,6 +693,28 @@ test('a recorded host answer is replayed to reach the body, and nothing is inven
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+// One command for one payload: it has to say what it produced and, when there is
+// no body, the one thing that would get one — the answer for each request.
+test('the one-command pass names the requests that stand between it and a body', () => {
+  const { execFileSync } = require('node:child_process');
+  const dir = tempDir();
+  const script = path.join(__dirname, '..', 'scripts', 'polsec-full.js');
+  const fixture = path.join(__dirname, 'fixtures', 'polsec', 'host-sample.lua');
+  const run = (extra) => execFileSync(process.execPath, [script, fixture, '--out', dir, ...extra], { encoding: 'utf8' });
+
+  const without = run([]);
+  assert.match(without, /status {7}complete, no body reached/);
+  assert.match(without, /"http https:\/\/example\.test\/body": "<the response body a real client received>"/);
+  assert.match(without, /luau {9}compiler accepts the listing/);
+
+  const answers = path.join(dir, 'answers.json');
+  fs.writeFileSync(answers, JSON.stringify({ 'http https://example.test/body': 'BODY' }));
+  const withAnswers = run(['--answers', answers]);
+  assert.match(withAnswers, /every request this run made was answered/);
+  assert.match(withAnswers, /"budget"/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 // A dry run answers "does it execute", not "is it Luau": every name the listing
 // does not define is a stub, every loop is bounded, and the cells the image
 // recorded start with the values the wrapper held.
