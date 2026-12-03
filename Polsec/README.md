@@ -46,6 +46,39 @@ W[1] = 102;                             -- was (125+256-23)-((125+256-23)//256)*
 -- ==== end of path ====
 ```
 
+## Decoder engine, or deobfuscation?
+
+The distinction matters, so every report now states which one it produced. A
+Fulcrum file that turns out to be a licence gate contains the wrapper's own
+machinery — the string decoders and the refusal path — and no protected program.
+Lifting it gives back that machinery, exactly and completely, and calling that
+"deobfuscated source" would be wrong in a way the numbers can show:
+
+| reading | newer build `2110b36bd2979af9` |
+|---|---|
+| statements the path holds | 377 |
+| of them, inside the wrapper's own decoders | 294 (**78%**) |
+| top-level statements (bindings, decoded literals, the gate's steps) | 83 |
+| statements belonging to a protected body | **0** |
+| decoded literals | 14, none of them a URL |
+| network calls | none |
+
+So the report says, in its own header:
+
+```
+-- composition: 377 statement(s); 4 decoder(s) holding 294 of them (78%); 83 top-level
+--              (3 binding(s), 0 decoded literal(s), the gate's own steps)
+-- what this is: the protected program is not in this file: what is here is the
+--              wrapper's decoder engine and the gate it ran
+```
+
+When a run *does* get a body — from the runtime capture in `CAPTURE-RUNTIME.md`,
+or from an answer recorded for a request (`CAPTURE.md`) — the second line changes
+to `a protected body was decoded in this run and its statements are part of the
+path`. That sentence is the difference between "the wrapper, read correctly" and
+"the program, recovered"; it is derived from what the run saw, not from what the
+report would like to say.
+
 ## Before a run: the two files it needs
 
 A gate that has not moved is not a bug in the lift — the program it protects is not
