@@ -619,7 +619,13 @@ except the first:
   and `LOG_MESSAGE_CONTENT=0` keeps only metadata.
 * **Hostile uploads** (`src/hostile-screen.js`) — screened before any engine runs, not
   only alerted, and only an **act on the host** stops the job (delete, run a command,
-  read `/proc`/`.env`/`configs.json`, carry or harvest a token). A loader that fetches a
+  read `/proc`/`.env`/`configs.json`, carry or harvest a token). Naming a host command is
+  not running one: `"os.execute"` in an obfuscated string table, or a match inside a
+  single line of generated identifiers, is reported as `host command named` and the file
+  is analysed normally. A shell finding blocks only when a command line is actually
+  handed over (`os.execute("…")`, `pcall(os.execute, "…")`,
+  `process.spawn("cat", {"/proc/…"})`), and a delete call blocks when the call itself can
+  be read on its line. A loader that fetches a
   URL, writes a file, lists files or loads `fs` is written to the audit log and then
   analysed normally; `HOSTILE_SCREEN=off` skips the pre-filter entirely. The alert now goes to `ADMIN_ALERT_CHANNEL_ID`, else the **owner's
   DMs**, and never to the channel the file arrived in: an upload in a DM resolves to

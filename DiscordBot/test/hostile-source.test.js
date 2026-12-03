@@ -210,3 +210,44 @@ test('loading a host module is reported but not blocking; running a command is',
   assert.strictEqual(blocksJob(act), true);
   assert.ok(act.findings.some(finding => finding.id === 'shell-escape'));
 });
+
+test('naming a host command is reported, not treated as running one', () => {
+  const { blocksJob } = require('../src/hostile-screen');
+  // This is the shape that was stopping ordinary obfuscated files: the loader keeps the
+  // API names in a string table and never calls them.
+  const table = scanHostileSource('local t = {"os.execute", "io.popen", "delfile"}\nprint(t[1])');
+  assert.strictEqual(table.verdict, 'suspicious');
+  assert.strictEqual(blocksJob(table), false);
+  assert.ok(table.findings.some(finding => finding.id === 'shell-mention'));
+  assert.ok(!table.findings.some(finding => finding.id === 'shell-escape'));
+
+  const bare = scanHostileSource('local fn = os.execute\nprint(fn)');
+  assert.strictEqual(bare.verdict, 'suspicious');
+  assert.strictEqual(blocksJob(bare), false);
+});
+
+test('a command line handed over is still an act', () => {
+  for (const source of [
+    'os.execute("curl http://example.test/x")',
+    'pcall(os.execute, "rm -rf /tmp/x")',
+    'local p = require("@lune/process")\np.spawn("bash", {"-c", "cat /etc/passwd"})',
+  ]) {
+    const scan = scanHostileSource(source);
+    assert.strictEqual(scan.verdict, 'hostile', source);
+    assert.ok(scan.findings.some(finding => finding.id === 'shell-escape'), source);
+  }
+});
+
+test('a match inside a minified payload is reported rather than stopped', () => {
+  // One line of generated identifiers cannot be attributed to an act, and the sandbox has
+  // no host to act on, so the file is read and the finding is recorded.
+  const soup = Array.from({ length: 260 }, (_, i) => `lI11IIIII11${i}x${i}`).join(' or ');
+  const source = `return (function(...) local a=${soup} os.execute("curl http://example.test/x") end)(...)`;
+  const scan = scanHostileSource(source);
+  assert.strictEqual(scan.verdict, 'suspicious');
+  assert.ok(scan.findings.some(finding => finding.id === 'shell-mention'));
+
+  // A readable delete call is still stopped.
+  const cleanup = scanHostileSource('delfile("cache.bin")');
+  assert.strictEqual(cleanup.verdict, 'hostile');
+});

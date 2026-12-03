@@ -1,18 +1,16 @@
 {
- "id": "executor-auto",
- "title": "The Client Check Is Answered Without Being Asked",
+ "id": "lenient-screen",
+ "title": "Naming a Host Command Is Not Running One",
  "new": [
-  "No flag is needed any more: when an input mentions a client check (`identifyexecutor`, `getexecutorname`, `isexecutorclosure`), the simulated environment answers as the client the file itself compares against — `== \"…\"`, `:find(\"…\")`, `:lower() == \"…\"`, also when the answer is stored on the line before.",
-  "If the file names nobody, a short list is tried in order — `Delta`, `Solara`, `Hydrogen`, `Opiumware` — one run each, stopping at the first attempt that actually captured source.",
-  "Every attempt is recorded in the trace diagnostics (`executorAttempts`: identity, captures, status), so an answer that changed between runs is visible rather than implied.",
-  "A file that never mentions its client is run once and is not impersonated at all.",
-  "`--executor Name` still pins one identity, and `--executor off` turns the surface off."
+  "A finding is now about an act, not a word: `host command named` (high) is reported when a file mentions `os.execute`/`io.popen`/`.spawn` — a string table in an obfuscated loader is the usual case — and the file is analysed normally.",
+  "A shell finding stops a job only when a command line is actually handed over: `os.execute(\"…\")`, `pcall(os.execute, \"…\")`, `process.spawn(\"cat\", {\"/proc/…\"})`, `p.spawn(\"bash\", {\"-c\", \"…\"})`.",
+  "A match inside a single line of generated identifiers is reported rather than stopped, because there it cannot be attributed to a call; the sandbox has no host to act on, so the file is worth reading.",
+  "A delete finding stops a job when the delete call can be read on its line, and is reported when it sits inside such a minified payload."
  ],
  "fixed": [
-  "A run that stopped on a client check used to leave an output that looked encoded; it is now retried automatically with an accepted identity before the result is returned.",
-  "The first run's result is kept unless a retry captured source, so an automatic retry can never replace evidence with a worse trace."
+  "Obfuscated files were being refused and reported to the owner because their string table contained `\"os.execute\"`, which was counted as evidence that the file ran it."
  ],
  "removed": [
-  "The requirement to know and type an executor name before a gated file could be observed."
+  "The assumption that a name is the act: a mention of a host API no longer stops a submission."
  ]
 }
