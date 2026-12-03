@@ -481,6 +481,32 @@ test('the contents list points at the line each site starts on', () => {
   }
 });
 
+// Two statements the wrapper writes that carry no value: a test whose two sides
+// are the same expression, and a register write the next statement overwrites.
+test('an if with the same expression on both sides is that expression', () => {
+  const printed = (source) => formatLua(source).map(line => respace(line));
+  assert.deepEqual(printed('x = (if a then W else W)'), ['x = W;']);
+  assert.deepEqual(printed('x = (if not a then W[1] else W[1])'), ['x = W[1];']);
+  // Different sides stay: the test decides which one is taken.
+  assert.deepEqual(printed('x = (if a then W else W[371])'), ['x = (if a then W else W[371]);']);
+  // A test that calls something is kept, because the call is part of what ran.
+  assert.deepEqual(printed('x = (if f() then W else W)'), ['x = (if f() then W else W);']);
+});
+
+test('a register write the next statement overwrites is dropped, and only then', () => {
+  const printed = (source) => formatLua(source).map(line => respace(line));
+  assert.deepEqual(printed('x = 1; x = 2; x = 3'), ['x = 3;']);
+  assert.deepEqual(printed('if a then x = 1; x = 2 end'), ['if a then', '  x = 2;', 'end']);
+  // The dropped value is read when the second statement is built, so it stays.
+  assert.deepEqual(printed('x = 1; x = x + 1'), ['x = 1;', 'x = x + 1;']);
+  // A call may do anything, so it is never dropped.
+  assert.deepEqual(printed('x = f(); x = 2'), ['x = f();', 'x = 2;']);
+  // A table cell is observable: writing one is never dead.
+  assert.deepEqual(printed('W[1] = 3; W[1] = 4'), ['W[1] = 3;', 'W[1] = 4;']);
+  // Two writes to the same register are only adjacent when nothing sits between them.
+  assert.deepEqual(printed('x = 1; y = 2; x = 3'), ['x = 1;', 'y = 2;', 'x = 3;']);
+});
+
 // A `do` block that declares a temporary nothing reads scopes nothing either: the
 // statements move out and the wrapper disappears. A block that declares a real
 // local keeps its `do`, because that local would otherwise escape.
