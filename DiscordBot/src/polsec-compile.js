@@ -45,4 +45,21 @@ async function compileLuau(source) {
   }
 }
 
-module.exports = { compileLuau };
+// Loads a file and returns the value of one expression in it, as text. Used to
+// ask a lifted function what it actually returns instead of describing it.
+async function runLuau(source, expression) {
+  let state;
+  try {
+    const LuauState = await getRuntime();
+    state = await LuauState.createAsync();
+    await state.loadstring(String(source), '=listing')();
+    const value = await state.loadstring(`return ${expression}`, '=question')();
+    // A Luau call answers with a list of return values; one value is one value.
+    if (Array.isArray(value) && value.length <= 1) return value.length ? value[0] : undefined;
+    return value;
+  } finally {
+    try { if (state && !state.destroyed) state.destroy(); } catch {}
+  }
+}
+
+module.exports = { compileLuau, runLuau };
