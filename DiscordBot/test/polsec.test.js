@@ -19,6 +19,7 @@ const PROBE = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-probe.lua');
 const RENAMED = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-renamed.lua');
 const SWAPPED = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-swapped.lua');
 const RANGE = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-range.lua');
+const RANGE_RETURN = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-range-return.lua');
 const PLAIN = path.join(__dirname, 'fixtures', 'polsec', 'plain.lua');
 
 function tempDir() {
@@ -346,7 +347,7 @@ test('the static table lists every state of a site, and decides nothing', () => 
   assert.match(body, /if 0x1234 == x then/);
   assert.match(body, /W\[1\] = \(\(125 \+ 256 - 23\)/);
   const rendered = renderStateTable(table);
-  assert.match(rendered, /-- site 0: J = x \* 256 \+ h, s = \(x \/\/ 6 \+ 416392\) % 17, 1 states/);
+  assert.match(rendered, /-- site 0: J = x \* 256 \+ h, s = \(x \/\/ 6 \+ 416392\) % 17, 1 state/);
   assert.match(rendered, /-- \[s=5\]/);
   assert.match(rendered, /static, not a path/);
 });
@@ -472,5 +473,55 @@ test('the contents list points at the line each site starts on', () => {
       assert.match(target, new RegExp(`^-- site ${found[1]}:`),
         `contents says site ${found[1]} starts at line ${found[3]}`);
     }
+  }
+});
+
+// A leaf is a block lifted out of a loop body, so it may end in `return`, which
+// Lua allows only as the last statement of a block. Two leaves in a row meant
+// the second leaf's statements followed a `return`, and the 15,000-line table
+// shipped as source that does not parse.
+test('a range leaf that returns still leaves a file that parses', () => {
+  const Parser = require('tree-sitter');
+  const Luau = require('tree-sitter-luau');
+  const parser = new Parser();
+  parser.setLanguage(Luau);
+  const errors = (text) => {
+    const found = [];
+    (function walk(node) {
+      if (node.type === 'ERROR' || node.isMissing) {
+        found.push(`line ${node.startPosition.row + 1}: ${JSON.stringify(node.text.slice(0, 40))}`);
+      }
+      for (const child of node.children) walk(child);
+    })(parser.parse(text).rootNode);
+    return found;
+  };
+
+  const table = rangeTrees(fs.readFileSync(RANGE_RETURN, 'utf8'));
+  assert.equal(table.leaves, 2, 'both halves of the fork are leaves');
+  assert.match(table.sites[0].leaves[0].lines.join('\n'), /^return W;$/m);
+  const text = renderRangeTrees(table);
+  assert.deepEqual(errors(text), [], 'the table is Lua');
+  // Each leaf is its own block: the return is not followed by loose statements.
+  assert.match(text, /-- when low < 4700 \(low <= 4699\)\ndo\n {2}W\[7\] = 'small';\n {2}return W;\nend\n/);
+  assert.match(text, /2 leaves in 1 loop/, 'the count reads as English');
+});
+
+// The same invariant for every fixture, so a new shape that produces a block
+// Lua cannot read fails here instead of in the file a user downloads.
+test('every static table renders as Lua that parses', () => {
+  const Parser = require('tree-sitter');
+  const Luau = require('tree-sitter-luau');
+  const parser = new Parser();
+  parser.setLanguage(Luau);
+  const dir = path.join(__dirname, 'fixtures', 'polsec');
+  for (const name of fs.readdirSync(dir).filter(file => file.endsWith('.lua'))) {
+    const source = fs.readFileSync(path.join(dir, name), 'utf8');
+    const text = renderStaticTables(stateTable(source), rangeTrees(source));
+    const found = [];
+    (function walk(node) {
+      if (node.type === 'ERROR' || node.isMissing) found.push(node.startPosition.row + 1);
+      for (const child of node.children) walk(child);
+    })(parser.parse(text).rootNode);
+    assert.deepEqual(found, [], `${name}: the table does not parse at line ${found[0]}`);
   }
 });
