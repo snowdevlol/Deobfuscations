@@ -36,6 +36,7 @@
 -- host calls: Players
 -- environment reads: getfenv, print
 -- anatomy: 222 register cells, 273 loops, 4752 branch tests, 35 string.char sites, 4047 long numeric constants, 2 source lines
+-- luau: the compiler accepts this listing as Luau
 -- note: The wrapper built its own refusal notice and then stopped calling the host. No protected body was decoded, so the path below is the gate it ran.
 
 -- ==== executed path ====
@@ -414,46 +415,46 @@ g = m(1065388804, g);
 -- input bytes: 454643
 -- ==== contents ====
 -- 40 sites; a line number points at the line in this file where that site starts
--- site 0     state  9 states      line 000460  J = x * 256 + h, s = (x // 6 + 416392) % 17
--- site 1     state  18 states     line 023873  J = x * 32 + h, s = (x // 11 + 128985) % 17
--- site 2     state  13 states     line 025767  J = h * 16777216 + x, s = (x + 986075) % 13
--- site 3     state  12 states     line 026212  J = x * 256 + h, s = (x + 337936) % 17
--- site 4     state  7 states      line 026467  J = h * 134217728 + x, s = (x + 696003) % 7
--- site 5     state  3 states      line 026718  J = x * 128 + h, s = (x // 7 + 696221) % 7
--- site 6     state  3 states      line 026816  J = x * 1024 + h, s = (x // 4 + 526154) % 13
--- site 7     state  6 states      line 027956  J = h * 4194304 + x, s = (x + 891560) % 7
--- site 8     state  6 states      line 028126  J = h * 134217728 + x, s = (x // 7 + 196397) % 7
--- site 9     state  2 states      line 029777  J = h * 33554432 + x, s = (x + 982683) % 11
--- site 10    state  2 states      line 029807  J = x * 64 + h, s = (x + 574488) % 19
--- site 11    state  5 states      line 029843  J = h * 33554432 + x, s = (x // 13 + 894695) % 11
--- site 12    state  9 states      line 030387  J = h * 16777216 + x, s = (x // 9 + 507007) % 17
--- site 13    state  4 states      line 030576  J = h * 67108864 + x, s = (x + 628312) % 13
--- site 14    state  12 states     line 030658  J = x * 512 + h, s = (x + 26871) % 17
--- site 15    state  3 states      line 030888  J = h * 67108864 + x, s = (x + 911497) % 19
--- site 16    state  6 states      line 030944  J = h * 8388608 + x, s = (x + 110791) % 17
--- site 17    state  9 states      line 031073  J = x * 64 + h, s = (x // 12 + 986998) % 19
--- site 18    state  6 states      line 031250  J = x * 512 + h, s = (x + 57763) % 7
--- site 19    state  18 states     line 031452  J = x * 1024 + h, s = (x + 385022) % 19
--- site 20    state  3 states      line 032078  J = x * 1024 + h, s = (x + 222476) % 19
--- site 21    state  4 states      line 032139  J = h * 16777216 + x, s = (x // 5 + 240963) % 13
--- site 22    state  4 states      line 032218  J = h * 4194304 + x, s = (x // 12 + 938758) % 7
--- site 23    state  14 states     line 032318  J = x * 256 + h, s = (x // 13 + 95135) % 13
--- site 24    state  3 states      line 032887  J = h * 33554432 + x, s = (x + 448800) % 11
--- site 25    state  4 states      line 033134  J = x * 128 + h, s = (x + 684433) % 11
--- site 26    state  1 states      line 033546  J = x * 512 + h, s = (x // 12 + 266794) % 11
--- site 27    state  7 states      line 033561  J = x * 256 + h, s = (x + 625097) % 13
--- site 28    state  1 states      line 033781  J = x * 1024 + h, s = (x // 12 + 308938) % 17
--- site 29    state  11 states     line 033810  J = h * 33554432 + x, s = (x // 9 + 210511) % 17
--- site 30    state  5 states      line 034056  J = h * 8388608 + x, s = (x // 13 + 964319) % 13
--- site 31    state  1 states      line 034156  J = h * 134217728 + x, s = (x // 13 + 469571) % 17
--- site 1000  range  5 leaves      line 034174  J = h * 8388608 + x, no state — branches on a range of x and h
--- site 1001  range  71 leaves     line 035100  J = h * 134217728 + x, no state — branches on a range of x and h
--- site 1002  range  7 leaves      line 035834  J = h * 33554432 + x, no state — branches on a range of x and h
--- site 1003  range  56 leaves     line 036035  J = h * 8388608 + x, no state — branches on a range of x and h
--- site 1004  range  218 leaves    line 036571  J = x * 256 + h, no state — branches on a range of x and h
--- site 1005  range  5 leaves      line 038847  J = x * 128 + h, no state — branches on a range of x and h
--- site 1006  range  10 leaves     line 038892  J = x * 512 + h, no state — branches on a range of x and h
--- site 1007  range  7 leaves      line 038993  J = h * 134217728 + x, no state — branches on a range of x and h
+-- site 0     state  9 states      line 000463  J = x * 256 + h, s = (x // 6 + 416392) % 17
+-- site 1     state  18 states     line 023876  J = x * 32 + h, s = (x // 11 + 128985) % 17
+-- site 2     state  13 states     line 025770  J = h * 16777216 + x, s = (x + 986075) % 13
+-- site 3     state  12 states     line 026215  J = x * 256 + h, s = (x + 337936) % 17
+-- site 4     state  7 states      line 026470  J = h * 134217728 + x, s = (x + 696003) % 7
+-- site 5     state  3 states      line 026721  J = x * 128 + h, s = (x // 7 + 696221) % 7
+-- site 6     state  3 states      line 026819  J = x * 1024 + h, s = (x // 4 + 526154) % 13
+-- site 7     state  6 states      line 027959  J = h * 4194304 + x, s = (x + 891560) % 7
+-- site 8     state  6 states      line 028129  J = h * 134217728 + x, s = (x // 7 + 196397) % 7
+-- site 9     state  2 states      line 029780  J = h * 33554432 + x, s = (x + 982683) % 11
+-- site 10    state  2 states      line 029810  J = x * 64 + h, s = (x + 574488) % 19
+-- site 11    state  5 states      line 029846  J = h * 33554432 + x, s = (x // 13 + 894695) % 11
+-- site 12    state  9 states      line 030390  J = h * 16777216 + x, s = (x // 9 + 507007) % 17
+-- site 13    state  4 states      line 030579  J = h * 67108864 + x, s = (x + 628312) % 13
+-- site 14    state  12 states     line 030661  J = x * 512 + h, s = (x + 26871) % 17
+-- site 15    state  3 states      line 030891  J = h * 67108864 + x, s = (x + 911497) % 19
+-- site 16    state  6 states      line 030947  J = h * 8388608 + x, s = (x + 110791) % 17
+-- site 17    state  9 states      line 031076  J = x * 64 + h, s = (x // 12 + 986998) % 19
+-- site 18    state  6 states      line 031253  J = x * 512 + h, s = (x + 57763) % 7
+-- site 19    state  18 states     line 031455  J = x * 1024 + h, s = (x + 385022) % 19
+-- site 20    state  3 states      line 032081  J = x * 1024 + h, s = (x + 222476) % 19
+-- site 21    state  4 states      line 032142  J = h * 16777216 + x, s = (x // 5 + 240963) % 13
+-- site 22    state  4 states      line 032221  J = h * 4194304 + x, s = (x // 12 + 938758) % 7
+-- site 23    state  14 states     line 032321  J = x * 256 + h, s = (x // 13 + 95135) % 13
+-- site 24    state  3 states      line 032890  J = h * 33554432 + x, s = (x + 448800) % 11
+-- site 25    state  4 states      line 033137  J = x * 128 + h, s = (x + 684433) % 11
+-- site 26    state  1 states      line 033549  J = x * 512 + h, s = (x // 12 + 266794) % 11
+-- site 27    state  7 states      line 033564  J = x * 256 + h, s = (x + 625097) % 13
+-- site 28    state  1 states      line 033784  J = x * 1024 + h, s = (x // 12 + 308938) % 17
+-- site 29    state  11 states     line 033813  J = h * 33554432 + x, s = (x // 9 + 210511) % 17
+-- site 30    state  5 states      line 034059  J = h * 8388608 + x, s = (x // 13 + 964319) % 13
+-- site 31    state  1 states      line 034159  J = h * 134217728 + x, s = (x // 13 + 469571) % 17
+-- site 1000  range  5 leaves      line 034177  J = h * 8388608 + x, no state — branches on a range of x and h
+-- site 1001  range  71 leaves     line 035103  J = h * 134217728 + x, no state — branches on a range of x and h
+-- site 1002  range  7 leaves      line 035837  J = h * 33554432 + x, no state — branches on a range of x and h
+-- site 1003  range  56 leaves     line 036038  J = h * 8388608 + x, no state — branches on a range of x and h
+-- site 1004  range  218 leaves    line 036574  J = x * 256 + h, no state — branches on a range of x and h
+-- site 1005  range  5 leaves      line 038850  J = x * 128 + h, no state — branches on a range of x and h
+-- site 1006  range  10 leaves     line 038895  J = x * 512 + h, no state — branches on a range of x and h
+-- site 1007  range  7 leaves      line 038996  J = h * 134217728 + x, no state — branches on a range of x and h
 
 -- ==== every state block (static, not a path) ====
 -- 211 state blocks in 32 fetch sites, as the file writes them

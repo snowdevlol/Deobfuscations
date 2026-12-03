@@ -143,7 +143,7 @@ produce.
 | 2 | the VM image | the program is built into the wrapper's register file; a lifter wants that file as data — cells, constants, closures — not a trace of dispatches | done: `dumpFile` writes the register file at the first host call (see below) |
 | 3 | named instructions | `vm-isa.md`: 241 state branches, 19,861 operations, 59% of them bookkeeping | done (`src/polsec-vm.js`) |
 | 4 | structure and registers | fold the dispatch back into `while`/`if`, delete `swap`/`advance`, name the surviving cells, then rename by use | partly: the shuffle, the empty `do` blocks, the dead writes and the tests with the same expression on both sides are gone; `luau-semantic-renamer.js` restores names on decompiled Luau |
-| 5 | a run that proves it | `validateLuau` on the output, then run it in the sandbox and compare with the wrapper on the same inputs | todo |
+| 5 | a run that proves it | `validateLuau` on the output, then run it in the sandbox and compare with the wrapper on the same inputs | partly: `validate: true` puts the listing in front of the Luau compiler and prints its verdict (the sample compiles in 0.6 s); running it and comparing is still todo |
 
 ### Recording the host answers
 
@@ -195,6 +195,33 @@ What no tool can recover is the author's identifiers: a compiled chunk does not
 carry them. What can be restored is what the code still shows — the operation, the
 registers it touches, the constants, the library names (`string.char`,
 `table.concat`), and the role names a renamer infers from how a value is used.
+
+### Compiling the listing
+
+A listing is Luau only if the Luau compiler says so — the tree-sitter grammar and
+the formatter are approximations of that answer. `validate: true` puts the report,
+header and all, in front of the compiler that ships inside `luau-web` and prints
+the verdict under the anatomy:
+
+```js
+await runPolsec('in.lua', 'out.flc.all.lua', { allStates: true, validate: true });
+```
+
+```
+-- luau: the compiler accepts this listing as Luau
+```
+
+The line is a comment, which is why it is added after the check and not before
+it: a comment cannot change whether a file compiles. A listing that does not
+compile gets the compiler's own words instead, first three errors only.
+
+The sample in `samples/` is 2.7 MB and 39,060 lines, and the compiler reads it in
+about 0.6 s; a test in `DiscordBot/test/polsec.test.js` compiles it on every run,
+so the claim in its header cannot drift away from the file.
+
+What compiling does *not* claim is that the listing runs on its own: it is the
+path the wrapper took, so the names in it are the wrapper's registers and its
+helper functions. See the table above for what is still missing there.
 
 ## How it runs
 

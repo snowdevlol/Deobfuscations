@@ -13,6 +13,7 @@ const { liftDispatchPath, evaluate, formatLua, layOut, respace, dispatchProbes, 
   rangeLoops, renderStaticTables } = require('../src/polsec-lift');
 const { TOOLS, parseCommand } = require('../src/commands');
 const { classifyBlock, vmOps, renderVmOps, MEANING } = require('../src/polsec-vm');
+const { compileLuau } = require('../src/polsec-compile');
 
 const DISPATCH = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-sample.lua');
 const WORD = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-word.lua');
@@ -690,6 +691,41 @@ test('a recorded host answer is replayed to reach the body, and nothing is inven
     runPolsec(fixture, path.join(dir, 'broken.flc.path.lua'), { hostFile: brokenFile }),
     error => error.code === 'POLSEC_HOST_FILE');
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// A listing is Luau only if the Luau compiler says so; the grammar and the
+// formatter are approximations of that answer, so the compiler is asked directly.
+test('the compiler decides whether a listing is Luau, and the header says so', async () => {
+  assert.equal((await compileLuau('local a = 1\nreturn a')).ok, true);
+  const rejected = await compileLuau('if a then');
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.count, 1);
+  assert.match(rejected.errors[0], /Expected 'end'/);
+
+  const dir = tempDir();
+  const fixture = path.join(__dirname, 'fixtures', 'polsec', 'host-sample.lua');
+  const out = path.join(dir, 'validated.flc.path.lua');
+  const result = await runPolsec(fixture, out, {
+    timeoutMs: 15000, budgetSteps: 20000,
+    hostAnswers: { 'http https://example.test/body': 'BODY' }, validate: true,
+  });
+  assert.equal(result.luau.ok, true);
+  const text = fs.readFileSync(out, 'utf8');
+  assert.match(text, /^-- luau: the compiler accepts this listing as Luau$/m);
+  // The line is a comment, so adding it cannot change the verdict — but the file
+  // that lands on disk is compiled again to prove exactly that.
+  assert.equal((await compileLuau(text)).ok, true);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// The sample in `Polsec/samples/` is the biggest listing this pass produces; if
+// the compiler accepts it, the shape of the output is Luau and not merely
+// tree-sitter-shaped.
+test('the committed sample compiles as Luau', async () => {
+  const sample = path.join(__dirname, '..', '..', 'Polsec', 'samples', 'polsec-gate-cb77e75b9ed3962e.flc.all.fixed.lua');
+  if (!fs.existsSync(sample)) return;
+  const result = await compileLuau(fs.readFileSync(sample, 'utf8'));
+  assert.equal(result.ok, true, (result.errors || []).join(' | '));
 });
 
 // What the wrapper held when it first called out is a fact of the run, not a
