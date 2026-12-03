@@ -29,9 +29,49 @@ const MAX_BUDGET_STEPS = 2000000;
 const MAX_LITERALS = 400;
 const MAX_LITERAL_TEXT = 32 * 1024;
 const PRELUDE = path.join(__dirname, 'polsec-prelude.luau');
+const MAX_HOST_ANSWERS = 256;
+const MAX_HOST_ANSWER_BYTES = 256 * 1024;
+const MAX_HOST_TOTAL_BYTES = 2 * 1024 * 1024;
 const WORKER = path.join(__dirname, 'polsec-worker.js');
 
 const fail = (code, message) => Object.assign(new Error(message || code), { code });
+
+// Host answers are the responses a real run received, keyed `kind key`
+// (`http https://example.test/body`). They are replayed verbatim, so a body the
+// wrapper only decodes after a successful request can be reached offline. A
+// request with no entry stays unanswered: this pass never invents a response.
+function readHostAnswers(options) {
+  let answers = options.hostAnswers;
+  if ((!answers || typeof answers !== 'object') && options.hostFile) {
+    let text;
+    try {
+      text = fs.readFileSync(options.hostFile, 'utf8');
+    } catch {
+      throw fail('POLSEC_HOST_FILE', 'Host answers file could not be read');
+    }
+    try {
+      answers = JSON.parse(text);
+    } catch {
+      throw fail('POLSEC_HOST_FILE', 'Host answers file is not JSON');
+    }
+  }
+  if (!answers || typeof answers !== 'object' || Array.isArray(answers)) return {};
+  const out = {};
+  let total = 0;
+  let count = 0;
+  for (const [key, value] of Object.entries(answers)) {
+    if (typeof key !== 'string' || !key.trim() || key.length > 400) continue;
+    if (typeof value !== 'string') continue;
+    const bytes = Buffer.byteLength(value, 'utf8');
+    if (bytes > MAX_HOST_ANSWER_BYTES) continue;
+    total += bytes;
+    if (total > MAX_HOST_TOTAL_BYTES) break;
+    count += 1;
+    if (count > MAX_HOST_ANSWERS) break;
+    out[key] = value;
+  }
+  return out;
+}
 
 const HEADER = [
   '-- Polsec / Fulcrum executed path',
@@ -189,6 +229,8 @@ function buildReport({ analysis, events, run, budgetSteps, wallMs, lift, triples
   const digest = pick(strings, /^[0-9a-f]{48,64}$/i);
   const dynamicLoads = events.filter(([kind]) => kind === 'load').map(([, text]) => text).slice(0, 20);
   const network = byKind('http');
+  const answeredHost = events.filter(([kind]) => kind === 'host-answer').map(([, text]) => text);
+  const unansweredHost = events.filter(([kind]) => kind === 'host-unanswered').map(([, text]) => text);
   const bodySeen = dynamicLoads.length > 0 || network.length > 0 || strings.some(text => text.length > 4096);
 
   const status = run.ok ? 'complete'
@@ -206,6 +248,8 @@ function buildReport({ analysis, events, run, budgetSteps, wallMs, lift, triples
     digest,
     dynamicLoads,
     network,
+    hostAnswers: answeredHost.slice(0, 40),
+    hostUnanswered: unansweredHost.slice(0, 40),
     globals: byKind('getglobal'),
     host: byKind('game').concat(byKind('gameMember')).slice(0, 40),
     output: byKind('print').concat(byKind('warn')).slice(0, 20),
@@ -251,12 +295,19 @@ function renderReport(report, analysis) {
   if (report.digest) lines.push(commentLine('gate.digest', report.digest));
   if (report.notice) lines.push(commentLine('gate.notice', report.notice));
   if (report.host.length) lines.push(commentLine('host calls', report.host.join(', ')));
+  if (report.network.length) {
+    lines.push(commentLine('host answers', `${report.hostAnswers.length} answered from a recording, `
+      + `${report.hostUnanswered.length} unanswered`));
+    for (const url of report.network.slice(0, 8)) lines.push(commentLine('http', url));
+  }
   if (report.globals.length) lines.push(commentLine('environment reads', report.globals.join(', ')));
   if (report.output.length) lines.push(commentLine('printed', report.output.join(' | ')));
   lines.push(commentLine('anatomy', `${report.anatomy.registerCells} register cells, ${report.anatomy.loops} loops, `
     + `${report.anatomy.branchTests} branch tests, ${report.anatomy.stringCalls} string.char sites, `
     + `${report.anatomy.numericConstants} long numeric constants, ${report.anatomy.sourceLines} source lines`));
-  lines.push(commentLine('note', report.bodySeen
+  lines.push(commentLine('note', report.hostAnswers.length
+    ? 'The wrapper moved past its gate on responses replayed from a recording supplied with this run; no response was invented, and the answers are listed above so they can be checked.'
+    : report.bodySeen
     ? 'A dynamic load or host request happened before the run stopped; the path below is what executed, not the loaded text.'
     : report.notice
       ? 'The wrapper built its own refusal notice and then stopped calling the host. No protected body was decoded, so the path below is the gate it ran.'
@@ -317,7 +368,7 @@ function runChild(source, probes, options) {
         if (!settled) finish({ ok: false, error: `POLSEC_WORKER_EXIT:${signal || code}`, steps: 0, events });
       }, 150);
     });
-    child.send({ type: 'run', source, probes, budgetSteps, preludePath: PRELUDE }, error => {
+    child.send({ type: 'run', source, probes, budgetSteps, preludePath: PRELUDE, hostAnswers: options.hostAnswers || {} }, error => {
       if (error) finish(null, fail('POLSEC_FAILED', 'Recovery worker could not start'));
     });
   });
@@ -344,7 +395,8 @@ async function runPolsec(inputPath, outputPath, options = {}) {
   // sent to the worker; the child then instruments without parsing anything.
   let probes = [];
   try { probes = dispatchProbes(source); } catch { probes = []; }
-  const run = await runChild(source, probes, options);
+  const hostAnswers = readHostAnswers(options);
+  const run = await runChild(source, probes, { ...options, hostAnswers });
   const events = run.events || [];
   const triples = dispatchTriples(events);
   let lift = { path: '', steps: 0, resolved: 0, unresolved: 0, states: 0 };

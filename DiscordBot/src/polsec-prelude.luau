@@ -98,7 +98,26 @@ setnamecallmethod = function() emit('executor', 'setnamecallmethod') return true
 identifyexecutor = function() emit('executor', 'identifyexecutor') return 'ArenaEnv', '1.0' end
 getconnections = function() emit('executor', 'getconnections') return {} end
 firetouchinterest = function() emit('executor', 'firetouchinterest') return nil end
-request = function(options) emit('http', tostring(options and options.Url or options)) return mockValue end
+-- A host answer is only ever one the caller supplied with the run: a recording
+-- of what the real service sent. Without one the request is reported as
+-- unanswered and answered with the permissive mock, exactly as before.
+local hostAnswer = __host
+local function askHost(kind, key)
+  local answer = hostAnswer and safeCall(hostAnswer, kind, key)
+  if answer ~= nil then
+    emit('host-answer', kind .. ' ' .. key)
+    return answer
+  end
+  emit('host-unanswered', kind .. ' ' .. key)
+  return nil
+end
+request = function(options)
+  local url = tostring(options and options.Url or options)
+  emit('http', url)
+  local answer = askHost('http', url)
+  if answer ~= nil then return answer end
+  return mockValue
+end
 http_request = request
 syn = mockValue
 fluxus = mockValue
@@ -127,7 +146,13 @@ local hostServices = setmetatable({}, {
         if member == 'HttpEnabled' or member == 'IsLoaded' then return true end
         if member == 'MaxPlayers' or member == 'PlaceId' or member == 'GameId' or member == 'JobId' then return 0 end
         if member == 'HttpGet' or member == 'HttpGetAsync' or member == 'HttpPost' or member == 'HttpPostAsync' then
-          return function(url) emit('http', tostring(url)) return '' end
+          return function(url)
+            local key = tostring(url)
+            emit('http', key)
+            local answer = askHost('http', key)
+            if answer ~= nil then return answer end
+            return ''
+          end
         end
         if member == 'GetChildren' or member == 'GetDescendants' then return function() return {} end end
         if member == 'FindFirstChild' or member == 'WaitForChild' or member == 'FindFirstChildOfClass' then

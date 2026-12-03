@@ -593,6 +593,48 @@ test('a long statement is laid out at its own commas, and nothing else moves', (
 // have to be named: each one is an instruction implementation of the VM. The
 // classification reads the code only — no run, no guess — and the counts are what
 // says how much of the interpreter is bookkeeping.
+// A gate reaches its body only after a host answer. This pass never invents one:
+// it replays the answers a real run received, and says in the report which
+// requests were answered and which are still open.
+test('a recorded host answer is replayed to reach the body, and nothing is invented', async () => {
+  const dir = tempDir();
+  const fixture = path.join(__dirname, 'fixtures', 'polsec', 'host-sample.lua');
+  const plain = path.join(dir, 'plain.flc.path.lua');
+  const stopped = await runPolsec(fixture, plain, { timeoutMs: 15000, budgetSteps: 20000 });
+  const stoppedText = fs.readFileSync(plain, 'utf8');
+  assert.equal(stopped.status, 'complete', 'the run ends at the refusal');
+  assert.doesNotMatch(stoppedText, /-- step 2:/, 'the body step is never reached');
+  assert.match(stoppedText, /-- host answers: 0 answered from a recording, 1 unanswered/);
+  assert.match(stoppedText, /-- http: https:\/\/example\.test\/body/);
+
+  const reached = path.join(dir, 'reached.flc.path.lua');
+  const continued = await runPolsec(fixture, reached, {
+    timeoutMs: 15000,
+    budgetSteps: 20000,
+    hostAnswers: { 'http https://example.test/body': 'BODY' },
+  });
+  const reachedText = fs.readFileSync(reached, 'utf8');
+  assert.notEqual(continued.status, 'complete', 'the run goes on past the gate');
+  assert.match(reachedText, /-- host answers: 1 answered from a recording, 0 unanswered/);
+  assert.match(reachedText, /-- step 2:/, 'the body step is reached');
+  assert.match(reachedText, /W\[1\] = string\.char\(66, 79, 68, 89\);/);
+  assert.match(reachedText, /no response was invented/);
+
+  // The same answers can come from a file, and a file that is not JSON is refused.
+  const answersFile = path.join(dir, 'host.json');
+  fs.writeFileSync(answersFile, JSON.stringify({ 'http https://example.test/body': 'BODY' }));
+  const fromFile = path.join(dir, 'file.flc.path.lua');
+  await runPolsec(fixture, fromFile, { timeoutMs: 15000, budgetSteps: 20000, hostFile: answersFile });
+  assert.match(fs.readFileSync(fromFile, 'utf8'), /-- step 2:/);
+
+  const brokenFile = path.join(dir, 'broken.json');
+  fs.writeFileSync(brokenFile, 'not json');
+  await assert.rejects(
+    runPolsec(fixture, path.join(dir, 'broken.flc.path.lua'), { hostFile: brokenFile }),
+    error => error.code === 'POLSEC_HOST_FILE');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('the state branches are classified as the VM instructions they implement', () => {
   const branch = (text) => classifyBlock(text).signature;
   assert.deepEqual(branch('W[1][1][1] = W[2][1][1];'), ['move']);

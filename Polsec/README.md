@@ -145,6 +145,31 @@ produce.
 | 4 | structure and registers | fold the dispatch back into `while`/`if`, delete `swap`/`advance`, name the surviving cells, then rename by use | partly: `luau-semantic-renamer.js` restores names on decompiled Luau |
 | 5 | a run that proves it | `validateLuau` on the output, then run it in the sandbox and compare with the wrapper on the same inputs | todo |
 
+### Recording the host answers
+
+Row 1 above is the blocker, and it does not need a bypass: it needs the traffic a
+real client gets. The pass replays answers, it never fabricates one.
+
+```js
+const { runPolsec } = require('./src/polsec');
+await runPolsec('in.lua', 'out.flc.all.lua', {
+  allStates: true,
+  // key is `kind key`; either pass the answers directly or point at a JSON file
+  hostAnswers: { 'http https://example.test/body': '<the response body>' },
+  // hostFile: 'host.json',
+});
+```
+
+`host.json` is one flat object keyed `kind key`. Every request the run has no
+answer for is listed in the header as unanswered, with its URL, so the list can be
+filled from a real session and the run repeated. The header always says how many
+answers came from the recording, and the `note` line says the body was reached on
+replayed traffic — a stubbed run can never be mistaken for a real one.
+
+The prelude asks the sandbox first and only then falls back to its permissive
+mock, so a wrapper that refuses on an empty answer behaves exactly as it does in a
+stock state when no recording is supplied.
+
 What no tool can recover is the author's identifiers: a compiled chunk does not
 carry them. What can be restored is what the code still shows — the operation, the
 registers it touches, the constants, the library names (`string.char`,
