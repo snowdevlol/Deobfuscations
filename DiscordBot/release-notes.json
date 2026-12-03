@@ -1,16 +1,17 @@
 {
- "id": "useful-trace",
- "title": "Errors Are Diagnosed, and a Returned Loader Is Called",
+ "id": "runtime-compat",
+ "title": "Typed Values, Real Enum Numbers, and EncodingService",
  "new": [
-  "Every runtime error now carries a diagnosis next to the untouched message: which backend produced it (`luau` or `lua54`), the shape (`nil-call`, `index-nil`, `arithmetic`, `syntax`, `budget`, `timeout`), the named local/global/field when the backend names one, and whether the reading is a conclusion or an inference.",
-  "`attempt to call a nil value (local '_f')` is read as what it is: a Lua 5.4 message naming a local the chunk declared and never assigned, so it is an artifact of the chunk, not a missing Roblox API.",
-  "A file that ends in `return function(...) ... end` is now called once — no arguments, its own isolated process, labelled synthetic — so the research gets the body's actual behavior instead of a stub.",
-  "The entry call reports `completed`, `error` or `timeout`, keeps its output out of the observed baseline, and works even when every function sits on one generated line."
+  "Core properties answer with their real type: `PlaceId`, `GameId`, `JobId` and the rest of the DataModel set, `Workspace.Gravity`, and `Players.MaxPlayers` — so arithmetic and concatenation behave like Roblox instead of failing on a proxy.",
+  "`Enum.<Type>.<Item>.Value` and `.Name` come from the Roblox API metadata the repository already ships: `KeyCode.A` is 97, `Material.Plastic` is 256, and an item outside that metadata answers nil instead of a guess.",
+  "`EncodingService` is modelled: `Base64Encode`/`Base64Decode` compute real Base64; the Zstd and hash methods raise a labelled \"not simulated\" error instead of returning a proxy.",
+  "`Vector3.zero/one/xAxis/yAxis/zAxis`, `Vector2.zero/one`, `TweenInfo.new`, `collectgarbage` and `task.cancel/synchronize/desynchronize` exist; a queued cancelled task is skipped and the trace says so.",
+  "Diagnostics now report `fabricated: {services, classes, members}` — how many answers the permissive mock invented for this run."
  ],
  "fixed": [
-  "A loader whose top level only returns a function used to produce `return function(...) --[[ function body not captured ]] end` and nothing else; the run now also shows what that function does when called."
+  "A script that did arithmetic or string concatenation on `game.JobId`, `game.PlaceId` or `workspace.Gravity` failed with \"attempt to perform arithmetic on table\" because those were proxies; they are numbers and strings now."
  ],
  "removed": [
-  "The unqualified reading that a nil call in a submitted file means the environment is missing an API."
+  "The silent invention of `EncodingService` method results."
  ]
 }

@@ -97,8 +97,8 @@ test('the reported error is diagnosed on the backend that produced it', async ()
   assert.match(luau.stats.diagnostics.error, /attempt to call a nil value/);
 });
 
-test('a simulated value of the wrong type is diagnosed from a real run', async () => {
-  const result = await dumpEnvironment('local x = workspace.Gravity + 1', { runtime: 'luau' });
+test('arithmetic on a table is diagnosed from a real run', async () => {
+  const result = await dumpEnvironment('local t = {} local x = t + 1', { runtime: 'luau' });
   const diagnosis = result.stats.diagnostics.diagnosis;
   assert.equal(diagnosis.kind, 'arithmetic');
   assert.equal(diagnosis.cause, 'type-mismatch-with-table');

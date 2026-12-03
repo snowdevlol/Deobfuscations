@@ -149,6 +149,46 @@ worker wall-clock timeout. The rewrite changes only statement positions and is
 reported, not hidden. This is a bounded, best-effort aid, **not** a sandbox and
 not proof that every loop terminates.
 
+## Typed core properties, Enum values and EncodingService (Luau)
+
+`game.PlaceId`, `GameId`, `JobId`, `PlaceVersion`, `CreatorId` and
+`PrivateServerId` answer with the type Roblox gives them (numbers and strings),
+and so do `Workspace.Gravity` (196.2), `FilteringEnabled`, `StreamingEnabled`,
+`DistributedGameTime` and `Players.MaxPlayers`/`RespawnTime`. They are fixed
+values, not engine state, and arithmetic and concatenation on them behaves like
+the real types instead of failing on a proxy.
+
+`Enum.<Type>.<Item>` answers `.Value` and `.Name` from the Roblox API metadata
+this repository already ships
+(`Luraph/archive147/engine/roblox_api.luau`): `KeyCode`, `Material`,
+`SurfaceType`, `EasingStyle`, `EasingDirection`, `UserInputType`,
+`RaycastFilterType`, `CompressionAlgorithm`, `CreatorType`, `Font`, `NormalId`.
+An item whose value is not in that metadata answers `nil` and is counted as
+invented; nothing is guessed.
+
+`EncodingService` is modelled: `Base64Encode` and `Base64Decode` compute real
+Base64. `CompressBuffer`, `DecompressBuffer`, `GetDecompressedBufferSize`,
+`ComputeStringHash` and `ComputeBufferHash` raise
+`Arena Env: EncodingService:<method> is not simulated; this environment has no
+Zstd or Roblox hash` — this VM has neither, and a proxy return would be a made-up
+answer.
+
+`Vector3.zero/one/xAxis/yAxis/zAxis`, `Vector2.zero/one`, `TweenInfo.new`,
+`collectgarbage` and `task.cancel`/`synchronize`/`desynchronize` exist. A
+cancelled task that is still queued is skipped (the trace says so); code that is
+already running is not preempted, and there is no parallel thread for
+`synchronize` to switch to.
+
+### Invented answers are counted
+
+Because unknown services, classes and members stay permissive, the diagnostics
+now carry `fabricated: {services, classes, members}`. `classes` counts
+`Instance.new` with a name absent from the shipped API dump; `services` counts
+`GetService` names outside the modelled set; `members` counts member reads
+inside a target run that created a value the mock does not model. Counting
+happens only while the submitted script runs, so the recorder's own reads are not
+included.
+
 ## Member lookups on simulated instances (Luau)
 
 Reading a member of a simulated instance is no longer a free auto-create in every
