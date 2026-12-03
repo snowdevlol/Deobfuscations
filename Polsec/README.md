@@ -292,6 +292,34 @@ If every request it made was answered and it still ended without a body, it says
 that too, with the status it ended on, so a run that got past the gate is never
 confused with one that reached the program.
 
+### The decoders, lifted out
+
+The gate does its own arithmetic, and it does it in four functions: `ad`, `ae`, `ah`,
+`af` — the only top-level functions the path defines, each a pure function of
+(key table, bytes, seed) that reads no register, dispatches nothing and calls no
+host. They are the one part of the wrapper that lifts out whole, and the part a
+reader needs the moment a body arrives.
+
+```bash
+node DiscordBot/scripts/extract-polsec-decoders.js
+```
+
+`samples/polsec-gate-cb77e75b9ed3962e.decoders.lua` is the result: 285 lines, every
+line the file ran, with a header naming the line each function came from and up to
+four lines that call it. Two changes are written in the header rather than made
+quietly:
+
+* `W[89]` is written `string.char` — the path assigns `W[89] = string.char` at line
+  45, and uses it only as that;
+* one line is added, `local unpack = unpack or table.unpack`, because the wrapper ran
+  where `unpack` is a global and stock Luau answers `table.unpack`.
+
+The script refuses to write the file unless it compiles **and** round-trips: a
+message is encoded with the same arithmetic, the extracted `ad` is asked to decode
+it, and the answer has to be the message. That proves the lifted source runs and
+belongs to the same arithmetic as the listing. It does not decode a body, because
+there is no body yet.
+
 ## How it runs
 
 ```bash

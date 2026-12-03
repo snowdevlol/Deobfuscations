@@ -13,7 +13,8 @@ const { liftDispatchPath, evaluate, formatLua, layOut, respace, dispatchProbes, 
   rangeLoops, renderStaticTables } = require('../src/polsec-lift');
 const { TOOLS, parseCommand } = require('../src/commands');
 const { classifyBlock, vmOps, renderVmOps, MEANING } = require('../src/polsec-vm');
-const { compileLuau } = require('../src/polsec-compile');
+const { compileLuau, runLuau } = require('../src/polsec-compile');
+const { extractFunctions, renderDecoders } = require('../src/polsec-decoders');
 
 const DISPATCH = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-sample.lua');
 const WORD = path.join(__dirname, 'fixtures', 'polsec', 'dispatch-word.lua');
@@ -691,6 +692,47 @@ test('a recorded host answer is replayed to reach the body, and nothing is inven
     runPolsec(fixture, path.join(dir, 'broken.flc.path.lua'), { hostFile: brokenFile }),
     error => error.code === 'POLSEC_HOST_FILE');
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// The gate's own arithmetic is the one part of the wrapper that lifts out whole:
+// four pure functions, no registers, no dispatch. Extracted as source, they have to
+// compile and to decode what the same arithmetic encoded.
+test('the decoders lift out of the path as source that runs', async () => {
+  const listing = fs.readFileSync(path.join(__dirname, '..', '..', 'Polsec', 'samples',
+    'polsec-gate-cb77e75b9ed3962e.flc.all.fixed.lua'), 'utf8');
+  const functions = extractFunctions(listing);
+  assert.deepEqual(functions.map(fn => fn.name), ['ad', 'ae', 'ah', 'af']);
+  assert.deepEqual(functions[0].params, ['ag', 'bs', 'A']);
+
+  const { source, functions: rendered } = renderDecoders(listing, { sourceName: 'listing' });
+  assert.equal(rendered.length, 4);
+  // `W[89]` is `string.char` in that path, and the header says so; no code line
+  // still reads the register.
+  const code = source.split('\n').filter(line => !line.startsWith('--')).join('\n');
+  assert.doesNotMatch(code, /W\[89\]/);
+  assert.match(source, /^-- One name was substituted, and the file says why: W\[89\] is$/m);
+  assert.match(source, /string\.char\(/);
+  assert.match(source, /^local unpack = unpack or table\.unpack$/m);
+
+  // The extracted file decodes a message encoded with the same arithmetic.
+  const key = [3, 5, 7, 11, 13, 17, 19];
+  const seed = 12345;
+  const inverse = (value) => { for (let x = 1; x < 256; x += 1) if ((value * x) % 256 === 1) return x; return null; };
+  const [a1, a2, a3, a4, a5, a6, a7] = key;
+  const inverseKey = inverse(a7);
+  let state = seed;
+  const cipher = [];
+  for (const character of 'Hello, Polsec body!') {
+    state = (state * a5 + a3) % 16777216;
+    const cg = Math.floor(state / 256);
+    const cj = Math.floor(state / 65536);
+    const bh = (cj + a2) * (cg + a1) * a6 + state;
+    const byte = (((bh + character.charCodeAt(0) * inverseKey) % 256) + 256) % 256;
+    cipher.push(byte);
+    state += byte * a4;
+  }
+  const decoded = await runLuau(source, `ad({${key.join(',')}}, {${cipher.join(',')}}, ${seed})`);
+  assert.equal(decoded, 'Hello, Polsec body!');
 });
 
 // One command for one payload: it has to say what it produced and, when there is
