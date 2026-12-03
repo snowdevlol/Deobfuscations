@@ -583,7 +583,10 @@ except the first:
   once. `LOG_CHANNEL_ID` also posts each event to a channel; `LOG_MESSAGES=1` adds
   `messageCreate`, and `LOG_MESSAGE_CONTENT=0` keeps only metadata.
 * **Hostile uploads** (`src/hostile-screen.js`) — screened before any engine runs, not
-  only alerted. The alert now goes to `ADMIN_ALERT_CHANNEL_ID`, else the **owner's
+  only alerted, and only an **act on the host** stops the job (delete, run a command,
+  read `/proc`/`.env`/`configs.json`, carry or harvest a token). A loader that fetches a
+  URL, writes a file, lists files or loads `fs` is written to the audit log and then
+  analysed normally; `HOSTILE_SCREEN=off` skips the pre-filter entirely. The alert now goes to `ADMIN_ALERT_CHANNEL_ID`, else the **owner's
   DMs**, and never to the channel the file arrived in: an upload in a DM resolves to
   the submitter's own DM, so that fallback delivered the report to the attacker. The
   file is quarantined, the submitter is told, and the event is written to the audit log

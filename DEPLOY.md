@@ -134,6 +134,7 @@ answer, and no secret has to be pasted anywhere to get it.
 |---|---|---|
 | `SAFE_MODE` | off | `1` refuses every engine that executes the submitted file, before reading it; static commands keep working |
 | `HOSTILE_BLOCK` | `permanent` | a hostile upload blocks that account from this bot permanently (`strikes` restores the 5m/30m/permanent ladder) |
+| `HOSTILE_SCREEN` | on | `off` skips the pre-filter completely; the sandbox still contains the run |
 
 For a public server the honest recommendation is `SAFE_MODE=1` until the engines run in
 a service that does not hold the Discord token — see [SECURITY.md](SECURITY.md).

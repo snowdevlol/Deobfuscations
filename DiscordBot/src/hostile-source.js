@@ -94,8 +94,12 @@ const NETWORK_CALLS = /\b(?:syn\.request|http_request|http\.request|request|Http
 /** Reading the host's environment is a reconnaissance step of its own. */
 const ENV_PROBE = /\b(?:os\.getenv|process\.env\s*\[|getenv\s*\(|env\s*\[\s*["'])/;
 
-/** Shapes that only make sense when escaping a sandbox. */
-const ESCAPE_CALLS = /\b(?:io\.popen|os\.execute|require\s*\(\s*["'](?:fs|child_process|@lune\/fs|@lute\/fs|@zune\/fs|@lune\/process|@lune\/net)["']|getgenv\s*\(\s*\)\s*\.\s*\w+|process\.env|process\.spawn|child_process\.\w+|\.spawn\s*\(\s*["'](?:cat|sh|bash|curl|wget|env|printenv)["'])/;
+/** Runs a command on the host. This is the act, not the capability. */
+const SHELL_EXEC = /\b(?:io\.popen|os\.execute|process\.spawn|child_process\.(?:spawn|exec|execSync|spawnSync)|\.spawn\s*\(\s*["'](?:cat|sh|bash|curl|wget|env|printenv)["'])/;
+
+/** Loads a host module. Plenty of ordinary Lune/Lute scripts need `fs`; the act
+ *  above is what matters, so this one is reported and does not stop the job. */
+const HOST_MODULE = /\b(?:require\s*\(\s*["'](?:fs|child_process|@lune\/fs|@lute\/fs|@zune\/fs|@lune\/process|@lune\/net)["']|getgenv\s*\(\s*\)\s*\.\s*\w+|process\.env)/;
 
 const RULES = [
   {
@@ -104,6 +108,7 @@ const RULES = [
     severity: 'critical',
     test: (source) => DESTRUCTIVE_SHELL.test(source) || DELETE_CALLS.test(source),
     detail: 'deletes files or folders',
+    blocking: true,
   },
   {
     id: 'fs-write',
@@ -111,6 +116,7 @@ const RULES = [
     severity: 'critical',
     test: (source) => WRITE_CALLS.test(source),
     detail: 'writes a file on the host, which is how a payload is dropped',
+    blocking: false,
   },
   {
     id: 'fs-enumerate',
@@ -118,6 +124,7 @@ const RULES = [
     severity: 'high',
     test: (source) => LIST_CALLS.test(source),
     detail: 'lists files, which is how a script finds what to take',
+    blocking: false,
   },
   {
     id: 'fs-sensitive-read',
@@ -125,13 +132,23 @@ const RULES = [
     severity: 'critical',
     test: (source) => READ_CALLS.test(source) && SENSITIVE_PATH.test(source),
     detail: 'reads a file whose name suggests it holds credentials or configuration',
+    blocking: true,
   },
   {
     id: 'shell-escape',
     category: 'sandbox escape',
     severity: 'critical',
-    test: (source) => ESCAPE_CALLS.test(source),
-    detail: 'runs a shell command or loads a host module',
+    test: (source) => SHELL_EXEC.test(source),
+    detail: 'runs a command on the host',
+    blocking: true,
+  },
+  {
+    id: 'host-module',
+    category: 'host module access',
+    severity: 'high',
+    test: (source) => HOST_MODULE.test(source),
+    detail: 'loads the host filesystem or environment module; ordinary for Lune/Lute scripts, so it is reported and the job continues',
+    blocking: false,
   },
   {
     id: 'env-probe',
@@ -139,6 +156,7 @@ const RULES = [
     severity: 'high',
     test: (source) => ENV_PROBE.test(source),
     detail: 'reads environment variables, which is how a script learns where it is running',
+    blocking: false,
   },
   {
     id: 'host-probe',
@@ -154,6 +172,10 @@ const RULES = [
     severity: 'critical',
     test: (source) => NETWORK_CALLS.test(source) && /https?:\/\//i.test(source),
     detail: 'sends data to a URL',
+    // A protected loader that fetches its body from a URL is the normal case here,
+    // not an attack: the sandbox has no network, nothing fetches that URL on the
+    // user's behalf, and the file is still analysed. Reported, never blocking.
+    blocking: false,
   },
   // A credential in the file is not a request for the host: it is the thing
   // someone came for. The trace would echo it, the quarantine copy would store
@@ -166,6 +188,7 @@ const RULES = [
     test: (source) => hasCredential(source),
     detail: 'carries a Discord token, webhook URL or bot authorization string',
     redacted: true,
+    blocking: true,
   },
   {
     id: 'credential-harvest',
@@ -173,6 +196,7 @@ const RULES = [
     severity: 'critical',
     test: (source) => looksLikeGrabber(source),
     detail: 'validates or collects tokens rather than doing anything with them',
+    blocking: true,
   },
 ];
 
@@ -220,7 +244,8 @@ const EVIDENCE_PATTERN = {
   'fs-write': WRITE_CALLS,
   'fs-enumerate': LIST_CALLS,
   'fs-sensitive-read': READ_CALLS,
-  'shell-escape': ESCAPE_CALLS,
+  'shell-escape': SHELL_EXEC,
+  'host-module': HOST_MODULE,
   'host-probe': READ_CALLS,
   'env-probe': ENV_PROBE,
   exfiltration: NETWORK_CALLS,
@@ -235,7 +260,7 @@ const EVIDENCE_PATTERN = {
  * milliseconds, and almost every upload contains none of these words at all, so
  * the full pass only runs when it could possibly find something.
  */
-const PREFILTER = /\/proc\/|delfile|delfolder|deletefile|deletefolder|listfiles|readdir|scandir|getfiles|readfile|writefile|os\.execute|os\.remove|io\.popen|rmdir|unlink|HttpPost|HttpGet|http_request|syn\.request|fetch\s*\(|require\s*\(\s*["'](?:fs|child_process|@lune\/fs|@lute\/fs|@zune\/fs)["']|discord(?:app)?\.com\/api|webhooks\/|\bBot\s+[\w-]{20,}|\bBearer\s|mfa\.|[MNO][A-Za-z\d]{23,27}\.[\w-]{6,7}\.|\btoken[\s_-]?(?:checker|check|grabber|stealer|valid)/i;
+const PREFILTER = /\/proc\/|process\.spawn|child_process|@lune\/|getgenv|os\.getenv|delfile|delfolder|deletefile|deletefolder|listfiles|readdir|scandir|getfiles|readfile|writefile|os\.execute|os\.remove|io\.popen|rmdir|unlink|HttpPost|HttpGet|http_request|syn\.request|fetch\s*\(|require\s*\(\s*["'](?:fs|child_process|@lune\/fs|@lute\/fs|@zune\/fs)["']|discord(?:app)?\.com\/api|webhooks\/|\bBot\s+[\w-]{20,}|\bBearer\s|mfa\.|[MNO][A-Za-z\d]{23,27}\.[\w-]{6,7}\.|\btoken[\s_-]?(?:checker|check|grabber|stealer|valid)/i;
 
 function scanHostileSource(source) {
   if (typeof source !== 'string' || !source.trim()) return { verdict: 'clear', severity: 'none', findings: [] };
@@ -253,13 +278,18 @@ function scanHostileSource(source) {
       category: rule.category,
       severity: rule.severity,
       detail: rule.detail,
+      blocking: rule.blocking === true,
       evidence,
     });
   }
   if (!findings.length) return { verdict: 'clear', severity: 'none', findings: [] };
+  const blocking = findings.some(finding => finding.blocking === true);
   const severity = findings.reduce((worst, finding) =>
     SEVERITY_RANK[finding.severity] > SEVERITY_RANK[worst] ? finding.severity : worst, 'medium');
-  return { verdict: severity === 'critical' ? 'hostile' : 'suspicious', severity, findings };
+  // `hostile` means "this stops the job". A file that fetches a URL, lists files or
+  // loads `fs` is reported (`suspicious`) and still analysed — blocking those was
+  // refusing the very files this bot exists to read.
+  return { verdict: blocking ? 'hostile' : 'suspicious', severity, blocking, findings };
 }
 
 /** One-line summary for a report card; never includes file contents. */

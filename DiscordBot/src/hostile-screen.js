@@ -45,6 +45,7 @@ function createHostileScreen({ config, audit = null, deduper = createAlertDedupe
    * input is clean or cannot be read as text.
    */
   return async function screen(message, input, { reply } = {}) {
+    if (String(process.env.HOSTILE_SCREEN || '').trim().toLowerCase() === 'off') return null;
     if (!input?.buffer?.length) return null;
     // Bytecode and other binary inputs are not scanned as text: decoding them
     // would produce noise instead of evidence.
@@ -55,6 +56,21 @@ function createHostileScreen({ config, audit = null, deduper = createAlertDedupe
 
     const scan = scanHostileSource(source);
     if (scan.verdict === 'clear') return null;
+
+    // Only a finding that acts on the host stops the job. A file that fetches a URL,
+    // lists files or loads `fs` is recorded and then analysed normally: those are
+    // ordinary shapes in the files this bot is asked to read, and refusing them was
+    // failing the job the user actually wanted.
+    if (!blocksJob(scan)) {
+      if (audit) audit.record('upload_reported', {
+        userId: message?.author?.id, userTag: message?.author?.username,
+        guildId: message?.guildId, channelId: message?.channelId,
+        fileName: input.name, bytes: input.buffer.length,
+        verdict: scan.verdict,
+        findings: scan.findings.map(finding => ({ id: finding.id, severity: finding.severity })),
+      });
+      return null;
+    }
 
     // The file is always kept; only the announcement is rate limited, so a loop
     // of the same upload cannot flood the people who have to read it.
@@ -126,7 +142,9 @@ function createHostileScreen({ config, audit = null, deduper = createAlertDedupe
  * stopping is what makes it fail.
  */
 function blocksJob(scan) {
-  return scan?.verdict === 'hostile';
+  if (!scan) return false;
+  if (typeof scan.blocking === 'boolean') return scan.blocking;
+  return scan.verdict === 'hostile';
 }
 
 module.exports = { blocksJob, createHostileScreen, resolveAlertChannel, defaultChannelResolver: resolveAlertChannel };

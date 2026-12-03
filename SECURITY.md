@@ -101,6 +101,22 @@ This is the answer to "the Environment logger may be stolen, but the Deobfuscati
 files must not be": an engine that escapes reaches only its own read-only mounts and its
 throwaway directory. The repository is not in its namespace at all.
 
+### What is refused, and what is only reported
+
+The scanner protects the host, not a rule book. Blocking a file that fetches its body
+from a URL was refusing exactly the files this bot is asked to read, so the policy is
+now split:
+
+| Finding | Effect |
+|---|---|
+| deletes files/folders, runs a host command (`os.execute`, `io.popen`, `process.spawn`), reads `/proc`, `.env`, `configs.json`, carries a token, harvests tokens | **refused**: quarantined, the owner is alerted, the account is blocked |
+| writes a file, lists files, loads `fs`/`@lune/fs`, reads environment variables, calls a URL | **reported** in the audit log, job continues |
+| `HOSTILE_SCREEN=off` | the pre-filter is skipped entirely; the sandbox is still the boundary |
+
+Nothing in this repository ever fetches a URL a submitted file names: the sandbox has no
+network (`SANDBOX_NET=off` default), so a loader that wants a remote body simply fails to
+get it inside the run, and the file is decrypted and read with what it carries.
+
 ### Layer 3 — a volume, so an incident is answerable
 
 Mount a volume at `/app/data` (or set `AUDIT_LOG_PATH`). Without it the trail dies with
