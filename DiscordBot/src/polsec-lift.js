@@ -17,6 +17,8 @@
 // This module does exactly that and nothing more:
 //   * it folds pure numeric expressions, so `(125+256-23)-((125+256-23)//256)*256`
 //     is reported as `102`;
+//   * it writes an else-free chain of tests as one `and` condition, and continues
+//     a statement that is too long to read at its own commas;
 //   * it resolves a branch only when the condition becomes a known value;
 //   * an unresolved branch is kept as one comment line, never as a guess.
 // VM registers (`W[...]`) are the wrapper's own state and keep their names.
@@ -484,7 +486,7 @@ function rangeTrees(source) {
         return {
           when: when || 'every step',
           bounds,
-          lines: layOut(formatLua(foldNumericConstants(branch.block.text))).map(line => respace(line)),
+          lines: layOut(formatLua(foldNumericConstants(branch.block.text)).map(line => respace(line))),
         };
       }
       for (let index = listed.length - 1; index >= 0; index -= 1) {
@@ -1061,22 +1063,196 @@ function asBlock(lines, options = {}) {
   return [opener, ...lines.map(line => (line ? `  ${line}` : line)), 'end'];
 }
 
-// A folded byte table is one long line. Laying it out one entry per line keeps
-// the data readable and changes nothing but whitespace.
-function layOut(lines) {
+// A folded byte table is one long line, and a long multi-assignment is one long
+// line too. Laying it out changes nothing but whitespace: every split point is a
+// comma, an `=` or an `and` at bracket depth zero, found by a scanner that steps
+// over quoted strings, long brackets and comments, so a comma inside `'a,b'` is
+// never a split point.
+const LAYOUT_LIMIT = 140;
+
+function skipQuoted(text, start) {
+  const quote = text[start];
+  for (let index = start + 1; index < text.length; index += 1) {
+    if (text[index] === '\\') { index += 1; continue; }
+    if (text[index] === quote) return index;
+  }
+  return text.length - 1;
+}
+
+// `[[…]]` and `[=[…]=]`: the index of the closing bracket, or -1 when the `[`
+// opens an index (`t[1]`).
+function skipLongBracket(text, start) {
+  const open = /^\[(=*)\[/.exec(text.slice(start));
+  if (!open) return -1;
+  const close = text.indexOf(`]${open[1]}]`, start + open[0].length);
+  return close === -1 ? text.length - 1 : close + open[1].length + 1;
+}
+
+// Positions in `text` where `test` holds, ignoring anything nested in brackets or
+// inside a string, and stopping at a comment.
+function scanBreaks(text, test) {
+  const breaks = [];
+  let depth = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (char === '-' && text[index + 1] === '-') break;
+    if (char === "'" || char === '"') { index = skipQuoted(text, index); continue; }
+    if (char === '[') {
+      const long = skipLongBracket(text, index);
+      if (long !== -1) { index = long; continue; }
+      depth += 1;
+      continue;
+    }
+    if (char === '(' || char === '{') { depth += 1; continue; }
+    if (char === ')' || char === '}' || char === ']') { depth -= 1; continue; }
+    if (depth === 0 && test(text, index)) breaks.push(index);
+  }
+  return breaks;
+}
+
+function splitParts(text, test, width = 1) {
+  const breaks = scanBreaks(text, test);
+  if (!breaks.length) return [text];
+  const parts = [];
+  let from = 0;
+  for (const at of breaks) { parts.push(text.slice(from, at)); from = at + width; }
+  parts.push(text.slice(from));
+  return parts;
+}
+
+// The index that closes the bracket opened at `start`, or -1.
+function closingBracket(text, start) {
+  let depth = 0;
+  for (let index = start; index < text.length; index += 1) {
+    const char = text[index];
+    if (char === "'" || char === '"') { index = skipQuoted(text, index); continue; }
+    if (char === '[') {
+      const long = skipLongBracket(text, index);
+      if (long !== -1) { index = long; continue; }
+    }
+    if (char === '{' || char === '(' || char === '[') depth += 1;
+    else if (char === '}' || char === ')' || char === ']') {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+  }
+  return -1;
+}
+
+// The fields of a table literal that is the whole expression, or `null`.
+function tableFields(text) {
+  if (text[0] !== '{' || closingBracket(text, 0) !== text.length - 1) return null;
+  const fields = splitParts(text.slice(1, -1), (value, at) => value[at] === ',');
+  return fields.length > 1 ? fields : null;
+}
+
+// Greedy packing: as many entries per line as fit, every line prefixed, every
+// entry but the last followed by the separator.
+function wrapList(firstPrefix, restPrefix, parts, separator, limit) {
+  const out = [];
+  let current = '';
+  parts.forEach((part, index) => {
+    const piece = `${part.trim()}${index === parts.length - 1 ? '' : separator}`;
+    const prefix = out.length === 0 ? firstPrefix : restPrefix;
+    if (!current) { current = piece; return; }
+    if (prefix.length + current.length + 1 + piece.length <= limit) { current += ` ${piece}`; return; }
+    out.push(prefix + current);
+    current = piece;
+  });
+  if (current) out.push((out.length === 0 ? firstPrefix : restPrefix) + current);
+  return out;
+}
+
+// The fields of a table that already has its `{` printed: a big table (a byte
+// table, the obfuscator's data) goes one field per line, a small one is packed so
+// two or three fields share a line instead of a statement growing a tail of
+// closing braces.
+function layOutFields(indent, fields, limit, semi) {
+  const packed = wrapList(`${indent}  `, `${indent}  `, fields, ',', limit);
+  const last = packed[packed.length - 1];
+  if (last.length + 2 <= limit) packed[packed.length - 1] = `${last}}${semi}`;
+  else packed.push(`${indent}}${semi}`);
+  return packed;
+}
+
+function layOutLine(line, limit, budget) {
+  const indent = /^ */.exec(line)[0];
+  const body = line.slice(indent.length);
+  if (indent.length + body.length <= limit || budget <= 0) return [line];
+  const again = produced => produced.flatMap(entry => (entry === line ? [entry] : layOutLine(entry, limit, budget - 1)));
+
+  // `if a and b and c then`, `while a and b do`.
+  const head = /^(if|elseif|while) ([\s\S]+) (then|do)$/.exec(body);
+  if (head) {
+    const parts = splitParts(head[2], (text, at) => /\s/.test(text[at - 1] || ' ')
+      && text.startsWith('and ', at), 'and '.length);
+    if (parts.length > 1) {
+      const produced = [`${indent}${head[1]} ${parts[0].trim()}`];
+      parts.slice(1).forEach((part, index) => {
+        const last = index === parts.length - 2;
+        produced.push(`${indent}  and ${part.trim()}${last ? ` ${head[3]}` : ''}`);
+      });
+      return again(produced);
+    }
+  }
+
+  // `lhs = rhs`, one `=` at depth zero.
+  // A `for i = 1, 10 do` header has an `=` that is not an assignment.
+  const equals = /^for\b/.test(body) ? [] : scanBreaks(body, (text, at) => text[at] === '='
+    && text[at + 1] !== '=' && text[at - 1] !== '=' && text[at - 1] !== '~'
+    && text[at - 1] !== '<' && text[at - 1] !== '>');
+  if (equals.length === 1) {
+    const at = equals[0];
+    const left = splitParts(body.slice(0, at).trim(), (text, index) => text[index] === ',');
+    const tail = body.slice(at + 1);
+    const semi = /;\s*$/.test(tail) ? ';' : '';
+    const right = splitParts(tail.replace(/;\s*$/, '').trim(), (text, index) => text[index] === ',');
+    const fields = right.length === 1 ? tableFields(right[0].trim()) : null;
+    const lhsText = left.map(part => part.trim()).join(', ');
+    const produced = [];
+    if (indent.length + lhsText.length + 2 <= limit) produced.push(`${indent}${lhsText}`);
+    else produced.push(...wrapList(indent, `${indent}  `, left, ',', limit));
+    produced[produced.length - 1] += ' =';
+    if (fields) {
+      produced[produced.length - 1] += ' {';
+      produced.push(...layOutFields(indent, fields, limit, semi));
+    } else if (right.length > 1) {
+      const wrapped = wrapList(`${indent}  `, `${indent}  `, right, ',', limit);
+      wrapped[wrapped.length - 1] += semi;
+      produced.push(...wrapped);
+    } else {
+      produced.push(`${indent}  ${right[0].trim()}${semi}`);
+    }
+    const flat = produced.flatMap(entry => (entry === line ? [entry] : layOutLine(entry, limit, budget - 1)));
+    if (flat.join('\n').replace(/\s+/g, '') !== body.replace(/\s+/g, '')) return [line];
+    return flat;
+  }
+
+  // A list of names and nothing else: `local a, b, c` with no values.
+  if (/^(local\s+)?[A-Za-z_][A-Za-z0-9_.]*(?:\[[^\]]*\])?(?:\s*,\s*[A-Za-z_][A-Za-z0-9_.]*(?:\[[^\]]*\])?)+$/.test(body)) {
+    return again(wrapList(indent, `${indent}  `, splitParts(body, (text, at) => text[at] === ','), ',', limit));
+  }
+
+  // A bare table literal that is the whole statement (`return {…}` has no `=`).
+  const fields = tableFields(body.replace(/;\s*$/, '').trim());
+  if (fields) {
+    const semi = /;\s*$/.test(body) ? ';' : '';
+    return again([`${indent}{`, ...layOutFields(indent, fields, limit, semi)]);
+  }
+  return [line];
+}
+
+// One statement per line, and a statement too long to read on one line is broken
+// at its own commas and `=`. Whitespace only: every character of the line is
+// still there, in the same order.
+function layOut(lines, limit = LAYOUT_LIMIT) {
   const out = [];
   for (const line of lines) {
-    const depth = Math.floor((/^ */.exec(line) || [''])[0].length / 2);
-    const match = /\{([^{}]*)\}/.exec(line);
-    if (!match) { out.push(line); continue; }
-    const body = match[1];
-    if ((body.match(/,/g) || []).length < 12) { out.push(line); continue; }
-    const entries = body.split(',');
-    out.push(`${line.slice(0, match.index)}{`);
-    entries.forEach((entry, index) => {
-      out.push(`${'  '.repeat(depth + 1)}${entry.trim()}${index === entries.length - 1 ? '' : ','}`);
-    });
-    out.push(`${'  '.repeat(depth)}}${line.slice(match.index + match[0].length)}`);
+    // A flat table with many fields is laid out even when it is short: that is
+    // data a reader scans, not a statement.
+    const flat = /^([\s\S]*?\{)([^{}]*)(\}[^{}]*)$/.exec(line);
+    const manyFields = flat && (flat[2].match(/,/g) || []).length >= 12;
+    out.push(...layOutLine(line, limit, 4, manyFields && line.length <= limit));
   }
   return out;
 }
@@ -1093,7 +1269,7 @@ const UNARY_CONTEXT = new Set(['(', '[', '{', ',', ';', '=', '+', '-', '*', '/',
   '%', '^', '..', '<', '<=', '>', '>=', '==', '~=', 'and', 'or', 'not', 'return',
   'then', 'else', 'do', 'in', 'until', 'local']);
 
-function tokenize(source) {
+function tokenize(source, root = getParser().parse(source).rootNode) {
   const tokens = [];
   (function collect(node) {
     // A string is one token: its spaces are content, not layout.
@@ -1102,9 +1278,10 @@ function tokenize(source) {
       return;
     }
     for (let index = 0; index < node.childCount; index += 1) collect(node.child(index));
-  })(getParser().parse(source).rootNode);
+  })(root);
   return tokens;
 }
+
 
 function respace(source) {
   const lead = /^[ \t]*/.exec(source)[0];
@@ -1120,7 +1297,10 @@ function respace(source) {
     cursor = token.end;
   }
   if (/\S/.test(text.slice(cursor))) return source;
-  const tokens = tokenNodes.map(token => token.text);
+  // A leaf of a line that is only a fragment (an `if` without its `end`) can
+  // carry the space that followed it; the space is layout, so it is dropped here
+  // and put back by the rules below.
+  const tokens = tokenNodes.map(token => token.text.trim()).filter(token => token !== '');
   let out = '';
   let previous = null;
   let previousUnary = false;
@@ -1520,7 +1700,7 @@ function liftDispatchPath(source, steps) {
       : `-- step ${stepIndex + 1}: range ${names.x}=${x} ${names.h}=${h} ${names.word}=${word}`);
     for (const { item, text } of fresh) {
       if (item.unresolved) unresolved += 1; else resolved += 1;
-      lines.push(...asBlock(layOut(formatLua(text)).map(line => respace(line))));
+      lines.push(...asBlock(layOut(formatLua(text).map(line => respace(line)))));
       if (lines.length >= MAX_LISTED_STATEMENTS) break;
     }
     if (lines.length >= MAX_LISTED_STATEMENTS) break;
@@ -1585,7 +1765,7 @@ function stateTable(source) {
       blocks += 1;
       listed.push({
         state: entry.state,
-        lines: layOut(formatLua(foldNumericConstants(entry.text))).map(line => respace(line)),
+        lines: layOut(formatLua(foldNumericConstants(entry.text)).map(line => respace(line))),
       });
     }
     sites.push({
@@ -1633,5 +1813,6 @@ function guessSite(step, loops) {
 }
 
 module.exports = {
+  splitParts, wrapList, scanBreaks,
   stateTable, renderStateTable, rangeTrees, renderRangeTrees, renderStaticTables, rangeLoops, parseRangeFetch, RANGE_SITE_BASE, RANGE_FETCH_SOURCE, liftDispatchPath, evaluate, foldExpression, foldNumericConstants, formatLua, layOut, respace, dispatchProbes,
   dispatchLoops, fetchSignature, parseFetch, DISPATCH_FETCH_SOURCE };
