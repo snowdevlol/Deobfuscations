@@ -412,7 +412,8 @@ rebuilt: 225 register cells instead of 222, 4,702 branch tests instead of 4,752.
 | reading | result |
 |---|---|
 | `polsec-intake --coverage` | `ok payload`, `ok evidence high`, **`coverage 0 request(s) asked`** |
-| lift | 79 statements, 34 dispatch steps, 2 unresolved, 137 states, `--all` 4,551,577 bytes |
+| lift | 79 statements, 34 dispatch steps, 2 unresolved, 137 states |
+| output | `polsec-loader-2110b36bd2979af9.flc.path.lua` (451 lines, the executed path) and `.flc.all.lua` (4,551,577 bytes, the static tables); both compile |
 | compiler | the whole listing parses as Luau; the executed path is what the machine under it stops on |
 | stop | `sandbox: attempt to compare number < table` — the wrapper compares a value it has not been given |
 | host calls | `game:GetService("Players")`; environment reads `getfenv`, `print` |
