@@ -399,3 +399,40 @@ The one thing this pass cannot do is recover a *source* that was never in the
 file: the wrapper's own 453 KB of branch bodies are the compiled program, and
 lifting all of them (rather than the executed path) is a devirtualisation job
 this tool does not claim to finish.
+
+## The second sample: `2110b36bd2979af9`, a newer build of the same licence
+
+`samples/polsec-loader-2110b36bd2979af9.lua` was fetched from
+`https://api.polsec.net/loader/1877729079e77f27/2110b36bd2979af9` — 448,065 bytes,
+one 61-byte banner line and one 448,004-byte line, sha256
+`82f4aa2148285b0c5d256a707b4fd660434674914cf1f90a8db4045b9d56d1fb`. The licence
+half is the one the first sample decodes, so this is the same customer's loader,
+rebuilt: 225 register cells instead of 222, 4,702 branch tests instead of 4,752.
+
+| reading | result |
+|---|---|
+| `polsec-intake --coverage` | `ok payload`, `ok evidence high`, **`coverage 0 request(s) asked`** |
+| lift | 79 statements, 34 dispatch steps, 2 unresolved, 137 states, `--all` 4,551,577 bytes |
+| compiler | the whole listing parses as Luau; the executed path is what the machine under it stops on |
+| stop | `sandbox: attempt to compare number < table` — the wrapper compares a value it has not been given |
+| host calls | `game:GetService("Players")`; environment reads `getfenv`, `print` |
+| network | **none** — the gate asks the host for nothing |
+
+`coverage 0` is the finding: this build does not reach a request, so there is no
+body to record and no answer to supply. In the sample the machine's first state
+comes from a value only the Polsec runtime writes (`X[167] = 666910` happens inside
+the wrapper's own setup function, not at load time), so a client that is not
+speaking to the service leaves it `nil` and the gate refuses at the comparison
+above instead of asking the service anything.
+
+Two bugs came out of running this build, both fixed here:
+
+- `foldNumericConstants` turned `then(199+1)else` into `then200else` — one compile
+  error that stopped every listing. A folded value now keeps the space it needs.
+- the report cap was 4 MB, older than a 4.55 MB listing; `MAX_OUTPUT_BYTES` is 16 MB.
+
+What would move it further, in order: a recorded run from a real client (the
+`polsec-full --answers` input, `CAPTURE.md`), because that is what shows whether
+the request even leaves the wrapper on a licensed machine; failing that, a second
+build of the same licence to diff against, since the value that is `nil` here is
+written by the setup path and a differing build shows which write matters.
