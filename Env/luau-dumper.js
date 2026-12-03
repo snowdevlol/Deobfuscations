@@ -4,6 +4,7 @@ const { fork } = require('node:child_process');
 const { luaLongString } = require('./callback-sources');
 const {loadProfile} = require('./profiles');
 const {resolveExecutorCandidates, wantsClientIdentity, MAX_AUTO_ATTEMPTS} = require('./executor-profile');
+const {diagnoseRuntimeError} = require('./error-diagnosis');
 
 // Optional: a stripped image without the guard module still dumps, but a
 // non-yielding target is then only stopped by the wall clock.
@@ -117,6 +118,9 @@ async function dumpLuau(source, options = {}) {
   let diagnostics;
   try { diagnostics = JSON.parse(baseline.diagnostics); }
   catch { throw Object.assign(new Error('Arena Env could not encode diagnostics.'), {code: 'DUMPER_LUAU_FAILED'}); }
+  if (diagnostics.error) {
+    diagnostics.diagnosis = diagnoseRuntimeError({message: diagnostics.error, runtime: 'luau', status: diagnostics.status});
+  }
   if (options.compat === true) diagnostics.compat = true;
   // The diagnostics carry the simulated identity as well, so a consumer that only
   // reads diagnostics still learns the environment impersonated a client.
@@ -157,6 +161,34 @@ async function dumpLuau(source, options = {}) {
     if (baseline.fingerprints.length > candidates.length) {
       diagnostics.explorationLimit = true;
       output += '\n-- Arena Env: additional callback candidates omitted (limit 4)';
+    }
+  }
+  if (diagnostics.returnsFunction === true && options.entryCall !== false) {
+    const remaining = deadline - Date.now();
+    if (remaining > 500) {
+      let trace = '';
+      let status = 'completed';
+      try {
+        const run = await runWorker(source, runtimePath, Math.min(remaining, 15000), {
+          ...runOptions, executor, entryCall: true,
+        });
+        trace = run.scenario || '';
+        if (trace.includes('-- Arena Env: synthetic entry error:')) status = 'error';
+      } catch (error) {
+        status = error.code === 'ETIMEDOUT' ? 'timeout' : 'failed';
+        trace = status === 'timeout'
+          ? '-- Arena Env: synthetic entry call timed out'
+          : '-- Arena Env: synthetic entry call failed';
+      }
+      if (Buffer.byteLength(trace, 'utf8') > 65536) {
+        trace = Buffer.from(trace, 'utf8').subarray(0, 65536).toString('utf8') + '\n-- Arena Env: synthetic entry trace truncated';
+      }
+      const comment = luaLongString(` Arena Env: synthetic entry call of the function this file returned; fresh isolated process; no arguments; not an observed event\n${trace}\n`);
+      output += `\n--${comment}`;
+      diagnostics.entryCall = { status, synthetic: true };
+      scenarios.push({ index: 0, kind: 'entry', status, synthetic: true, trace });
+    } else {
+      diagnostics.entryCall = { status: 'skipped', synthetic: true, reason: 'time-budget' };
     }
   }
   // Same top-level shape as the legacy backend: callers should not need to know

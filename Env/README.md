@@ -255,6 +255,43 @@ bounded source snippet is recorded as an inert comment. The code runs only if th
 backend captures bounded snippets when there is already a trace and retains its
 existing empty-trace layer-recovery fallback. No network source is fetched.
 
+## Entry call for a loader that returns a function
+
+A file that ends in `return function(...) ... end` does nothing until something
+calls it, which is exactly what an executor does. When the top level returns a
+function, the Luau backend runs one extra isolated process that calls it **with no
+arguments** and reports what happened in a labelled synthetic comment:
+
+```
+--[=[ Arena Env: synthetic entry call of the function this file returned; fresh isolated process; no arguments; not an observed event
+print("entry ran")
+-- Arena Env: synthetic entry returned 7
+]=]
+```
+
+It is not part of the observed baseline: `diagnostics.returnsFunction` and
+`diagnostics.entryCall` (`completed`, `error`, `timeout`, `skipped` with a reason)
+carry the outcome, an entry error is reported as `synthetic entry error: …`, and
+the block is skipped when the time budget is spent. The call does not depend on
+the static source being attributable — a file whose functions all sit on one
+generated line still gets its entry body observed, while its stub stays
+`function body not captured`. `entryCall: false` turns the extra run off.
+
+## Runtime error diagnosis
+
+`Env/error-diagnosis.js` classifies the error a run reported, next to the
+untouched message: `diagnostics.diagnosis` on the Luau backend, `stats.diagnosis`
+on the legacy one. The record is
+`{backend, kind, subject, cause, inferred, explanation, original}`, where
+`backend` is `luau` or `lua54` (Lua 5.4 names the value in the message, Luau does
+not), `kind` is the shape (`nil-call`, `index-nil`, `arithmetic`, `concatenate`,
+`syntax`, `budget`, `timeout`, `reported-error`), and `subject` is the named
+local, global or field when the backend provides one. `cause` is what the shape
+supports — `unassigned-local`, `missing-global`, `missing-member`,
+`not-modelled`, `type-mismatch-with-table` — and `inferred` says whether the
+reading is a conclusion or a located guess. Nothing is rewritten: `original`
+keeps the exact message.
+
 ## Capture and limits
 
 The Luau backend records typed call and property-set observations before rendering the Luau trace, alongside `print`/`warn`, proxy interactions, top-level errors and returns. Closures, upvalues and coroutines run in Luau, but only values reaching observation points are captured. Graph snapshots preserve cycles and shared references within one observation, subject to limits; metatables and unobserved function behavior are not restored. Identity across separate observations is not guaranteed.

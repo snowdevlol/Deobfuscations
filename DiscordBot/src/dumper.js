@@ -99,6 +99,22 @@ const CHAIN_CANDIDATES = (process.env.DUMPER_CHAIN ? [process.env.DUMPER_CHAIN] 
   path.join(process.env.TOOLS_ROOT || path.join(REPO_ROOT, 'tools'), 'Env', 'luau-chain.js'),
 ]);
 
+const DIAGNOSIS_CANDIDATES = (process.env.DUMPER_DIAGNOSIS ? [process.env.DUMPER_DIAGNOSIS] : []).concat([
+  path.join(REPO_ROOT, 'Env', 'error-diagnosis.js'),
+  path.join(process.env.TOOLS_ROOT || path.join(REPO_ROOT, 'tools'), 'Env', 'error-diagnosis.js'),
+]);
+
+let diagnosisModule;
+function loadDiagnosisModule() {
+  if (diagnosisModule !== undefined) return diagnosisModule;
+  try {
+    diagnosisModule = require(resolveFirstExisting(DIAGNOSIS_CANDIDATES));
+  } catch {
+    diagnosisModule = null;
+  }
+  return diagnosisModule;
+}
+
 let chainModule;
 let chainLoadError = null;
 function loadChainModule() {
@@ -323,6 +339,11 @@ async function dumpEnvironmentInProcess(source, options = {}) {
     // /out.lua means the script had no observable behaviour, and the caller turns
     // that into an explicit DUMPER_EMPTY instead of shipping a misleading file.
     const stats = parseStats(logs);
+    const legacyRuntimeError = /^-- Runtime: (.+)$/m.exec(output);
+    const diagnosisModuleForRun = legacyRuntimeError ? loadDiagnosisModule() : null;
+    if (diagnosisModuleForRun) {
+      stats.diagnosis = diagnosisModuleForRun.diagnoseRuntimeError({ message: legacyRuntimeError[1], runtime: 'lua54' });
+    }
     // One place builds the public loop-guard record so legacy and Luau report
     // the same keys; a caller that only sees `stats.loopGuard` can tell whether
     // the run was bounded by injection or by the wall clock.

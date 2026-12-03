@@ -2144,6 +2144,22 @@ if type(exploreIndex) == "number" then
         emit("-- Arena Env: synthetic callback skipped: replay registration changed")
     end
 end
+local entryStatus = ""
+local returnsFunction = results[1] == true and type(results[2]) == "function"
+if __arena_entry_call == true and returnsFunction then
+    emit("-- Arena Env: synthetic entry call; the file's top-level returned a function, as an executor would call it with no arguments; not an observed event")
+    local outcome = table.pack(pcall(results[2]))
+    if not outcome[1] then
+        local message = tostring(outcome[2]):gsub("[\r\n]+", " "):gsub("[%z\1-\8\11\12\14-\31]", "?")
+        entryStatus = "error"
+        emit("-- Arena Env: synthetic entry error: " .. message)
+    else
+        entryStatus = "completed"
+        if outcome.n > 1 then
+            emit("-- Arena Env: synthetic entry returned " .. arguments(table.unpack(outcome, 2, outcome.n)))
+        end
+    end
+end
 local lines, scenario = {}, {}
 for i, event in ipairs(events) do
     local line = render(event)
@@ -2197,5 +2213,7 @@ local diagnostics = "{\"status\":" .. jsonQuote(runStatus) .. ",\"error\":" .. j
     .. ",\"taskYielded\":" .. tostring(taskYielded) .. ",\"pendingTasks\":" .. tostring(pendingTasks)
     .. ",\"loopCut\":" .. tostring(loopCut) .. ",\"loopBudget\":" .. tostring(loopBudget)
     .. ",\"loopUsed\":" .. tostring(loopUsed) .. ",\"captures\":" .. tostring(capturedSources)
-    .. ",\"cutoffReason\":" .. jsonQuote(cutoffReason) .. "}"
+    .. ",\"cutoffReason\":" .. jsonQuote(cutoffReason)
+    .. ",\"returnsFunction\":" .. tostring(returnsFunction == true)
+    .. ",\"entryStatus\":" .. jsonQuote(entryStatus) .. "}"
 return output, observedCount, table.concat(encoded, ","), table.concat(scenario, "\n"), traceJson, diagnostics

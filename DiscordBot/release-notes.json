@@ -1,16 +1,16 @@
 {
- "id": "lenient-screen",
- "title": "Naming a Host Command Is Not Running One",
+ "id": "useful-trace",
+ "title": "Errors Are Diagnosed, and a Returned Loader Is Called",
  "new": [
-  "A finding is now about an act, not a word: `host command named` (high) is reported when a file mentions `os.execute`/`io.popen`/`.spawn` — a string table in an obfuscated loader is the usual case — and the file is analysed normally.",
-  "A shell finding stops a job only when a command line is actually handed over: `os.execute(\"…\")`, `pcall(os.execute, \"…\")`, `process.spawn(\"cat\", {\"/proc/…\"})`, `p.spawn(\"bash\", {\"-c\", \"…\"})`.",
-  "A match inside a single line of generated identifiers is reported rather than stopped, because there it cannot be attributed to a call; the sandbox has no host to act on, so the file is worth reading.",
-  "A delete finding stops a job when the delete call can be read on its line, and is reported when it sits inside such a minified payload."
+  "Every runtime error now carries a diagnosis next to the untouched message: which backend produced it (`luau` or `lua54`), the shape (`nil-call`, `index-nil`, `arithmetic`, `syntax`, `budget`, `timeout`), the named local/global/field when the backend names one, and whether the reading is a conclusion or an inference.",
+  "`attempt to call a nil value (local '_f')` is read as what it is: a Lua 5.4 message naming a local the chunk declared and never assigned, so it is an artifact of the chunk, not a missing Roblox API.",
+  "A file that ends in `return function(...) ... end` is now called once — no arguments, its own isolated process, labelled synthetic — so the research gets the body's actual behavior instead of a stub.",
+  "The entry call reports `completed`, `error` or `timeout`, keeps its output out of the observed baseline, and works even when every function sits on one generated line."
  ],
  "fixed": [
-  "Obfuscated files were being refused and reported to the owner because their string table contained `\"os.execute\"`, which was counted as evidence that the file ran it."
+  "A loader whose top level only returns a function used to produce `return function(...) --[[ function body not captured ]] end` and nothing else; the run now also shows what that function does when called."
  ],
  "removed": [
-  "The assumption that a name is the act: a mention of a host API no longer stops a submission."
+  "The unqualified reading that a nil call in a submitted file means the environment is missing an API."
  ]
 }
