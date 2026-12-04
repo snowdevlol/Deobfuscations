@@ -952,6 +952,7 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
   }
   if (toolKey === 'dump') return runDump(inputPath, outputPath, options);
   if (toolKey === 'exfenv') return require(path.join(TOOLS_ROOT, 'ExFuscatorEnv', 'index.js')).runExfuscatorEnv(inputPath, outputPath, options);
+  if (toolKey === 'goofyenv') return require('./goofy-env').runGoofyEnv(inputPath, outputPath, options, locations);
   if (toolKey === 'goofy') return require('./goofy').runGoofy(inputPath, outputPath, options);
   if (toolKey === 'exfuscator') {
     const result = options.exfEnv === true
@@ -1217,7 +1218,7 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   // A hook build is a copy of the input with a logger in front: it must leave here
   // exactly as it was assembled, so no final scan or formatter touches it.
   if (toolKey === 'hook') return result;
-  if (toolKey === 'luac' || toolKey === 'luau-bytecode' || toolKey === 'mnv' || toolKey === 'mnv2' || toolKey === 'eat' || toolKey === 'xhider' || toolKey === 'luraph' || toolKey === 'obscura') return result;
+  if (toolKey === 'goofyenv' || toolKey === 'luac' || toolKey === 'luau-bytecode' || toolKey === 'mnv' || toolKey === 'mnv2' || toolKey === 'eat' || toolKey === 'xhider' || toolKey === 'luraph' || toolKey === 'obscura') return result;
   // Binary engine results must bypass text-only final scans.
   const candidatePath = result.outputPath || outputPath;
   try {

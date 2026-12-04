@@ -14,6 +14,7 @@
 // here, and `test/safe-mode.test.js` fails if a command that reaches a sandbox is
 // missing from it.
 const EXECUTING_TOOLS = Object.freeze([
+  'goofyenv',  // Goofy v14 environment logger executes input in isolated Env
   'dump',      // Arena Env: runs the input in a Lua/Luau VM
   'snv',       // SnowVeil: same sandbox for the decoder
   'psu',       // bounded run of the original input
@@ -47,7 +48,7 @@ function assertToolAllowed(toolKey, env = process.env) {
 
 function describeSafeMode(env = process.env) {
   return safeModeOn(env)
-    ? `on — executing engines disabled (${EXECUTING_TOOLS.map(key => `.${key === 'mnv2' ? 'mnv2' : key}`).join(', ')}); static commands still work`
+    ? `on — executing engines disabled (${EXECUTING_TOOLS.map(key => `.${key === 'goofyenv' ? 'gof14' : key}`).join(', ')}); static commands still work`
     : `off — executing engines enabled (${EXECUTING_TOOLS.join(', ')})`;
 }
 
