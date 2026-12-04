@@ -112,3 +112,15 @@ test('temporary filesystem is mounted before read-only engine and writable job u
   assert.deepEqual(args.slice(job, job + 3), ['--bind', '/tmp/job', '/tmp/job']);
   assert.ok(args.includes('--chdir'));
 });
+
+test('engine cwd remains read-only while a separate per-job directory is writable', () => {
+  const wrapped = wrapInvocation({ command: 'python3', args: ['/app/tools/rbx.lol/deobfuscate.py', '/tmp/job/input.lua'],
+    cwd: '/app/tools/rbx.lol', jobDir: '/tmp/job', engineDir: '/app/tools/rbx.lol' },
+  { mode: 'bwrap', binary: '/b', network: false });
+  const argv = wrapped.args.join(' ');
+  assert.ok(argv.includes('--ro-bind-try /app/tools/rbx.lol /app/tools/rbx.lol'));
+  assert.ok(argv.includes('--bind /tmp/job /tmp/job'));
+  assert.ok(argv.includes('--chdir /app/tools/rbx.lol'));
+  assert.ok(!argv.includes('--bind /app/tools/rbx.lol /app/tools/rbx.lol'));
+  assert.ok(wrapped.args.indexOf('--tmpfs') < wrapped.args.indexOf('--bind'));
+});

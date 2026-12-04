@@ -231,6 +231,7 @@ function processOptions(tmpDir, invocation, options) {
   if (options.skipHerculesDecompiler) env.HERCULES_SKIP_DECOMPILER = '1';
   return {
     cwd: invocation.cwd,
+    jobDir: tmpDir,
     ...(invocation.engineDir ? { engineDir: invocation.engineDir } : {}),
     env,
     timeoutMs: options.timeoutMs || 90000,
@@ -407,7 +408,7 @@ async function run77(inputPath, outputPath, options, locations) {
     if (!bytes.subarray(0, 5).equals(Buffer.from([0x1b, 0x4c, 0x75, 0x61, 0x51]))) throw new Error('Invalid Lua 5.1 bytecode header');
     stage = 'decompile';
     if (!locations.unluacJar || !fs.existsSync(locations.unluacJar)) throw new Error('unluac is not installed');
-    const decompiler = { command: process.env.JAVA_BIN || 'java', args: ['-jar', locations.unluacJar, bytecodePath], cwd: tmpDir };
+    const decompiler = { command: process.env.JAVA_BIN || 'java', args: ['-jar', locations.unluacJar, bytecodePath], cwd: tmpDir, engineDir: path.dirname(locations.unluacJar) };
     const decoded = await run(decompiler.command, decompiler.args, processOptions(tmpDir, decompiler, {
       ...options, timeoutMs: remainingTime(options, startedAt), maxOutputBytes,
     }));

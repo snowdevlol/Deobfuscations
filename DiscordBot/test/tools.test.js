@@ -1227,3 +1227,22 @@ test('MoonSec refuses missing or stale bytecode with a safe error instead of a g
   assert.equal(fs.existsSync(bytecode), false);
   assert.equal(fs.existsSync(output), false);
 });
+
+test('shared engine runner supplies the actual writable job directory to sandbox', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-job-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const job = path.join(root, 'job'), engine = path.join(root, 'engine');
+  fs.mkdirSync(job); fs.mkdirSync(engine);
+  const input = path.join(job, 'input.lua'), output = path.join(job, 'output.lua');
+  fs.writeFileSync(input, 'source');
+  const adapter = path.join(engine, 'discord_adapter.py');
+  fs.writeFileSync(adapter, 'placeholder');
+  await runTool('moonsecv2', input, output, { paths: { moonsecV2Adapter: adapter }, tmpDir: job,
+    runProcess: async (_command, _args, options) => {
+      assert.equal(options.cwd, engine);
+      assert.equal(options.jobDir, job);
+      fs.writeFileSync(output, 'return 1\n');
+      return { stdout: '', stderr: '' };
+    },
+  });
+});

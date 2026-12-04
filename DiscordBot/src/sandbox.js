@@ -71,9 +71,10 @@ function sandboxPlan() {
  * Wrap one invocation. Returns `{command, args, cwd, mode}` — unchanged when there is
  * no sandbox, so the caller does not branch.
  */
-function wrapInvocation({ command, args = [], cwd, engineDir = null, env = DEFAULT_ENV } = {}, plan = sandboxPlan()) {
+function wrapInvocation({ command, args = [], cwd, jobDir = null, engineDir = null, env = DEFAULT_ENV } = {}, plan = sandboxPlan()) {
   if (plan.mode !== 'bwrap') return { command, args, cwd, mode: plan.mode };
   const workdir = cwd || process.cwd();
+  const writableDir = jobDir || workdir;
   const wrapped = [
     '--unshare-all',
     ...(plan.network ? ['--share-net'] : []),
@@ -96,7 +97,7 @@ function wrapInvocation({ command, args = [], cwd, engineDir = null, env = DEFAU
   if (engineDir) wrapped.push('--ro-bind-try', engineDir, engineDir);
   wrapped.push(
     // The job directory is the only writable place, and /tmp belongs to this job.
-    '--bind', workdir, workdir,
+    '--bind', writableDir, writableDir,
     '--proc', '/proc',
     '--dev', '/dev',
     '--chdir', workdir,
