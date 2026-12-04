@@ -2627,9 +2627,14 @@ async function handleMessage(message) {
         `${t(link.kind === 'report' ? 'status_result_link_report' : 'status_result_link_source', lang)}: ${link.url}${link.rawUrl ? ` | Raw: ${link.rawUrl}` : ''}${link.expiration ? ` (${link.expiration})` : ''}`);
       result.note = [result.note, t('status_result_links_note', lang, { links: parts.join(' · ') })]
         .filter(Boolean).join('\n\n');
-    } else if (links.status !== 'disabled') {
-      // The reason is kept for the log, not for the card: a user cannot act on it.
-      result.pasteFailed = links.status;
+    }
+    const failedLinks = links.failures || (links.status !== 'published' && links.status !== 'disabled' ? [{ kind: 'source', status: links.status }] : []);
+    for (const failure of failedLinks) {
+      const safeCode = /^[A-Z_]{1,40}$/.test(failure.status) ? failure.status : 'LINK_FAILED';
+      result.note = [result.note, t('status_result_link_failed', lang, {
+        kind: t(failure.kind === 'report' ? 'status_result_link_report' : 'status_result_link_source', lang), code: safeCode,
+      })].filter(Boolean).join('\n\n');
+      result.pasteFailed = safeCode;
     }
     if (toolKey !== 'ironbrew2' && toolKey !== 'mnv' && toolKey !== 'eat' && toolKey !== 'xhider' && toolKey !== 'luraph') result.report = buildResultReport({detection, toolLabel,
       toolKey, result, toolResult, autoLuac, inputBytes: input.buffer.length, outputBytes});

@@ -93,23 +93,23 @@ async function attachResultLinksUnsafe({ result, files = [], env = process.env, 
   if (!ordered.length) return { status: 'disabled' };
 
   const links = [];
-  let failure = null;
+  const failures = [];
   for (const file of ordered.slice(0, MAX_LINKS)) {
     const published = await publishFile(plan, file, { fetchImpl });
     if (published.status === 'published') {
       links.push({ provider: plan.provider, kind: file.kind, name: file.name || path.basename(file.path), ...published });
-    } else if (!failure) {
-      failure = published.status;
+    } else {
+      failures.push({ kind: file.kind, status: published.status });
     }
   }
-  if (!links.length) return { status: failure || 'disabled' };
+  if (!links.length) return { status: failures[0]?.status || 'disabled', failures };
   result.pastes = links.map((link) => ({
     provider: link.provider, kind: link.kind, name: link.name,
     url: link.url, rawUrl: link.rawUrl, bytes: link.bytes, expiration: link.expiration,
   }));
   // One shape for the common case; the caller may read `pastes` for the rest.
   result.paste = result.pastes[0];
-  return { status: 'published', provider: plan.provider, links: result.pastes };
+  return { status: 'published', provider: plan.provider, links: result.pastes, failures };
 }
 
 async function attachResultLinks(options = {}) {

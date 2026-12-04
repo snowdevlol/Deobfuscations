@@ -357,3 +357,39 @@ test('detection claims v14.1 once, and .gof14 delivers its payload', async () =>
   assert.ok(JSON.stringify(delivered).includes(t('status_goofy_v141_report', 'en').split('{')[0].trim()));
   assert.deepStrictEqual(delivered.allowedMentions, { parse: [] });
 });
+
+test('.gof14 reply includes raw links from partner API and retains attachments on failure', async () => {
+  const previous = global.fetch;
+  const oldSetting = process.env.RESULT_LINKS;
+  const oldProvider = process.env.RESULT_LINK_PROVIDER;
+  process.env.RESULT_LINKS = 'on';
+  process.env.RESULT_LINK_PROVIDER = 'raw';
+  const calls = [];
+  global.fetch = async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body) });
+    return { ok: true, json: async () => ({ success: true, id: `test${calls.length}`, expiration_type: '1d' }) };
+  };
+  try {
+    const { handleMessage } = loadDispatcher(V141_SAMPLE);
+    const sends = [];
+    const channel = { send: async payload => { sends.push(payload); return { attachments: { size: payload.files?.length || 0 } }; } };
+    const status = { id: 'status', channel, editable: true, edit: async () => status, delete: async () => {} };
+    await handleMessage({ content: '.gof14 https://example.org/goofy.lua', attachments: { values: () => [] }, author: { id: 'links-dispatch-test', bot: false }, guildId: '1562196937506295928', channelId: 'c', channel, reply: async () => status });
+    const delivered = sends.find(payload => payload.files);
+    assert.ok(delivered);
+    assert.equal(delivered.files.length, 2);
+    assert.equal(calls.length, 2);
+    assert.match(JSON.stringify(delivered.components), /https:\/\/huseyinboyraz\.com\.tr\/paste\/raw\/test1/);
+    assert.match(JSON.stringify(delivered.components), /https:\/\/huseyinboyraz\.com\.tr\/paste\/raw\/test2/);
+    global.fetch = async () => ({ ok: false, status: 503 });
+    sends.length = 0;
+    await handleMessage({ content: '.gof14 https://example.org/goofy.lua', attachments: { values: () => [] }, author: { id: 'links-dispatch-failure-test', bot: false }, guildId: '1562196937506295928', channelId: 'c', channel, reply: async () => status });
+    const failed = sends.find(payload => payload.files);
+    assert.equal(failed.files.length, 2);
+    assert.match(JSON.stringify(failed.components), /RAW_LINK_REJECTED/);
+  } finally {
+    global.fetch = previous;
+    if (oldSetting === undefined) delete process.env.RESULT_LINKS; else process.env.RESULT_LINKS = oldSetting;
+    if (oldProvider === undefined) delete process.env.RESULT_LINK_PROVIDER; else process.env.RESULT_LINK_PROVIDER = oldProvider;
+  }
+});

@@ -284,6 +284,7 @@ const translations = {
     help_cmd_obs: '`.obs <attachment|URL>` — Alias of `.obsc`: static Obscura shape analysis; the payload is never run and nothing is decrypted.',
     status_pastefy_note: 'Read it without downloading: {url} — an unlisted paste of the same {bytes} bytes as the attachment.',
     status_result_links_note: 'Read it without downloading — {links}. Anyone with a link can read it; the attachment remains available if publishing fails.',
+    status_result_link_failed: 'Could not publish {kind} ({code}). The attachment is still available.',
     status_result_link_source: 'result',
     status_result_link_report: 'report',
     status_hook_note: 'Instrumented copy, not a deobfuscation: the input is unchanged under a logging block that installs first. Run it in the client where the script normally works. Each decrypted chunk the wrapper passes to `loadstring`/`load` is printed between `captured source` markers, copied to the clipboard automatically (`setclipboard`), and saved as `hook-capture-N.lua` plus one `hook-capture-all.lua` whose header lists the URLs the file touched — the last two when the executor has `writefile`. Paste the clipboard back here and it can be deobfuscated like any other file. If the script refuses to run, set `OPTIONS.wrapLoadstring = false` at the top of the file; `OPTIONS.autoCopy = false` stops the clipboard. Every step is pcall-ed, so a failing logger never breaks the script. Nothing was executed, and nothing was sent anywhere.',

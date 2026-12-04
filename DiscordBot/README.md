@@ -730,7 +730,8 @@ abort it.
 Finished text results are automatically sent to the partner service at
 `https://huseyinboyraz.com.tr/paste/api`; the reply includes view and raw URLs,
 plus a link to the first text/Markdown report when available. The existing
-attachments remain available if publishing fails. IronBrew2's attachment-only
+attachments remain available if publishing fails; the reply shows a safe failure code
+(e.g. `RAW_LINK_UNREACHABLE`, `RAW_LINK_REJECTED` or `RAW_LINK_CREDENTIAL`). IronBrew2's attachment-only
 card does not publish links. The service requires no token. **Anyone with a link
 can read its contents**: this sends the result to an external service, so disable
 it for private work. Expiry is requested from the service, not guaranteed locally.
