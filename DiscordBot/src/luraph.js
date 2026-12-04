@@ -1,6 +1,6 @@
 'use strict';
 // Formatting is not devirtualization. The capture backends execute Lua only
-// in a fail-closed OS sandbox; errors fall back to the safe formatter.
+// without an OS sandbox; errors fall back to the safe formatter.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -123,21 +123,21 @@ async function runLuraph(inputPath, outputPath, options = {}) {
     }
     const versionMatch = /^\s*--\s*This file was protected using Luraph Obfuscator v(14\.(?:3|7))(?:\s|\[)/i.exec(source.slice(0, 8192));
     const eligible = !!versionMatch && process.platform === 'linux' && fs.existsSync('/usr/bin/prlimit');
-    // The capture backend executes untrusted Luau, so it can run only inside
-    // the fail-closed sandbox. Any failure retains the existing safe fallback.
+    // The capture backend may execute untrusted Luau without OS isolation.
+    // Any failure retains the existing formatter fallback.
     if (eligible && mode === 'unchanged' && data.length >= 1024 && (versionMatch[1] === '14.3' || source.includes('LPH'))) {
       try {
         const backend = versionMatch[1] === '14.7' ? 'tryArchive147' : 'tryArchive143';
         let candidate = await (options[backend] || require('./luraph-archive')[backend])(data, work, options);
         // The static v14.3 research tool handles only a narrow shape. For small
-        // inputs, a separate isolated run may return a clearly labelled trace.
+        // inputs, a separate run may return a clearly labelled trace.
         if (!candidate && versionMatch[1] === '14.3' && data.length <= 256*1024)
           candidate = await (options.tryArchive143Trace || require('./luraph-archive').tryArchive143Trace)(data, work, options);
         if (candidate && candidate.bytes.length <= maxOutput) {
           output = candidate.bytes;
           mode = candidate.trace ? 'behavior_trace' : candidate.partial ? 'partial_candidate' : 'candidate';
         }
-      } catch { /* No working isolated backend: preserve existing fallback. */ }
+      } catch { /* No working backend: preserve existing fallback. */ }
     }
     // StyLua can be expensive on huge VM wrappers. The whitespace-only path
     // below remains available up to the normal four-megabyte input limit.

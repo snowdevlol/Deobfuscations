@@ -74,8 +74,9 @@ executing engine is missing from it.
 ### Layer 2 — engine isolation status
 
 The shared process runner does **not** apply Bubblewrap to deobfuscation
-engines by default. Some specialized analyzers still implement their own
-independent restrictions. Output screening and resource limits are not an OS
+engines by default. Goofy, ExFuscator and Luraph deobfuscation paths also run
+without their optional Landlock/seccomp restrictions. Environment logger paths
+may retain their own restrictions. Output screening and resource limits are not an OS
 security boundary: code that executes or escapes an engine can potentially
 read host files and secrets, access the network, or affect other jobs. Run the
 bot in a dedicated container with no sensitive files and restrict public access.

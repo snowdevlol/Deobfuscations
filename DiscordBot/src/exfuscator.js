@@ -81,7 +81,7 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
     await fs.promises.writeFile(path.join(work, 'input.lua'), input, {mode:0o600, flag:'wx'});
     let result;
     try {
-      result = await runProcess('/usr/bin/python3.11', [sandbox, work, ...flags], {
+      result = await runProcess('/usr/bin/python3.11', [sandbox, work, '--unconfined', ...flags], {
         cwd:work, env:{PATH:'/usr/bin:/bin', LANG:'C.UTF-8', PYTHONNOUSERSITE:'1', PYTHONDONTWRITEBYTECODE:'1'},
         timeoutMs:Math.min(options.timeoutMs || 90000, 90000), maxOutputBytes:65536,
       });
@@ -91,7 +91,7 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
         ? 'EXF_UNAVAILABLE' : /(?:Cleanup failed: unsupported format:|Analysis failed:|unsupported format:)/.test(cause.stderr || '') ? 'EXF_UNSUPPORTED' : 'EXF_FAILED';
       throw Object.assign(new Error(code === 'EXF_UNSUPPORTED' ? 'unsupported format: expected a supported ExFuscator VM or partial lift' : 'ExFuscator cleanup failed.'), {code, cause});
     }
-    if (!/EXF_SANDBOX_READY/.test(result.stderr)) throw Object.assign(new Error('Sandbox did not initialize.'), {code:'EXF_UNAVAILABLE'});
+    if (!/EXF_ENGINE_READY/.test(result.stderr)) throw Object.assign(new Error('ExFuscator engine did not initialize.'), {code:'EXF_UNAVAILABLE'});
     const produced = path.join(work, 'result.lua');
     const stat = await fs.promises.lstat(produced);
     const maxOutput = Math.min(options.maxOutputBytes || MAX_OUTPUT, MAX_OUTPUT);
@@ -111,7 +111,7 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
     let candidate = mode === 'vm' ? text : BANNER + '-- Cleanup may change behavior. Do not execute this candidate.\n'
       + (text.includes(STOP) ? '' : STOP) + body;
     if (flags.includes('--report')) {
-      const report = result.stderr.split('\n').filter(line => line && line !== 'EXF_SANDBOX_READY');
+      const report = result.stderr.split('\n').filter(line => line && line !== 'EXF_ENGINE_READY');
       candidate += '\n-- Cleanup report (verification not run):\n' + report.map(line => '-- ' + line).join('\n') + '\n';
     }
     const data = Buffer.from(candidate, 'utf8');
@@ -119,14 +119,14 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
     await fs.promises.writeFile(outputPath, data, {mode:0o600, flag:'wx'});
     let outputSize = data.length;
     let readableCandidate;
-    // Run presentation in a second sandbox after the main result is safely
+    // Run presentation in a second process after the main result is safely
     // written. A timeout, parse failure or invalid aid never loses that result.
     try {
-      const presentation = await runProcess('/usr/bin/python3.11', [sandbox, work, '--reading-aid'], {
+      const presentation = await runProcess('/usr/bin/python3.11', [sandbox, work, '--unconfined', '--reading-aid'], {
         cwd:work, env:{PATH:'/usr/bin:/bin', LANG:'C.UTF-8', PYTHONNOUSERSITE:'1', PYTHONDONTWRITEBYTECODE:'1'},
         timeoutMs:Math.min(options.timeoutMs || 90000, 15000), maxOutputBytes:65536,
       });
-      if (!/EXF_SANDBOX_READY/.test(presentation.stderr)) throw new Error('Sandbox did not initialize.');
+      if (!/EXF_ENGINE_READY/.test(presentation.stderr)) throw new Error('ExFuscator engine did not initialize.');
       const readable = path.join(work, 'result.readable.lua');
       const readableStat = await fs.promises.lstat(readable);
       if (readableStat.isFile() && readableStat.size > 0 && readableStat.size <= maxOutput) {
@@ -170,11 +170,11 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
     if (mode === 'vm') {
       const created = [];
       try {
-        const sourceRun = await runProcess('/usr/bin/python3.11', [sandbox, work, '--source-reconstruction'], {
+        const sourceRun = await runProcess('/usr/bin/python3.11', [sandbox, work, '--unconfined', '--source-reconstruction'], {
           cwd:work, env:{PATH:'/usr/bin:/bin', LANG:'C.UTF-8', PYTHONNOUSERSITE:'1', PYTHONDONTWRITEBYTECODE:'1'},
           timeoutMs:Math.min(options.timeoutMs || 90000, 30000), maxOutputBytes:65536,
         });
-        if (!/EXF_SANDBOX_READY/.test(sourceRun.stderr)) throw new Error('Sandbox did not initialize.');
+        if (!/EXF_ENGINE_READY/.test(sourceRun.stderr)) throw new Error('ExFuscator engine did not initialize.');
         const source = await fs.promises.readFile(path.join(work, 'result.source.lua'));
         const report = await fs.promises.readFile(path.join(work, 'result.analysis.json'));
         if (!source.length || source.length > maxOutput || !report.length || report.length > maxOutput) throw new Error('Invalid source or report.');

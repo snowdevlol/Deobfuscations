@@ -5,8 +5,8 @@ const os = require('node:os');
 const path = require('node:path');
 const {runProcess} = require('./process-runner');
 
-// The v11 input is partly executed in Lupa. Keep it inside the existing
-// fail-closed Landlock/seccomp boundary and never expose bot credentials.
+// The v11 input is partly executed in Lupa. The requested engine path has no
+// OS sandbox; its resource limits and reduced environment are not isolation.
 async function runGoofy(inputPath, outputPath, options = {}) {
   if (path.resolve(inputPath) === path.resolve(outputPath)) throw Object.assign(new Error('Input and output must differ.'), {code:'GOOFY_FAILED'});
   const root = path.resolve(process.env.TOOLS_ROOT || path.join(__dirname,'../..'));
@@ -32,7 +32,7 @@ async function runGoofy(inputPath, outputPath, options = {}) {
     await fs.promises.writeFile(path.join(work,'input.lua'),input,{mode:0o600});
     let result;
     try {
-      result = await runProcess('/usr/bin/python3.11',[sandbox,work],{cwd:work,env:{PATH:'/usr/bin:/bin',LANG:'C.UTF-8',PYTHONNOUSERSITE:'1',PYTHONDONTWRITEBYTECODE:'1'},timeoutMs:Math.min(options.timeoutMs || 90000,90000),maxOutputBytes:1024*1024});
+      result = await runProcess('/usr/bin/python3.11',[sandbox,work,'--unconfined'],{cwd:work,env:{PATH:'/usr/bin:/bin',LANG:'C.UTF-8',PYTHONNOUSERSITE:'1',PYTHONDONTWRITEBYTECODE:'1'},timeoutMs:Math.min(options.timeoutMs || 90000,90000),maxOutputBytes:1024*1024});
     } catch (cause) {
       if (cause.code === 'ETIMEDOUT' || cause.code === 'OUTPUT_LIMIT') throw cause;
       const stderr = cause.stderr || '';
@@ -40,7 +40,7 @@ async function runGoofy(inputPath, outputPath, options = {}) {
         : /(?:^|\n)GOOFY_UNSUPPORTED_IIFE_PROFILE(?:\r?\n|$)/.test(stderr) ? 'GOOFY_UNSUPPORTED_PROFILE' : 'GOOFY_FAILED';
       throw Object.assign(new Error('Goofy analysis failed or is unsupported.'), {code,cause});
     }
-    if (!/GOOFY_SANDBOX_READY/.test(result.stderr)) throw Object.assign(new Error('Goofy sandbox did not initialize.'),{code:'GOOFY_UNAVAILABLE'});
+    if (!/GOOFY_ENGINE_READY/.test(result.stderr)) throw Object.assign(new Error('Goofy engine did not initialize.'),{code:'GOOFY_UNAVAILABLE'});
     const output = path.join(work,'result.lua'), reportPath = path.join(work,'result.report.json');
     const stat = await fs.promises.lstat(output);
     if (!stat.isFile() || !stat.size || stat.size > (options.maxOutputBytes || 8*1024*1024)) throw Object.assign(new Error('Invalid Goofy output.'),{code:'GOOFY_FAILED'});

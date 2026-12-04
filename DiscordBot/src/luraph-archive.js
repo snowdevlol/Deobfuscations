@@ -1,6 +1,6 @@
 'use strict';
 // User-supplied version-specific engines. The capture engine executes uploaded
-// Luau ONLY behind fail-closed Landlock + seccomp. The 14.3 static engine never
+// Luau without an OS sandbox. The 14.3 static engine never
 // runs Lua; its optional capture fallback is a trace, NOT recovered source.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -34,12 +34,12 @@ async function tryArchive(source, work, version, options = {}) {
   const timeoutMs = Math.max(1000, Math.min(options.archiveTimeoutMs || 90000, options.timeoutMs || 100000, 100000));
   let result;
   try {
-    result = await (options.archiveRunProcess || runProcess)('/usr/bin/python3.11', [sandbox, job, version], {
+    result = await (options.archiveRunProcess || runProcess)('/usr/bin/python3.11', [sandbox, job, version, '--unconfined'], {
       cwd:job, timeoutMs, maxOutputBytes:2*1024*1024, cleanupProcessGroup:true,
       env:{PATH:'/usr/bin:/bin', HOME:job, TMPDIR:path.join(job,'tmp'), LANG:'C.UTF-8'}
     });
   } catch { return null; }
-  if (!result.stderr?.includes('LURAPH_SANDBOX_READY\n')) return null;
+  if (!result.stderr?.includes('LURAPH_ENGINE_READY\n')) return null;
   if (traceMode) {
     if (!result.stderr.includes('LURAPH_RESULT_KIND=trace\n') ||
         !result.stderr.includes('[*] run status: finished')) return null;
@@ -65,7 +65,7 @@ async function tryArchive(source, work, version, options = {}) {
     if (check.stdout !== 'OK\n') return null;
     const partial = staticMode || /\berror\s*\(\s*["']devirt:|\b[1-9]\d* unlifted blocks?\b/i.test(text + '\n' + result.stderr);
     const warning = traceMode
-      ? '-- Behavior trace from an isolated simulated run; NOT recovered source. Unseen branches are missing.\n'
+      ? '-- Behavior trace from a simulated run; NOT recovered source. Unseen branches are missing.\n'
       : partial ? '-- Partial, unverified recovery; unresolved blocks or devirtualization errors remain.\n'
       : '-- Experimental recovery; completeness and behavior are not verified.\n';
     return {bytes:Buffer.from(warning + text, 'utf8'), partial, trace:traceMode};

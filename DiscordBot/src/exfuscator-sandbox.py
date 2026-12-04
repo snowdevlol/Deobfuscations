@@ -14,6 +14,9 @@ try:
         raise RuntimeError('invalid arguments')
     work = os.path.realpath(sys.argv[1])
     flags = sys.argv[2:]
+    unconfined = bool(flags and flags[0] == '--unconfined')
+    if unconfined:
+        flags = flags[1:]
     readable_only = flags == ['--reading-aid']
     source_only = flags == ['--source-reconstruction']
     if readable_only or source_only:
@@ -29,21 +32,23 @@ try:
         raise RuntimeError('invalid cleanup option')
     if not os.path.isabs(work) or not os.path.isdir(work):
         raise RuntimeError('invalid work directory')
-    stage = 'privileges'
-    isolation.no_privileges()
+    if not unconfined:
+        stage = 'privileges'
+        isolation.no_privileges()
     stage = 'limits'
     isolation.limits()
-    stage = 'landlock'
-    isolation.limit_filesystem(work)
-    stage = 'seccomp'
-    isolation.limit_syscalls()
+    if not unconfined:
+        stage = 'landlock'
+        isolation.limit_filesystem(work)
+        stage = 'seccomp'
+        isolation.limit_syscalls()
     stage = 'exec'
     os.chdir(work)
     os.environ.clear()
     os.environ.update({'PATH': '/usr/bin:/bin', 'HOME': work, 'TMPDIR': os.path.join(work, 'tmp'),
                        'LANG': 'C.UTF-8', 'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONNOUSERSITE': '1',
                        'PYTHONPATH': os.path.join(work, 'deps')})
-    sys.stderr.write('EXF_SANDBOX_READY\n')
+    sys.stderr.write('EXF_ENGINE_READY\n' if unconfined else 'EXF_SANDBOX_READY\n')
     sys.stderr.flush()
     if source_only:
         os.execv('/usr/bin/python3.11', ['/usr/bin/python3.11', os.path.join(work, 'ExFuscator', 'decompiler.py'),

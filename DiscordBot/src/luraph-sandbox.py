@@ -1,8 +1,7 @@
 #!/usr/bin/python3
-"""Fail-closed isolation for the user-provided Luraph capture engine.
+"""Launch Luraph capture engines, which may execute uploaded Lua.
 
-The engine DOES execute the uploaded Lua in an instrumented Luau interpreter.
-Run it only after Landlock, seccomp and resource limits have been installed.
+The deobfuscation caller uses --unconfined; resource limits are not isolation.
 """
 import importlib.util
 import os
@@ -15,13 +14,15 @@ isolation = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(isolation)
 stage = 'arguments'
 try:
-    if len(sys.argv) != 3 or sys.argv[2] not in ('14.3', '14.3-trace', '14.7'):
+    if len(sys.argv) not in (3, 4) or sys.argv[2] not in ('14.3', '14.3-trace', '14.7') or (len(sys.argv) == 4 and sys.argv[3] != '--unconfined'):
         raise RuntimeError('invalid arguments')
     work, version = os.path.realpath(sys.argv[1]), sys.argv[2]
     if not os.path.isabs(work) or not os.path.isdir(work):
         raise RuntimeError('invalid work directory')
-    stage = 'privileges'
-    isolation.no_privileges()
+    unconfined = len(sys.argv) == 4
+    if not unconfined:
+        stage = 'privileges'
+        isolation.no_privileges()
     stage = 'limits'
     isolation.limits()
     # Linux applies NPROC per real UID, so contention fails closed instead of
@@ -29,17 +30,18 @@ try:
     _, hard = resource.getrlimit(resource.RLIMIT_NPROC)
     limit = 128 if hard == resource.RLIM_INFINITY else min(128, hard)
     resource.setrlimit(resource.RLIMIT_NPROC, (limit, limit))
-    stage = 'landlock'
-    isolation.limit_filesystem(work)
-    stage = 'seccomp'
-    isolation.limit_syscalls()
+    if not unconfined:
+        stage = 'landlock'
+        isolation.limit_filesystem(work)
+        stage = 'seccomp'
+        isolation.limit_syscalls()
     stage = 'exec'
     os.chdir(work)
     os.environ.clear()
     os.environ.update({'PATH': '/usr/bin:/bin', 'HOME': work, 'TMPDIR': os.path.join(work, 'tmp'),
                        'LANG': 'C.UTF-8', 'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONNOUSERSITE': '1',
                        'DEOB_NO_SERVE': '1'})
-    sys.stderr.write('LURAPH_SANDBOX_READY\n')
+    sys.stderr.write('LURAPH_ENGINE_READY\n' if unconfined else 'LURAPH_SANDBOX_READY\n')
     sys.stderr.flush()
     if version == '14.3':
         os.execv('/usr/bin/python3.11', ['/usr/bin/python3.11', os.path.join(work, 'engine', 'bot_adapter.py'),
