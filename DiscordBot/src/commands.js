@@ -18,6 +18,7 @@ const TOOLS = Object.freeze({
   '.exf': { key: 'exfuscator', label: 'ExFuscator (partial)', outputExtension: '.lua', outputNote: 'Experimental partial static ExVM lift; Lua 5.2, not Luau' },
   '.exfenv': { key: 'exfenv', label: 'ExFuscator Env', outputExtension: '.luau', outputNote: 'Executes input in an isolated simulated environment; partial behavioral trace, not original source' },
   '.gof': { key: 'goofy', label: 'Goofy', outputExtension: '.lua', outputNote: 'Reconstructs supported Goofy v11 formats' },
+  '.gof14': { key: 'goofyv14', label: 'GoofyScrator Dumper', outputExtension: '.lua', outputNote: 'GoofyScrator Anti-Tamper v14: decrypts the packed program graph, inlines its constants back into the driver, and replays only that recovered driver in the simulated Arena Env for an environment log. The submitted file is never executed' },
   '.lus': { key: 'luast', label: 'Luast Deobfuscation', outputExtension: '.luau', outputNote: 'Static Luast v1.0.x and selected v1.1.3 Level 1 shapes; partial results are rejected' },
   '.77': { key: 'f77', label: '77Fuscator', outputExtension: '.lua', outputNote: 'Experimental 77Fuscator 0.6.1 reconstruction; unliftable instructions are rejected' },
   '.77deobf': { key: 'f77', label: '77Fuscator', outputExtension: '.lua', outputNote: 'Experimental 77Fuscator 0.6.1 reconstruction; unliftable instructions are rejected' },
@@ -54,6 +55,7 @@ const LABELS = {
   '.ms2': /^MoonSec\s*v?2\b\s*/i,
   '.clyd': /^Clyde\s*v?2\b\s*/i,
   '.dump': /^(?:(?:Environment\s+)?Dumper|Arena\s+Env)\b\s*/i,
+  '.gof14': /^GoofyScrator\s+Dumper(?:\s+v?14)?\b\s*/i,
   '.rbx': /^Rbx\.lol\b\s*/i,
   '.lob': /^LuaObfuscator(?:\s+Deobf)?\s*/i,
   '.77': /^77Fuscator(?:\s+Deobf)?\s*/i,
@@ -102,7 +104,7 @@ function parseCommand(content) {
     return { kind: 'decor', action: text.replace(/^\.decor\s*/i, '').trim() };
   }
   if (/^\.emojis(?:\s|$)/i.test(text)) return { kind: 'emojis', argument: text.replace(/^\.emojis\s*/i, '') };
-  const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof|\.azt|\.phs|\.mnv2|\.mnv|\.eat|\.lph|\.xh|\.exfenv|\.exf|\.lus|\.77|\.25ms|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.obs|\.obsc|\.hook|\.dump|\.snv|\.rbx|\.wyn|\.flc|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
+  const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof14|\.gof|\.azt|\.phs|\.mnv2|\.mnv|\.eat|\.lph|\.xh|\.exfenv|\.exf|\.lus|\.77|\.25ms|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.obs|\.obsc|\.hook|\.dump|\.snv|\.rbx|\.wyn|\.flc|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();

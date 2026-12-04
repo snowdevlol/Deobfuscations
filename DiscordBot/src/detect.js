@@ -131,9 +131,21 @@ function analyze(source) {
     ['SnowVeil', /native_api_fingerprint|\b3914134211\b/,
       [/\b1758982442\b/, /mix_marker/, /is_native_function/, /restorefunction|isfunctionhooked/]],
   ];
-  let antiTamperSuite = null;
+  // GoofyScrator v14 replaced the v13 anti-tamper shell with a packed program graph:
+  // the decoder trio plus the blob is the format itself, and the older Goofy reader
+  // cannot read it. Claiming both would make every v14 file a conflict.
+  const goofyV14Shell = /\bdecodeProgramGraph\s*\(/.test(source) && /\bprepareProgramGraph\s*\(/.test(source)
+    && /\bpackedProgram\s*=\s*\[=*\[/.test(source)
+    && (/Goofyscator script:/i.test(source) || /runtime error-15\d\d/.test(source) || /\bmakeProgramConstant\s*\(/.test(source));
+  if (goofyV14Shell) {
+    findings.delete('Goofy');
+    add('Goofy v14', 'v14Shell:packedProgram+decodeProgramGraph+prepareProgramGraph', 'medium');
+  }
+
+  let antiTamperSuite = goofyV14Shell ? 'Goofy v14' : null;
   for (const [suite, distinctive, supporting] of guardSuites) {
     if (!distinctive.test(source)) continue;
+    if (goofyV14Shell && suite === 'Goofy') continue;
     const hits = supporting.filter(pattern => pattern.test(source)).length;
     if (hits >= 2) antiTamperSuite = suite;
     if (hits >= 2) add(suite, `antiTamperGuard:${hits + 1}Markers`, 'medium');

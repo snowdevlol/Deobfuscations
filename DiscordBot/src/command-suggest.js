@@ -7,7 +7,7 @@ const COMMAND_LABELS = Object.freeze({
   '.emojis': 'Emojis', '.guard': 'Guard', '.dev': 'Dev', '.set-up': 'Setup',
   '.update': 'Update', '.cd': 'Countdown', '.decomplier': 'Decompiler',
   '.luac': 'Lua Bytecode', '.lbc': 'Luau Bytecode', '.psu': 'PSU', '.ib2': 'IronBrew 2',
-  '.irv': 'IronVeil', '.gof': 'Goofy', '.azt': 'AZT', '.phs': 'PHS1XO',
+  '.irv': 'IronVeil', '.gof': 'Goofy', '.gof14': 'GoofyScrator Dumper v14', '.azt': 'AZT', '.phs': 'PHS1XO',
   '.eat': 'Eatfuscator', '.lph': 'Luraph', '.xh': 'XHider', '.exf': 'ExFuscator',
   '.exfenv': 'ExFuscator Env', '.lus': 'Luast', '.77': '77Fuscator',
   '.77deobf': '77Fuscator', '.hec': 'Hercules', '.25ms': '25ms',

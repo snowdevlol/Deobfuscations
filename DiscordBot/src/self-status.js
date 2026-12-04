@@ -35,6 +35,7 @@ const CATALOG = Object.freeze([
   { command: '.lus', label: 'Luast', state: 'working', requires: 'Luast' },
   { command: '.wrd', label: 'WeAreDevs', state: 'working', requires: 'WeAreDevs-Deobfuscator' },
   { command: '.gof', label: 'Goofy', state: 'working', requires: 'GoofyScrator' },
+  { command: '.gof14', label: 'GoofyScrator Dumper', state: 'working', requires: path.join('DiscordBot', 'src', 'goofy-v14') },
   { command: '.77', label: '77Fuscator', state: 'working', requires: '77Fuscator' },
   { command: '.rbx', label: 'rbx.lol', state: 'working', requires: 'rbx.lol' },
   { command: '.obs', label: 'Obscura VM', state: 'working', requires: path.join('DiscordBot', 'src', 'obscura-vm.js') },
@@ -89,7 +90,7 @@ function moonveilProbe() {
 }
 
 const SECTIONS = Object.freeze([
-  { title: 'Deobfuscators', commands: ['.hec', '.irv', '.ib2', '.ms3', '.ms2', '.clyd', '.lus', '.wrd', '.gof', '.77', '.rbx', '.obs', '.lob', '.xh', '.psu', '.exf', '.eat', '.azt', '.phs', '.25ms', '.lph', '.wyn'] },
+  { title: 'Deobfuscators', commands: ['.hec', '.irv', '.ib2', '.ms3', '.ms2', '.clyd', '.lus', '.wrd', '.gof', '.gof14', '.77', '.rbx', '.obs', '.lob', '.xh', '.psu', '.exf', '.eat', '.azt', '.phs', '.25ms', '.lph', '.wyn'] },
   { title: 'Dumpers and runtime', commands: ['.detect', '.lbc', '.luac', '.dump', '.snv', '.mnv'] },
   { title: 'Helpers', commands: ['.rename', '.format', '.reconstruct'] },
 ]);

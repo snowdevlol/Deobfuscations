@@ -22,6 +22,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.luac` | Decompile compatible Lua bytecode with unluac; Luau bytecode is not supported |
 | `.psu` | PSU reconstruction with optional simulated runtime observations; input executes in WASM, not an OS sandbox |
 | `.gof` | Reconstructs supported Goofy v11 formats |
+| `.gof14` | **GoofyScrator Dumper** — v14: decrypted constants + recovered driver + environment log |
 | `.lus` | Static Luast v1.0.x and selected v1.1.3 Level 1 reconstruction; unsupported control flow is rejected |
 | `.77`, `.77deobf` | Experimental 77Fuscator 0.6.1 reconstruction |
 | `.wrd`, `.lob` | WeAreDevs/Prometheus or LuaObfuscator static deobfuscation |
@@ -942,6 +943,27 @@ For a narrow recognized flattened string-VM/stub shape, the eight supported engi
 For Hercules partial VM entry candidates, `.hec` and `.deobf` may attach an additional `.readable-candidate.txt` from the bundled decompiler while preserving the raw `.candidate.txt`. Both remain unverified and may be incomplete or wrong. Constants-only results are not converted into source; if readability processing fails, the raw result is retained.
 
 For Luast, `.lus` and Luast-routed `.deobf` attempt the source-level decompiler and may additionally attach a partially restructured `.partial-candidate.luau`. The original result is retained, loops not proven safe remain, and the candidate is not behaviorally verified. For Hercules VM results that otherwise only yield constants, the bot may additionally attach `.isolated-candidates.txt`: independent, unconnected function candidates with omitted prototypes listed. This is not a recovered program and does not recover missing constants.
+
+### GoofyScrator Dumper v14 (`.gof14`)
+
+A v14 file is a readable shell around one packed blob: a base91 program graph whose
+constants are encrypted per index with a key derived from the graph, plus a pool of
+constant payloads. `.gof14` decrypts that graph and every constant with arithmetic
+only — the submitted file is never executed — then rewrites the file's **own** `run()`
+driver with those constants inlined (`getConstant(8)` → `"GUF_OBFUSCATED"`), and
+replays **only the recovered statements** in the simulated Arena Env. It attaches the
+recovered Lua and a Markdown report listing the decrypted constants, the ready-made
+string table, the recovered driver, the environment log (prints, environment writes and
+calls, calls the simulation has no target for, `HttpGet`/`HttpPost`, file calls, URLs),
+what was not recovered, and the shell plumbing that was deliberately not replayed.
+
+Statements the lift cannot resolve are listed under `-- unsupported:` instead of being
+guessed, and a constant that fails its descriptor check is counted as a failure rather
+than replaced with a placeholder. Recovered source and report both pass through the
+credential scrubber before delivery. The environment log is a property of the recovered
+driver in the simulation, not proof of what the file does in Roblox. `.gof` (v11) and
+`.gof14` are separate readers: neither accepts the other's format. Engine and limits:
+[Goofy/v14/README.md](../Goofy/v14/README.md).
 
 ### Goofy (`.gof`)
 

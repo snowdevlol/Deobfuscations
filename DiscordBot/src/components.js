@@ -193,7 +193,7 @@ function buildDetectionContainer(report, lang, t, action = null) {
 // choice, Primary for the one the detection actually suggests. Colour is a
 // signal, not decoration.
 const ENGINES = [
-  ['hercules', 'Hercules'], ['luast', 'Luast'], ['clyde', 'Clyde'], ['goofy', 'Goofy v11'],
+  ['hercules', 'Hercules'], ['luast', 'Luast'], ['clyde', 'Clyde'], ['goofy', 'Goofy v11'], ['goofyv14', 'GoofyScrator Dumper v14'],
   ['psu', 'PSU'], ['exfuscator', 'ExFuscator'], ['eat', 'Eatfuscator'], ['xhider', 'XHider'],
   ['ironbrew2', 'IronBrew 2'], ['azt', 'AZT'], ['phs1xo', 'PHS1XO'], ['rbxlol', 'Rbx.lol'],
   ['obscura', 'Obscura VM'], ['ironveil', 'IronVeil'], ['luraph', 'Luraph (experimental)'], ['25ms', '25ms (experimental)'],
@@ -203,7 +203,7 @@ const ENGINES = [
 ];
 const ENGINE_LABELS = new Map(ENGINES);
 const ENGINE_GROUPS = [
-  { title: 'Lua VMs', keys: ['hercules', 'luast', 'clyde', 'goofy', 'psu', 'exfuscator', 'eat', 'xhider'] },
+  { title: 'Lua VMs', keys: ['hercules', 'luast', 'clyde', 'goofy', 'goofyv14', 'psu', 'exfuscator', 'eat', 'xhider'] },
   { title: 'Bytecode and payloads', keys: ['ironbrew2', 'azt', 'phs1xo', 'rbxlol', 'obscura', 'ironveil', 'luraph', '25ms', 'flc'] },
   { title: 'Modern families', keys: ['moonsecv2', 'moonsec', 'wearedevs', 'luaobfuscator', 'f77', 'snowveil', 'mnv', 'mnv2', 'wynfuscate'] },
 ];
@@ -259,6 +259,9 @@ function buildObfuscatorSelectionContainer(report, lang, t, token, recommendedTo
     .filter((group) => group.keys.some((key) => ENGINE_LABELS.has(key)))
     .map((group) => group.title)
     .join(' \u00b7 ');
+  // The group names travel with the heading text instead of as a second display:
+  // the picker sits one node under Discord's cap of 40 however many engines are
+  // added, and a separate label would spend that node on a line break.
   const container = new ContainerBuilder().addTextDisplayComponents(
     new TextDisplayBuilder().setContent(bound([
       heading(t('detect_select_title', lang), 'pick'),
@@ -267,13 +270,13 @@ function buildObfuscatorSelectionContainer(report, lang, t, token, recommendedTo
       block(t('card_block_note', lang), t('detect_select_body', lang)),
       '',
       block(t('card_block_caution', lang), t('detect_disclaimer', lang)),
+      groupTitles ? `\n${small(groupTitles)}` : '',
     ].join('\n')))
   );
   container.addActionRowComponents(new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId(`deobf-select:${token}:auto`).setLabel(t('detect_select_auto', lang))
       .setStyle(ButtonStyle.Primary).setDisabled(!recommendedTool)
   ));
-  if (groupTitles) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(small(groupTitles)));
   for (const group of ENGINE_GROUPS) {
     const known = group.keys.filter((key) => ENGINE_LABELS.has(key));
     if (!known.length) continue;
@@ -417,7 +420,7 @@ function helpSections(lang, t) {
     { title: t('help_category_bytecode', lang) || 'Bytecode', icon: 'bytecode', lines: [line('help_cmd_luac'), line('help_cmd_lbc')] },
     { title: t('help_category_vm', lang) || 'VM families', icon: 'vm', lines: [
       line('help_cmd_lob'), line('help_cmd_hec'), line('help_cmd_ib2'), line('help_cmd_irv'), line('help_cmd_lus'),
-      line('help_cmd_gof'), line('help_cmd_psu'), line('help_cmd_exf'), line('help_cmd_exfenv'), line('help_cmd_mnv'), line('help_cmd_mnv2'),
+      line('help_cmd_gof'), line('help_cmd_gof14'), line('help_cmd_psu'), line('help_cmd_exf'), line('help_cmd_exfenv'), line('help_cmd_mnv'), line('help_cmd_mnv2'),
       line('help_cmd_eat'), line('help_cmd_xh'), line('help_cmd_lph'), line('help_cmd_phs'), line('help_cmd_azt'),
       line('help_cmd_obs'), line('help_cmd_obsc'), line('help_cmd_flc'),
     ] },
