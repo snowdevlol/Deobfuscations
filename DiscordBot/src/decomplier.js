@@ -59,28 +59,6 @@ function matchingFamilies(source, plugins) {
 // Formatting must preserve the exact non-whitespace Lua/Luau tokens, including
 // literals and comments. Reject malformed inputs and anything the parser cannot
 // classify rather than allowing the line-based formatter to change semantics.
-function sameLuauTokens(before, after) {
-  try {
-    const Parser = require('tree-sitter');
-    const parser = new Parser(); parser.setLanguage(require('tree-sitter-luau'));
-    const a = parser.parse(before).rootNode, b = parser.parse(after).rootNode;
-    if (a.hasError || b.hasError) return false;
-    function* tokens(root) {
-      const stack = [root];
-      while (stack.length) {
-        const node = stack.pop();
-        if (!node.childCount) yield [node.type, node.text];
-        else for (let i = node.childCount - 1; i >= 0; i--) stack.push(node.child(i));
-      }
-    }
-    const left = tokens(a), right = tokens(b);
-    for (;;) {
-      const x = left.next(), y = right.next();
-      if (x.done || y.done) return x.done === y.done;
-      if (x.value[0] !== y.value[0] || x.value[1] !== y.value[1]) return false;
-    }
-  } catch { return false; }
-}
 
 async function decompile(inputPath, outputPath, options = {}) {
   const maxOutputBytes = options.maxOutputBytes || 8 * 1024 * 1024;
@@ -104,10 +82,18 @@ async function decompile(inputPath, outputPath, options = {}) {
       ? ['--max-old-space-size=256', plugin.executable, inputPath, outputPath]
       : [plugin.executable, inputPath, outputPath];
   const tmpDir = options.tmpDir || path.dirname(outputPath);
+  const nodeModules = path.dirname(path.dirname(require.resolve('luaparse/package.json')));
+  const botFiles = ['lua-readable.js', 'semantic-renamer.js', 'luau-semantic-renamer.js', 'f77-byte-xor.js', 'lua52-goto.js'];
+  const builtinPsu = plugin.family.toLowerCase() === 'psu' && plugin.dir === path.resolve(ROOT, plugin.family);
+  const readableTool = path.resolve(process.env.TOOLS_ROOT || path.resolve(__dirname, '../..'), 'lua-readable');
+  const readOnlyPaths = [nodeModules];
+  if (builtinPsu) {
+    readOnlyPaths.push(...botFiles.map(name => path.join(__dirname, name)), readableTool);
+  }
   let result;
   try {
     result = await (options.runProcess || runProcess)(command, args, {
-      cwd: plugin.dir,
+      cwd: plugin.dir, jobDir: tmpDir, readOnlyPaths,
       env: { PATH: process.env.PATH || '/usr/bin:/bin', HOME: tmpDir, TMPDIR: tmpDir, LANG: 'C.UTF-8', PYTHONDONTWRITEBYTECODE: '1' },
       timeoutMs: options.timeoutMs || 90000, maxOutputBytes: 65536,
     });
@@ -130,8 +116,8 @@ async function decompile(inputPath, outputPath, options = {}) {
   if (mode === 'formatted') {
     // Parse in a bounded child; input text is never evaluated.
     try {
-      await runProcess(process.execPath, ['--max-old-space-size=256', __filename, '--compare', inputPath, outputPath], {
-        cwd: tmpDir, env: { PATH: process.env.PATH || '/usr/bin:/bin', HOME: tmpDir, TMPDIR: tmpDir },
+      await runProcess(process.execPath, ['--max-old-space-size=256', path.join(__dirname, 'token-compare-worker.js'), inputPath, outputPath], {
+        cwd: tmpDir, readOnlyPaths: [path.join(__dirname, 'token-compare-worker.js'), nodeModules], env: { PATH: process.env.PATH || '/usr/bin:/bin', HOME: tmpDir, TMPDIR: tmpDir },
         timeoutMs: Math.min(options.timeoutMs || 90000, 15000), maxOutputBytes: 1024,
       });
     } catch (error) {
@@ -147,10 +133,4 @@ async function decompile(inputPath, outputPath, options = {}) {
   return { family: plugin.family, mode, size: stat.size, syntax: validation.syntax };
 }
 
-if (require.main === module && process.argv[2] === '--compare') {
-  const sync = require('node:fs');
-  try {
-    if (!sameLuauTokens(sync.readFileSync(process.argv[3], 'utf8'), sync.readFileSync(process.argv[4], 'utf8'))) process.exitCode = 1;
-  } catch { process.exitCode = 1; }
-}
 module.exports = { ROOT, BUILTIN, loadPlugins, matchingFamilies, decompile };

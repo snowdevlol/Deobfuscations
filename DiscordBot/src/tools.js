@@ -159,7 +159,10 @@ function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
         throw Object.assign(new Error('Luast deobfuscator is not installed.'), { code: 'LUAST_UNAVAILABLE' });
       }
       return { command: process.env.LUAST_PYTHON || process.env.PYTHON_BIN || 'python3',
-        args: [locations.luastAdapter, inputPath, outputPath], cwd: path.dirname(locations.luastAdapter) };
+        args: [locations.luastAdapter, inputPath, outputPath], cwd: path.dirname(locations.luastAdapter),
+        // The adapter imports its sibling decompiler; mount the Luast project,
+        // not only the adapter directory, read-only in the sandbox.
+        engineDir: path.dirname(path.dirname(locations.luastAdapter)) };
     case 'moonsec':
       if (fs.existsSync(locations.moonsecExecutable)) {
         return { command: locations.moonsecExecutable, args: ['-dev', '-i', inputPath, '-o', outputPath], cwd: locations.toolsRoot };
