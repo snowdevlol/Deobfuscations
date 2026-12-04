@@ -57,6 +57,24 @@ test('errors and timeouts are propagated without attaching stale outputs', async
     await assert.rejects(fs.stat(output), {code:'ENOENT'});
   }
 });
+test('real bubblewrap exposes PSU helper and jar to the job', async t => {
+  const {sandboxPlan} = require('../src/sandbox');
+  if (sandboxPlan().mode !== 'bwrap') return t.skip('Bubblewrap is not available');
+  const {runProcess} = require('../src/process-runner');
+  const {dir,input,output} = await setup(t);
+  let mode;
+  await runPsu(input, output, {tmpDir:dir, runProcess:async (_cmd,args,opts) => {
+    const program = 'import pathlib,sys; [pathlib.Path(p).read_bytes() for p in sys.argv[1:3]]; pathlib.Path(sys.argv[3]).write_text("return 1\\n")';
+    const result = await runProcess('python3', ['-c', program, ...opts.readOnlyPaths, args.at(-2)], opts);
+    mode = result.sandbox;
+    return result;
+  }, decompile:async (_input, dest) => {
+    await fs.writeFile(dest, 'return 1\n');
+    return {family:'PSU', mode:'candidate', syntax:'lua51'};
+  }}, locations);
+  assert.equal(mode, 'bwrap');
+  assert.ok((await fs.readFile(output,'utf8')).includes('return 1'));
+});
 test('real engine rejects a non-PSU input without running Lua', async t => {
   const {dir,input,output} = await setup(t);
   await assert.rejects(runPsu(input, output, {tmpDir:dir,timeoutMs:15000}, locations), {code:'PSU_STAGE_ENGINE'});
