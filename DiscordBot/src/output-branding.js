@@ -12,7 +12,7 @@ const BANNER = '-- This File Deobfuscation With Arena Devs.';
 // renaming are not reconstruction, and behavioural dumps are not source, so
 // those stay unbranded.
 const ENGINES = new Set([
-  'ironbrew2','hercules','goofy','goofyv14','luast','ironveil','f77','clyde','moonsec','moonsecv2','wearedevs',
+  'ironbrew2','hercules','goofy','luast','ironveil','f77','clyde','moonsec','moonsecv2','wearedevs',
   'luaobfuscator','rbxlol','decomplier','mnv','mnv2','eat','luraph','psu','phs1xo','xhider','exfuscator',
   'exfenv','25ms','wynfuscate','obscura','luau-bytecode','luac',
 ]);

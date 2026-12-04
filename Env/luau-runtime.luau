@@ -51,23 +51,12 @@ loopBudget = math.floor(math.min(loopBudget, 50000000))
 local loopUsed = 0
 local loopCut = false
 local cutoffReason = ""
-local timeBudget = __arena_time_budget
-local clock = os.clock
-local startedAt = clock and clock() or 0
-local guardSites = {}
-local function guard(site)
+local function guard()
     loopUsed += 1
-    if type(site) == "number" then guardSites[site] = (guardSites[site] or 0) + 1 end
     if loopUsed > loopBudget then
         loopCut = true
         cutoffReason = "loop-budget"
         error("Arena Env: simulated loop budget exhausted after " .. tostring(loopBudget) .. " iterations; the target was stopped", 0)
-    end
-    if type(timeBudget) == "number" and timeBudget > 0 and loopUsed % 512 == 0
-       and clock() - startedAt > timeBudget / 1000 then
-        loopCut = true
-        cutoffReason = "time-budget"
-        error("Arena Env: simulated time budget exhausted after " .. tostring(loopUsed) .. " loop iterations; the target was stopped", 0)
     end
     if truncated then
         loopCut = true
@@ -2256,15 +2245,14 @@ if __arena_no_sethook == true then
     hookless.sethook = nil
     env.debug = hookless
 end
--- Named exactly as the instrumented target's prologue reads it; the prologue
--- keeps it in a local and clears the global, so the local survives a target
--- that replaces its own functions' environments.
+-- Named exactly as the injected call in the instrumented target. It is also
+-- exposed in the environment so a target that captured it earlier still gets a
+-- clear budget error instead of a nil-call error.
 env.__step_budget = guard
 setfenv(target, env)
 targetRunning = true
 local results = table.pack(pcall(target))
 targetRunning = false
-local hadObservation = #events > 0
 if schedulerMode == "deterministic" then
     runDueTasks()
     if #scheduledTasks > 0 then emit("-- Arena Env: " .. #scheduledTasks .. " deterministic task(s) remain queued beyond simulated time; not executed") end
@@ -2277,11 +2265,7 @@ if results[1] then
     end
 else
     local message = tostring(results[2]):gsub("[\r\n]+", " "):gsub("[%z\1-\8\11\12\14-\31]", "?")
-    if string.find(message, "simulated time budget exhausted", 1, true) then
-        runStatus = "loop_budget"
-        loopCut = true
-        cutoffReason = "time-budget"
-    elseif string.find(message, "simulated loop budget exhausted", 1, true)
+    if string.find(message, "simulated loop budget exhausted", 1, true)
        or string.find(message, "output limit reached; the target was stopped", 1, true) then
         runStatus = "loop_budget"
         loopCut = true
@@ -2291,9 +2275,6 @@ else
     end
     runError = string.sub(message, 1, 400)
     record({kind="error", text="-- Runtime error: " .. message})
-end
-if loopCut and not hadObservation then
-    record({kind="line", text="-- Arena Env: the target made no observable call before it was stopped; bulk decoding and an environment check both look like this, so raise the loop budget or the wall clock to tell them apart"})
 end
 local pendingTasks = #scheduledTasks
 local observedCount = #events
@@ -2401,14 +2382,6 @@ local executorField = "null"
 if type(executorName) == "string" and executorName ~= "" then
     executorField = "{\"name\":" .. jsonQuote(executorName) .. ",\"simulated\":true}"
 end
-local siteList = {}
-for id, calls in pairs(guardSites) do siteList[#siteList + 1] = {id = id, calls = calls} end
-table.sort(siteList, function(a, b) return a.calls > b.calls end)
-local siteParts = {}
-for index = 1, math.min(#siteList, 8) do
-    siteParts[#siteParts + 1] = "{\"id\":" .. tostring(siteList[index].id) .. ",\"calls\":" .. tostring(siteList[index].calls) .. "}"
-end
-local loopSitesJson = "[" .. table.concat(siteParts, ",") .. "]"
 local traceJson = "{\"schemaVersion\":1,\"runtime\":\"luau-web\",\"profile\":" .. jsonQuote(profileName)
     .. ",\"executor\":" .. executorField
     .. ",\"scheduler\":" .. jsonQuote(schedulerMode) .. ",\"complete\":" .. ((truncated or snapshotLimited or callbackLimited or schedulerLimited or instanceLimited or taskErrors > 0 or taskYielded or pendingTasks > 0 or runStatus ~= "completed") and "false" or "true")
@@ -2422,7 +2395,6 @@ local diagnostics = "{\"status\":" .. jsonQuote(runStatus) .. ",\"error\":" .. j
     .. ",\"taskYielded\":" .. tostring(taskYielded) .. ",\"pendingTasks\":" .. tostring(pendingTasks)
     .. ",\"loopCut\":" .. tostring(loopCut) .. ",\"loopBudget\":" .. tostring(loopBudget)
     .. ",\"loopUsed\":" .. tostring(loopUsed) .. ",\"captures\":" .. tostring(capturedSources)
-    .. ",\"loopSites\":" .. loopSitesJson
     .. ",\"cutoffReason\":" .. jsonQuote(cutoffReason)
     .. ",\"fabricated\":{\"services\":" .. tostring(fabricatedServices)
     .. ",\"classes\":" .. tostring(fabricatedClasses)

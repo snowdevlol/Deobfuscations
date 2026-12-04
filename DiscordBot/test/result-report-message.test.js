@@ -17,20 +17,20 @@ const content=x=>JSON.stringify(x.components);
 test('direct commands include detector evidence, actual tool, partial status and existing warnings',async()=>{
  calls=0;mode='identified';const x=make('.hec https://example.org/input.lua');await handleMessage(x.message);
  assert.equal(calls,1);assert.equal(x.sent.length,1,JSON.stringify(x.edits));
- const text=content(x.sent[0]);for(const value of ['hercules','Unverified code candidate','unverified']) assert.ok(text.includes(value),value);assert.doesNotMatch(text,/Result report/);
+ const text=content(x.sent[0]);for(const value of ['Result report','Possible Hercules','low confidence','**Tool:** Hercules','Partial analysis','unverified']) assert.ok(text.includes(value),value);
 });
 test('detector failures do not discard successful engine output or falsely claim an identified family',async()=>{
  mode='unavailable';const x=make('.rbx https://example.org/input.lua');await handleMessage(x.message);
- assert.equal(x.sent.length,1);const text=content(x.sent[0]);assert.match(text,/rbxlol/);assert.match(text,/result may be incomplete/);assert.doesNotMatch(text,/Result report/);assert.doesNotMatch(text,/Possible Hercules/);
+ assert.equal(x.sent.length,1);const text=content(x.sent[0]);assert.match(text,/Unavailable; no identification/);assert.match(text,/completeness is unknown/);assert.doesNotMatch(text,/Possible Hercules/);
 });
 test('.deobf reuses the detection and input selected by the user',async()=>{
  calls=0;mode='identified';const x=make('.deobf https://example.org/input.lua');await handleMessage(x.message);
  const buttons=x.edits.at(-1).components.flatMap(c=>c.components||[]).flatMap(c=>c.components||[]).filter(c=>c.type===2);
  const auto=buttons.find(b=>b.custom_id.endsWith(':auto'));assert.ok(auto);assert.equal(auto.disabled,false);assert.equal(calls,1);
  await chooseMethod(handleObfuscatorSelection, {isButton:()=>true,customId:auto.custom_id,guildId:'1562196937506295928',user:{id:x.message.author.id},message:x.status,deferUpdate:async()=>{},reply:async()=>{throw Error('unexpected denial');}});
- assert.equal(calls,1);assert.equal(x.sent.length,1);assert.match(content(x.sent[0]),/hercules/);assert.match(content(x.sent[0]),/Unverified code candidate/);
+ assert.equal(calls,1);assert.equal(x.sent.length,1);assert.match(content(x.sent[0]),/Possible Hercules/);assert.match(content(x.sent[0]),/Partial analysis/);
 });
 test('binary .luac input is marked not applicable and is never sent to text detection',async()=>{
  calls=0;input=Buffer.from([0x1b,0x4c,0x75,0x61,0x51,0]);const x=make('.luac https://example.org/input.luac');await handleMessage(x.message);
- assert.equal(calls,0);assert.equal(x.sent.length,1);assert.doesNotMatch(content(x.sent[0]),/Result report/);input=Buffer.from('-- sample\nreturn 1');
+ assert.equal(calls,0);assert.equal(x.sent.length,1);assert.match(content(x.sent[0]),/Not applicable \(Lua bytecode input\)/);input=Buffer.from('-- sample\nreturn 1');
 });

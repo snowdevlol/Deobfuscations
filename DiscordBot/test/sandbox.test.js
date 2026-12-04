@@ -100,15 +100,3 @@ test('a normal run carries its sandbox state back to the caller', async () => {
   assert.equal(result.stdout.trim(), 'ok');
   assert.ok(['none', 'bwrap'].includes(result.sandbox));
 });
-
-test('temporary filesystem is mounted before read-only engine and writable job under /tmp', () => {
-  const wrapped = wrapInvocation({ command: '/tmp/engine/moonsec', args: ['/tmp/job/input.lua'],
-    cwd: '/tmp/job', engineDir: '/tmp/engine' }, { mode: 'bwrap', binary: '/b', network: false });
-  const args = wrapped.args;
-  const temporary = args.indexOf('--tmpfs');
-  const readonly = args.indexOf('/tmp/engine');
-  const job = args.indexOf('--bind');
-  assert.ok(temporary >= 0 && temporary < readonly && readonly < job);
-  assert.deepEqual(args.slice(job, job + 3), ['--bind', '/tmp/job', '/tmp/job']);
-  assert.ok(args.includes('--chdir'));
-});

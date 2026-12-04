@@ -131,36 +131,9 @@ function analyze(source) {
     ['SnowVeil', /native_api_fingerprint|\b3914134211\b/,
       [/\b1758982442\b/, /mix_marker/, /is_native_function/, /restorefunction|isfunctionhooked/]],
   ];
-  // GoofyScrator v14 replaced the v13 anti-tamper shell with a packed program graph:
-  // the decoder trio plus the blob is the format itself, and the older Goofy reader
-  // cannot read it. Claiming both would make every v14 file a conflict.
-  const goofyV14Shell = /\bdecodeProgramGraph\s*\(/.test(source) && /\bprepareProgramGraph\s*\(/.test(source)
-    && /\bpackedProgram\s*=\s*\[=*\[/.test(source)
-    && (/Goofyscator script:/i.test(source) || /runtime error-15\d\d/.test(source) || /\bmakeProgramConstant\s*\(/.test(source));
-  if (goofyV14Shell) {
-    findings.delete('Goofy');
-    add('Goofy v14', 'v14Shell:packedProgram+decodeProgramGraph+prepareProgramGraph', 'medium');
-  }
-
-  // GoofyScrator v14.1 dropped the v14 packed graph for a 91-symbol digit alphabet and
-  // an XOR keystream, then padded the file with a 105 KB string nothing reads. The v14
-  // reader requires decodeProgramGraph, so without this block a v14.1 file is unknown.
-  // The three markers below are load-bearing: the dispatch defines the payload's slot,
-  // `m48` holds its bytes, and `_src` is what reaches loadstring. A banner alone stays
-  // unclaimed, because a banner is the part an attacker edits.
-  const goofyV141Shell = /\blocal\s+function\s+s77\s*\(/.test(source)
-    && /\btable\.concat\s*\(\s*m48\s*\)/.test(source)
-    && /\(\s*loadstring\s+or\s+load\s*\)\s*\(\s*_src\s*\)/.test(source);
-  if (goofyV141Shell) {
-    findings.delete('Goofy');
-    add('Goofy v14.1', 'v141Shell:digitAlphabet+xorKeystream+_src', 'medium');
-    if (/\bprotected by\s+goofyscator\s+v14\.1\b/i.test(comments)) add('Goofy v14.1', 'banner');
-  }
-
-  let antiTamperSuite = goofyV14Shell ? 'Goofy v14' : goofyV141Shell ? 'Goofy v14.1' : null;
+  let antiTamperSuite = null;
   for (const [suite, distinctive, supporting] of guardSuites) {
     if (!distinctive.test(source)) continue;
-    if ((goofyV14Shell || goofyV141Shell) && suite === 'Goofy') continue;
     const hits = supporting.filter(pattern => pattern.test(source)).length;
     if (hits >= 2) antiTamperSuite = suite;
     if (hits >= 2) add(suite, `antiTamperGuard:${hits + 1}Markers`, 'medium');

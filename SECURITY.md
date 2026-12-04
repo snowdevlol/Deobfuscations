@@ -109,15 +109,9 @@ now split:
 
 | Finding | Effect |
 |---|---|
-| deletes a host path through the file API (`delfile`, `delfolder`, `fs.rm`), reads `/proc`, `.env`, `configs.json`, carries a token, harvests tokens, hands a command line to a shell in code (`os.execute("…")`, `pcall(os.execute, "…")`, `process.spawn("cat", {…})`) | **refused**: quarantined, the owner is alerted, the account is blocked |
-| writes a file, lists files, loads `fs`/`@lune/fs`, reads environment variables, calls a URL, names a capability inside `type()`/`isC()`/`getnameof()`, carries a command line **inside a string**, deletes a file it created itself, or any of the above inside a recognised executor conformance suite | **reported** in the audit log with its line, job continues |
-| `HOSTILE_SCREEN=report` | everything above still runs — scan, stored copy, owner alert, audit entry — and nothing is refused |
+| deletes files/folders, runs a host command (`os.execute`, `io.popen`, `process.spawn`), reads `/proc`, `.env`, `configs.json`, carries a token, harvests tokens | **refused**: quarantined, the owner is alerted, the account is blocked |
+| writes a file, lists files, loads `fs`/`@lune/fs`, reads environment variables, calls a URL | **reported** in the audit log, job continues |
 | `HOSTILE_SCREEN=off` | the pre-filter is skipped entirely; the sandbox is still the boundary |
-
-The refusal is decided by where the text is, not by whether a word appears: a name inside a
-string or a `type()` check is a capability the file carries, and a command line inside a
-string literal is a snippet, not a call. If a flagged file is one you meant to analyse,
-`HOSTILE_SCREEN=report` gives you the alert and the stored copy without losing the job.
 
 Nothing in this repository ever fetches a URL a submitted file names: the sandbox has no
 network (`SANDBOX_NET=off` default), so a loader that wants a remote body simply fails to

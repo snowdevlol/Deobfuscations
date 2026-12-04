@@ -62,22 +62,6 @@ function runWorker(source, runtimePath, timeout, scenario) {
   });
 }
 
-function positionAt(text, at) {
-  let line = 1;
-  let column = 1;
-  for (let index = 0; index < at && index < text.length; index++) {
-    if (text.charCodeAt(index) === 10) { line += 1; column = 1; } else column += 1;
-  }
-  return {line, column};
-}
-
-function excerptAt(text, at) {
-  const slice = text.slice(Math.max(0, at - 60), at + 60).replace(/_g[0-9a-f]+\(\d+\);\s*/g, ' ');
-  const flat = slice.replace(/\s+/g, ' ').trim();
-  const trimmed = flat.length > 110 ? flat.slice(0, 110) + '…' : flat;
-  return (at > 60 ? '…' : '') + trimmed + (at + 60 < text.length ? '…' : '');
-}
-
 async function dumpLuau(source, options = {}) {
   if (typeof source !== 'string' || Buffer.byteLength(source, 'utf8') > 4 * 1024 * 1024) {
     throw Object.assign(new Error('Arena Env input must be text at most 4 MiB.'), {code: 'DUMPER_INPUT_LIMIT'});
@@ -85,7 +69,6 @@ async function dumpLuau(source, options = {}) {
   // Best-effort loop budgets: a non-yielding guard is otherwise only stopped by
   // the wall clock, which discards the whole trace. Instrumentation can be
   // switched off, and its scope is reported so a partial rewrite is not hidden.
-  const originalSource = source;
   const instrumented = options.loopGuard === false
     ? {source, instrumented: false, loops: 0, skipped: 0, reason: 'disabled'}
     : loadLoopGuard().instrumentLoops(source);
@@ -100,12 +83,8 @@ async function dumpLuau(source, options = {}) {
   // Asking for an executor name is a separate axis from the world profile: it
   // decides what `identifyexecutor()` answers, not how many players exist.
   const plan = resolveExecutorCandidates({executor: options.executor, version: options.executorVersion, source});
-  const scaled = Math.max(2000000, Math.min(32 * Buffer.byteLength(source, 'utf8'), 32000000));
-  const budget = Math.max(100000, Math.min(Math.floor(Number(options.loopBudget)) || scaled, 50000000));
-  const instrumentation = {instrumented: instrumented.instrumented, loops: instrumented.loops, skipped: instrumented.skipped, reason: instrumented.reason || null, budget,
-    sites: Array.isArray(instrumented.sites) ? instrumented.sites : [], alreadyInstrumented: instrumented.alreadyInstrumented === true};
-  const timeBudgetMs = Math.max(200, Math.floor(timeout * 0.7) - 100);
-  const runOptions = {profile, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation, timeBudgetMs};
+  const instrumentation = {instrumented: instrumented.instrumented, loops: instrumented.loops, skipped: instrumented.skipped, reason: instrumented.reason || null};
+  const runOptions = {profile, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation};
   // One run per candidate identity, stopping at the first that captured source. The file
   // is retried only when it mentions a client check at all, so an ordinary file pays
   // nothing for this. The run kept is the one with evidence, and every attempt is
@@ -149,21 +128,6 @@ async function dumpLuau(source, options = {}) {
   diagnostics.executorMode = plan.mode;
   if (plan.mode === 'auto') diagnostics.executorAttempts = attempts;
   diagnostics.loopGuard = instrumentation;
-  const sites = Array.isArray(diagnostics.loopSites) ? diagnostics.loopSites : [];
-  const siteSource = instrumentation.alreadyInstrumented ? source : originalSource;
-  diagnostics.loopSites = sites.map((site) => {
-    const entry = (instrumentation.sites || []).find((candidate) => candidate.id === site.id);
-    const place = entry ? positionAt(siteSource, entry.at) : null;
-    return {id: site.id, calls: site.calls, line: place ? place.line : null,
-      column: place ? place.column : null, around: entry ? excerptAt(siteSource, entry.at) : ''};
-  });
-  if (diagnostics.loopCut && diagnostics.loopSites.length) {
-    output += '\n-- Arena Env: guarded loop iterations by site; the budget was spent here';
-    for (const site of diagnostics.loopSites.slice(0, 5)) {
-      const where = site.line ? `line ${site.line}:${site.column}` : `site ${site.id}`;
-      output += `\n--   ${site.calls} at ${where} ${site.around}`;
-    }
-  }
   let explored = 0;
   const scenarios = [];
   if (options.exploreEvents && output) {

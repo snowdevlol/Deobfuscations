@@ -89,14 +89,13 @@ function wrapInvocation({ command, args = [], cwd, engineDir = null, env = DEFAU
     '--ro-bind-try', '/etc/alternatives', '/etc/alternatives',
     '--ro-bind-try', '/etc/ssl/certs', '/etc/ssl/certs',
   ];
-  // Set up the private /tmp before any binds that may themselves live under it.
-  wrapped.push('--tmpfs', '/tmp');
   // The engine's directory is mounted, not copied: read-only, so a run cannot edit
   // the tool it was given.
   if (engineDir) wrapped.push('--ro-bind-try', engineDir, engineDir);
   wrapped.push(
     // The job directory is the only writable place, and /tmp belongs to this job.
     '--bind', workdir, workdir,
+    '--tmpfs', '/tmp',
     '--proc', '/proc',
     '--dev', '/dev',
     '--chdir', workdir,
