@@ -1,17 +1,20 @@
 {
- "id": "runtime-compat",
- "title": "Typed Values, Real Enum Numbers, and EncodingService",
+ "id": "sandboxed-engines",
+ "title": "Sandboxed Engines: Own Namespaces, a Throwaway Directory, and No Way Into the Repository",
  "new": [
-  "Core properties answer with their real type: `PlaceId`, `GameId`, `JobId` and the rest of the DataModel set, `Workspace.Gravity`, and `Players.MaxPlayers` — so arithmetic and concatenation behave like Roblox instead of failing on a proxy.",
-  "`Enum.<Type>.<Item>.Value` and `.Name` come from the Roblox API metadata the repository already ships: `KeyCode.A` is 97, `Material.Plastic` is 256, and an item outside that metadata answers nil instead of a guess.",
-  "`EncodingService` is modelled: `Base64Encode`/`Base64Decode` compute real Base64; the Zstd and hash methods raise a labelled \"not simulated\" error instead of returning a proxy.",
-  "`Vector3.zero/one/xAxis/yAxis/zAxis`, `Vector2.zero/one`, `TweenInfo.new`, `collectgarbage` and `task.cancel/synchronize/desynchronize` exist; a queued cancelled task is skipped and the trace says so.",
-  "Diagnostics now report `fabricated: {services, classes, members}` — how many answers the permissive mock invented for this run."
+  "Every engine runs under bubblewrap: `--unshare-all` gives the run its own PID, mount and IPC namespaces, so `/proc/1` is the engine and never the bot's token.",
+  "`/usr` and the engine's directory are read-only; the job directory is the only writable path, `/tmp` is fresh, and the network is off.",
+  "The job directory holds the submitted file and nothing else: no path from `DiscordBot/`, `data/` or the repository exists in the run.",
+  "It is deleted when the run ends, and the result is scanned before delivery — a secret, a `passwd` line, a `/proc/*/environ` reference or a repository path refuses it (`SANDBOX_REFUSED`) rather than returning it.",
+  "Startup states the truth: `Sandbox: bwrap (…)` or `Sandbox: none (…)`. A kernel that refuses namespaces retries visibly as `sandbox: 'unavailable'`.",
+  "`SANDBOX=auto|bwrap|none`, `SANDBOX_NET=off`, `SANDBOX_BWRAP`. The image already ships bubblewrap."
  ],
  "fixed": [
-  "A script that did arithmetic or string concatenation on `game.JobId`, `game.PlaceId` or `workspace.Gravity` failed with \"attempt to perform arithmetic on table\" because those were proxies; they are numbers and strings now."
+  "A loader that fetches its body from a URL, writes a file, lists files or loads `fs`/`@lune/fs` is reported to the audit log and analysed, instead of refused as hostile.",
+  "Only an act on the host stops a job now: deleting, running a command, reading `/proc`/`.env`/`configs.json`, or carrying and harvesting tokens.",
+  "`HOSTILE_SCREEN=off` skips the pre-filter entirely; the sandbox remains the boundary."
  ],
  "removed": [
-  "The silent invention of `EncodingService` method results."
+  "The blanket block on network calls and host-module loading in submitted files — the strict rule that was dropping the files this bot exists to read."
  ]
 }

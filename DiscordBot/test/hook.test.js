@@ -24,7 +24,7 @@ function tmpdir() {
 }
 
 test('the payload is copied byte for byte, after the hook block', () => {
-  const built = hookScript(PAYLOAD, { name: 'sample.lua', plain: true });
+  const built = hookScript(PAYLOAD, { name: 'sample.lua' });
   assert.equal(built.text.includes(PAYLOAD), true);
   const blockEnd = built.text.indexOf(BLOCK_END);
   const payloadAt = built.text.indexOf(PAYLOAD);
@@ -58,17 +58,17 @@ async function savedCount(source) {
 }
 
 test('a chunk handed to loadstring is captured and written out', async () => {
-  const built = hookScript('loadstring(string.rep("x", 100))\nloadstring("tiny")\n', { name: 'p.lua', plain: true });
+  const built = hookScript('loadstring(string.rep("x", 100))\nloadstring("tiny")\n', { name: 'p.lua' });
   assert.equal(await savedCount(built.text), 1);
 });
 
 test('the same chunk twice is captured once', async () => {
-  const built = hookScript('loadstring(string.rep("y", 100))\nloadstring(string.rep("y", 100))\n', { name: 'p.lua', plain: true });
+  const built = hookScript('loadstring(string.rep("y", 100))\nloadstring(string.rep("y", 100))\n', { name: 'p.lua' });
   assert.equal(await savedCount(built.text), 1);
 });
 
 test('wrapLoadstring = false leaves loadstring alone', async () => {
-  const built = hookScript('loadstring(string.rep("z", 100))\n', { name: 'p.lua', plain: true });
+  const built = hookScript('loadstring(string.rep("z", 100))\n', { name: 'p.lua' });
   const disabled = built.text.replace('wrapLoadstring = true', 'wrapLoadstring = false');
   assert.notEqual(disabled, built.text);
   assert.equal(await savedCount(disabled), 0);
@@ -99,36 +99,13 @@ test('binary input is refused before anything is written', async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('.hook is routed as a tool, accepts --plain, and rejects anything else', () => {
+test('.hook is routed as a tool and rejects options', () => {
   const parsed = parseCommand('.hook https://example.com/a.lua');
   assert.equal(parsed.kind, 'tool');
   assert.equal(parsed.command, '.hook');
   assert.equal(parsed.tool.key, 'hook');
-  assert.equal(parsed.hookPlain, undefined);
-  const plain = parseCommand('.hook --plain https://example.com/a.lua');
-  assert.equal(plain.kind, 'tool');
-  assert.equal(plain.hookPlain, true);
-  assert.equal(plain.remainder, 'https://example.com/a.lua');
-  assert.equal(parseCommand('.hook --deep https://example.com/a.lua').kind, 'invalid');
-  assert.equal(parseCommand('.hook --plain --plain x').kind, 'invalid');
-});
-
-test('--plain writes the readable logger block; the default writes the generated one', async () => {
-  const dir = tmpdir();
-  const input = path.join(dir, 'input.lua');
-  fs.writeFileSync(input, PAYLOAD);
-  const readable = path.join(dir, 'readable.luau');
-  const generated = path.join(dir, 'generated.luau');
-  await runHook(input, readable, { plain: true });
-  await runHook(input, generated, {});
-  const readableText = fs.readFileSync(readable, 'utf8');
-  const generatedText = fs.readFileSync(generated, 'utf8');
-  assert.match(readableText, /wrapLoadstring = true/);
-  assert.match(readableText, /hook-capture-all\.lua/);
-  assert.doesNotMatch(generatedText.slice(0, 12000), /wrapLoadstring = true/);
-  assert.ok(generatedText.includes(PAYLOAD), 'the payload is still appended byte for byte');
-  assert.ok(readableText.length < generatedText.length);
-  fs.rmSync(dir, { recursive: true, force: true });
+  const flagged = parseCommand('.hook --deep https://example.com/a.lua');
+  assert.equal(flagged.kind, 'invalid');
 });
 
 test('runTool returns the build untouched, without a final scan', async () => {
@@ -158,7 +135,7 @@ const STRONG_STUBS = [
 ].join('\n');
 
 async function strongRun(payload, expression) {
-  const built = hookScript(payload, { name: 'p.lua', plain: true });
+  const built = hookScript(payload, { name: 'p.lua' });
   return runLuau(STRONG_STUBS + '\n' + built.text, expression);
 }
 
@@ -183,7 +160,7 @@ test('one combined file holds every capture, with the URLs the file touched', as
 });
 
 test('a chunk that fails to compile is reported, then the same error is raised', async () => {
-  const built = hookScript('loadstring("this chunk is broken for the test, over 32 bytes")()\n', { name: 'p.lua', plain: true });
+  const built = hookScript('loadstring("this chunk is broken for the test, over 32 bytes")()\n', { name: 'p.lua' });
   const stubs = STRONG_STUBS.replace(
     'function loadstring(text) return function() return text end end',
     'function loadstring() return function() error("syntax error: unexpected symbol") end end',
@@ -195,7 +172,7 @@ test('a chunk that fails to compile is reported, then the same error is raised',
 });
 
 test('relayErrors = false leaves a failing chunk exactly as it was', async () => {
-  const built = hookScript('loadstring("this chunk is broken for the test, over 32 bytes")()\n', { name: 'p.lua', plain: true });
+  const built = hookScript('loadstring("this chunk is broken for the test, over 32 bytes")()\n', { name: 'p.lua' });
   const text = built.text.replace('relayErrors = true', 'relayErrors = false');
   assert.notEqual(text, built.text);
   const stubs = STRONG_STUBS.replace(
@@ -206,7 +183,7 @@ test('relayErrors = false leaves a failing chunk exactly as it was', async () =>
 });
 
 test('a broken writefile or setclipboard does not stop the script', async () => {
-  const built = hookScript('loadstring([==[a body long enough to be captured by the hook]==])\nreturn "payload-finished"\n', { name: 'p.lua', plain: true });
+  const built = hookScript('loadstring([==[a body long enough to be captured by the hook]==])\nreturn "payload-finished"\n', { name: 'p.lua' });
   const stubs = [
     'function setclipboard() error("clipboard unavailable") end',
     'function writefile() error("disk full") end',

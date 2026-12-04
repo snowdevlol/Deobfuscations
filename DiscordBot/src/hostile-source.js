@@ -94,60 +94,8 @@ const NETWORK_CALLS = /\b(?:syn\.request|http_request|http\.request|request|Http
 /** Reading the host's environment is a reconnaissance step of its own. */
 const ENV_PROBE = /\b(?:os\.getenv|process\.env\s*\[|getenv\s*\(|env\s*\[\s*["'])/;
 
-/** Names a host command. Naming one is not running one: obfuscated loaders keep
- *  `"os.execute"` in a string table all the time, and refusing those files was
- *  refusing the files this bot exists to read. */
-const SHELL_EXEC = /\b(?:io\.popen|os\.execute|process\.spawn|process\.exec|child_process\.(?:spawn|exec|execSync|spawnSync)|\.spawn\s*\(\s*["'](?:cat|sh|bash|curl|wget|env|printenv)["'])/;
-
-/** Where a host command would be handed a command line. */
-const SHELL_ENTRY = /\b(?:io\.popen|os\.execute|child_process\.[\w]+)|\.spawn\b/g;
-
-/**
- * Was a command actually handed over?
- *
- * A call with an argument is the act: `os.execute("…")`, `os.execute(cmd)`,
- * `pcall(os.execute, "…")`, `process.spawn("cat", {…})`, `p.spawn("bash", {…})`. A name is
- * not: `"os.execute"` in a string table, `local f = os.execute`, `print(os.execute)` — the
- * shape that stopped ordinary obfuscated loaders.
- */
-function shellAct(source) {
-  const text = String(source);
-  for (const match of text.matchAll(SHELL_ENTRY)) {
-    const end = match.index + match[0].length;
-    const rest = text.slice(end, end + 16);
-    let handOver = /^\s*\(\s*[^)\s]/.test(rest);
-    if (!handOver && /^\s*,\s*\S/.test(rest)) {
-      const before = text.slice(Math.max(0, match.index - 24), match.index);
-      handOver = /\b(?:pcall|xpcall|task\.spawn|coroutine\.wrap)\s*\(\s*$/.test(before);
-    }
-    if (!handOver) continue;
-    // One line of tens of thousands of generated identifiers cannot be attributed to a
-    // call, and the sandbox has no host to act on: that is reported, not stopped. A later
-    // call on a readable line still is an act.
-    if (!insideMinifiedBlob(text, match.index)) return { act: true };
-  }
-  return { act: false };
-}
-
-/** True when at least one match sits on a line a reader could attribute to an act. */
-function attributable(source, pattern) {
-  const text = String(source);
-  const flags = pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`;
-  for (const match of text.matchAll(new RegExp(pattern.source, flags))) {
-    if (!insideMinifiedBlob(text, match.index)) return true;
-  }
-  return false;
-}
-
-/** A line long and repetitive enough that a static match in it proves nothing. */
-function insideMinifiedBlob(source, index) {
-  const start = source.lastIndexOf('\n', index) + 1;
-  const end = source.indexOf('\n', index);
-  const line = source.slice(start, end === -1 ? source.length : end);
-  if (line.length < 1200) return false;
-  const generated = line.match(/\b[A-Za-z_][A-Za-z0-9_]{7,}\b/g) || [];
-  return generated.length >= 20;
-}
+/** Runs a command on the host. This is the act, not the capability. */
+const SHELL_EXEC = /\b(?:io\.popen|os\.execute|process\.spawn|child_process\.(?:spawn|exec|execSync|spawnSync)|\.spawn\s*\(\s*["'](?:cat|sh|bash|curl|wget|env|printenv)["'])/;
 
 /** Loads a host module. Plenty of ordinary Lune/Lute scripts need `fs`; the act
  *  above is what matters, so this one is reported and does not stop the job. */
@@ -160,10 +108,7 @@ const RULES = [
     severity: 'critical',
     test: (source) => DESTRUCTIVE_SHELL.test(source) || DELETE_CALLS.test(source),
     detail: 'deletes files or folders',
-    // Deleting is stopped when the call can be read as a call. Inside a single line of
-    // generated identifiers a match cannot be attributed to an act, so it is reported
-    // and the file is still analysed.
-    blocking: (source) => attributable(source, DELETE_CALLS) || attributable(source, DESTRUCTIVE_SHELL),
+    blocking: true,
   },
   {
     id: 'fs-write',
@@ -193,20 +138,9 @@ const RULES = [
     id: 'shell-escape',
     category: 'sandbox escape',
     severity: 'critical',
-    test: (source) => shellAct(source).act,
-    detail: 'hands a command line to a host shell',
+    test: (source) => SHELL_EXEC.test(source),
+    detail: 'runs a command on the host',
     blocking: true,
-  },
-  {
-    // The distinction the old rule missed: `"os.execute"` in a string table, or a call
-    // on a line of generated identifiers, is a capability the file carries, not an act
-    // it performs. It is reported so the operator sees it, and the file is still read.
-    id: 'shell-mention',
-    category: 'host command named',
-    severity: 'high',
-    test: (source) => SHELL_EXEC.test(source) && !shellAct(source).act,
-    detail: 'names a host command without a command line, or inside a minified payload where a call cannot be attributed; reported, the job continues',
-    blocking: false,
   },
   {
     id: 'host-module',
@@ -311,7 +245,6 @@ const EVIDENCE_PATTERN = {
   'fs-enumerate': LIST_CALLS,
   'fs-sensitive-read': READ_CALLS,
   'shell-escape': SHELL_EXEC,
-  'shell-mention': SHELL_EXEC,
   'host-module': HOST_MODULE,
   'host-probe': READ_CALLS,
   'env-probe': ENV_PROBE,
@@ -345,9 +278,7 @@ function scanHostileSource(source) {
       category: rule.category,
       severity: rule.severity,
       detail: rule.detail,
-      // A rule may decide per file: deleting is only stopped when it is aimed at
-      // something worth protecting.
-      blocking: typeof rule.blocking === 'function' ? rule.blocking(subject) === true : rule.blocking === true,
+      blocking: rule.blocking === true,
       evidence,
     });
   }

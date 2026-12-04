@@ -3,7 +3,6 @@
 -- __arena_target is compiled separately by the host; target source is never
 -- interpolated into this recorder or given host callbacks.
 local target = __arena_target
-local base64Encode, base64Decode
 local compileDynamic = __arena_compile
 local profileName = __arena_profile_name or "default"
 local syntheticPlayerCount = __arena_player_count or 1
@@ -25,12 +24,7 @@ local callbackLimited = false
 local schedulerLimited = false
 local taskErrors = 0
 local taskYielded = false
--- How many times the target passed source to a loader. A run whose count is zero and
--- whose file asks about its client is the one worth retrying with another identity.
-local capturedSources = 0
 local instanceLimited = false
-local fabricatedServices, fabricatedClasses, fabricatedMembers = 0, 0, 0
-local targetRunning = false
 local trackedCount = 0
 local runStatus = "completed"
 local runError = ""
@@ -220,42 +214,6 @@ end
 local function fresh()
     counter += 1
     return "v" .. counter
-end
-
-local b64Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-base64Encode = function(data)
-    local text = tostring(data)
-    local out, index = {}, 1
-    while index <= #text do
-        local a, b, c = string.byte(text, index, index + 2)
-        local packed = a * 65536 + (b or 0) * 256 + (c or 0)
-        out[#out + 1] = string.sub(b64Alphabet, math.floor(packed / 262144) % 64 + 1, math.floor(packed / 262144) % 64 + 1)
-            .. string.sub(b64Alphabet, math.floor(packed / 4096) % 64 + 1, math.floor(packed / 4096) % 64 + 1)
-            .. (b and string.sub(b64Alphabet, math.floor(packed / 64) % 64 + 1, math.floor(packed / 64) % 64 + 1) or "=")
-            .. (c and string.sub(b64Alphabet, packed % 64 + 1, packed % 64 + 1) or "=")
-        index += 3
-    end
-    return table.concat(out)
-end
-base64Decode = function(data)
-    local clean = string.gsub(tostring(data), "[^%w%+/=]", "")
-    local out = {}
-    for block in string.gmatch(clean, "....") do
-        local packed = 0
-        for position = 1, 4 do
-            local char = string.sub(block, position, position)
-            local value = 0
-            if char ~= "=" then
-                local found = string.find(b64Alphabet, char, 1, true)
-                if found then value = found - 1 end
-            end
-            packed = packed * 64 + value
-        end
-        out[#out + 1] = string.char(math.floor(packed / 65536) % 256)
-        if string.sub(block, 3, 3) ~= "=" then out[#out + 1] = string.char(math.floor(packed / 256) % 256) end
-        if string.sub(block, 4, 4) ~= "=" then out[#out + 1] = string.char(packed % 256) end
-    end
-    return table.concat(out)
 end
 local function access(key)
     if type(key) == "string" and key:match("^[%a_][%w_]*$") and not ({["end"]=true,["if"]=true,["then"]=true,["function"]=true,["local"]=true,["return"]=true,["do"]=true,["for"]=true,["while"]=true,["repeat"]=true,["until"]=true,["else"]=true,["elseif"]=true,["and"]=true,["or"]=true,["not"]=true,["nil"]=true,["false"]=true,["true"]=true,["in"]=true,["break"]=true,["continue"]=true})[key] then
@@ -466,19 +424,6 @@ local classWithMembers = {
     Script=true, ModuleScript=true, ScreenGui=true, Frame=true, TextLabel=true, TextButton=true,
     GuiObject=true, GuiBase2d=true, GuiBase=true, LayerCollector=true, Humanoid=true, ServerScriptService=true,
 }
-local apiClassNames = "Accessory,AccessoryDescription,AccountService,Accoutrement,AchievementService,ActivityHistoryEventService,Actor,AdGui,AdPlacement,AdPortal,AdService,AdvancedDragger,AirController,AlignOrientation,AlignPosition,AnalyticsService,AngularVelocity,AnimatedImage,AnimatedImageService,AnimatedImageTrack,Animation,AnimationClip,AnimationClipProvider,AnimationConstraint,AnimationController,AnimationFromVideoCreatorService,AnimationFromVideoCreatorStudioService,AnimationGraphDefinition,AnimationImportData,AnimationNode,AnimationNodeDefinition,AnimationRigData,AnimationStreamTrack,AnimationTrack,AnimationValueNodeDefinition,AnimationValueOutputDefinition,Animator,Annotation,AnnotationsService,AppAgeSignalsService,AppLifecycleObserverService,AppRatingPromptService,AppStorageService,AppUpdateService,ArcHandles,AssetCounterService,AssetDeliveryProxy,AssetImportService,AssetImportSession,AssetManagerService,AssetPatchSettings,AssetQualityService,AssetService,AssetSoundEffect,Atmosphere,AtmosphereSensor,Attachment,AudioAnalyzer,AudioChannelMixer,AudioChannelSplitter,AudioChorus,AudioCompressor,AudioDeviceInput,AudioDeviceOutput,AudioDistortion,AudioEcho,AudioEmitter,AudioEqualizer,AudioFader,AudioFilter,AudioFlanger,AudioFocusService,AudioGate,AudioLimiter,AudioListener,AudioPages,AudioPitchShifter,AudioPlayer,AudioRecorder,AudioReverb,AudioSearchParams,AudioSpeechToText,AudioTextToSpeech,AudioTremolo,AudioWindSynthesizer,AuroraScriptObject,AvatarAbilityRules,AvatarAccessoryRules,AvatarAnimationRules,AvatarBodyRules,AvatarChatService,AvatarClothingRules,AvatarCollisionRules,AvatarCreationService,AvatarEditorService,AvatarImportService,AvatarRules,AvatarSettings,BackendReplicatedStorage,BackendServerScriptService,BackendServerStorage,Backpack,BackpackItem,BadgeService,BallSocketConstraint,BanHistoryPages,BaseCoreGuiConfiguration,BaseImportData,BasePart,BasePlayerGui,BaseRemoteEvent,BaseScript,BaseWrap,Beam,BevelMesh,BillboardGui,BinaryStringValue,BindableEvent,BindableFunction,BlockMesh,BloomEffect,BlurEffect,BodyAngularVelocity,BodyColors,BodyForce,BodyGyro,BodyMover,BodyPartDescription,BodyPosition,BodyThrust,BodyVelocity,Bone,BoolValue,BoxHandleAdornment,BranchService,Breakpoint,BrickColorValue,BrowserService,BubbleChatConfiguration,BubbleChatMessageProperties,BugReporterService,BulkImportService,BuoyancySensor,CFrameValue,CSGDictionaryService,CacheableContentProvider,CallingService,CalloutService,Camera,CanvasGroup,Capture,CaptureService,CapturesPages,CapturesViewConfiguration,CatalogPages,ChangeHistoryService,ChangeHistoryStreamingService,ChannelSelectorSoundEffect,ChannelTabsConfiguration,CharacterAppearance,CharacterMesh,Chat,ChatInputBarConfiguration,ChatWindowConfiguration,ChatWindowMessageProperties,ChorusSoundEffect,ClickDetector,ClientReplicator,ClientStorageService,ClimbController,Clothing,CloudCRUDService,CloudExecutionService,CloudLocalizationTable,Clouds,ClusterPacketCache,Collaborator,CollaboratorsService,CollectionService,Color3Value,ColorCorrectionEffect,ColorGradingEffect,CommerceService,CompositeValueCurve,CompressorSoundEffect,ConeHandleAdornment,ConfigService,ConfigSnapshot,Configuration,ConfigureServerService,ConnectivityService,Constraint,ContentProvider,ContextActionService,ControlState,Controller,ControllerBase,ControllerManager,ControllerPartSensor,ControllerSensor,ControllerService,CookiesService,CoreGui,CoreGuiConfiguration,CorePackages,CoreScript,CoreScriptDebuggingManagerHelper,CoreScriptSyncService,CornerWedgePart,CreationDBService,CreatorStoreService,CrossDMScriptChangeListener,CurveAnimation,CustomEvent,CustomEventReceiver,CustomLog,CustomSoundEffect,CylinderHandleAdornment,CylinderMesh,CylindricalConstraint,DataModel,DataModelDiff,DataModelMesh,DataModelSession,DataStore,DataStoreGetOptions,DataStoreIncrementOptions,DataStoreInfo,DataStoreKey,DataStoreKeyInfo,DataStoreKeyPages,DataStoreListingPages,DataStoreObjectVersionInfo,DataStoreOptions,DataStorePages,DataStoreService,DataStoreSetOptions,DataStoreVersionPages,Debris,DebugSettings,DebuggablePluginWatcher,DebuggerBreakpoint,DebuggerConnection,DebuggerConnectionManager,DebuggerLuaResponse,DebuggerManager,DebuggerUIService,DebuggerVariable,DebuggerWatch,Decal,DeferredAssetManagerService,DepthOfFieldEffect,DesignFoundationsService,DeviceDisplayService,DeviceIdService,Dialog,DialogChoice,DigitsRigDescription,DisplayWakeLock,DistortionSoundEffect,DockWidgetPluginGui,DoubleConstrainedValue,DraftsService,DragDetector,Dragger,DraggerService,DynamicRotate,EchoSoundEffect,EditableImage,EditableMesh,EditableService,EditorSourceService,EncodingService,EqualizerSoundEffect,EulerRotationCurve,EventIngestService,ExampleV2Service,ExecutedRemoteCommand,ExperienceAuthService,ExperienceInviteOptions,ExperienceNotificationService,ExperienceService,ExperienceStateCaptureService,ExperienceStateRecordingService,ExplorerFilter,ExplorerFilterAutocompleter,ExplorerServiceVisibilityService,Explosion,ExternalIdentityService,FaceAnimatorService,FaceControls,FaceInstance,FacialAgeEstimationService,FacialAnimationRecordingService,FacialAnimationStreamingServiceStats,FacialAnimationStreamingServiceV2,FacialAnimationStreamingSubsessionStats,FacsImportData,Feature,FeatureRestrictionManager,File,FileManagerService,FileMesh,FileSyncReplicationService,Fire,Flag,FlagStand,FlagStandService,FlangeSoundEffect,FloatCurve,FloorWire,FluidForceSensor,FlyweightService,Folder,ForceField,FormFactorPart,Frame,FriendPages,FriendService,FriendsCallingInstance,FriendsCallingParticipant,FunctionalTest,GamePassService,GameSettings,GamepadService,GeneratedFolder,GenerationService,GenericChallengeService,GenericSettings,Geometry,GeometryService,GetTextBoundsParams,GlobalDataStore,GlobalSettings,Glue,GongService,GroundController,GroupImportData,GroupService,GuiBase,GuiBase2d,GuiBase3d,GuiButton,GuiLabel,GuiMain,GuiObject,GuiService,GuidRegistryService,HSRDataContentProvider,HandleAdornment,Handles,HandlesBase,HapticEffect,HapticService,HarmonyService,Hat,HeapProfilerService,HeatmapQueryService,HeatmapService,HeightmapImporterService,HiddenSurfaceRemovalAsset,Highlight,HingeConstraint,Hint,Hole,Hopper,HopperBin,HttpRbxApiService,HttpRequest,HttpService,Humanoid,HumanoidController,HumanoidDescription,HumanoidRigDescription,IKControl,ILegacyStudioBridge,IXPService,ImageButton,ImageHandleAdornment,ImageLabel,ImageScreenCaptureService,ImportSession,IncrementalPatchBuilder,InputAction,InputActionLabel,InputBinding,InputContext,InputObject,InsertService,Instance,InstanceAdornment,InstanceExtensionsService,InstanceFileSyncService,IntConstrainedValue,IntValue,IntentService,InternalMessagingService,InternalMessagingServiceVerifier,IntersectOperation,InventoryPages,JointImportData,JointInstance,JointsService,KeyboardService,Keyframe,KeyframeMarker,KeyframeSequence,KeyframeSequenceProvider,LanguageService,LayerCollector,LegacyStudioBridge,Light,Lighting,LineForce,LineHandleAdornment,LinearVelocity,LinkingService,LiveScriptingService,LiveSyncService,LocalDebuggerConnection,LocalScript,LocalStorageService,LocalizationService,LocalizationTable,LodDataEntity,LodDataService,LogReporterService,LogService,Logger,LoginService,LuaSettings,LuaSourceContainer,LuaWebService,LuauExpression,LuauExpressionService,LuauScriptAnalyzerService,MLModelDeliveryService,MLService,MLSession,MakeupDescription,ManualGlue,ManualSurfaceJointInstance,ManualWeld,MarkerCurve,MarketplaceService,MatchmakingService,MaterialGenerationService,MaterialImportData,MaterialService,MaterialVariant,MemStorageConnection,MemStorageService,MemoryStoreDistributedCounter,MemoryStoreHashMap,MemoryStoreHashMapPages,MemoryStoreQueue,MemoryStoreService,MemoryStoreSortedMap,MeshContentProvider,MeshImportData,MeshPart,Message,MessageBusConnection,MessageBusService,MessagingService,MetaBreakpoint,MetaBreakpointContext,MetaBreakpointManager,MicroProfilerService,Model,ModerationService,ModuleScript,MomentsService,Motor,Motor6D,MotorFeature,Mouse,MouseService,MultipleDocumentInterfaceInstance,NegateOperation,NetworkClient,NetworkMarker,NetworkPeer,NetworkReplicator,NetworkServer,NetworkSettings,NoCollisionConstraint,Noise,NonReplicatedCSGDictionaryService,NotificationService,NumberPose,NumberValue,ObjectValue,OmniRecommendationsService,OpenCloudApiV1,OpenCloudService,OperationGraph,OrderedDataStore,OutfitPages,OutputLink,PVAdornment,PVInstance,PackageLink,PackageService,PackageUIService,Packages,Pages,Pants,ParabolaAdornment,Part,PartAdornment,PartOperation,PartOperationAsset,ParticleEmitter,PartyEmulatorService,PatchBundlerFileWatch,PatchMapping,Path,Path2D,Path3D,PathfindingLink,PathfindingModifier,PathfindingService,PausedState,PausedStateBreakpoint,PausedStateException,PerformanceControlService,PermissionsService,PhysicsService,PhysicsSettings,PinShortcutService,PitchShiftSoundEffect,PlaceAssetIdsService,PlaceStatsService,PlacesService,Plane,PlaneConstraint,Platform,PlatformCloudStorageService,PlatformFriendsService,PlatformLibraries,Player,PlayerData,PlayerDataRecord,PlayerDataRecordConfig,PlayerDataService,PlayerEmulatorService,PlayerGui,PlayerHydrationService,PlayerListConfiguration,PlayerMouse,PlayerScripts,PlayerViewService,Players,Plugin,PluginAction,PluginCapabilities,PluginConnection,PluginConnectionService,PluginDebugService,PluginDragEvent,PluginGui,PluginGuiService,PluginManagementService,PluginManager,PluginManagerInterface,PluginMenu,PluginMouse,PluginPolicyService,PluginToolbar,PluginToolbarButton,PointLight,PointsService,PolicyService,PopLatencyService,Pose,PoseBase,PostEffect,Preloaded,PrismaticConstraint,ProceduralBehaviorSchedulerService,ProceduralModel,ProcessInstancePhysicsService,ProjectService,ProximityPrompt,ProximityPromptService,PublishService,PyramidHandleAdornment,QWidgetPluginGui,QueueService,RTAnimationTracker,RayValue,RbxAnalyticsService,RealtimeMedia,RecommendationPages,RecommendationService,ReflectionMetadata,ReflectionMetadataCallbacks,ReflectionMetadataClass,ReflectionMetadataClasses,ReflectionMetadataEnum,ReflectionMetadataEnumItem,ReflectionMetadataEnums,ReflectionMetadataEvents,ReflectionMetadataFunctions,ReflectionMetadataItem,ReflectionMetadataMember,ReflectionMetadataProperties,ReflectionMetadataYieldFunctions,ReflectionService,RelativeGui,RemoteCommandService,RemoteCursorService,RemoteDebuggerServer,RemoteEvent,RemoteFunction,RenderSettings,RenderingTest,ReplicatedFirst,ReplicatedStorage,RequestOrchestratorService,ReverbSoundEffect,RibbonNotificationService,RigidConstraint,RobloxPluginGuiService,RobloxReplicatedStorage,RobloxSerializableInstance,RobloxServerStorage,RocketPropulsion,RodConstraint,RolloutValidation,RolloutValidationService,RomarkRbxAnalyticsService,RomarkService,RootImportData,RopeConstraint,Rotate,RotateP,RotateV,RotationCurve,RtMessagingService,RunService,RunningAverageItemDouble,RunningAverageItemInt,RunningAverageTimeIntervalItem,RuntimeContentService,RuntimeScriptService,SafetyService,SceneAnalysisService,ScreenGui,ScreenshotCapture,ScreenshotHud,Script,ScriptBuilder,ScriptChangeService,ScriptCloneWatcher,ScriptCloneWatcherHelper,ScriptCommitService,ScriptContext,ScriptDebugger,ScriptDebuggerService,ScriptDocument,ScriptEditorService,ScriptProfilerService,ScriptRegistrationService,ScriptRuntime,ScriptScannerService,ScriptService,ScrollingFrame,Seat,Selection,SelectionBox,SelectionHighlightManager,SelectionLasso,SelectionPartLasso,SelectionPointLasso,SelectionSphere,SelfViewConfiguration,SensorBase,SerializationService,ServerReplicator,ServerScriptService,ServerStorage,ServiceProvider,ServiceVisibilityService,SessionCheckService,SessionService,SharedTableRegistry,Shirt,ShirtGraphic,SkateboardController,SkateboardPlatform,Skin,Sky,SlidingBallConstraint,SlimAnimationDataEntity,SlimAnimationReplicationService,SlimContentProvider,SlimDebugSettings,SlimReplicationService,SlimService,Smoke,SmoothVoxelsUpgraderService,Snap,SocialService,SolidModelContentProvider,Sound,SoundEffect,SoundGroup,SoundService,SoundShimService,Sparkles,SpawnLocation,SpawnerService,SpecialMesh,SphereHandleAdornment,SpotLight,SpringConstraint,StackFrame,StandalonePluginScripts,StandardPages,StandardQueue,StartPageService,StarterCharacterScripts,StarterGear,StarterGui,StarterPack,StarterPlayer,StarterPlayerScripts,StartupMessageService,StateMachineDefinition,StateMachineTransitionDefinition,Stats,StatsItem,Status,StopWatchReporter,StringValue,Studio,StudioActionOverride,StudioAssetService,StudioAttachment,StudioCallout,StudioCameraService,StudioCaptureService,StudioData,StudioDeviceEmulatorService,StudioDeviceSimulatorService,StudioObjectBase,StudioPublishService,StudioScreenshotCapture,StudioScriptDebugEventListener,StudioSdkService,StudioService,StudioTestService,StudioTheme,StudioUserService,StudioWidget,StudioWidgetsService,StyleBase,StyleDerive,StyleLink,StyleQuery,StyleRule,StyleSheet,StylingService,SunRaysEffect,SurfaceAppearance,SurfaceGui,SurfaceGuiBase,SurfaceLight,SurfaceSelection,SwimController,SyncScriptBuilder,SystemThemeService,TaskScheduler,Team,TeamCreateData,TeamCreatePublishService,TeamCreateService,Teams,TelemetryService,TeleportAsyncResult,TeleportOptions,TeleportService,TemporaryCageMeshProvider,TemporaryScriptService,Terrain,TerrainDetail,TerrainIterateOperation,TerrainModifyOperation,TerrainReadOperation,TerrainRegion,TerrainWriteOperation,TestCase,TestService,TextBox,TextBoxService,TextButton,TextChannel,TextChannelWindow,TextChatCommand,TextChatConfigurations,TextChatMessage,TextChatMessageProperties,TextChatService,TextDocument,TextFilterResult,TextFilterTranslatedResult,TextGenerator,TextLabel,TextService,TextSource,Texture,TextureGenerationPartGroup,TextureGenerationService,TextureGenerationUnwrappingRequest,ThirdPartyUserService,ThreadState,TimerService,ToastNotificationService,Tool,Torque,TorsionSpringConstraint,TotalCountTimeIntervalItem,TouchInputService,TouchTransmitter,TraceRouteService,TracerService,TrackerLodController,TrackerStreamAnimation,Trail,Translator,TremoloSoundEffect,TriangleMeshPart,TrussPart,TutorialService,Tween,TweenBase,TweenService,UGCAvatarService,UGCValidationService,UIAspectRatioConstraint,UIBase,UIComponent,UIConstraint,UICorner,UIDragDetector,UIDragDetectorService,UIFlexItem,UIGradient,UIGridLayout,UIGridStyleLayout,UILayout,UIListLayout,UIPadding,UIPageLayout,UIScale,UIShadow,UISizeConstraint,UIStroke,UITableLayout,UITextSizeConstraint,UnionOperation,UniqueIdLookupService,UniversalConstraint,UnreliableRemoteEvent,UnvalidatedAssetService,UserGameSettings,UserInputService,UserService,UserSettings,UserStorageService,VRService,VRStatusService,ValueBase,ValueCurve,Vector3Curve,Vector3Value,VectorForce,VehicleController,VehicleSeat,VelocityMotor,VersionControlService,VideoCapture,VideoCaptureService,VideoDeviceInput,VideoDisplay,VideoFrame,VideoPlayer,VideoSampler,VideoScreenCaptureService,VideoService,ViewportCamera,ViewportFrame,VirtualInput,VirtualInputManager,VirtualUser,VisibilityCheckDispatcher,Visit,VisualizationMode,VisualizationModeCategory,VisualizationModeService,VoiceChatInternal,VoiceChatService,VoxelBuffer,WebSocketClient,WebSocketService,WebStreamClient,WebViewService,WedgePart,Weld,WeldConstraint,WindowProtocolService,Wire,WireframeHandleAdornment,Workspace,WorkspaceAnnotation,WorldModel,WorldRoot,WrapContentProvider,WrapDeformMeshProvider,WrapDeformer,WrapLayer,WrapTarget,WrapTextureTransfer"
-local apiClasses = {}
-for name in string.gmatch(apiClassNames, "[^,]+") do apiClasses[name] = true end
-local modelledServices = {}
-for name in string.gmatch([[Workspace Players RunService ReplicatedStorage ServerStorage ServerScriptService
-StarterGui StarterPack StarterPlayer Lighting SoundService TweenService HttpService UserInputService
-MarketplaceService DataStoreService TeleportService BadgeService GroupService LocalizationService
-TextChatService VirtualUser CoreGui EncodingService ContentProvider CollectionService PathfindingService
-ProximityPromptService GuiService ContextActionService HapticService VRService AnalyticsService
-PolicyService SocialService TeamService TestService InsertService]], "%S+") do
-    modelledServices[name] = true
-end
-
 -- Common BasePart defaults, reported only until the target writes its own
 -- value. They are a fixed snapshot, not engine state: no physics runs here.
 local partClasses = {Part=true, MeshPart=true, WedgePart=true, TrussPart=true, BasePart=true, CornerWedgePart=true}
@@ -536,44 +481,6 @@ end
 -- Only these names may be created implicitly, and only on the class noted here.
 local inferableParents = {LocalPlayer="Players", Character="Player", PlayerGui="Player", Humanoid="Model"}
 local inferableChildClass = {LocalPlayer="Player", Character="Model", PlayerGui="PlayerGui", Humanoid="Humanoid"}
-
-local typedProperties = {
-    DataModel = {PlaceId = 1682398744, GameId = 4782903151, JobId = "5b0f3c62-8b1a-4c47-9b8f-1a2d3e4f5a6b",
-        PrivateServerId = "", PlaceVersion = 1, CreatorId = 1},
-    Workspace = {Gravity = 196.2, FilteringEnabled = true, StreamingEnabled = false, DistributedGameTime = 0},
-    Players = {MaxPlayers = 12, RespawnTime = 5},
-}
-
-local enumData = {
-    KeyCode = "None=0,Backspace=8,Tab=9,Clear=12,Return=13,Pause=19,Escape=27,Space=32,QuotedDouble=34,Hash=35,Dollar=36,Percent=37,Ampersand=38,Quote=39,LeftParenthesis=40,RightParenthesis=41,Asterisk=42,Plus=43,Comma=44,Minus=45,Period=46,Slash=47,Zero=48,One=49,Two=50,Three=51,Four=52,Five=53,Six=54,Seven=55,Eight=56,Nine=57,Colon=58,Semicolon=59,LessThan=60,Equals=61,GreaterThan=62,Question=63,At=64,LeftBracket=91,BackSlash=92,RightBracket=93,Caret=94,Underscore=95,Backquote=96,A=97,B=98,C=99,D=100,E=101,F=102,G=103,H=104,I=105,J=106,K=107,L=108,M=109,N=110,O=111,P=112,Q=113,R=114,S=115,T=116,U=117,V=118,W=119,X=120,Y=121,Z=122,LeftCurly=123,Pipe=124,RightCurly=125,Tilde=126,Delete=127,World0=160,World1=161,World2=162,World3=163,World4=164,World5=165,World6=166,World7=167,World8=168,World9=169,World10=170,World11=171,World12=172,World13=173,World14=174,World15=175,World16=176,World17=177,World18=178,World19=179,World20=180,World21=181,World22=182,World23=183,World24=184,World25=185,World26=186,World27=187,World28=188,World29=189,World30=190,World31=191,World32=192,World33=193,World34=194,World35=195,World36=196,World37=197,World38=198,World39=199,World40=200,World41=201,World42=202,World43=203,World44=204,World45=205,World46=206,World47=207,World48=208,World49=209,World50=210,World51=211,World52=212,World53=213,World54=214,World55=215,World56=216,World57=217,World58=218,World59=219,World60=220,World61=221,World62=222,World63=223,World64=224,World65=225,World66=226,World67=227,World68=228,World69=229,World70=230,World71=231,World72=232,World73=233,World74=234,World75=235,World76=236,World77=237,World78=238,World79=239,World80=240,World81=241,World82=242,World83=243,World84=244,World85=245,World86=246,World87=247,World88=248,World89=249,World90=250,World91=251,World92=252,World93=253,World94=254,World95=255,KeypadZero=256,KeypadOne=257,KeypadTwo=258,KeypadThree=259,KeypadFour=260,KeypadFive=261,KeypadSix=262,KeypadSeven=263,KeypadEight=264,KeypadNine=265,KeypadPeriod=266,KeypadDivide=267,KeypadMultiply=268,KeypadMinus=269,KeypadPlus=270,KeypadEnter=271,KeypadEquals=272,Up=273,Down=274,Right=275,Left=276,Insert=277,Home=278,End=279,PageUp=280,PageDown=281,F1=282,F2=283,F3=284,F4=285,F5=286,F6=287,F7=288,F8=289,F9=290,F10=291,F11=292,F12=293,F13=294,F14=295,F15=296,NumLock=300,CapsLock=301,ScrollLock=302,RightShift=303,LeftShift=304,RightControl=305,LeftControl=306,RightAlt=307,LeftAlt=308,RightMeta=309,LeftMeta=310,LeftSuper=311,RightSuper=312,Mode=313,Compose=314,Help=315,Print=316,SysReq=317,Break=318,Menu=319,Power=320,Euro=321,Undo=322,ButtonX=1000,ButtonY=1001,ButtonA=1002,ButtonB=1003,ButtonR1=1004,ButtonL1=1005,ButtonR2=1006,ButtonL2=1007,ButtonR3=1008,ButtonL3=1009,ButtonStart=1010,ButtonSelect=1011,DPadLeft=1012,DPadRight=1013,DPadUp=1014,DPadDown=1015,Thumbstick1=1016,Thumbstick2=1017,Thumbstick1Up=1018,Thumbstick1Down=1019,Thumbstick1Left=1020,Thumbstick1Right=1021,Thumbstick2Up=1022,Thumbstick2Down=1023,Thumbstick2Left=1024,Thumbstick2Right=1025,MouseLeftButton=1026,MouseRightButton=1027,MouseMiddleButton=1028,MouseBackButton=1029,MouseNoButton=1030,MouseX=1031,MouseY=1032,MousePosition=1033,TouchPosition=1034,MouseWheel=1035,TrackpadPan=1040,TrackpadPinch=1045,MouseDelta=1048,TouchDelta=1049,TouchPinch=1050,ButtonCenter=1051,ButtonBack=1052,ButtonUp=1053,ButtonDown=1054,ButtonLeft=1055,ButtonRight=1056,Unknown=0",
-    Material = "Plastic=256,SmoothPlastic=272,Neon=288,Wood=512,WoodPlanks=528,Marble=784,Basalt=788,Slate=800,CrackedLava=804,Concrete=816,Limestone=820,Granite=832,Pavement=836,Brick=848,Pebble=864,Cobblestone=880,Rock=896,Sandstone=912,CorrodedMetal=1040,DiamondPlate=1056,Foil=1072,Metal=1088,Grass=1280,LeafyGrass=1284,Sand=1296,Fabric=1312,Snow=1328,Mud=1344,Ground=1360,Asphalt=1376,Salt=1392,Ice=1536,Glacier=1552,Glass=1568,ForceField=1584,Air=1792,Water=2048,Cardboard=2304,Carpet=2305,CeramicTiles=2306,ClayRoofTiles=2307,RoofShingles=2308,Leather=2309,Plaster=2310,Rubber=2311",
-    SurfaceType = "Smooth=0,Glue=1,Weld=2,Studs=3,Inlet=4,Universal=5,Hinge=6,Motor=7,SteppingMotor=8,SmoothNoOutlines=10",
-    EasingStyle = "Linear=0,Sine=1,Back=2,Quad=3,Quart=4,Quint=5,Bounce=6,Elastic=7,Exponential=8,Circular=9,Cubic=10",
-    EasingDirection = "In=0,Out=1,InOut=2",
-    UserInputType = "MouseButton1=0,MouseButton2=1,MouseButton3=2,MouseWheel=3,MouseMovement=4,Touch=7,Keyboard=8,Focus=9,Accelerometer=10,Gyro=11,Gamepad1=12,Gamepad2=13,Gamepad3=14,Gamepad4=15,Gamepad5=16,Gamepad6=17,Gamepad7=18,Gamepad8=19,TextInput=20,InputMethod=21,None=22",
-    RaycastFilterType = "Exclude=0,Include=1",
-    CompressionAlgorithm = "Zstd=0",
-    CreatorType = "User=0,Group=1",
-    Font = "Legacy=0,Arial=1,ArialBold=2,SourceSans=3,SourceSansBold=4,SourceSansLight=5,SourceSansItalic=6,Bodoni=7,Garamond=8,Cartoon=9,Code=10,Highway=11,SciFi=12,Arcade=13,Fantasy=14,Antique=15,SourceSansSemibold=16,Gotham=17,GothamMedium=18,GothamBold=19,GothamBlack=20,AmaticSC=21,Bangers=22,Creepster=23,DenkOne=24,Fondamento=25,FredokaOne=26,GrenzeGotisch=27,IndieFlower=28,JosefinSans=29,Jura=30,Kalam=31,LuckiestGuy=32,Merriweather=33,Michroma=34,Nunito=35,Oswald=36,PatrickHand=37,PermanentMarker=38,Roboto=39,RobotoCondensed=40,RobotoMono=41,Sarpanch=42,SpecialElite=43,TitilliumWeb=44,Ubuntu=45,BuilderSans=46,BuilderSansMedium=47,BuilderSansBold=48,BuilderSansExtraBold=49,Arimo=50,ArimoBold=51,Unknown=100",
-    NormalId = "Right=0,Top=1,Back=2,Left=3,Bottom=4,Front=5",
-}
-local enumValues = {}
-local function enumValue(enumType, itemName)
-    local values = enumValues[enumType]
-    if not values then
-        values = {}
-        local text = enumData[enumType]
-        if text then
-            for pair in string.gmatch(text, "[^,]+") do
-                local key, value = string.match(pair, "^(.-)=(-?%d+)$")
-                if key then values[key] = tonumber(value) end
-            end
-        end
-        enumValues[enumType] = values
-    end
-    return values[itemName]
-end
-
 local function unknownMember(info, key)
     if type(key) ~= "string" or key == "" then
         error("Arena Env: simulated instance member must be a non-empty string", 2)
@@ -620,24 +527,6 @@ makeProxy = function(path, class, parent, key)
                 end
             end
             if info.present[k] then return info.properties[k] end
-            if info.enumItem then
-                if k == "Name" then return info.enumItem.name end
-                if k == "EnumType" then return info.parent end
-                if k == "Value" then
-                    local value = enumValue(info.enumItem.enumType, info.enumItem.name)
-                    if value ~= nil then return value end
-                    fabricatedMembers += 1
-                    return nil
-                end
-            end
-            if info.enumType and k == "Name" then return info.enumType end
-            do
-                local typed = typedProperties[info.class]
-                if typed then
-                    local value = typed[k]
-                    if value ~= nil then return value end
-                end
-            end
             if classWithMembers[info.class] and not info.valueObject and not info.serviceProxy then
                 if strictMembers and (badlyShapedName(k) or not memberAllowed(info, k)) then unknownMember(info, k) end
                 local preset = partDefault(k)
@@ -717,12 +606,6 @@ makeProxy = function(path, class, parent, key)
                     unknownMember(info, k)
                 end
                 info.children[k] = makeProxy(path .. access(k), childClass, object, k)
-                if targetRunning and not simulatedMembers[k] then fabricatedMembers += 1 end
-                if info.enumRoot then
-                    proxyInfo[info.children[k]].enumType = k
-                elseif info.enumType then
-                    proxyInfo[info.children[k]].enumItem = {enumType = info.enumType, name = k}
-                end
                 if info.class == "Player" and k == "Character" then
                     proxyInfo[info.children[k]].isCharacter = true
                 end
@@ -936,23 +819,6 @@ makeProxy = function(path, class, parent, key)
                     shapeOf(table.unpack(args, start, args.n)))
                 return token
             end
-            local callOwner = method and canonical(info.parent) or nil
-            local callOwnerInfo = callOwner and proxyInfo[callOwner]
-            if callOwnerInfo and callOwnerInfo.class == "EncodingService" then
-                local operation = info.key
-                if operation == "Base64Encode" or operation == "Base64Decode" then
-                    local value = args[start]
-                    if type(value) ~= "string" then error("Arena Env: EncodingService:" .. operation .. " expects a string", 2) end
-                    local computed = operation == "Base64Encode" and base64Encode(value) or base64Decode(value)
-                    emitCall(name, callpath, parts, " --[[ Base64 computed ]]", shapeOf(computed))
-                    return computed
-                end
-                if operation == "CompressBuffer" or operation == "DecompressBuffer"
-                   or operation == "GetDecompressedBufferSize" or operation == "ComputeStringHash"
-                   or operation == "ComputeBufferHash" then
-                    error("Arena Env: EncodingService:" .. operation .. " is not simulated; this environment has no Zstd or Roblox hash", 2)
-                end
-            end
             emitCall(name, callpath, parts, " --[[ simulated return ]]",
                 shapeOf(table.unpack(args, start, args.n)))
             -- Record registrations, never call them during the baseline run.
@@ -1096,13 +962,6 @@ makeProxy = function(path, class, parent, key)
                     serviceCache[service] = workspace
                     return workspace
                 end
-                if service == "EncodingService" then
-                    local encoding = makeProxy("game:GetService(\"EncodingService\")", "EncodingService")
-                    proxyInfo[encoding].serviceProxy = true
-                    serviceCache[service] = encoding
-                    return encoding
-                end
-                if not modelledServices[service] then fabricatedServices += 1 end
                 local result = makeProxy(name, service)
                 proxyInfo[result].name = service
                 -- A simulated service has no member list here, so unknown names
@@ -1158,7 +1017,6 @@ local script = makeProxy("script", "LocalScript")
 local instance = {}
 instance.new = function(class, parent)
     if type(class) ~= "string" or #class > 256 then error("Arena Env: invalid mock instance class", 2) end
-    if not apiClasses[class] then fabricatedClasses += 1 end
     if trackedCount >= 1024 then instanceLimited = true; error("Arena Env: mock instance limit reached", 2) end
     local name = fresh()
     local args = parent ~= nil and arguments(class, parent) or arguments(class)
@@ -1184,13 +1042,6 @@ makeVector3 = function(x, y, z)
     return v
 end
 vector.new = makeVector3
-setmetatable(vector, {__index = function(_, key)
-    if key == "zero" then return makeVector3(0, 0, 0) end
-    if key == "one" then return makeVector3(1, 1, 1) end
-    if key == "xAxis" then return makeVector3(1, 0, 0) end
-    if key == "yAxis" then return makeVector3(0, 1, 0) end
-    if key == "zAxis" then return makeVector3(0, 0, 1) end
-end})
 -- A small set of value constructors used by UI scripts. Values are simulated,
 -- not complete Roblox implementations; unsupported operations still fail.
 local function checkedNumber(value, name)
@@ -1336,10 +1187,6 @@ vector2.new = function(x, y)
     x, y = checkedNumber(x, "Vector2.new"), checkedNumber(y, "Vector2.new")
     return valueProxy("Vector2.new(" .. arguments(x, y) .. ")", "Vector2", {X=x, Y=y})
 end
-setmetatable(vector2, {__index = function(_, key)
-    if key == "zero" then return valueProxy("Vector2.zero", "Vector2", {X=0, Y=0}) end
-    if key == "one" then return valueProxy("Vector2.one", "Vector2", {X=1, Y=1}) end
-end})
 local udim = {}
 udim.new = function(scale, offset)
     scale, offset = checkedNumber(scale, "UDim.new"), checkedNumber(offset, "UDim.new")
@@ -1642,25 +1489,10 @@ if __arena_psu_trace == true then
     end}
 end
 env.Enum = makeProxy("Enum", nil)
-proxyInfo[env.Enum].enumRoot = true
 partDefaults.Material = env.Enum.Material.Plastic
 partDefaults.TopSurface, partDefaults.BottomSurface = env.Enum.SurfaceType.Smooth, env.Enum.SurfaceType.Smooth
-
-local tweenInfo = {}
-tweenInfo.new = function(time, easingStyle, easingDirection, repeatCount, reverses, delayTime)
-    local seconds = tonumber(time)
-    if seconds == nil then error("TweenInfo.new expects a number of seconds", 2) end
-    return valueProxy("TweenInfo.new(" .. arguments(seconds, easingStyle, easingDirection, repeatCount, reverses, delayTime) .. ")", "TweenInfo",
-        {Time = seconds, EasingStyle = easingStyle, EasingDirection = easingDirection,
-         RepeatCount = tonumber(repeatCount) or 0, Reverses = reverses == true, DelayTime = tonumber(delayTime) or 0})
-end
-env.TweenInfo = tweenInfo
 env.tick = function() return clockEpoch + virtualTime end
 env.time = env.tick
-env.collectgarbage = function(option)
-    if option == "count" then return 0 end
-    return 0
-end
 -- An allowlist, not a copy. The interpreter's `os` is four clock functions
 -- today, but a copy would hand a new one (`execute`, `getenv`, `remove`) to the
 -- script the day the runtime grows it, silently and without a test failing.
@@ -1698,261 +1530,6 @@ env.compareinstances = function(a, b)
     local ia, ib = proxyInfo[a], proxyInfo[b]
     return (ia and ia.reference or a) == (ib and ib.reference or b)
 end
-
--- An executor surface is opt-in, and it exists because of a specific failure: a
--- protected wrapper asks which client it is in before it decodes anything, and a
--- missing name ends the run with an empty trace. The names and signatures below
--- follow the published UNC/sUNC list that executors are measured against; every
--- answer is simulated inside this recorder, and the trace's first line says so.
--- This is an impersonated profile for observation, not a client: nothing here
--- reaches Roblox, an executor, or a host, and no request leaves the process.
-local executorName = __arena_executor_name
-if type(executorName) == "string" and executorName ~= "" then
-    local executorVersion = __arena_executor_version
-    if type(executorVersion) ~= "string" or executorVersion == "" then executorVersion = "1.0.0" end
-    emit("-- Arena Env: the executor surface answers as " .. quote(executorName) .. " "
-        .. quote(executorVersion) .. "; this is a simulated profile for observing the file, "
-        .. "not the client that name belongs to")
-    -- A wrapper can call one of these in a retry loop. The first calls are printed,
-    -- then a single line says the rest were not, so the trace stays readable instead
-    -- of being a wall of the same comment.
-    local simulatedSeen = {}
-    local function simulated(name, detail)
-        local count = (simulatedSeen[name] or 0) + 1
-        simulatedSeen[name] = count
-        if count <= 8 then
-            emit("-- Arena Env: " .. name .. "(" .. (detail or "") .. ") simulated")
-        elseif count == 9 then
-            emit("-- Arena Env: further " .. name .. " calls are simulated and not printed")
-        end
-    end
-    local function noop(name)
-        return function()
-            simulated(name)
-            return nil
-        end
-    end
-    -- Identity. Two answers, because both names appear in real scripts.
-    env.identifyexecutor = function() return executorName, executorVersion end
-    env.getexecutorname = function() return executorName, executorVersion end
-    -- Closures and hooks. A hook is recorded and the original is returned: the
-    -- caller keeps working, and the trace shows that a hook was asked for.
-    env.checkcaller = function() return false end
-    env.iscclosure = function() return false end
-    env.islclosure = function(value) return type(value) == "function" end
-    env.isexecutorclosure = function(value) return type(value) == "function" end
-    env.newcclosure = function(fn) return fn end
-    env.clonefunction = function(fn) return fn end
-    env.restorefunction = function(fn) return fn end
-    env.hookfunction = function(fn)
-        simulated("hookfunction")
-        return fn
-    end
-    env.hookmetamethod = function(object, name)
-        simulated("hookmetamethod", quote(tostring(name)))
-        local mt = getmetatable(object)
-        return mt and mt[name]
-    end
-    env.getfunctionhash = function()
-        simulated("getfunctionhash")
-        return ""
-    end
-    env.getnamecallmethod = function() return nil end
-    -- Metatables. The raw metatable is the real one this recorder holds; write
-    -- flags are reported without pretending to protect anything.
-    env.getrawmetatable = function(value) return getmetatable(value) end
-    env.setrawmetatable = function(value, mt)
-        simulated("setrawmetatable")
-        return (pcall(setmetatable, value, mt))
-    end
-    env.setreadonly = function() return true end
-    env.isreadonly = function() return false end
-    env.make_writeable = env.setreadonly
-    -- A virtual filesystem: a wrapper that writes a key file or reads a config
-    -- gets an answer it can branch on, and nothing touches the disk.
-    local simulatedFiles, simulatedFolders = {}, {}
-    env.writefile = function(filePath, data)
-        simulated("writefile", quote(tostring(filePath)))
-        simulatedFiles[tostring(filePath)] = tostring(data)
-        return nil
-    end
-    env.appendfile = function(filePath, data)
-        local key = tostring(filePath)
-        simulatedFiles[key] = (simulatedFiles[key] or "") .. tostring(data)
-        return nil
-    end
-    env.readfile = function(filePath)
-        local key = tostring(filePath)
-        if simulatedFiles[key] == nil then
-            error("Arena Env: no simulated file at " .. key, 2)
-        end
-        return simulatedFiles[key]
-    end
-    env.isfile = function(filePath) return simulatedFiles[tostring(filePath)] ~= nil end
-    env.isfolder = function(folderPath) return simulatedFolders[tostring(folderPath)] == true end
-    env.makefolder = function(folderPath)
-        simulatedFolders[tostring(folderPath)] = true
-        return nil
-    end
-    env.delfolder = function(folderPath)
-        simulatedFolders[tostring(folderPath)] = nil
-        return nil
-    end
-    env.delfile = function(filePath)
-        simulatedFiles[tostring(filePath)] = nil
-        return nil
-    end
-    env.listfiles = function(folderPath)
-        local prefix, names = tostring(folderPath), {}
-        for name in simulatedFiles do
-            if string.sub(name, 1, #prefix) == prefix then names[#names + 1] = name end
-        end
-        table.sort(names)
-        return names
-    end
-    env.loadfile = function(filePath)
-        return env.loadstring(env.readfile(filePath), "=simulated-file")
-    end
-    env.setclipboard = function(text)
-        simulated("setclipboard", quote(tostring(text)))
-        return nil
-    end
-    env.toclipboard = env.setclipboard
-    env.getclipboard = function() return "" end
-    -- No network is configured, so a request is recorded and answered as a
-    -- failure rather than being invented or attempted.
-    local function noNetwork(request)
-        local url = ""
-        if type(request) == "table" then
-            url = tostring(request.Url or request.url or request.URL or "")
-        end
-        simulated("request", quote(url))
-        return {
-            StatusCode = 0, StatusMessage = "Arena Env: no network", Body = "",
-            Headers = {}, Success = false,
-        }
-    end
-    env.request = noNetwork
-    env.http_request = noNetwork
-    env.syn = {request = noNetwork}
-    env.http = {request = noNetwork}
-    -- Base64 is real arithmetic, so it is implemented rather than stubbed: an
-    -- encoded layer that decodes here reaches the loader above and is captured.
-    local b64Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-    local function b64Encode(data)
-        local text = tostring(data)
-        local out, index = {}, 1
-        while index <= #text do
-            local a, b, c = string.byte(text, index, index + 2)
-            local packed = a * 65536 + (b or 0) * 256 + (c or 0)
-            out[#out + 1] = string.sub(b64Alphabet, math.floor(packed / 262144) % 64 + 1, math.floor(packed / 262144) % 64 + 1)
-                .. string.sub(b64Alphabet, math.floor(packed / 4096) % 64 + 1, math.floor(packed / 4096) % 64 + 1)
-                .. (b and string.sub(b64Alphabet, math.floor(packed / 64) % 64 + 1, math.floor(packed / 64) % 64 + 1) or "=")
-                .. (c and string.sub(b64Alphabet, packed % 64 + 1, packed % 64 + 1) or "=")
-            index += 3
-        end
-        return table.concat(out)
-    end
-    local function b64Decode(data)
-        local clean = string.gsub(tostring(data), "[^%w%+/=]", "")
-        local out = {}
-        for block in string.gmatch(clean, "....") do
-            local packed = 0
-            for position = 1, 4 do
-                local char = string.sub(block, position, position)
-                local value = 0
-                if char ~= "=" then
-                    local found = string.find(b64Alphabet, char, 1, true)
-                    if found then value = found - 1 end
-                end
-                packed = packed * 64 + value
-            end
-            out[#out + 1] = string.char(math.floor(packed / 65536) % 256)
-            if string.sub(block, 3, 3) ~= "=" then out[#out + 1] = string.char(math.floor(packed / 256) % 256) end
-            if string.sub(block, 4, 4) ~= "=" then out[#out + 1] = string.char(packed % 256) end
-        end
-        return table.concat(out)
-    end
-    env.base64_encode = b64Encode
-    env.base64_decode = b64Decode
-    env.lz4compress = function()
-        simulated("lz4compress")
-        return nil, "Arena Env: compression is not simulated"
-    end
-    env.lz4decompress = function()
-        simulated("lz4decompress")
-        return nil, "Arena Env: compression is not simulated"
-    end
-    -- Reflection and script introspection answer with what this recorder
-    -- actually has: an empty list or nothing, never a fabricated script.
-    env.getgc = function() return {} end
-    env.getreg = function() return {} end
-    env.getrenv = function() return env end
-    env.getsenv = function() return env end
-    env.getloadedmodules = function() return {} end
-    env.getscripts = function() return {} end
-    env.getrunningscripts = function() return {} end
-    env.getnilinstances = function() return {} end
-    env.getinstances = function() return {} end
-    env.getconnections = function()
-        simulated("getconnections")
-        return {}
-    end
-    env.getcallbackvalue = function() return nil end
-    env.getcallbackmember = function() return nil end
-    env.getcallingscript = function() return nil end
-    env.getscriptbytecode = function()
-        simulated("getscriptbytecode")
-        return nil, "Arena Env: script bytecode is not available here"
-    end
-    env.getscriptclosure = function() return nil end
-    env.getscripthash = function() return "" end
-    env.getscriptfromthread = function() return nil end
-    env.filtergc = function() return {} end
-    env.getthreadidentity = function() return 7 end
-    env.setthreadidentity = function() return nil end
-    env.setstackhidden = function() return nil end
-    env.queue_on_teleport = function() return nil end
-    env.gethui = function()
-        simulated("gethui")
-        return {}
-    end
-    env.getcustomasset = function()
-        simulated("getcustomasset")
-        return ""
-    end
-    -- Rendering and signals are simulated no-ops: a wrapper that guards on them
-    -- continues, and the trace records that nothing was drawn or fired.
-    env.isrenderobj = function() return false end
-    env.cleardrawcache = noop("cleardrawcache")
-    env.setrenderproperty = function()
-        simulated("setrenderproperty")
-        return nil
-    end
-    env.getrenderproperty = function() return nil end
-    env.Drawing = {
-        Fonts = {UI = 0, System = 1, Plex = 2, Monospace = 3},
-        new = function(kind)
-            simulated("Drawing.new", quote(tostring(kind)))
-            return {Visible = false, Remove = function() return nil end}
-        end,
-    }
-    env.cache = {
-        iscached = function() return false end,
-        invalidate = function() return nil end,
-        replace = function() return true end,
-    }
-    env.WebSocket = {
-        connect = function(url)
-            simulated("WebSocket.connect", quote(tostring(url)))
-            return nil, "Arena Env: no network"
-        end,
-    }
-    for _, label in ipairs({"fireclickdetector", "fireproximityprompt", "firetouchinterest",
-        "firesignal", "replicatesignal", "setrenderproperty"}) do
-        if env[label] == nil then env[label] = noop(label) end
-    end
-end
 env.loadstring = function(source, chunkName)
     local httpName = type(source) == "string" and httpResults[source] or nil
     if not httpName then
@@ -1968,7 +1545,6 @@ env.loadstring = function(source, chunkName)
         while not validUtf8(captured) do captured = string.sub(captured, 1, -2) end
         local equals = "="
         while string.find(captured, "]" .. equals .. "]", 1, true) do equals ..= "=" end
-        capturedSources += 1
         emit("--[" .. equals .. "[ Arena Env: source passed to loadstring; " .. (#source > #captured and "truncated" or "captured") .. "; dynamic code may execute\n" .. captured .. "\n]" .. equals .. "]")
         local fn, err = compileDynamic(source)
         if not fn then
@@ -1981,7 +1557,6 @@ env.loadstring = function(source, chunkName)
     end
     local loadedName = fresh()
     local extra = chunkName ~= nil and (", " .. serialize(chunkName)) or ""
-    capturedSources += 1
     emit("local " .. loadedName .. " = loadstring(" .. httpName .. extra .. ") --[[ remote source not fetched ]]")
     return function(...)
         local resultName = fresh()
@@ -1990,7 +1565,6 @@ env.loadstring = function(source, chunkName)
     end
 end
 local scheduledTasks, scheduledSequence = {}, 0
-local cancelledTasks = {}
 local runningTasks = false
 local function runDueTasks()
     if runningTasks then return end
@@ -2005,18 +1579,14 @@ local function runDueTasks()
         if not found then break end
         local item = table.remove(scheduledTasks, found)
         ran += 1
-        if cancelledTasks[item.fn] then
-            emit("-- Arena Env: cancelled simulated task skipped")
-        else
-            local co = type(item.fn) == "thread" and item.fn or coroutine.create(item.fn)
-            local result = table.pack(coroutine.resume(co, table.unpack(item.args, 1, item.args.n)))
-            if not result[1] then
-                taskErrors += 1
-                emit("-- Arena Env: deterministic task error: " .. tostring(result[2]):gsub("[\r\n]+", " "))
-            elseif coroutine.status(co) ~= "dead" then
-                taskYielded = true
-                emit("-- Arena Env: yielded task was not resumed by the simulated scheduler")
-            end
+        local co = type(item.fn) == "thread" and item.fn or coroutine.create(item.fn)
+        local result = table.pack(coroutine.resume(co, table.unpack(item.args, 1, item.args.n)))
+        if not result[1] then
+            taskErrors += 1
+            emit("-- Arena Env: deterministic task error: " .. tostring(result[2]):gsub("[\r\n]+", " "))
+        elseif coroutine.status(co) ~= "dead" then
+            taskYielded = true
+            emit("-- Arena Env: yielded task was not resumed by the simulated scheduler")
         end
     end
     if #scheduledTasks > 0 and ran >= 64 then schedulerLimited = true; emit("-- Arena Env: deterministic scheduler task limit reached") end
@@ -2060,16 +1630,6 @@ env.task = {
     spawn = function(fn, ...) return syntheticTask("spawn", fn, ...) end,
     defer = function(fn, ...) return syntheticTask("defer", fn, ...) end,
     delay = function(delay, fn, ...) return syntheticTask("delay", fn, delay, ...) end,
-    cancel = function(thread)
-        if type(thread) ~= "thread" and type(thread) ~= "function" then error("task.cancel expects a thread", 2) end
-        cancelledTasks[thread] = true
-        for i = #scheduledTasks, 1, -1 do
-            if scheduledTasks[i].fn == thread then table.remove(scheduledTasks, i) end
-        end
-        emit("-- Arena Env: task.cancel marked a simulated task; code already running is not preempted")
-    end,
-    synchronize = function() emit("-- Arena Env: task.synchronize has no parallel thread to switch to") end,
-    desynchronize = function() emit("-- Arena Env: task.desynchronize does not start a parallel thread") end,
     wait = function(duration)
         if schedulerMode ~= "deterministic" then emit("-- Arena Env: simulated task.wait returns zero immediately"); return 0 end
         local delta = tonumber(duration) or clockStep
@@ -2250,9 +1810,7 @@ end
 -- clear budget error instead of a nil-call error.
 env.__step_budget = guard
 setfenv(target, env)
-targetRunning = true
 local results = table.pack(pcall(target))
-targetRunning = false
 if schedulerMode == "deterministic" then
     runDueTasks()
     if #scheduledTasks > 0 then emit("-- Arena Env: " .. #scheduledTasks .. " deterministic task(s) remain queued beyond simulated time; not executed") end
@@ -2326,22 +1884,6 @@ if type(exploreIndex) == "number" then
         emit("-- Arena Env: synthetic callback skipped: replay registration changed")
     end
 end
-local entryStatus = ""
-local returnsFunction = results[1] == true and type(results[2]) == "function"
-if __arena_entry_call == true and returnsFunction then
-    emit("-- Arena Env: synthetic entry call; the file's top-level returned a function, as an executor would call it with no arguments; not an observed event")
-    local outcome = table.pack(pcall(results[2]))
-    if not outcome[1] then
-        local message = tostring(outcome[2]):gsub("[\r\n]+", " "):gsub("[%z\1-\8\11\12\14-\31]", "?")
-        entryStatus = "error"
-        emit("-- Arena Env: synthetic entry error: " .. message)
-    else
-        entryStatus = "completed"
-        if outcome.n > 1 then
-            emit("-- Arena Env: synthetic entry returned " .. arguments(table.unpack(outcome, 2, outcome.n)))
-        end
-    end
-end
 local lines, scenario = {}, {}
 for i, event in ipairs(events) do
     local line = render(event)
@@ -2376,14 +1918,7 @@ local function eventJson(event)
 end
 local jsonEvents = {}
 for _, event in ipairs(events) do jsonEvents[#jsonEvents + 1] = eventJson(event) end
--- The simulated executor name travels with the trace, so an artifact can never be
--- read as if it came from that client.
-local executorField = "null"
-if type(executorName) == "string" and executorName ~= "" then
-    executorField = "{\"name\":" .. jsonQuote(executorName) .. ",\"simulated\":true}"
-end
 local traceJson = "{\"schemaVersion\":1,\"runtime\":\"luau-web\",\"profile\":" .. jsonQuote(profileName)
-    .. ",\"executor\":" .. executorField
     .. ",\"scheduler\":" .. jsonQuote(schedulerMode) .. ",\"complete\":" .. ((truncated or snapshotLimited or callbackLimited or schedulerLimited or instanceLimited or taskErrors > 0 or taskYielded or pendingTasks > 0 or runStatus ~= "completed") and "false" or "true")
     .. ",\"events\":[" .. table.concat(jsonEvents, ",") .. "]"
     .. ",\"counts\":{\"events\":" .. tostring(#events) .. ",\"callbacks\":" .. tostring(#callbacks)
@@ -2394,11 +1929,5 @@ local diagnostics = "{\"status\":" .. jsonQuote(runStatus) .. ",\"error\":" .. j
     .. ",\"instanceLimit\":" .. tostring(instanceLimited) .. ",\"taskErrors\":" .. tostring(taskErrors)
     .. ",\"taskYielded\":" .. tostring(taskYielded) .. ",\"pendingTasks\":" .. tostring(pendingTasks)
     .. ",\"loopCut\":" .. tostring(loopCut) .. ",\"loopBudget\":" .. tostring(loopBudget)
-    .. ",\"loopUsed\":" .. tostring(loopUsed) .. ",\"captures\":" .. tostring(capturedSources)
-    .. ",\"cutoffReason\":" .. jsonQuote(cutoffReason)
-    .. ",\"fabricated\":{\"services\":" .. tostring(fabricatedServices)
-    .. ",\"classes\":" .. tostring(fabricatedClasses)
-    .. ",\"members\":" .. tostring(fabricatedMembers) .. "}"
-    .. ",\"returnsFunction\":" .. tostring(returnsFunction == true)
-    .. ",\"entryStatus\":" .. jsonQuote(entryStatus) .. "}"
+    .. ",\"loopUsed\":" .. tostring(loopUsed) .. ",\"cutoffReason\":" .. jsonQuote(cutoffReason) .. "}"
 return output, observedCount, table.concat(encoded, ","), table.concat(scenario, "\n"), traceJson, diagnostics

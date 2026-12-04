@@ -532,8 +532,6 @@ async function runPolsec(inputPath, outputPath, options = {}) {
   try { source = new TextDecoder('utf-8', { fatal: true }).decode(buffer); }
   catch { throw fail('POLSEC_UNSUPPORTED', 'Input is not valid UTF-8'); }
 
-  const stage = (name) => { try { options.onStage?.(name); } catch {} };
-  stage('Reading wrapper');
   const analysis = analyzeSource(source);
   if (analysis.confidence === 'none') throw fail('POLSEC_UNSUPPORTED', 'No Polsec or Fulcrum evidence in the input');
 
@@ -545,7 +543,6 @@ async function runPolsec(inputPath, outputPath, options = {}) {
   try { probes = dispatchProbes(source); } catch { probes = []; }
   const hostAnswers = readHostAnswers(options);
   const dumpFile = typeof options.dumpFile === 'string' && options.dumpFile ? path.resolve(options.dumpFile) : '';
-  stage('Tracing fetch sites');
   const run = await runChild(source, probes, {
     ...options, hostAnswers, image: Boolean(dumpFile) || options.image === true,
   });
@@ -554,11 +551,9 @@ async function runPolsec(inputPath, outputPath, options = {}) {
   const events = run.events || [];
   const triples = dispatchTriples(events);
   let lift = { path: '', steps: 0, resolved: 0, unresolved: 0, states: 0 };
-  stage('Lifting the branches');
   try { lift = liftDispatchPath(source, triples); }
   catch { lift = { path: '', steps: triples.length, resolved: 0, unresolved: triples.length, states: 0, reason: 'lift-failed' }; }
 
-  stage('Verifying lifted source');
   const report = buildReport({ analysis, events, source, run, budgetSteps, wallMs, lift, triples, registers });
   let body = renderReport(report, analysis);
   // `--all` asks for the other half of the picture. The executed path is what ran;
@@ -601,7 +596,6 @@ async function runPolsec(inputPath, outputPath, options = {}) {
     });
     body = addCommentAfter('-- anatomy:', body, commentLine('sandbox', sandboxText(sandbox)));
   }
-  stage('Preparing download');
   const bytes = Buffer.from(body, 'utf8');
   if (bytes.length > MAX_OUTPUT_BYTES) throw fail('OUTPUT_LIMIT', 'Recovery report exceeds the output limit');
   await fs.promises.rm(outputPath, { force: true }).catch(() => {});

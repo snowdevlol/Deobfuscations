@@ -12,8 +12,6 @@ const path = require('node:path');
 const { hookScript, hookNotes } = require('./hook-instrument');
 
 async function runHook(inputPath, outputPath, options = {}) {
-  const stage = (name) => { try { options.onStage?.(name); } catch {} };
-  stage('Reading input');
   const source = await fs.promises.readFile(inputPath, 'utf8');
   if (source.includes('\u0000')) {
     throw Object.assign(new Error('binary input'), { code: 'INVALID_SOURCE' });
@@ -24,9 +22,7 @@ async function runHook(inputPath, outputPath, options = {}) {
   if (Buffer.byteLength(source, 'utf8') > limit) {
     throw Object.assign(new Error('input is too large for a hook build'), { code: 'HOOK_TOO_LARGE' });
   }
-  stage('Sealing the hook block');
-  const built = hookScript(source, { name: path.basename(inputPath), plain: options.plain === true });
-  stage('Preparing download');
+  const built = hookScript(source, { name: path.basename(inputPath) });
   // The payload is appended byte for byte, so the copy is written as-is and never
   // passes through a formatter or a cleaner on the way out.
   await fs.promises.writeFile(outputPath, built.text, { encoding: 'utf8', mode: 0o600 });
@@ -36,7 +32,7 @@ async function runHook(inputPath, outputPath, options = {}) {
     bytes: Buffer.byteLength(built.text, 'utf8'),
     payloadBytes: built.bytes,
     sha256: built.sha256,
-    hook: hookNotes({ sha256: built.sha256, bytes: built.bytes, name: path.basename(inputPath), plain: built.plain }),
+    hook: hookNotes({ sha256: built.sha256, bytes: built.bytes, name: path.basename(inputPath) }),
   };
 }
 

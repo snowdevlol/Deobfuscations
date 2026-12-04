@@ -7,14 +7,10 @@ let source=Buffer.from('print("synthetic test")');
 download.downloadFromUrl=async()=>({buffer:source,name:'input.lua'});
 const {handleMessage,isToolCommand}=require('../src/index');
 
-// Progress edits of the processing message are not results: only the message that
-// answers the command is counted here, whether it arrives by edit or by send.
-const isProgressCard=p=>Array.isArray(p?.components)&&JSON.stringify(p.components).includes('**Steps**');
-
 async function run(content,id){
  const sent=[];
  const channel={send:async p=>{sent.push({payload:p,files:(p.files||[]).map(f=>({name:f.name,bytes:fs.readFileSync(f.attachment)}))});return {attachments:{size:p.files?.length||0}};}};
- const msg={content,attachments:{values:()=>[]},author:{id,bot:false},guildId:'1562196937506295928',channelId:'c',channel,reply:async()=>({channel,delete:async()=>{},edit:async p=>{if(!isProgressCard(p))sent.push({payload:p,files:[]});return {};}})};
+ const msg={content,attachments:{values:()=>[]},author:{id,bot:false},guildId:'1562196937506295928',channelId:'c',channel,reply:async()=>({channel,delete:async()=>{},edit:async p=>{sent.push({payload:p,files:[]});return {};}})};
  await handleMessage(msg);return sent;
 }
 
