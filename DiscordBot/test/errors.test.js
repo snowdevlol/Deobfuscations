@@ -250,3 +250,12 @@ test('the V2 guard trims what it can and refuses what it cannot', () => {
   };
   assert.throws(() => withComponentsV2Flag(hopeless), error => error.code === 'COMPONENTS_TOO_LARGE');
 });
+
+test('MoonSec V3 failures use bounded, actionable English notices', () => {
+  for (const code of ['MOONSEC_LIFT_FAILED', 'MOONSEC_UNAVAILABLE', 'MOONSEC_FAILED']) {
+    const message = userError(Object.assign(new Error('private source /tmp/secret'), { code }));
+    assert.match(message, /MoonSec V3/);
+    assert.match(message, /No output was attached/);
+    assert.doesNotMatch(message, /internal error|private source|\/tmp\/secret/i);
+  }
+});

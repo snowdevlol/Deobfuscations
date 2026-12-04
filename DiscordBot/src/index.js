@@ -463,6 +463,9 @@ function userError(error, lang) {
   if (code === 'OUTPUT_SYNTAX_INVALID') return t('err_output_syntax_invalid', resolvedLang);
   if (code === 'INPUT_LIMIT' || code === 'DUMPER_INPUT_LIMIT') return t('err_file_too_large', resolvedLang, { max: config.maxInputBytes });
   if (code === 'FORMAT_FAILED') return t('err_deobfuscation_failed', resolvedLang);
+  if (code === 'MOONSEC_LIFT_FAILED') return t('err_moonsec_lift_failed', resolvedLang);
+  if (code === 'MOONSEC_UNAVAILABLE') return t('err_moonsec_unavailable', resolvedLang);
+  if (code === 'MOONSEC_FAILED') return t('err_moonsec_failed', resolvedLang);
   if (code === 'MOONSEC_DECOMPILE_FAILED') return t('err_moonsec_decompile_failed', resolvedLang);
   if (code === 'MOONSEC_QUALITY_REJECTED') return t('err_unsupported_format', resolvedLang);
   if (code === 'MOONSEC_V2_FAILED') return t('err_moonsec_v2_failed', resolvedLang);
