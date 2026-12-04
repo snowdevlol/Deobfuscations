@@ -34,6 +34,7 @@ const CATALOG = Object.freeze([
   { command: '.clyd', label: 'Clyde V2', state: 'working', requires: 'Clyde' },
   { command: '.lus', label: 'Luast', state: 'working', requires: 'Luast' },
   { command: '.wrd', label: 'WeAreDevs', state: 'working', requires: 'WeAreDevs-Deobfuscator' },
+  { command: '.gof14', label: 'Goofy v14 Environment Logger', state: 'partial', requires: path.join('DiscordBot', 'src', 'goofy-env.js') },
   { command: '.gof', label: 'Goofy', state: 'working', requires: 'GoofyScrator' },
   { command: '.77', label: '77Fuscator', state: 'working', requires: '77Fuscator' },
   { command: '.rbx', label: 'rbx.lol', state: 'working', requires: 'rbx.lol' },
@@ -90,7 +91,7 @@ function moonveilProbe() {
 
 const SECTIONS = Object.freeze([
   { title: 'Deobfuscators', commands: ['.hec', '.irv', '.ib2', '.ms3', '.ms2', '.clyd', '.lus', '.wrd', '.gof', '.77', '.rbx', '.obs', '.lob', '.xh', '.psu', '.exf', '.eat', '.azt', '.phs', '.25ms', '.lph', '.wyn'] },
-  { title: 'Dumpers and runtime', commands: ['.detect', '.lbc', '.luac', '.dump', '.snv', '.mnv'] },
+  { title: 'Dumpers and runtime', commands: ['.gof14', '.detect', '.lbc', '.luac', '.dump', '.snv', '.mnv'] },
   { title: 'Helpers', commands: ['.rename', '.format', '.reconstruct'] },
 ]);
 

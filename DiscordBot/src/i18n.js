@@ -220,6 +220,7 @@ const translations = {
     status_psu_runtime_partial: 'Runtime tracing ended early or hit a recording limit; only observed behavior is shown.',
     status_psu_runtime_lua52: 'Lua 5.2 reconstruction with goto/labels, not Luau; simulated runtime observations were added. Syntax does not prove equivalence.',
     status_psu_runtime_fallback: 'Optional cleanup failed; the unluac candidate includes simulated runtime observations. Behavior remains unverified.',
+    help_cmd_gof14: "`.gof14 <attachment|URL>` — Goofy v14 environment logger; returns a partial simulated JSON trace, not deobfuscated source.",
     help_cmd_gof: "`.gof <attachment|URL>` — Cleaned Goofy v11 reading candidate when available; use `.gof --raw` for the unmodified reconstruction.",
     status_goofy_readable_candidate: "Goofy output is unverified; guard removal in the extra candidate may change behavior. Compare the main file.",
     status_goofy_cleaner_candidate: "Automatically cleaned extra candidate; heuristic renaming and formatting are unverified. Compare it with the main output.",

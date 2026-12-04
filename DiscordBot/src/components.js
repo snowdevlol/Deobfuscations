@@ -417,7 +417,7 @@ function helpSections(lang, t) {
     { title: t('help_category_bytecode', lang) || 'Bytecode', icon: 'bytecode', lines: [line('help_cmd_luac'), line('help_cmd_lbc')] },
     { title: t('help_category_vm', lang) || 'VM families', icon: 'vm', lines: [
       line('help_cmd_lob'), line('help_cmd_hec'), line('help_cmd_ib2'), line('help_cmd_irv'), line('help_cmd_lus'),
-      line('help_cmd_gof'), line('help_cmd_psu'), line('help_cmd_exf'), line('help_cmd_exfenv'), line('help_cmd_mnv'), line('help_cmd_mnv2'),
+      line('help_cmd_gof'), line('help_cmd_gof14'), line('help_cmd_psu'), line('help_cmd_exf'), line('help_cmd_exfenv'), line('help_cmd_mnv'), line('help_cmd_mnv2'),
       line('help_cmd_eat'), line('help_cmd_xh'), line('help_cmd_lph'), line('help_cmd_phs'), line('help_cmd_azt'),
       line('help_cmd_obs'), line('help_cmd_obsc'), line('help_cmd_flc'),
     ] },

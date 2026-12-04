@@ -1075,3 +1075,13 @@ from their numbers; arbitrary random VMs and other wrappers are not supported.
 The Python worker uses input/output, memory, CPU and timeout limits but is not
 an OS sandbox. The runtime Docker image includes the AZT scripts. See
 [`AZT/README.md`](../AZT/README.md) for the exact profile and limitations.
+
+### Goofy v14 environment logger
+
+`.gof14 <attachment|URL>` observes the submitted script in the isolated Arena Env
+runtime and returns a JSON trace. It is an environment logger only, not a
+Goofy deobfuscator. The trace shows observed calls and runtime diagnostics, not
+unexecuted branches or guaranteed behavior. A guard or runtime limit may stop
+execution before the payload is observed. The command requires Bubblewrap and
+fails closed when isolation is unavailable. `SAFE_MODE=1` and
+`DISABLE_ENV_LOGGER=1` disable it.

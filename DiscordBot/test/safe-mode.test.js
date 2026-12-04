@@ -59,5 +59,6 @@ test('the description names the engines so an operator sees what is off', () => 
   assert.ok(on.includes('.dump') && on.includes('.flc'));
   const off = describeSafeMode({});
   assert.match(off, /^off — executing engines enabled/);
-  assert.equal(EXECUTING_TOOLS.length, 8);
+  assert.equal(EXECUTING_TOOLS.length, 9);
+  assert.ok(on.includes('.gof14'));
 });
