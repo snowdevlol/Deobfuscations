@@ -414,6 +414,8 @@ function userError(error, lang) {
   if (['PSU_RAW_MISSING','PSU_RAW_EMPTY','PSU_RAW_BINARY','PSU_RAW_ENCODING','PSU_RAW_SYNTAX','PSU_RAW_GOTO_SCOPE'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang);
   if (['PSU_LOGGER_UNAVAILABLE','PSU_LOGGER_FAILED','PSU_LOGGER_SYNTAX'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang);
   if (code === 'PSU_UNAVAILABLE' || code === 'PSU_FAILED') return t(code === 'PSU_UNAVAILABLE' ? 'err_psu_unavailable' : 'err_psu_failed', resolvedLang);
+  if (code === 'GOOFY_V14_BOOTSTRAP_ONLY') return t('err_goofy_v14_bootstrap_only', resolvedLang);
+  if (code === 'GOOFY_V14_MINIFIED_UNSUPPORTED') return t('err_goofy_v14_minified_unsupported', resolvedLang);
   if (code === 'GOOFY_V14_UNSUPPORTED') return t('err_goofy_v14_unsupported', resolvedLang);
   if (code === 'GOOFY_V14_FAILED') return t('err_goofy_v14_failed', resolvedLang);
   if (code === 'GOOFY_UNAVAILABLE' || code === 'GOOFY_FAILED' || code === 'GOOFY_UNSUPPORTED_PROFILE') return t(code === 'GOOFY_UNAVAILABLE' ? 'err_goofy_unavailable' : code === 'GOOFY_UNSUPPORTED_PROFILE' ? 'err_goofy_unsupported_profile' : 'err_goofy_failed', resolvedLang);
@@ -461,6 +463,9 @@ function userError(error, lang) {
   if (code === 'OUTPUT_SYNTAX_INVALID') return t('err_output_syntax_invalid', resolvedLang);
   if (code === 'INPUT_LIMIT' || code === 'DUMPER_INPUT_LIMIT') return t('err_file_too_large', resolvedLang, { max: config.maxInputBytes });
   if (code === 'FORMAT_FAILED') return t('err_deobfuscation_failed', resolvedLang);
+  if (code === 'MOONSEC_LIFT_FAILED') return t('err_moonsec_lift_failed', resolvedLang);
+  if (code === 'MOONSEC_UNAVAILABLE') return t('err_moonsec_unavailable', resolvedLang);
+  if (code === 'MOONSEC_FAILED') return t('err_moonsec_failed', resolvedLang);
   if (code === 'MOONSEC_DECOMPILE_FAILED') return t('err_moonsec_decompile_failed', resolvedLang);
   if (code === 'MOONSEC_QUALITY_REJECTED') return t('err_unsupported_format', resolvedLang);
   if (code === 'MOONSEC_V2_FAILED') return t('err_moonsec_v2_failed', resolvedLang);

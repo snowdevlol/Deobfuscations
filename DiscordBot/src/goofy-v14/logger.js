@@ -98,6 +98,18 @@ function readTrace(payload) {
  * @param {string} source
  * @param {{label?:string, timeoutMs?:number, trace?:boolean, dumpLuau?:Function}} options
  */
+// A separate, observed minified VM family uses a contiguous encoded pool and
+// randomized identifiers. Recognizing its shape is diagnostic only: it is not a
+// decoder, proof of provenance, or permission to execute the submitted file.
+function looksLikeMinifiedV14(source) {
+  return typeof source === 'string'
+    && /getfenv\s+and\s+getfenv\s*\(\s*\)\s*or\s+_ENV\s+or\s+_G/.test(source)
+    && /runtime error-1301/.test(source)
+    && /\bfor\s+[A-Za-z_]\w*\s*=\s*1\s*,\s*91\s+do\b/.test(source)
+    && /%\s*65521\b/.test(source)
+    && /\bgsub\s*\(\s*["']\.\+["']\s*,\s*function\b/.test(source);
+}
+
 async function logSource(source, options = {}) {
   const label = String(options.label || 'input.lua');
   const bytes = Buffer.byteLength(String(source || ''), 'utf8');
@@ -128,7 +140,18 @@ async function logSource(source, options = {}) {
   // A v14.1 payload that is not itself a v14 pack is the script: the shell wrapped a
   // plain chunk, and the bytes it built are the whole recovery.
   const plainPayload = Boolean(layer) && !decoded;
-  if (!layer && shell.error) return { ...empty, errorCode: 'GOOFY_V14_NOT_DECODED', errorMessage: shell.error };
+  if (!layer && shell.error) {
+    if (looksLikeMinifiedV14(source)) {
+      const bootstrap = require('./minified-bootstrap').readMinifiedBootstrap(source);
+      return { ...empty,
+        errorCode: bootstrap.status === 'decoded' ? 'GOOFY_V14_BOOTSTRAP_ONLY' : 'GOOFY_V14_MINIFIED_UNSUPPORTED',
+        errorMessage: bootstrap.status === 'decoded' ? 'bootstrap graph decoded; protected payload not recovered' : shell.error,
+        // Metadata only; do not expose decrypted values, paths, or credentials.
+        bootstrap: bootstrap.status === 'decoded' ? { nodes: bootstrap.nodes, prototypes: bootstrap.prototypes } : null,
+      };
+    }
+    return { ...empty, errorCode: 'GOOFY_V14_NOT_DECODED', errorMessage: shell.error };
+  }
   if (plainPayload && !body.trim()) {
     return { ...empty, shellVersion: 'v14.1', errorCode: 'GOOFY_V141_NOT_DECODED', errorMessage: 'the decoded payload is empty' };
   }
@@ -408,4 +431,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { logSource, reportMarkdown, readTrace, scrub, luaValue, cell, main };
+module.exports = { looksLikeMinifiedV14, logSource, reportMarkdown, readTrace, scrub, luaValue, cell, main };
