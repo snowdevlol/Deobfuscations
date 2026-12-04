@@ -1,11 +1,41 @@
 'use strict';
-// The Goofy command is an environment observation, not a deobfuscator.
-// Reuse the existing fail-closed OS-isolated Env runner; never run input on host.
+// Goofy environment observation only: submitted Lua executes in the existing
+// fail-closed OS-isolated Env runner, never on the host. This is not a lift.
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const {runPsuLogger} = require('./psu-logger');
+const {parseLuau} = require('./luau-syntax');
 
+const BARRIER = 'error("Environment observation only; do not execute this trace.")\n';
+function comment(value) {
+  return String(value ?? '').replace(/[\r\n\u0000-\u001f\u007f]/g, ' ').slice(0, 400);
+}
+function renderObservation(trace) {
+  if (!trace || typeof trace.renderedTrace !== 'string' || !Array.isArray(trace.trace?.events))
+    throw Object.assign(new Error('Invalid environment trace.'), {code:'GOOFY_ENV_FAILED'});
+  const status = ['completed','runtime_error','timeout','loop_budget'].includes(trace.diagnostics?.status) ? trace.diagnostics.status : 'unknown';
+  const header = [
+    '-- Goofy v14 environment observation (partial, simulated; NOT deobfuscated source).',
+    '-- Observed paths only; unexecuted branches and unmodeled behavior are missing.',
+    '-- Simulated returns and scheduling may differ from the original environment.',
+    `-- Run status: ${status}`,
+    `-- Observation complete: ${trace.observationComplete === true ? 'yes' : 'no'}`,
+    `-- Runtime error: ${comment(trace.diagnostics?.error) || 'none reported'}`,
+    `-- Cutoff reason: ${comment(trace.cutoffReason) || 'none reported'}`,
+    `-- Recorded events: ${trace.trace.events.length}`,
+    '-- This is a reading aid, not an executable replacement for the input.',
+    '', BARRIER,
+  ].join('\n');
+  const rendered = trace.renderedTrace.replace(/^-- PSU logger:/gm, '-- Environment logger:');
+  const candidate = header + '\n' + rendered + '\n';
+  if (parseLuau(candidate).ok) return {source:candidate, status};
+  // Traces can include incomplete statements. Never attach syntactically broken
+  // Lua: retain every rendered line as an inert comment rather than guessing.
+  const lines = rendered.replace(/\r\n?/g,'\n').split('\n')
+    .map(line => '-- ' + line.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '?'));
+  return {source:header + '\n-- Trace rendered as comments because the observed statements are not valid Luau.\n' + lines.join('\n') + '\n', status};
+}
 async function runGoofyEnv(input, output, options = {}, locations = {}) {
   if (path.resolve(input) === path.resolve(output)) throw Object.assign(new Error('Input and output must differ.'), {code:'GOOFY_ENV_FAILED'});
   const work = await fs.mkdtemp(path.join(os.tmpdir(), 'goofy-env-'));
@@ -13,12 +43,11 @@ async function runGoofyEnv(input, output, options = {}, locations = {}) {
     const raw = path.join(work, 'observation.json');
     const result = await runPsuLogger(input, raw, options, locations);
     const report = JSON.parse(await fs.readFile(raw, 'utf8'));
-    report.kind = 'goofy-environment-observation';
-    report.disclaimer = 'Partial observations from the submitted program in a simulated Luau environment. This is not deobfuscated source and does not prove full behavior. Errors, limits and missing events are reported; simulated calls do not contact real services.';
-    const data = Buffer.from(JSON.stringify(report));
+    const rendered = renderObservation(report.trace);
+    const data = Buffer.from(rendered.source);
     if (data.length > Math.min(options.maxOutputBytes || 8*1024*1024, 8*1024*1024)) throw Object.assign(new Error('Output limit.'), {code:'OUTPUT_LIMIT'});
     await fs.writeFile(output, data, {mode:0o600, flag:'wx'});
-    return {outputPath:output, size:data.length, provider:'local', logger:'goofy-env', syntax:'json', observationStatus: ['completed','runtime_error','timeout'].includes(report.trace?.diagnostics?.status) ? report.trace.diagnostics.status : 'unknown', stats:result.stats, summaryLimit:result.summaryLimit};
+    return {outputPath:output, size:data.length, provider:'local', logger:'goofy-env', syntax:'luau', observationStatus:rendered.status, stats:result.stats, summaryLimit:result.summaryLimit};
   } finally { await fs.rm(work,{recursive:true,force:true}); }
 }
-module.exports = {runGoofyEnv};
+module.exports = {runGoofyEnv, renderObservation};

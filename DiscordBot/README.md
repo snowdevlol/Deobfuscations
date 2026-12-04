@@ -1079,7 +1079,7 @@ an OS sandbox. The runtime Docker image includes the AZT scripts. See
 ### Goofy v14 environment logger
 
 `.gof14 <attachment|URL>` observes the submitted script in the isolated Arena Env
-runtime and returns a JSON trace. It is an environment logger only, not a
+runtime and returns a readable, syntax-checked Luau trace. The file is a reading aid with an execution barrier, not a runnable replacement. It is an environment logger only, not a
 Goofy deobfuscator. The trace shows observed calls and runtime diagnostics, not
 unexecuted branches or guaranteed behavior. A guard or runtime limit may stop
 execution before the payload is observed. The command requires Bubblewrap and

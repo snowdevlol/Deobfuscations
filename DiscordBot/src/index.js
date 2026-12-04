@@ -351,7 +351,7 @@ function safeOutputName(inputName, outputExtension, suffix = '.deobfuscated') {
 }
 
 function outputExtensionFor(tool, inputName) {
-  if (tool?.key === 'goofyenv') return '.json';
+  if (tool?.key === 'goofyenv') return '.luau';
   if (tool?.key === 'eat') return '.lua';
   if (tool?.key === 'luau-bytecode' || tool?.key === 'mnv') return '.luau';
   // 2.x is delivered as Lua source when the lift holds, so it is not a `.luau`.
@@ -2104,7 +2104,7 @@ async function handleMessage(message) {
       ? toolResult?.exfSourceCandidate?.outputPath : undefined;
     let resultPath = exfSource || goofyCandidate || (partialAnalysis && !decomplierGoofyPartial ? (toolResult.outputPath || `${outputPath}.partial.txt`) : outputPath);
     let resultName = goofyEnvObservation
-      ? safeOutputName(input.name, '.json', '.goofy.environment')
+      ? safeOutputName(input.name, '.luau', '.goofy.environment')
       : exfSource
       ? safeOutputName(input.name, '.lua', '.exfuscator.source')
       : exfPartial
@@ -2311,7 +2311,7 @@ async function handleMessage(message) {
         : 'Unverified LuaObfuscator candidate; simplification may omit decoder side effects or errors and assume standard libraries. Syntax checks do not prove equivalent behavior. Do not execute untrusted output.';
       result.reviewWarning = true;
     }
-    if (toolKey === 'goofyenv') { result.note = `Partial simulated environment observations only; not deobfuscated source. Run status: ${['completed','runtime_error','timeout'].includes(toolResult?.observationStatus) ? toolResult.observationStatus : 'unknown'}. Check the report for errors and limits.`; result.reviewWarning = true; }
+    if (toolKey === 'goofyenv') { result.note = `Partial simulated environment observations only; not deobfuscated source. Run status: ${['completed','runtime_error','timeout','loop_budget'].includes(toolResult?.observationStatus) ? toolResult.observationStatus : 'unknown'}. Check the report for errors and limits.`; result.reviewWarning = true; }
     if (toolKey === 'goofy') { result.note = t(goofyFinalPartial ? 'status_goofy_final_partial_note' : goofyCandidate ? 'status_goofy_candidate' : 'status_goofy_note', lang); result.reviewWarning = true; }
     if (toolKey === 'luast') result.note = t(luastStaticData ? 'status_luast_constants_note' : 'status_luast_note', lang);
     if (toolKey === '25ms') {
