@@ -687,14 +687,23 @@ async function runDump(inputPath, outputPath, options = {}) {
       runSandbox: (code) => {
         const remaining = timeoutMs - (Date.now() - started) - 2000;
         if (remaining < 1000) throw Object.assign(new Error('No time left for the sandbox run.'), { code: 'ETIMEDOUT' });
-        return require('./dumper').dumpEnvironment(code, { runtime: 'luau', timeoutMs: remaining, loopGuard: true })
+        return require('./dumper').dumpEnvironment(code, {
+          runtime: 'luau', timeoutMs: remaining, loopGuard: true,
+          // The SnowVeil observation is one run in the same simulated client, so a
+          // requested name applies to it; with no request the automatic choice applies,
+          // which only impersonates when the decoder asks about its client.
+          executor: options.executor === undefined ? 'auto' : options.executor,
+          executorVersion: options.executorVersion,
+        })
           .then(result => result.source);
       },
     });
+    try { options.onStage?.('Cleaning dumped output'); } catch {}
     require('./sensitive-output').rejectSensitiveOutput(outcome.source);
     // A token that fell out of the wrapper's decoded payload is a credential
     // too: it is removed from the report and from the decoded stream below.
     outcome.source = require('./credential-scrub').scrubCredentials(outcome.source);
+    try { options.onStage?.('Verifying reconstructed source'); } catch {}
     await fs.promises.writeFile(outputPath, outcome.source, { encoding: 'utf8', mode: 0o600 });
     // The decoder's own text is attached separately when it is large enough to be
     // useful: the report only carries a short excerpt.
@@ -733,6 +742,11 @@ async function runDump(inputPath, outputPath, options = {}) {
     scheduler: options.scheduler,
     compat: options.compat === true,
     loopGuard: options.loopGuard !== false,
+    executor: options.executor,
+    executorVersion: options.executorVersion,
+    // The pipeline's own phases are reported from inside the dumper, so the card shows
+    // the step that is running rather than the step the caller guessed.
+    onStage: options.onStage,
   });
   } catch (error) {
     if (error.code !== 'ETIMEDOUT' || options.staticTamperFallback !== true || options.trace || options.snowveilClean || options.exploreEvents || options.exploreCallbacks) throw error;
@@ -747,6 +761,7 @@ async function runDump(inputPath, outputPath, options = {}) {
   let snowveilCleaner;
   if (options.snowveilClean === true) {
     try {
+      try { options.onStage?.('Cleaning dumped output'); } catch {}
       const remaining = timeoutMs - (Date.now() - started);
       if (remaining <= 0) throw new Error('No time left for cleaning');
       result.source = await require('./snowveil-trace-cleaner').cleanSnowveilTrace(result.source, {
@@ -755,6 +770,7 @@ async function runDump(inputPath, outputPath, options = {}) {
       snowveilCleaner = 'completed';
     } catch (cause) { throw Object.assign(new Error('Unable to produce a comment-free SnowVeil trace.'), {code:'SNV_CLEAN_FAILED', cause}); }
   }
+  try { options.onStage?.('Verifying reconstructed source'); } catch {}
   require('./sensitive-output').rejectSensitiveOutput(result.source);
   // Deferred: a chunk whose only content is an anti-tamper guard produces no
   // runtime trace, yet the guard itself is observable. The emptiness rule is
@@ -973,7 +989,11 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
   }
   let result;
   try {
-    result = await (options.runProcess || runProcess)(invocation.command, invocation.args, processOptions(options.tmpDir || path.dirname(inputPath), invocation, processRunOptions));
+    const jobDir = options.tmpDir || path.dirname(inputPath);
+    const processOpts = processOptions(jobDir, invocation, processRunOptions);
+    result = selectedToolKey === 'rbxlol' && !options.runProcess
+      ? await require('./rbxlol-sandbox').runRbxlol(invocation.command, invocation.args, processOpts, jobDir)
+      : await (options.runProcess || runProcess)(invocation.command, invocation.args, processOpts);
   } catch (error) {
     if (selectedToolKey === 'ironveil' && error.code === 'ENGINE_EXIT') {
       throw Object.assign(new Error('IronVeil did not recognize this input or could not decode this variant.'), { code: 'IRONVEIL_FAILED', cause: error });

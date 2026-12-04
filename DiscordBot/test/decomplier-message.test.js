@@ -22,7 +22,10 @@ test('Discord .decomplier routes an attachment and supplies a warning with the o
     reply: async () => ({ editable: true, edit: async x => edits.push(x), delete: async () => {}, channel: { send: async x => { sends.push(x); return { attachments: { size: 1 } }; } } }),
   };
   await handleMessage(message);
-  assert.equal(sends.length, 1); assert.equal(edits.length, 0);
+  // The processing message is edited as the pipeline advances: every edit is a progress
+  // card, and the result is the one message that is sent.
+  assert.ok(edits.every(p => p.flags === (1 << 15) && p.content === undefined));
+  assert.equal(sends.length, 1);
   assert.match(JSON.stringify(sends[0].components), /Decompiler result is unverified/);
   assert.match(JSON.stringify(sends[0].components), /Hercules/);
   assert.equal(sends[0].files[0].name, 'input.hercules.deobfuscated.lua');
@@ -37,6 +40,8 @@ test('Discord reports the detected family when its plugin is not installed', asy
     reply: async () => ({ editable: true, edit: async x => edits.push(x) }),
   };
   await handleMessage(message);
-  assert.equal(edits.length, 1);
-  assert.match(JSON.stringify(edits[0]), /No configured decompiler.*Hercules/);
+  // The refusal arrives in place, after the progress edits, so the last edit is the answer.
+  assert.ok(edits.length >= 1);
+  assert.ok(edits.slice(0, -1).every(p => p.flags === (1 << 15)));
+  assert.match(JSON.stringify(edits.at(-1)), /No configured decompiler.*Hercules/);
 });

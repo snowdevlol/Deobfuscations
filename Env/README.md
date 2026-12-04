@@ -52,9 +52,53 @@ For [one narrowly recognized tamper VM](examples/larp-tamper/README.md), Discord
 
 The default checks Lua 5.4 syntax and uses the legacy logger if accepted; otherwise it falls back to Luau. If the legacy run hits the specific table-iteration runtime incompatibility, it retries in Luau with compatibility metadata, within the same deadline; the previous trace is retained as inert comments. If the retry fails, the legacy result is retained. Use `--luau` to force Luau for shared syntax. `--legacy` prevents fallback. The production Luau backend is `luau-web`, a WASM fork of Luau, not the official binary.
 
+## Executor surface (automatic, `--executor Name` to pin)
+
+A protected wrapper often asks which client it is running in — `identifyexecutor()`,
+`getexecutorname()`, `getrawmetatable`, `request`, `base64_decode` — and stops, or errors,
+before it decodes anything. With no answer, the run ends early and the file looks like it
+is still encoded.
+
+**This is automatic; no flag is needed.** When the input mentions a client check, the
+simulated environment answers as the client the file itself asks for: the literal it
+compares against (`identifyexecutor() == "…"`, `:find("…")`, `:lower() == "…"`, also when
+the answer is stored first) is tried first, then `Delta`, `Solara`, `Hydrogen`, `Opiumware`
+in that order. Each attempt is a separate run, and attempts stop at the first one that
+captured source; if none does, the first observation is kept and every attempt is listed.
+A file that never *compares* the identity is run once and is not impersonated — printing
+`identifyexecutor()` or listing the environment's keys is not a gate, and answering those
+as a client would only make the environment advertise itself. The
+candidates, the attempt count and `trace.executor` are in the diagnostics
+(`executorAttempts`), so an answer that changed along the way is always visible.
+
+`--executor Name` pins one identity (one run), `--executor auto` asks for the automatic
+search explicitly, and `--executor off` disables the surface completely. A direct call to
+`Env/luau-dumper.js` with no option gets no surface at all: the decision belongs to the
+layer that read the file. `.dump --executor Name` / `.snv --executor Name` do the same from Discord.
+
+- The names and signatures follow the published UNC/sUNC list that executors are measured
+  against: identity, closures and hooks, metatables, a virtual filesystem, clipboard,
+  `request`, base64, reflection (`getgc`, `getrenv`, `getinstances`, `getconnections`, …),
+  `Drawing`, `cache`, `WebSocket`.
+- Answers are simulated: a `hookfunction` call returns the original and records the ask,
+  `getscriptbytecode` returns `nil` with a reason, `request` returns
+  `{Success = false, StatusMessage = "Arena Env: no network"}` after recording the URL.
+  Base64 is real arithmetic, so an encoded layer that decodes here reaches `loadstring`
+  and is captured.
+- The version is `1.0.0` unless one is supplied; it is synthetic, not a claim about the
+  named product.
+- Nothing reaches Roblox, the named client, or a host, and no request leaves the process.
+  The trace's first line and `trace.executor` say the profile is simulated, so the
+  artifact can never be read as output from that client.
+- The name is used exactly as typed, and it must be a plausible product name (letters,
+  digits, spaces, dot, dash, underscore; 24 characters). `Arena Env` is refused, because
+  that is the simulator itself.
+- The legacy Lua 5.4 environment does not implement this surface, so `--executor` selects
+  the Luau backend.
+
 ## Introspection compatibility (Luau)
 
-`.dump --compat` (or `node Env/run.js input.lua --compat`) explicitly selects the Luau backend and changes `debug.info` metadata for the logger's simulated `getfenv`, `getgenv`, `loadstring`, and the `debug.info` facade itself. The exposed `setfenv` rejects environment changes to these native-like Lua facades, while adjusting positive stack levels for the wrapper. This remains an approximation. It also reports the mock `game`, `workspace`, and `Vector3` values as `userdata` through the exposed `type` function; they remain tables internally. It does not change the real debug library, provide missing executor APIs, or bypass every closure, proxy, or tamper check. The result and bot message explicitly warn that introspection was altered; behavior may differ from a real execution. Normal explicit `--luau` is unchanged. `--compat` cannot be combined with `--legacy`; it also applies to isolated callback replays and structured trace diagnostics.
+`.dump --compat` (or `node Env/run.js input.lua --compat`) explicitly selects the Luau backend and changes `debug.info` metadata for the logger's simulated `getfenv`, `getgenv`, `loadstring`, and the `debug.info` facade itself. The exposed `setfenv` rejects environment changes to these native-like Lua facades, while adjusting positive stack levels for the wrapper. This remains an approximation. It also reports the mock `game`, `workspace`, and `Vector3` values as `userdata` through the exposed `type` function; they remain tables internally. It does not change the real debug library, and it does not bypass every closure, proxy, or tamper check. Missing executor APIs are not added by `--compat`; the opt-in executor surface below is the only thing that answers as a client. The result and bot message explicitly warn that introspection was altered; behavior may differ from a real execution. Normal explicit `--luau` is unchanged. `--compat` cannot be combined with `--legacy`; it also applies to isolated callback replays and structured trace diagnostics.
 
 The default `.dump` automatically retries the exact legacy table-iteration runtime failure with this Luau compatibility mode as described above. This lets the supplied [anti-logger sample](examples/anti-logger/input.lua) reach `print("Clean execution!")` in our test; [the recorded result](examples/anti-logger/trace.luau) includes both the previous error and the changed-introspection warning. This is a simulated, partial trace, **not** recovered source or a general anti-tamper guarantee. Arbitrary infinite loops still time out, and other guards may still stop execution.
 
@@ -104,6 +148,46 @@ where `--loop-guard`/`loopGuard: false` was requested. Those still rely on the
 worker wall-clock timeout. The rewrite changes only statement positions and is
 reported, not hidden. This is a bounded, best-effort aid, **not** a sandbox and
 not proof that every loop terminates.
+
+## Typed core properties, Enum values and EncodingService (Luau)
+
+`game.PlaceId`, `GameId`, `JobId`, `PlaceVersion`, `CreatorId` and
+`PrivateServerId` answer with the type Roblox gives them (numbers and strings),
+and so do `Workspace.Gravity` (196.2), `FilteringEnabled`, `StreamingEnabled`,
+`DistributedGameTime` and `Players.MaxPlayers`/`RespawnTime`. They are fixed
+values, not engine state, and arithmetic and concatenation on them behaves like
+the real types instead of failing on a proxy.
+
+`Enum.<Type>.<Item>` answers `.Value` and `.Name` from the Roblox API metadata
+this repository already ships
+(`Luraph/archive147/engine/roblox_api.luau`): `KeyCode`, `Material`,
+`SurfaceType`, `EasingStyle`, `EasingDirection`, `UserInputType`,
+`RaycastFilterType`, `CompressionAlgorithm`, `CreatorType`, `Font`, `NormalId`.
+An item whose value is not in that metadata answers `nil` and is counted as
+invented; nothing is guessed.
+
+`EncodingService` is modelled: `Base64Encode` and `Base64Decode` compute real
+Base64. `CompressBuffer`, `DecompressBuffer`, `GetDecompressedBufferSize`,
+`ComputeStringHash` and `ComputeBufferHash` raise
+`Arena Env: EncodingService:<method> is not simulated; this environment has no
+Zstd or Roblox hash` — this VM has neither, and a proxy return would be a made-up
+answer.
+
+`Vector3.zero/one/xAxis/yAxis/zAxis`, `Vector2.zero/one`, `TweenInfo.new`,
+`collectgarbage` and `task.cancel`/`synchronize`/`desynchronize` exist. A
+cancelled task that is still queued is skipped (the trace says so); code that is
+already running is not preempted, and there is no parallel thread for
+`synchronize` to switch to.
+
+### Invented answers are counted
+
+Because unknown services, classes and members stay permissive, the diagnostics
+now carry `fabricated: {services, classes, members}`. `classes` counts
+`Instance.new` with a name absent from the shipped API dump; `services` counts
+`GetService` names outside the modelled set; `members` counts member reads
+inside a target run that created a value the mock does not model. Counting
+happens only while the submitted script runs, so the recorder's own reads are not
+included.
 
 ## Member lookups on simulated instances (Luau)
 
@@ -210,6 +294,43 @@ environment (one MiB limit, binary source rejected to avoid lossy conversion); a
 bounded source snippet is recorded as an inert comment. The code runs only if the input calls the returned function. The legacy
 backend captures bounded snippets when there is already a trace and retains its
 existing empty-trace layer-recovery fallback. No network source is fetched.
+
+## Entry call for a loader that returns a function
+
+A file that ends in `return function(...) ... end` does nothing until something
+calls it, which is exactly what an executor does. When the top level returns a
+function, the Luau backend runs one extra isolated process that calls it **with no
+arguments** and reports what happened in a labelled synthetic comment:
+
+```
+--[=[ Arena Env: synthetic entry call of the function this file returned; fresh isolated process; no arguments; not an observed event
+print("entry ran")
+-- Arena Env: synthetic entry returned 7
+]=]
+```
+
+It is not part of the observed baseline: `diagnostics.returnsFunction` and
+`diagnostics.entryCall` (`completed`, `error`, `timeout`, `skipped` with a reason)
+carry the outcome, an entry error is reported as `synthetic entry error: …`, and
+the block is skipped when the time budget is spent. The call does not depend on
+the static source being attributable — a file whose functions all sit on one
+generated line still gets its entry body observed, while its stub stays
+`function body not captured`. `entryCall: false` turns the extra run off.
+
+## Runtime error diagnosis
+
+`Env/error-diagnosis.js` classifies the error a run reported, next to the
+untouched message: `diagnostics.diagnosis` on the Luau backend, `stats.diagnosis`
+on the legacy one. The record is
+`{backend, kind, subject, cause, inferred, explanation, original}`, where
+`backend` is `luau` or `lua54` (Lua 5.4 names the value in the message, Luau does
+not), `kind` is the shape (`nil-call`, `index-nil`, `arithmetic`, `concatenate`,
+`syntax`, `budget`, `timeout`, `reported-error`), and `subject` is the named
+local, global or field when the backend provides one. `cause` is what the shape
+supports — `unassigned-local`, `missing-global`, `missing-member`,
+`not-modelled`, `type-mismatch-with-table` — and `inferred` says whether the
+reading is a conclusion or a located guess. Nothing is rewritten: `original`
+keeps the exact message.
 
 ## Capture and limits
 

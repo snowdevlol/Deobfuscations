@@ -28,6 +28,13 @@ const { callbackTable } = require('./callback-sources');
     state.env.set('__arena_scheduler', profile.scheduler, true);
     state.env.set('__arena_clock_step', profile.clockStep, true);
     state.env.set('__arena_epoch', profile.epoch, true);
+    if (workerData.executor && typeof workerData.executor.name === 'string') {
+      // The runtime keeps the surface opt-in: without a name, the environment
+      // answers exactly as it did before this option existed.
+      state.env.set('__arena_executor_name', workerData.executor.name, true);
+      state.env.set('__arena_executor_version', String(workerData.executor.version || '1.0.0'), true);
+    }
+    state.env.set('__arena_entry_call', workerData.entryCall === true, true);
     state.env.set('__arena_trace', workerData.trace === true, true);
     state.env.set('__arena_psu_trace', workerData.psuTrace === true, true);
     state.env.set('__arena_compat', workerData.compat === true, true);

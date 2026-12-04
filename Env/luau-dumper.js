@@ -3,6 +3,8 @@ const path = require('node:path');
 const { fork } = require('node:child_process');
 const { luaLongString } = require('./callback-sources');
 const {loadProfile} = require('./profiles');
+const {resolveExecutorCandidates, wantsClientIdentity, MAX_AUTO_ATTEMPTS} = require('./executor-profile');
+const {diagnoseRuntimeError} = require('./error-diagnosis');
 
 // Optional: a stripped image without the guard module still dumps, but a
 // non-yielding target is then only stopped by the wall clock.
@@ -17,6 +19,15 @@ function findLuau() {
   catch (cause) {
     throw Object.assign(new Error('Arena Env Luau runtime (luau-web) is not installed.'), { code: 'DUMPER_UNAVAILABLE', cause });
   }
+}
+
+// How many times a run handed source to a loader, and how the run ended. Both come from
+// the diagnostics the worker already returns, so nothing is inferred from the text.
+function capturesOf(run) {
+  try { return Number(JSON.parse(run.diagnostics).captures) || 0; } catch { return 0; }
+}
+function statusOf(run) {
+  try { return String(JSON.parse(run.diagnostics).status || ''); } catch { return ''; }
 }
 
 function runWorker(source, runtimePath, timeout, scenario) {
@@ -69,13 +80,53 @@ async function dumpLuau(source, options = {}) {
   const scheduler = options.scheduler || selected.scheduler;
   if (!['immediate', 'deterministic'].includes(scheduler)) throw Object.assign(new Error('Unknown Arena Env scheduler.'), {code: 'DUMPER_OPTION_INVALID'});
   const profile = {...selected, scheduler};
+  // Asking for an executor name is a separate axis from the world profile: it
+  // decides what `identifyexecutor()` answers, not how many players exist.
+  const plan = resolveExecutorCandidates({executor: options.executor, version: options.executorVersion, source});
   const instrumentation = {instrumented: instrumented.instrumented, loops: instrumented.loops, skipped: instrumented.skipped, reason: instrumented.reason || null};
-  const baseline = await runWorker(source, runtimePath, timeout, {profile, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation});
+  const runOptions = {profile, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation};
+  // One run per candidate identity, stopping at the first that captured source. The file
+  // is retried only when it mentions a client check at all, so an ordinary file pays
+  // nothing for this. The run kept is the one with evidence, and every attempt is
+  // recorded, because an answer that changed along the way has to be visible.
+  const attempts = [];
+  // Retrying only makes sense for a file that gates on its client; anything else is run
+  // once, with the first shipped name answering if it asks later.
+  const retryable = wantsClientIdentity(source);
+  // `off` asks for no surface at all: one run, no identity.
+  const list = plan.list.length ? plan.list : [null];
+  let baseline;
+  for (let index = 0; index < list.length; index++) {
+    if (plan.mode === 'auto' && index > 0) {
+      if (!retryable) break;
+      const left = deadline - Date.now();
+      if (left < 6000 || attempts.length >= MAX_AUTO_ATTEMPTS) break;
+    }
+    const candidate = list[index];
+    const budget = plan.mode === 'auto' && index > 0
+      ? Math.max(4000, Math.min(timeout, deadline - Date.now()))
+      : timeout;
+    const run = await runWorker(source, runtimePath, budget, {...runOptions, executor: candidate});
+    attempts.push({name: candidate ? candidate.name : null, captures: capturesOf(run), status: statusOf(run)});
+    // The first run is the one kept unless a later attempt captured source: an identity
+    // that changed nothing must not replace the trace the caller would have had.
+    if (!baseline || capturesOf(run) > 0) baseline = run;
+    if (capturesOf(run) > 0) break;
+  }
+  let executor = list[attempts.length - 1] || null;
   let output = baseline.output;
   let diagnostics;
   try { diagnostics = JSON.parse(baseline.diagnostics); }
   catch { throw Object.assign(new Error('Arena Env could not encode diagnostics.'), {code: 'DUMPER_LUAU_FAILED'}); }
+  if (diagnostics.error) {
+    diagnostics.diagnosis = diagnoseRuntimeError({message: diagnostics.error, runtime: 'luau', status: diagnostics.status});
+  }
   if (options.compat === true) diagnostics.compat = true;
+  // The diagnostics carry the simulated identity as well, so a consumer that only
+  // reads diagnostics still learns the environment impersonated a client.
+  if (executor) diagnostics.executor = { name: executor.name, version: executor.version, simulated: true };
+  diagnostics.executorMode = plan.mode;
+  if (plan.mode === 'auto') diagnostics.executorAttempts = attempts;
   diagnostics.loopGuard = instrumentation;
   let explored = 0;
   const scenarios = [];
@@ -87,7 +138,7 @@ async function dumpLuau(source, options = {}) {
       let trace, status = 'completed';
       try {
         const scenario = await runWorker(source, runtimePath, Math.min(remaining, 8000), {
-          exploreIndex: i + 1, exploreFingerprint: candidates[i], profile, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation,
+          exploreIndex: i + 1, exploreFingerprint: candidates[i], profile, executor, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation,
         });
         trace = scenario.scenario || '-- Arena Env: no synthetic trace available';
         if (trace.includes('-- Arena Env: synthetic callback skipped: replay registration changed')) status = 'skipped';
@@ -110,6 +161,34 @@ async function dumpLuau(source, options = {}) {
     if (baseline.fingerprints.length > candidates.length) {
       diagnostics.explorationLimit = true;
       output += '\n-- Arena Env: additional callback candidates omitted (limit 4)';
+    }
+  }
+  if (diagnostics.returnsFunction === true && options.entryCall !== false) {
+    const remaining = deadline - Date.now();
+    if (remaining > 500) {
+      let trace = '';
+      let status = 'completed';
+      try {
+        const run = await runWorker(source, runtimePath, Math.min(remaining, 15000), {
+          ...runOptions, executor, entryCall: true,
+        });
+        trace = run.scenario || '';
+        if (trace.includes('-- Arena Env: synthetic entry error:')) status = 'error';
+      } catch (error) {
+        status = error.code === 'ETIMEDOUT' ? 'timeout' : 'failed';
+        trace = status === 'timeout'
+          ? '-- Arena Env: synthetic entry call timed out'
+          : '-- Arena Env: synthetic entry call failed';
+      }
+      if (Buffer.byteLength(trace, 'utf8') > 65536) {
+        trace = Buffer.from(trace, 'utf8').subarray(0, 65536).toString('utf8') + '\n-- Arena Env: synthetic entry trace truncated';
+      }
+      const comment = luaLongString(` Arena Env: synthetic entry call of the function this file returned; fresh isolated process; no arguments; not an observed event\n${trace}\n`);
+      output += `\n--${comment}`;
+      diagnostics.entryCall = { status, synthetic: true };
+      scenarios.push({ index: 0, kind: 'entry', status, synthetic: true, trace });
+    } else {
+      diagnostics.entryCall = { status: 'skipped', synthetic: true, reason: 'time-budget' };
     }
   }
   // Same top-level shape as the legacy backend: callers should not need to know

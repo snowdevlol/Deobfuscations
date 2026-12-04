@@ -35,6 +35,7 @@ const { createGuildDecorator } = require('./guild-decorate');
 const { suggestionFor } = require('./command-suggest');
 const { startDeploymentAnnouncements, announceDeployment } = require('./updates');
 const { buildResultReport } = require('./result-report');
+const { createStageReporter } = require('./progress');
 const { syncEmojiMap, watchEmojiChanges } = require('./emoji-autosync');
 const { getUserLanguage, setUserLanguage } = require('./database');
 const { createAccessStore, parseAccessCommand } = require('./access-control');
@@ -1763,15 +1764,23 @@ async function handleMessage(message) {
   try {
     // Send Components V2 processing message.
     const displayEngine = parsed.command === '.deobf' ? 'Auto-detect' : parsed.tool.label;
-    status = await sendProcessing(message, displayEngine, choice.kind === 'attachment' ? choice.attachment.name : choice.kind === 'code' ? 'pasted-source.luau' : 'input', lang, ticket.queued);
+    const submittedName = choice.kind === 'attachment' ? choice.attachment.name : choice.kind === 'code' ? 'pasted-source.luau' : 'input';
+    status = await sendProcessing(message, displayEngine, submittedName, lang, ticket.queued);
     if (ticket.queued) {
       hasSlot = await ticket.ready;
       if (!hasSlot) { await sendError(status, t('queue_expired', lang), lang, 'busy'); return; }
       if (typeof status.edit === 'function') {
-        const processing = buildProcessingContainer(displayEngine, choice.kind === 'attachment' ? choice.attachment.name : choice.kind === 'code' ? 'pasted-source.luau' : 'input', lang, t);
+        const processing = buildProcessingContainer(displayEngine, submittedName, lang, t);
         status = await safeEdit(status, { components: processing.map(c => c.toJSON()), allowedMentions: { parse: [] } }, t('status_processing', lang, { engine: displayEngine }));
       }
     }
+    // The processing message is the only progress the user gets: it is edited in place as
+    // the job moves through its steps, and the final result replaces it. Edits are
+    // throttled and never awaited by the pipeline, so a slow edit cannot slow a job.
+    const progress = createStageReporter({
+      status, engine: displayEngine, filename: submittedName, toolKey, t,
+      onError: (error) => console.warn(`[${toolKey}] progress edit failed: ${error?.code || error?.message || 'unknown'}`),
+    });
     // A queued request must not start after an administrator bans its user.
     if (message.author.id !== config.ownerId && accessStore.status(message.author.id).bannedUntil) {
       await sendError(status, 'You are temporarily banned from using this bot.', lang, 'permission'); return;
@@ -2003,6 +2012,8 @@ async function handleMessage(message) {
     }
     let toolResult;
     stage = 'engine';
+    // The engine is entered here; the tools that have their own phases ignore this name.
+    void progress.stage('Running the engine');
     toolResult = await (toolKey === 'decomplier' ? (key, inPath, outPath, options) => runDecomplier(inPath, outPath, options) : runTool)(toolKey, inputPath, outputPath, {
       exfFlags: parsed.exfFlags,
       exfEnv: toolKey === 'exfuscator' && parsed.exfEnv === true,
@@ -2026,9 +2037,14 @@ async function handleMessage(message) {
       luraphStatic: parsed.command === '.lph' && parsed.luraphStatic === true,
       budgetSteps: parsed.command === '.flc' && parsed.flcDeep === true ? 1000000 : undefined,
       allStates: parsed.command === '.flc' && parsed.flcAll === true ? true : undefined,
+      // `.hook --plain`: the readable logger block, for reading and for auditing.
+      plain: toolKey === 'hook' && parsed.hookPlain === true,
       staticTamperFallback: parsed.command === '.dump' && parsed.trace !== true,
       exploreEvents: ['dump', 'exfenv'].includes(toolKey) && parsed.exploreEvents === true,
       compat: (toolKey === 'exfenv' && parsed.exfEnvCompat === true) || (toolKey === 'dump' && parsed.dumpCompat === true),
+      // `.dump --executor Delta`: the simulated environment answers identifyexecutor()
+      // with that name, for a wrapper that stops before decoding without it.
+      executor: ['dump', 'snv'].includes(toolKey) ? parsed.executor : undefined,
       trace: toolKey === 'dump' && parsed.trace === true,
       profile: toolKey === 'dump' ? parsed.profile : undefined,
       scheduler: toolKey === 'dump' ? parsed.scheduler : undefined,
@@ -2037,7 +2053,15 @@ async function handleMessage(message) {
       geminiModel: config.geminiModel,
       geminiEndpoint: config.geminiEndpoint,
       onGeminiWarning: (warning) => console.warn(`[${toolKey}] ${warning}`),
+      // Called by the pipeline itself where a phase really starts (dumper, hook, cleaner).
+      onStage: (name) => { void progress.stage(name); },
     });
+    // Cleaning and verification happen inside the tool, before it returns; the two steps
+    // are marked at the handover, which is the first moment this side can truthfully say
+    // they are behind us.
+    void progress.stage('Cleaning dumped output');
+    void progress.stage('Verifying reconstructed source');
+    void progress.stage('Verifying the result');
     const exfPartial = toolKey === 'exfuscator' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'exfuscator-candidate';
     if (toolKey === 'exfuscator' && !exfPartial) throw Object.assign(new Error('Invalid ExFuscator result.'), {code:'EXF_FAILED'});
     const exfFallback = exfPartial && toolResult?.exfSourceCandidate?.status === 'unavailable'
@@ -2581,6 +2605,8 @@ async function handleMessage(message) {
       toolKey, result, toolResult, autoLuac, inputBytes: input.buffer.length, outputBytes});
     result.durationMs = Date.now() - startedAt;
     stage = 'deliver';
+    void progress.stage('Preparing download');
+    progress.stop();
     await sendResult(status, result, lang, {...outgoing[0], additional: outgoing.slice(1)});
   } catch (error) {
     // The host withheld the payload but did hand out the bootstrap that asks for

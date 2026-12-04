@@ -15,7 +15,10 @@ async function request(id) {
     channel: { send: async p => { sends.push({ ...p, contents: fs.readFileSync(p.files[0].attachment, 'utf8') }); return { attachments: { size: 1 } }; } } };
   await handleMessage({ content: '.decomplier', attachments: { values: () => [{ name: 'input.lua', size: fs.statSync(file).size, url: 'https://example.org/input.lua' }] },
     author: { id, bot: false }, guildId: '1562196937506295928', channelId: 'channel', reply: async () => status });
-  assert.equal(edits.length, 0); assert.equal(sends.length, 1); return sends[0];
+  // The processing message is edited as the pipeline advances: every edit is a progress
+  // card, and the result is the one message that is sent.
+  assert.ok(edits.every(p => p.flags === (1 << 15) && p.content === undefined));
+  assert.equal(sends.length, 1); return sends[0];
 }
 
 test('Discord decompiles a synthetic Luast input automatically after deobfuscation', async () => {
