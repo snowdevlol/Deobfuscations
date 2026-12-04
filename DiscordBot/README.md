@@ -1082,6 +1082,6 @@ an OS sandbox. The runtime Docker image includes the AZT scripts. See
 runtime and returns a readable, syntax-checked Luau trace. The file is a reading aid with an execution barrier, not a runnable replacement. It is an environment logger only, not a
 Goofy deobfuscator. The trace shows observed calls and runtime diagnostics, not
 unexecuted branches or guaranteed behavior. A guard or runtime limit may stop
-execution before the payload is observed. The command requires Bubblewrap and
+execution before the payload is observed. Diagnostics include scheduler limits and whether loop instrumentation was available. A timeout stops execution and returns a status-only file if the worker returned no trace. The command requires Bubblewrap and
 fails closed when isolation is unavailable. `SAFE_MODE=1` and
 `DISABLE_ENV_LOGGER=1` disable it.

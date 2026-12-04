@@ -34,3 +34,15 @@ test('broken trace and multiline diagnostics cannot invalidate or escape the out
  assert.doesNotMatch(data.source,/\nprint\("injected"\)/);
  assert.equal(require('../src/luau-syntax').parseLuau(data.source).ok,true);
 });
+test('timeout returns an honest status-only Luau file, without fabricating a trace',async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP='/bin/true';
+ try {const r=await runGoofyEnv(input,output,{runProcess:async()=>{throw Object.assign(new Error('timed out'),{code:'ETIMEDOUT'});}},{toolsRoot:root});const data=await fs.readFile(output,'utf8');assert.equal(r.observationStatus,'timeout');assert.match(data,/Observation complete: no/);assert.match(data,/no trace was returned/);assert.match(data,/Recorded events: 0/);assert.equal(require('../src/luau-syntax').parseLuau(data).ok,true);}finally{if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('observation exposes unavailable loop instrumentation and scheduler limitations',()=>{
+ const {renderObservation}=require('../src/goofy-env');const data=renderObservation({diagnostics:{status:'runtime_error',taskYielded:true,taskErrors:1,pendingTasks:2,schedulerLimit:true,loopGuard:{instrumented:false,reason:'unavailable'}},observationComplete:false,trace:{events:[]},renderedTrace:'-- trace'}).source;
+ assert.match(data,/Yielded simulated task not resumed: yes/);assert.match(data,/Simulated task errors: 1/);assert.match(data,/Pending simulated tasks: 2/);assert.match(data,/Reported limits: schedulerLimit/);assert.match(data,/Loop instrumentation: not enabled \(unavailable\)/);
+});
+test('real sandbox bounds an infinite loop and returns no invented trace', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:15000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {await fs.writeFile(input,'while true do end');const r=await runGoofyEnv(input,output,{timeoutMs:1500},{toolsRoot:root});const data=await fs.readFile(output,'utf8');assert.equal(r.observationStatus,'timeout');assert.match(data,/no trace was returned/);assert.equal(require('../src/luau-syntax').parseLuau(data).ok,true);} finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});

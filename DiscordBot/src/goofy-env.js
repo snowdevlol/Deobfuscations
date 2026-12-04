@@ -15,6 +15,10 @@ function renderObservation(trace) {
   if (!trace || typeof trace.renderedTrace !== 'string' || !Array.isArray(trace.trace?.events))
     throw Object.assign(new Error('Invalid environment trace.'), {code:'GOOFY_ENV_FAILED'});
   const status = ['completed','runtime_error','timeout','loop_budget'].includes(trace.diagnostics?.status) ? trace.diagnostics.status : 'unknown';
+  const diag = trace.diagnostics || {};
+  const limits = ['outputLimit', 'snapshotLimit', 'callbackLimit', 'schedulerLimit', 'instanceLimit', 'explorationLimit']
+    .filter(key => diag[key] === true);
+  const guard = diag.loopGuard;
   const header = [
     '-- Goofy v14 environment observation (partial, simulated; NOT deobfuscated source).',
     '-- Observed paths only; unexecuted branches and unmodeled behavior are missing.',
@@ -23,7 +27,13 @@ function renderObservation(trace) {
     `-- Observation complete: ${trace.observationComplete === true ? 'yes' : 'no'}`,
     `-- Runtime error: ${comment(trace.diagnostics?.error) || 'none reported'}`,
     `-- Cutoff reason: ${comment(trace.cutoffReason) || 'none reported'}`,
-    `-- Recorded events: ${trace.trace.events.length}`,
+    `-- Recorded events: ${trace.trace.events.length} (may include simulated environment initialization).`,
+    `-- Yielded simulated task not resumed: ${diag.taskYielded === true ? 'yes' : diag.taskYielded === false ? 'no' : 'unknown'}`,
+    `-- Simulated task errors: ${Number.isSafeInteger(diag.taskErrors) && diag.taskErrors >= 0 ? diag.taskErrors : 'unknown'}`,
+    `-- Pending simulated tasks: ${Number.isSafeInteger(diag.pendingTasks) && diag.pendingTasks >= 0 ? diag.pendingTasks : 'unknown'}`,
+    `-- Reported limits: ${limits.length ? limits.join(', ') : 'none reported'}`,
+    `-- Loop instrumentation: ${guard?.instrumented === true ? 'enabled' : guard?.instrumented === false ? 'not enabled' : 'unknown'}${guard?.reason ? ` (${comment(guard.reason)})` : ''}`,
+    '-- A timeout stops execution; no complete trace is guaranteed.',
     '-- This is a reading aid, not an executable replacement for the input.',
     '', BARRIER,
   ].join('\n');
@@ -41,9 +51,18 @@ async function runGoofyEnv(input, output, options = {}, locations = {}) {
   const work = await fs.mkdtemp(path.join(os.tmpdir(), 'goofy-env-'));
   try {
     const raw = path.join(work, 'observation.json');
-    const result = await runPsuLogger(input, raw, options, locations);
-    const report = JSON.parse(await fs.readFile(raw, 'utf8'));
-    const rendered = renderObservation(report.trace);
+    let result, trace;
+    try {
+      result = await runPsuLogger(input, raw, options, locations);
+      trace = JSON.parse(await fs.readFile(raw, 'utf8')).trace;
+    } catch (error) {
+      if (error.code !== 'ETIMEDOUT') throw error;
+      // A killed worker does not return its accumulated trace. Do not invent it.
+      result = {};
+      trace = {diagnostics:{status:'timeout'}, observationComplete:false, cutoffReason:'timeout',
+        trace:{events:[]}, renderedTrace:'-- Execution timed out; no trace was returned by the isolated worker.'};
+    }
+    const rendered = renderObservation(trace);
     const data = Buffer.from(rendered.source);
     if (data.length > Math.min(options.maxOutputBytes || 8*1024*1024, 8*1024*1024)) throw Object.assign(new Error('Output limit.'), {code:'OUTPUT_LIMIT'});
     await fs.writeFile(output, data, {mode:0o600, flag:'wx'});
