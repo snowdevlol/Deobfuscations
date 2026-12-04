@@ -21,7 +21,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const luaparse = require('luaparse');
-const { runMoonveilProcess } = require('../moonveil-sandbox');
+const { runProcess } = require('../process-runner');
 const sandbox = require('./luau-sandbox');
 
 const VERSION_RE = /MoonVeil\s+(2\.[0-9][0-9a-z.\-]*)/i;
@@ -337,8 +337,8 @@ async function deobfuscate2(source, options = {}) {
     const probePath = path.join(workDir, 'probe.lua');
     await fs.promises.writeFile(probePath, probeSource(table, sites), { encoding: 'utf8', mode: 0o600 });
     const timeoutMs = Math.min(Number(options.timeoutMs) || DEFAULT_TIMEOUT_MS, DEFAULT_TIMEOUT_MS);
-    const result = await (options.runProcess || runMoonveilProcess)(luau, [probePath], {
-      cwd: workDir, jobDir: workDir, readOnlyPaths: path.isAbsolute(luau) ? [luau] : [],
+    const result = await (options.runProcess || runProcess)(luau, [probePath], {
+      cwd: workDir,
       timeoutMs,
       maxOutputBytes: Math.min(Number(options.maxOutputBytes) || MAX_PROBE_OUTPUT, MAX_PROBE_OUTPUT),
       // The probe reads operands; it has no reason to see the network, the

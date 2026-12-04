@@ -36,7 +36,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { runMoonveilProcess } = require('../moonveil-sandbox');
+const { runProcess } = require('../process-runner');
 
 // Same root every other tool module resolves (src/tools.js): the repository in a
 // checkout, `/app/tools` in the image. This file sits one level deeper than
@@ -172,18 +172,11 @@ function probe(python, args, options = {}) {
   const key = `${python}\u0000${options.extraEnv ? JSON.stringify(options.extraEnv) : ''}\u0000${args.join('\u0000')}`;
   if (probes.has(key)) return probes.get(key);
   const { extraEnv, ...rest } = options;
-  const run = (async () => {
-    const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'moonveil-probe-'));
-    try {
-      const dependencies = String(extraEnv?.PYTHONPATH || '').split(path.delimiter).filter(p => path.isAbsolute(p));
-      if (path.isAbsolute(python)) dependencies.push(python);
-      return await runMoonveilProcess(python, args, {
-        timeoutMs: 15000, maxOutputBytes: 64 * 1024, ...rest,
-        cwd: dir, jobDir: dir, readOnlyPaths: dependencies,
-        env: { PATH: '/usr/local/bin:/usr/bin:/bin', HOME: dir, TMPDIR: dir, LANG: 'C.UTF-8', ...extraEnv },
-      });
-    } finally { await fs.promises.rm(dir, { recursive: true, force: true }); }
-  })().then(result => ({ ok: true, ...result }), error => ({ ok: false, error }));
+  const run = runProcess(python, args, {
+    timeoutMs: 15000, maxOutputBytes: 64 * 1024, ...rest,
+    env: extraEnv ? { ...process.env, ...extraEnv } : process.env,
+  })
+    .then(result => ({ ok: true, ...result }), error => ({ ok: false, error }));
   probes.set(key, run);
   return run;
 }
@@ -267,9 +260,9 @@ async function runMoonveil21(python, inputPath, scratch, timeoutMs, extraEnv = {
   const output = path.join(scratch, 'analysis');
   let completed;
   try {
-    completed = await runMoonveilProcess(python, ['-m', 'moonveil21', 'analyze', inputPath, '-o', output], {
-      cwd: TOOLS.moonveil21.dir, engineDir: TOOLS.moonveil21.dir, jobDir: scratch, readOnlyPaths: path.isAbsolute(python) ? [python] : [], timeoutMs, maxOutputBytes: MAX_OUTPUT_BYTES,
-      env: { PATH: '/usr/local/bin:/usr/bin:/bin', HOME: scratch, TMPDIR: scratch, LANG: 'C.UTF-8', ...extraEnv, PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8' },
+    completed = await runProcess(python, ['-m', 'moonveil21', 'analyze', inputPath, '-o', output], {
+      cwd: TOOLS.moonveil21.dir, timeoutMs, maxOutputBytes: MAX_OUTPUT_BYTES,
+      env: { ...process.env, ...extraEnv, PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8' },
     });
   } catch (error) {
     // 2 is its documented "unsupported/failed" exit; anything else is a fault.
@@ -319,15 +312,15 @@ async function runMoonveil21(python, inputPath, scratch, timeoutMs, extraEnv = {
 async function runAxom(python, inputPath, scratch, timeoutMs, extraEnv = {}) {
   const output = path.join(scratch, 'axom');
   fs.mkdirSync(output, { recursive: true });
-  const env = { PATH: '/usr/local/bin:/usr/bin:/bin', HOME: scratch, TMPDIR: scratch, LANG: 'C.UTF-8', ...extraEnv, PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8' };
+  const env = { ...process.env, ...extraEnv, PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8' };
   let completed;
   try {
     // Its `--_worker` entry point throws the analysis away; `keep_analysis=True`
     // keeps it. Those artifacts — the decoded calls above all — are the only
     // thing a sample that exports no candidate can offer, so the pipeline is
     // driven through its own API instead of its CLI.
-    completed = await runMoonveilProcess(python, ['-c', DRIVER, inputPath, output, String(MAX_INPUT_BYTES)], {
-      cwd: TOOLS.axom.dir, engineDir: TOOLS.axom.dir, jobDir: scratch, readOnlyPaths: [...String(extraEnv.PYTHONPATH || '').split(path.delimiter).filter(p => path.isAbsolute(p)), ...(path.isAbsolute(python) ? [python] : [])], timeoutMs, maxOutputBytes: MAX_OUTPUT_BYTES, env,
+    completed = await runProcess(python, ['-c', DRIVER, inputPath, output, String(MAX_INPUT_BYTES)], {
+      cwd: TOOLS.axom.dir, timeoutMs, maxOutputBytes: MAX_OUTPUT_BYTES, env,
     });
   } catch (error) {
     if (error?.code === 'ETIMEDOUT') throw fail('EXT_TIMEOUT', 'axom did not finish in time.');
@@ -445,12 +438,8 @@ async function analyse(toolId, inputPath, options = {}) {
   const source = path.resolve(inputPath);
   const scratch = await fs.promises.mkdtemp(path.join(options.tmpDir || os.tmpdir(), `moonveil-ext-${toolId}-`));
   try {
-    const stat = await fs.promises.stat(source);
-    if (!stat.isFile() || !stat.size || stat.size > MAX_INPUT_BYTES) throw fail('EXT_FAILED', 'Input is empty or exceeds the analysis limit.');
-    const localInput = path.join(scratch, 'input.lua');
-    await fs.promises.copyFile(source, localInput);
     const pythonPath = pythonPathFor(toolId, env);
-    const ran = await RUNNERS[toolId](state.python, localInput, scratch,
+    const ran = await RUNNERS[toolId](state.python, source, scratch,
       Math.min(Number(options.timeoutMs) || DEFAULT_TIMEOUT_MS, 600000),
       pythonPath ? { PYTHONPATH: pythonPath } : {});
     return { ...ran, tool: toolId, label: tool.label, upstream: tool.upstream, commit: tool.commit, licence: tool.licence, version };

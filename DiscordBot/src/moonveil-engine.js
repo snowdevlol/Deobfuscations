@@ -15,7 +15,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { runMoonveilProcess } = require('./moonveil-sandbox');
+const { runProcess } = require('./process-runner');
 const moonveil2 = require('./moonveil-v2/v2');
 const cleaner = require('./moonveil-v2/clean');
 
@@ -157,8 +157,8 @@ async function runChunk(options, body, luau) {
     .replace(/^\s+/gm, '');
   try {
     await fs.promises.writeFile(file, body, { encoding: 'utf8', mode: 0o600 });
-    const result = await (options.runProcess || runMoonveilProcess)(luau, [file], {
-      cwd: dir, jobDir: dir, readOnlyPaths: path.isAbsolute(luau) ? [luau] : [],
+    const result = await (options.runProcess || runProcess)(luau, [file], {
+      cwd: dir,
       timeoutMs,
       maxOutputBytes: 1024 * 1024,
       env: {
@@ -695,9 +695,8 @@ async function runMoonVeilRuntimeLocked(inputPath, outputPath, options = {}) {
       MOONVEIL_WORKDIR: work,
     };
     try {
-      await (options.runProcess || runMoonveilProcess)(command, args, {
-        cwd: work, jobDir: dir, engineDir: path.dirname(prefix[prefix.length - 1]), readOnlyPaths: [luau],
-        cleanupProcessGroup: true, timeoutMs, maxOutputBytes: 256 * 1024, env,
+      await (options.runProcess || runProcess)(command, args, {
+        cwd: work, cleanupProcessGroup: true, timeoutMs, maxOutputBytes: 256 * 1024, env,
       });
     } catch (error) {
       // The CLI prints `FAILED: <reason>` on stderr. That line is the difference

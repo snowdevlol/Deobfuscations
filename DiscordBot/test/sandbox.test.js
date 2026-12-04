@@ -83,7 +83,7 @@ test('a kernel that refuses the boundary falls back visibly instead of failing t
   delete require.cache[require.resolve('../src/process-runner')];
   try {
     const { runProcess: freshRun } = require('../src/process-runner');
-    const result = await freshRun('sh', ['-c', 'echo hello']);
+    const result = await freshRun('sh', ['-c', 'echo hello'], {sandbox:true});
     assert.equal(result.stdout.trim(), 'hello');
     assert.equal(result.sandbox, 'unavailable', 'the fallback is reported, not hidden');
   } finally {
@@ -98,5 +98,5 @@ test('a kernel that refuses the boundary falls back visibly instead of failing t
 test('a normal run carries its sandbox state back to the caller', async () => {
   const result = await runProcess('sh', ['-c', 'echo ok']);
   assert.equal(result.stdout.trim(), 'ok');
-  assert.ok(['none', 'bwrap'].includes(result.sandbox));
+  assert.equal(result.sandbox, 'none');
 });
