@@ -276,7 +276,7 @@ test('for a 2.0.12-beta upload the delivered answer is axom, not the machine dum
   const dir = tmp();
   const output = path.join(dir, 'out.lua');
   const result = await runVmp('mnv2', sample212, output, {
-    env: { MOONVEIL_EXTERNAL_ANALYSIS: '1', MOONVEIL_AXOM_PYTHON: axomPython, MOONVEIL_PYTHON: 'python3' },
+    env: { MOONVEIL_EXTERNAL_ANALYSIS: '1', MOONVEIL_AXOM_PYTHON: axomPython, MOONVEIL_AXOM_PYTHONPATH: process.env.MOONVEIL_AXOM_PYTHONPATH || process.env.PYTHONPATH || '', MOONVEIL_PYTHON: 'python3' },
     externalTimeoutMs: 180000,
   });
   assert.equal(result.externalAnalysis.source, 'primary');
@@ -300,7 +300,7 @@ test('a sample that exports no candidate still gets its stages and its strings',
   const dir = tmp();
   const output = path.join(dir, 'out.txt');
   const advised = await external.advise(other, {
-    env: { MOONVEIL_EXTERNAL_ANALYSIS: '1', MOONVEIL_AXOM_PYTHON: axomPython },
+    env: { MOONVEIL_EXTERNAL_ANALYSIS: '1', MOONVEIL_AXOM_PYTHON: axomPython, MOONVEIL_AXOM_PYTHONPATH: process.env.MOONVEIL_AXOM_PYTHONPATH || process.env.PYTHONPATH || '' },
     timeoutMs: 300000,
   });
   assert.equal(advised.candidate, null);
@@ -364,7 +364,7 @@ test('a comment-only upload is refused, not answered with a stub', {
   fs.writeFileSync(input, '-- This File Deobfuscation With Arena Devs.\n-- MoonVeil 2.1.0 read statically. Comments only.\n');
   await assert.rejects(
     runVmp('mnv2', input, output, {
-      env: { MOONVEIL_EXTERNAL_ANALYSIS: '1', MOONVEIL_AXOM_PYTHON: axomPython },
+      env: { MOONVEIL_EXTERNAL_ANALYSIS: '1', MOONVEIL_AXOM_PYTHON: axomPython, MOONVEIL_AXOM_PYTHONPATH: process.env.MOONVEIL_AXOM_PYTHONPATH || process.env.PYTHONPATH || '' },
       externalTimeoutMs: 120000,
     }),
     error => error.code === 'MNV_INPUT_NO_CODE',

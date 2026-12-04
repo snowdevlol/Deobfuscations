@@ -124,3 +124,15 @@ test('engine cwd remains read-only while a separate per-job directory is writabl
   assert.ok(!argv.includes('--bind /app/tools/rbx.lol /app/tools/rbx.lol'));
   assert.ok(wrapped.args.indexOf('--tmpfs') < wrapped.args.indexOf('--bind'));
 });
+
+test('only explicit auxiliary files are mounted read-only for isolated tools', () => {
+  const wrapped = wrapInvocation({ command: '/usr/bin/python3', args: ['/app/src/psu-limits.py'],
+    cwd: '/tmp/job', engineDir: '/tmp/job', readOnlyPaths: ['/app/src/psu-limits.py', '/app/vendor/unluac.jar'] },
+  { mode: 'bwrap', binary: '/b', network: false });
+  const argv = wrapped.args.join(' ');
+  assert.ok(argv.includes('--ro-bind-try /app/src/psu-limits.py /app/src/psu-limits.py'));
+  assert.ok(argv.includes('--ro-bind-try /app/vendor/unluac.jar /app/vendor/unluac.jar'));
+  assert.ok(!argv.includes('--ro-bind-try /app/src /app/src'));
+  assert.throws(() => wrapInvocation({command:'x', cwd:'/tmp/job', readOnlyPaths:['/']},
+    {mode:'bwrap',binary:'/b'}), /invalid sandbox/);
+});

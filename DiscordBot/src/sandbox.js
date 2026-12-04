@@ -71,7 +71,7 @@ function sandboxPlan() {
  * Wrap one invocation. Returns `{command, args, cwd, mode}` — unchanged when there is
  * no sandbox, so the caller does not branch.
  */
-function wrapInvocation({ command, args = [], cwd, jobDir = null, engineDir = null, env = DEFAULT_ENV } = {}, plan = sandboxPlan()) {
+function wrapInvocation({ command, args = [], cwd, jobDir = null, engineDir = null, readOnlyPaths = [], env = DEFAULT_ENV } = {}, plan = sandboxPlan()) {
   if (plan.mode !== 'bwrap') return { command, args, cwd, mode: plan.mode };
   const workdir = cwd || process.cwd();
   const writableDir = jobDir || workdir;
@@ -95,6 +95,12 @@ function wrapInvocation({ command, args = [], cwd, jobDir = null, engineDir = nu
   // The engine's directory is mounted, not copied: read-only, so a run cannot edit
   // the tool it was given.
   if (engineDir) wrapped.push('--ro-bind-try', engineDir, engineDir);
+  for (const entry of readOnlyPaths) {
+    if (typeof entry !== 'string' || !path.isAbsolute(entry) || path.resolve(entry) === path.parse(entry).root) throw new Error('invalid sandbox read-only path');
+    const resolved = path.resolve(entry);
+    if (['/usr', '/bin', '/sbin', '/lib', '/lib64'].some(root => resolved === root || resolved.startsWith(root + path.sep))) continue;
+    wrapped.push('--ro-bind-try', entry, entry);
+  }
   wrapped.push(
     // The job directory is the only writable place, and /tmp belongs to this job.
     '--bind', writableDir, writableDir,

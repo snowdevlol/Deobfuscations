@@ -259,3 +259,12 @@ test('MoonSec V3 failures use bounded, actionable English notices', () => {
     assert.doesNotMatch(message, /internal error|private source|\/tmp\/secret/i);
   }
 });
+
+test('MoonVeil startup diagnostic is not misreported as a silent killed process', () => {
+  const error = Object.assign(new Error('x'), { code: 'MNV_RUNTIME_FAILED',
+    detail: 'exit code 127: prlimit: failed to execute <path> No such file or directory' });
+  const text = userError(error);
+  assert.match(text, /could not start/);
+  assert.match(text, /deployment and sandbox/);
+  assert.doesNotMatch(text, /without a word on stderr|usually means it was killed/);
+});

@@ -19,6 +19,7 @@ async function setup(t) {
 function stub(content) {
   return async (_cmd, args, opts) => {
     assert.equal(opts.env.DISCORD_TOKEN, undefined);
+    assert.deepEqual(opts.readOnlyPaths, [path.join(__dirname, '../src/psu-limits.py'), locations.unluacJar]);
     assert.equal(args.includes('--max-old-space-size=384'), true);
     await fs.writeFile(args.at(-2), content);
     return {stdout:'',stderr:''};

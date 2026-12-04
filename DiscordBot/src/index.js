@@ -584,6 +584,7 @@ function userError(error, lang) {
     // was killed can also mention CoreCLR, and a crash line usually contains
     // both "Exception:" and the extraction failure it came from.
     const hint = !raw ? t('err_mnv_runtime_failed_silent', resolvedLang)
+      : /prlimit.*failed to execute|exit code 127/i.test(raw) ? t('err_mnv_runtime_failed_start', resolvedLang)
       : /no entry/i.test(raw) ? t('err_mnv_runtime_failed_no_entry', resolvedLang)
       : /no output file/i.test(raw) ? t('err_mnv_runtime_failed_empty', resolvedLang)
       : /no chunk|bad chunk/i.test(raw) ? t('err_mnv_runtime_failed_no_chunk', resolvedLang)
@@ -595,7 +596,7 @@ function userError(error, lang) {
       : /VMSpecError|opcode handler|Decompiler/i.test(raw) ? t('err_mnv_runtime_failed_variant', resolvedLang)
       : /CoreCLR|0x8007|Failed to create|Unhandled exception/i.test(raw) ? t('err_mnv_runtime_failed_runtime', resolvedLang)
       : /Exception:/.test(raw) ? t('err_mnv_runtime_failed_crash', resolvedLang)
-      : t('err_mnv_runtime_failed_silent', resolvedLang);
+      : t('err_mnv_runtime_failed_unknown', resolvedLang);
     return t('err_mnv_runtime_failed', resolvedLang, { said: raw || 'the CLI exited without a message', hint });
   }
   if (code === 'MNV_RUNTIME_UNAVAILABLE') return t('err_mnv_runtime_unavailable', resolvedLang);
