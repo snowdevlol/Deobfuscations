@@ -117,7 +117,7 @@ async function createPaste({ title, content, config, fetchImpl = globalThis.fetc
     payload = null;
   }
   const id = payload && payload.paste && typeof payload.paste.id === 'string' ? payload.paste.id.trim() : '';
-  if (!id) throw Object.assign(new Error('Pastefy answered without a paste id'), { code: 'PASTEFY_MALFORMED' });
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw Object.assign(new Error('Pastefy answered without a usable paste id'), { code: 'PASTEFY_MALFORMED' });
   const rawUrl = payload.paste && typeof payload.paste.raw_url === 'string' ? payload.paste.raw_url : null;
   return { id, url: `${config.endpoint}/${id}`, rawUrl, bytes, visibility: config.visibility };
 }

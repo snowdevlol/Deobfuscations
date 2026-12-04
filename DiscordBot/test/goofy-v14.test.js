@@ -123,9 +123,7 @@ test('the bot adapter writes recovered source plus a report, and refuses what it
   const written = fs.readFileSync(output, 'utf8');
   assert.match(written, /__env_write\("GUF_OBFUSCATED", true\)/);
   assert.strictEqual(result.size, Buffer.byteLength(written));
-  const report = fs.readFileSync(result.goofyV14ReportPath, 'utf8');
-  assert.match(report, /GoofyScrator Dumper v14/);
-  assert.match(report, /Hello World/);
+  assert.equal(result.goofyV14ReportPath, undefined);
 
   const plain = path.join(dir, 'plain.lua');
   fs.writeFileSync(plain, 'local x = 1\nprint(x)\n');
@@ -182,17 +180,14 @@ test('.gof14 delivers the recovered source and the report', async () => {
   });
   const delivered = sends.find((payload) => payload.files);
   assert.ok(delivered, 'a result with attachments was sent');
-  assert.strictEqual(delivered.files.length, 2, 'recovered source and report travel together');
+  assert.strictEqual(delivered.files.length, 1, 'only recovered source is delivered');
   const first = delivered.files[0];
-  const second = delivered.files[1];
-  const [firstBytes, secondBytes] = delivered.contents;
+  const [firstBytes] = delivered.contents;
   assert.match(first.name, /\.lua$/);
   assert.ok(typeof firstBytes === 'string', `first attachment had no bytes: ${JSON.stringify(first.name)}`);
   assert.match(firstBytes, /__env_write\("GUF_OBFUSCATED", true\)/);
   assert.match(firstBytes, /This File Deobfuscation With Arena Devs/);
-  assert.match(second.name, /\.goofy-v14\.report\.md$/);
-  assert.match(secondBytes, /GoofyScrator Dumper v14/);
-  assert.ok(JSON.stringify(delivered).includes(t('status_goofy_v14_report', 'en').split('{')[0].trim()));
+  assert.match(JSON.stringify(delivered), /Statically recovered source/);
   assert.deepStrictEqual(delivered.allowedMentions, { parse: [] });
 });
 
@@ -303,7 +298,7 @@ test('the v14.1 adapter writes the payload the shell built', async () => {
   assert.strictEqual(result.goofyV14.constants, 0);
   assert.strictEqual(fs.readFileSync(output, 'utf8'), "print('hello')\n");
   assert.strictEqual(result.size, Buffer.byteLength("print('hello')\n"));
-  assert.match(fs.readFileSync(result.goofyV14ReportPath, 'utf8'), /غلاف v14\.1/);
+  assert.equal(result.goofyV14ReportPath, undefined);
 });
 
 test('the v14.1 CLI exits 0 and writes both artefacts', async () => {
@@ -349,12 +344,11 @@ test('detection claims v14.1 once, and .gof14 delivers its payload', async () =>
   });
   const delivered = sends.find((payload) => payload.files);
   assert.ok(delivered, 'a result with attachments was sent');
-  assert.strictEqual(delivered.files.length, 2);
-  const [payloadBytes, reportBytes] = delivered.contents;
+  assert.strictEqual(delivered.files.length, 1);
+  const [payloadBytes] = delivered.contents;
   assert.match(payloadBytes, /print\('hello'\)/);
   assert.match(payloadBytes, /This File Deobfuscation With Arena Devs/);
-  assert.match(reportBytes, /غلاف v14\.1/);
-  assert.ok(JSON.stringify(delivered).includes(t('status_goofy_v141_report', 'en').split('{')[0].trim()));
+  assert.match(JSON.stringify(delivered), /Statically recovered source/);
   assert.deepStrictEqual(delivered.allowedMentions, { parse: [] });
 });
 
@@ -377,15 +371,16 @@ test('.gof14 reply includes raw links from partner API and retains attachments o
     await handleMessage({ content: '.gof14 https://example.org/goofy.lua', attachments: { values: () => [] }, author: { id: 'links-dispatch-test', bot: false }, guildId: '1562196937506295928', channelId: 'c', channel, reply: async () => status });
     const delivered = sends.find(payload => payload.files);
     assert.ok(delivered);
-    assert.equal(delivered.files.length, 2);
-    assert.equal(calls.length, 2);
+    assert.equal(delivered.files.length, 1);
+    assert.equal(calls.length, 1);
     assert.match(JSON.stringify(delivered.components), /https:\/\/huseyinboyraz\.com\.tr\/paste\/raw\/test1/);
-    assert.match(JSON.stringify(delivered.components), /https:\/\/huseyinboyraz\.com\.tr\/paste\/raw\/test2/);
+    assert.match(JSON.stringify(delivered.components), /Anonim/);
+    assert.match(JSON.stringify(delivered.components), /Pastefy/);
     global.fetch = async () => ({ ok: false, status: 503 });
     sends.length = 0;
     await handleMessage({ content: '.gof14 https://example.org/goofy.lua', attachments: { values: () => [] }, author: { id: 'links-dispatch-failure-test', bot: false }, guildId: '1562196937506295928', channelId: 'c', channel, reply: async () => status });
     const failed = sends.find(payload => payload.files);
-    assert.equal(failed.files.length, 2);
+    assert.equal(failed.files.length, 1);
     assert.match(JSON.stringify(failed.components), /RAW_LINK_REJECTED/);
   } finally {
     global.fetch = previous;

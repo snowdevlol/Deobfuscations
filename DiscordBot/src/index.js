@@ -34,7 +34,6 @@ const { createGuildSetup } = require('./guild-setup');
 const { createGuildDecorator } = require('./guild-decorate');
 const { suggestionFor } = require('./command-suggest');
 const { startDeploymentAnnouncements, announceDeployment } = require('./updates');
-const { buildResultReport } = require('./result-report');
 const { createStageReporter } = require('./progress');
 const { syncEmojiMap, watchEmojiChanges } = require('./emoji-autosync');
 const { getUserLanguage, setUserLanguage } = require('./database');
@@ -2497,19 +2496,8 @@ async function handleMessage(message) {
       result.note = [result.note, t('status_snv_decoded', lang, { bytes: toolResult.snowveilDecodedBytes || 0 })].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
-    if (toolKey === 'goofyv14' && toolResult?.goofyV14ReportPath) {
-      extraFiles.push({ path: toolResult.goofyV14ReportPath,
-        name: safeOutputName(input.name, '.md', '.goofy-v14.report') });
-      // v14.1 has no constants and no driver: it builds one string and hands it to
-      // loadstring, so the v14 note ("0 constants decrypted") would be a false report.
-      const shell = toolResult.goofyV14?.shell;
-      result.note = [result.note, t(shell === 'v14.1' ? 'status_goofy_v141_report' : 'status_goofy_v14_report', lang, {
-        bytes: toolResult.goofyV14?.payloadBytes ?? 0,
-        prints: toolResult.goofyV14?.prints ?? 0,
-        constants: toolResult.goofyV14?.constants ?? 0,
-        writes: toolResult.goofyV14?.writes ?? 0,
-        calls: toolResult.goofyV14?.calls ?? 0,
-      })].filter(Boolean).join('\n\n');
+    if (toolKey === 'goofyv14' && toolResult?.goofyV14) {
+      result.note = 'Statically recovered source; behavior is not guaranteed. Do not execute untrusted output.';
       result.reviewWarning = true;
     }
     if (toolKey === 'goofy' && toolResult?.goofyCleanedCandidate?.outputPath) {
@@ -2611,33 +2599,13 @@ async function handleMessage(message) {
     const { prepareSourceAttachment } = require('./output-branding');
     const outgoing = await Promise.all([{path: resultPath, name: resultName}, ...extraFiles].map((item, i) =>
       i === 0 && (autoLuac || partialAnalysis || toolResult?.inspectionOnly === true) ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
-    const outputBytes = (await fs.promises.stat(outgoing[0].path)).size;
-    const toolLabel = outputTool?.label || toolKey;
-    // Read the result in a browser without downloading it: the recovered output and,
-    // when the tool produced one, its report. Use the partner service by default;
-    // Pastefy can be selected explicitly. A failure leaves the attachment, note and
-    // status as they were.
-    const links = toolKey === 'ironbrew2' ? { status: 'disabled' } : await require('./result-links').attachResultLinks({
-      result,
-      files: outgoing,
-      env: process.env,
-    });
-    if (links.status === 'published') {
-      const parts = links.links.map((link) =>
-        `${t(link.kind === 'report' ? 'status_result_link_report' : 'status_result_link_source', lang)}: ${link.url}${link.rawUrl ? ` | Raw: ${link.rawUrl}` : ''}${link.expiration ? ` (${link.expiration})` : ''}`);
-      result.note = [result.note, t('status_result_links_note', lang, { links: parts.join(' · ') })]
-        .filter(Boolean).join('\n\n');
-    }
-    const failedLinks = links.failures || (links.status !== 'published' && links.status !== 'disabled' ? [{ kind: 'source', status: links.status }] : []);
-    for (const failure of failedLinks) {
+    // Publish only the primary result; each provider is independent.
+    const links = await require('./result-links').attachResultLinks({ result, files: outgoing, env: process.env });
+    result.linkButtons = links.buttons || [];
+    for (const failure of links.failures || []) {
       const safeCode = /^[A-Z_]{1,40}$/.test(failure.status) ? failure.status : 'LINK_FAILED';
-      result.note = [result.note, t('status_result_link_failed', lang, {
-        kind: t(failure.kind === 'report' ? 'status_result_link_report' : 'status_result_link_source', lang), code: safeCode,
-      })].filter(Boolean).join('\n\n');
-      result.pasteFailed = safeCode;
+      result.note = [result.note, `${failure.provider === 'pastefy' ? 'Pastefy' : 'Anonim'}: ${safeCode}. Attachment available.`].filter(Boolean).join('\n');
     }
-    if (toolKey !== 'ironbrew2' && toolKey !== 'mnv' && toolKey !== 'eat' && toolKey !== 'xhider' && toolKey !== 'luraph') result.report = buildResultReport({detection, toolLabel,
-      toolKey, result, toolResult, autoLuac, inputBytes: input.buffer.length, outputBytes});
     result.durationMs = Date.now() - startedAt;
     stage = 'deliver';
     void progress.stage('Preparing download');

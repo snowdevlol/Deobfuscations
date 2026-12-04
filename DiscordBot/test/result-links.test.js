@@ -35,8 +35,9 @@ test('malformed ids and failed requests do not produce links', async () => {
 });
 test('provider selection is explicit and tests never publish implicitly', () => {
   assert.equal(linksPlan({ NODE_TEST_CONTEXT: 'child-v8', PASTEFY_TOKEN: 'x' }), null);
-  assert.equal(linksPlan({ PASTEFY_TOKEN: 'x' }).provider, 'raw');
-  assert.equal(linksPlan({ PASTEFY_TOKEN: 'x', RESULT_LINK_PROVIDER:'pastefy' }).provider, 'pastefy');
+  assert.ok(linksPlan({ PASTEFY_TOKEN: 'x' }).raw);
+  assert.ok(linksPlan({ PASTEFY_TOKEN: 'x' }).pastefy);
+  assert.equal(linksPlan({ PASTEFY_TOKEN: 'x', RESULT_LINK_PROVIDER:'pastefy' }).raw, null);
   assert.equal(linksPlan({ RESULT_LINKS: 'off' }), null);
 });
 test('uses prepared attachments, preserves output on failure and rejects invalid UTF-8', async () => {
@@ -46,11 +47,12 @@ test('uses prepared attachments, preserves output on failure and rejects invalid
     fs.writeFileSync(source, 'print(1)'); fs.writeFileSync(report, 'report');
     const result = {}; const calls = [];
     const response = await attachResultLinks({result, files: [{path:source,name:'result.lua'}, {path:report,name:'report.md'}], env: {}, fetchImpl: fake(calls)});
-    assert.equal(response.links.length, 2); assert.equal(calls.length, 2);
-    assert.equal(result.paste.rawUrl, 'https://huseyinboyraz.com.tr/paste/raw/Abc123');
+    assert.equal(response.links.length, 1); assert.equal(calls.length, 1);
+    assert.equal(response.links[0].url, 'https://huseyinboyraz.com.tr/paste/raw/Abc123');
+    assert.equal(response.buttons.find(button => button.provider === 'pastefy').status, 'disabled');
     fs.writeFileSync(source, Buffer.from([0xff, 0xfe]));
     const fail = await attachResultLinks({result:{}, files:[{path:source}], env:{}, fetchImpl:fake(calls)});
-    assert.notEqual(fail.status, 'published'); assert.equal(calls.length, 2);
+    assert.notEqual(fail.status, 'published'); assert.equal(calls.length, 1);
     const failed = await attachResultLinks({result:{}, files:[{path:report}], env:{}, fetchImpl:async () => {throw Error('network')} });
     assert.notEqual(failed.status, 'published');
   } finally { fs.rmSync(dir, {recursive:true, force:true}); }
@@ -71,4 +73,35 @@ test('smoke script posts to a local service and prints both links', async () => 
     assert.equal(requests[0].url, '/paste/api');
     assert.equal(requests[0].body.expiration, '1h');
   } finally { server.close(); }
+});
+test('both providers publish the same source independently and render two buttons', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'buttons-'));
+  try {
+    const file = path.join(dir, 'out.lua'); fs.writeFileSync(file, 'print(123)');
+    const requests = [];
+    const fetchImpl = async (url, init) => {
+      requests.push({url, init});
+      return {ok:true, json:async () => url.includes('pastefy') ? {paste:{id:'paste123'}} : {success:true,id:'anon123'}};
+    };
+    const outcome = await attachResultLinks({result:{}, files:[{path:file,name:'out.lua'}], env:{PASTEFY_TOKEN:'test-token'}, fetchImpl});
+    assert.equal(outcome.links.length, 2);
+    assert.equal(requests.length, 2);
+    assert.ok(requests.every(x => JSON.parse(x.init.body).content === 'print(123)'));
+    const {buildResultContainer} = require('../src/components');
+    const {t} = require('../src/i18n');
+    const card = buildResultContainer({engine:'Goofy',success:true,durationMs:1,linkButtons:outcome.buttons,report:'hidden report'}, 'en', t, ['out.lua'])[0].toJSON();
+    const row = card.components.find(item => item.type === 1);
+    assert.deepEqual(row.components.map(button => button.label), ['Pastefy', 'Anonim']);
+    assert.deepEqual(row.components.map(button => button.style), [5,5]);
+    assert.equal(row.components[0].url, 'https://pastefy.app/paste123');
+    assert.equal(row.components[1].url, 'https://huseyinboyraz.com.tr/paste/raw/anon123');
+    assert.doesNotMatch(JSON.stringify(card), /hidden report/);
+    const failed = await attachResultLinks({result:{},files:[{path:file,name:'out.lua'}],env:{PASTEFY_TOKEN:'test-token'},fetchImpl:async url => url.includes('pastefy') ? {ok:false,status:503} : {ok:true,json:async()=>({success:true,id:'ok'})}});
+    assert.equal(failed.links.length, 1);
+    assert.equal(failed.failures[0].provider, 'pastefy');
+    const result = buildResultContainer({engine:'Goofy',success:true,durationMs:1,linkButtons:failed.buttons}, 'en', t, ['out.lua'])[0].toJSON();
+    const buttons = result.components.find(item => item.type === 1).components;
+    assert.equal(buttons[0].disabled, true);
+    assert.equal(buttons[1].url, 'https://huseyinboyraz.com.tr/paste/raw/ok');
+  } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 });

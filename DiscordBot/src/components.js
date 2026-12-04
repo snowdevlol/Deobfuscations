@@ -95,7 +95,7 @@ function buildProcessingContainer(engine, filename, lang, t, queued = false) {
 }
 
 function buildResultContainer(result, lang, t, attachmentNames = []) {
-  if (result.engine === 'ironbrew2') {
+  if (result.engine === 'ironbrew2' && !result.linkButtons?.length) {
     const container = new ContainerBuilder();
     for (const name of attachmentNames) container.addFileComponents(new FileBuilder().setURL(`attachment://${name}`));
     if (!attachmentNames.length) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(t('status_complete', lang)));
@@ -120,14 +120,20 @@ function buildResultContainer(result, lang, t, attachmentNames = []) {
   if (syntaxKey) facts.push(row(t('card_row_syntax', lang), t(syntaxKey, lang)));
 
   const blocks = [];
-  if (result.report) blocks.push(block(t('card_block_report', lang), String(result.report)));
   if (result.note) blocks.push(block(t('card_block_note', lang), String(result.note)));
 
+  const buttons = (result.linkButtons || []).filter(item => (item.provider === 'raw' || item.provider === 'pastefy'));
+  const rows = buttons.length ? [new ActionRowBuilder().addComponents(buttons.map(item => {
+    const button = new ButtonBuilder().setLabel(item.provider === 'pastefy' ? 'Pastefy' : 'Anonim');
+    if (item.status === 'published' && /^https?:\/\//.test(item.url)) return button.setStyle(ButtonStyle.Link).setURL(item.url);
+    return button.setStyle(ButtonStyle.Secondary).setCustomId(`result-link-${item.provider}-unavailable`).setDisabled(true);
+  }))] : [];
   return [card({
     title: statusText,
     tone: statusSlot,
     facts,
     blocks,
+    rows,
     files: attachmentNames.map((name) => new FileBuilder().setURL(`attachment://${name}`)),
   })];
 }

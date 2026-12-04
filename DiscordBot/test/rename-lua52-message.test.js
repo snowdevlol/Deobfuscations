@@ -8,5 +8,5 @@ for(const command of ['.rename','.format'])test(`${command} reports Lua 5.2 and 
  const status={channel,editable:true,edit:async p=>{edits.push(p);return status;},delete:async()=>{}};
  await handleMessage({content:`${command} https://example.org/code.luau`,attachments:{values:()=>[]},author:{id:'goto-msg-'+n++,bot:false},guildId:'1562196937506295928',channelId:'c',channel,reply:async()=>status});
  assert.equal(sent.length,1,JSON.stringify(edits));assert.match(sent[0].name,/\.lua$/);assert.match(sent[0].data.toString(),/goto loop/);assert.match(JSON.stringify(sent[0].payload.components),/Output syntax: Lua 5.2/);
- assert.ok(JSON.stringify(sent[0].payload.components).includes(`${sent[0].data.length} bytes primary attachment`));
+ assert.doesNotMatch(JSON.stringify(sent[0].payload.components), /Result report/);
 });

@@ -36,7 +36,7 @@ function describeEnv(env = process.env) {
       ? `Pastefy: on (${hostOf(pastefy.endpoint)}, ${pastefy.visibility}${pastefy.tags.length ? `, tags: ${pastefy.tags.join(',')}` : ''}${pastefy.expireHours ? `, expires in ${pastefy.expireHours}h` : ''})`
       : 'Pastefy: off (PASTEFY_TOKEN not set)',
     links
-      ? `Result links: on (${hostOf(links.provider === 'pastefy' ? links.pastefy.endpoint : links.raw.endpoint)}, ${links.provider}, ${links.source ? 'result + report' : 'report only'}${links.provider === 'raw' ? `, expires ${links.raw.expiration}` : ''})`
+      ? `Result links: ${[links.raw ? `Anonim (${hostOf(links.raw.endpoint)}, expires ${links.raw.expiration})` : null, links.pastefy ? `Pastefy (${hostOf(links.pastefy.endpoint)})` : null].filter(Boolean).join(', ') || 'no configured provider'}`
       : 'Result links: off — results are attachments only',
     `Audit log: ${auditPath} (cap ${Number.parseInt(env.AUDIT_LOG_MAX_BYTES, 10) > 0 ? `${Number.parseInt(env.AUDIT_LOG_MAX_BYTES, 10)} bytes` : '8 MiB'})`,
     `Message log channel: ${env.LOG_CHANNEL_ID ? 'set' : 'not set — the audit file is the only copy'}`,
