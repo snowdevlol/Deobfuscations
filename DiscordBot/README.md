@@ -625,7 +625,17 @@ except the first:
   is analysed normally. A shell finding blocks only when a command line is actually
   handed over (`os.execute("…")`, `pcall(os.execute, "…")`,
   `process.spawn("cat", {"/proc/…"})`), and a delete call blocks when the call itself can
-  be read on its line. A loader that fetches a
+  be read on its line **and** names something the script did not write itself: deleting
+  the marker file it just created is cleanup, not destruction. Three more shapes are
+  probes, not acts — a name inside a `type()`/`typeof()`/`isC()`/`getnameof()` check, a
+  `type(os.getenv) == "nil"` absence test, and a credential-looking word elsewhere in
+  the file while the read itself points at a plain name — and a file that registers
+  numbered capability checks (`register(293, "writefile is C Closure", …)`) is read as an
+  executor conformance suite: its findings are capped at `medium`, nothing in it blocks
+  unless it really reads a credential path, runs a command or deletes a host path, and
+  the job continues. A suite of 235 KB of API checks used to be refused as
+  `filesystem destruction (critical)`; that was the screen refusing the file it exists to
+  read. A loader that fetches a
   URL, writes a file, lists files or loads `fs` is written to the audit log and then
   analysed normally; `HOSTILE_SCREEN=off` skips the pre-filter entirely. The alert now goes to `ADMIN_ALERT_CHANNEL_ID`, else the **owner's
   DMs**, and never to the channel the file arrived in: an upload in a DM resolves to

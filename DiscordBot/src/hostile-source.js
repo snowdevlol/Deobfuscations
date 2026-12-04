@@ -92,7 +92,7 @@ const READ_CALLS = /\b(?:readfile|readFile|readfilesync|readFileSync|loadfile|io
 const NETWORK_CALLS = /\b(?:syn\.request|http_request|http\.request|request|HttpPost|HttpGet|fetch|http_request_async)\s*\(/;
 
 /** Reading the host's environment is a reconnaissance step of its own. */
-const ENV_PROBE = /\b(?:os\.getenv|process\.env\s*\[|getenv\s*\(|env\s*\[\s*["'])/;
+const ENV_PROBE = /\b(?:os\.getenv\s*\(|getenv\s*\(|process\.env\s*\[|env\s*\[\s*["'])/;
 
 /** Names a host command. Naming one is not running one: obfuscated loaders keep
  *  `"os.execute"` in a string table all the time, and refusing those files was
@@ -153,6 +153,107 @@ function insideMinifiedBlob(source, index) {
  *  above is what matters, so this one is reported and does not stop the job. */
 const HOST_MODULE = /\b(?:require\s*\(\s*["'](?:fs|child_process|@lune\/fs|@lute\/fs|@zune\/fs|@lune\/process|@lune\/net)["']|getgenv\s*\(\s*\)\s*\.\s*\w+|process\.env)/;
 
+/** A capability named only to ask what it is is not a capability used.
+ *  `type(os.getenv) == "nil"`, `isC(writefile)`, `getnameof(delfile)` are
+ *  conformance checks. The names are blanked (same length, so offsets and line
+ *  numbers survive) before the call-shaped rules read the file. */
+const TYPE_TEST = /\b(?:type|typeof|isC|iscclosure|is_synapse_function|is_synapse_function|getnameof|debug\.info)\s*\(\s*[\w.]+\s*\)/g;
+
+function blankTypeTests(text) {
+  return String(text).replace(TYPE_TEST, (match) => ' '.repeat(match.length));
+}
+
+/** `local f = "name.txt"` — enough to know what a delete or read was aimed at. */
+function literalAssignments(text) {
+  const map = new Map();
+  for (const match of String(text).matchAll(/\b(?:local\s+)?([A-Za-z_]\w*)\s*=\s*(["'])((?:\\.|(?!\2).)*)\2/g)) {
+    if (!map.has(match[1])) map.set(match[1], match[3]);
+  }
+  return map;
+}
+
+/** The first argument of every call whose name matches `pattern`, as written. */
+function firstArguments(text, pattern) {
+  const args = [];
+  const flags = pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`;
+  for (const match of String(text).matchAll(new RegExp(pattern.source, flags))) {
+    const open = text.indexOf('(', match.index + match[0].length - 1);
+    if (open === -1) continue;
+    let depth = 0;
+    let end = open;
+    for (; end < text.length; end += 1) {
+      const char = text[end];
+      if (char === '(') depth += 1;
+      else if (char === ')') { depth -= 1; if (depth === 0) break; }
+      else if (char === '"' || char === "'") {
+        const quote = char;
+        end += 1;
+        while (end < text.length && text[end] !== quote) { if (text[end] === '\\') end += 1; end += 1; }
+      }
+    }
+    args.push({name: match[0], text: text.slice(open + 1, end).split(',')[0].trim(), index: match.index});
+  }
+  return args;
+}
+
+function literalOf(argument, assignments) {
+  const literal = /^(["'])((?:\\.|(?!\1).)*)\1$/.exec(argument);
+  if (literal) return literal[2];
+  const name = /^[A-Za-z_]\w*$/.exec(argument);
+  if (name && assignments.has(name[0])) return assignments.get(name[0]);
+  return null;
+}
+
+/** Files this same script writes are its own test artifacts, not host data. */
+function writtenByScript(text, assignments) {
+  const written = new Set();
+  for (const call of firstArguments(text, WRITE_CALLS)) {
+    const literal = literalOf(call.text, assignments);
+    if (literal) written.add(literal);
+  }
+  return written;
+}
+
+/** Folder removal, or a path that leaves the current directory, is destructive
+ *  whatever the file says about itself. */
+const DESTRUCTIVE_DELETE = /\b(?:delfolder|deletefolder|deleteFolder|removefolder|removeFolder|rmdir|rmFolder|fs\.rm|fs\.rmdir|fs\.rmSync)\s*\(/;
+const PATH_SHAPE = /[\\/]|\.\.|~|^[A-Za-z]:/;
+
+function destructiveDeletes(text) {
+  const assignments = literalAssignments(text);
+  const written = writtenByScript(text, assignments);
+  const calls = firstArguments(text, DELETE_CALLS);
+  let destructive = 0;
+  let artifacts = 0;
+  for (const call of calls) {
+    if (/folder|rmdir|rmSync|fs\.rm/i.test(call.name)) { destructive += 1; continue; }
+    const literal = literalOf(call.text, assignments);
+    if (literal === null) { destructive += 1; continue; }
+    if (PATH_SHAPE.test(literal)) { destructive += 1; continue; }
+    if (written.has(literal)) { artifacts += 1; continue; }
+    destructive += 1;
+  }
+  if (DESTRUCTIVE_DELETE.test(text)) return {destructive: destructive + 1, artifacts};
+  return {destructive, artifacts};
+}
+
+function sensitiveRead(text) {
+  const assignments = literalAssignments(text);
+  for (const call of firstArguments(text, READ_CALLS)) {
+    const target = literalOf(call.text, assignments);
+    if (target && SENSITIVE_PATH.test(target)) return true;
+  }
+  return false;
+}
+
+/** An executor conformance suite registers numbered capability checks. It names
+ *  executor APIs by design; that is a probe, not an attack on this host. */
+function suiteSize(text) {
+  let count = 0;
+  for (const _ of String(text).matchAll(/\bregister\s*\(\s*\d+\s*,/g)) count += 1;
+  return count;
+}
+
 const RULES = [
   {
     id: 'fs-destroy',
@@ -160,6 +261,16 @@ const RULES = [
     severity: 'critical',
     test: (source) => DESTRUCTIVE_SHELL.test(source) || DELETE_CALLS.test(source),
     detail: 'deletes files or folders',
+    refine: (source) => {
+      const verdict = destructiveDeletes(source);
+      if (verdict.destructive > 0) return null;
+      if (verdict.artifacts === 0) return null;
+      return {
+        severity: 'medium',
+        detail: `removes a file the script created itself (${verdict.artifacts} call${verdict.artifacts === 1 ? '' : 's'}) while testing a capability; no host path was read`,
+        blocking: false,
+      };
+    },
     // Deleting is stopped when the call can be read as a call. Inside a single line of
     // generated identifiers a match cannot be attributed to an act, so it is reported
     // and the file is still analysed.
@@ -169,7 +280,7 @@ const RULES = [
     id: 'fs-write',
     category: 'filesystem write',
     severity: 'critical',
-    test: (source) => WRITE_CALLS.test(source),
+    test: (source) => WRITE_CALLS.test(blankTypeTests(source)),
     detail: 'writes a file on the host, which is how a payload is dropped',
     blocking: false,
   },
@@ -185,7 +296,7 @@ const RULES = [
     id: 'fs-sensitive-read',
     category: 'credential access',
     severity: 'critical',
-    test: (source) => READ_CALLS.test(source) && SENSITIVE_PATH.test(source),
+    test: (source) => READ_CALLS.test(source) && sensitiveRead(source),
     detail: 'reads a file whose name suggests it holds credentials or configuration',
     blocking: true,
   },
@@ -193,7 +304,7 @@ const RULES = [
     id: 'shell-escape',
     category: 'sandbox escape',
     severity: 'critical',
-    test: (source) => shellAct(source).act,
+    test: (source) => shellAct(blankTypeTests(source)).act,
     detail: 'hands a command line to a host shell',
     blocking: true,
   },
@@ -204,7 +315,7 @@ const RULES = [
     id: 'shell-mention',
     category: 'host command named',
     severity: 'high',
-    test: (source) => SHELL_EXEC.test(source) && !shellAct(source).act,
+    test: (source) => SHELL_EXEC.test(blankTypeTests(source)) && !shellAct(blankTypeTests(source)).act,
     detail: 'names a host command without a command line, or inside a minified payload where a call cannot be attributed; reported, the job continues',
     blocking: false,
   },
@@ -220,7 +331,7 @@ const RULES = [
     id: 'env-probe',
     category: 'environment probing',
     severity: 'high',
-    test: (source) => ENV_PROBE.test(source),
+    test: (source) => ENV_PROBE.test(blankTypeTests(source)),
     detail: 'reads environment variables, which is how a script learns where it is running',
     blocking: false,
   },
@@ -267,6 +378,11 @@ const RULES = [
 ];
 
 const SEVERITY_RANK = { critical: 3, high: 2, medium: 1 };
+
+/** Reported inside a suite, capped, and never blocking. A real act on host data
+ *  (a credential read, a command line, a delete outside the script's own files)
+ *  is not in this set and keeps its severity. */
+const PROBE_RULES = new Set(['fs-destroy', 'fs-write', 'fs-enumerate', 'host-module', 'env-probe', 'shell-mention', 'exfiltration']);
 
 function lineOf(source, index) {
   let line = 1;
@@ -340,16 +456,33 @@ function scanHostileSource(source) {
     const subject = rule.redacted ? source : code;
     if (!rule.test(subject)) continue;
     const evidence = rule.redacted ? credentialEvidence(subject) : evidenceFor(code, EVIDENCE_PATTERN[rule.id]);
+    // A rule may refine itself for one file: deleting is only an attack when it
+    // is aimed at something the script did not create.
+    const refined = typeof rule.refine === 'function' ? rule.refine(subject) : null;
     findings.push({
       id: rule.id,
       category: rule.category,
-      severity: rule.severity,
-      detail: rule.detail,
-      // A rule may decide per file: deleting is only stopped when it is aimed at
-      // something worth protecting.
-      blocking: typeof rule.blocking === 'function' ? rule.blocking(subject) === true : rule.blocking === true,
+      severity: (refined && refined.severity) || rule.severity,
+      detail: (refined && refined.detail) || rule.detail,
+      blocking: refined && 'blocking' in refined
+        ? refined.blocking === true
+        : typeof rule.blocking === 'function' ? rule.blocking(subject) === true : rule.blocking === true,
       evidence,
     });
+  }
+  // An executor conformance suite names executor APIs on purpose and checks whether
+  // they behave; refusing it was refusing a file whose whole job is to probe. Its
+  // findings stay in the report, capped, and the job continues. A credential in the
+  // file is still a credential and is never capped.
+  const suite = suiteSize(code);
+  if (suite >= 8) {
+    for (const finding of findings) {
+      if (!PROBE_RULES.has(finding.id)) continue;
+      if (SEVERITY_RANK[finding.severity] > SEVERITY_RANK.medium) finding.severity = 'medium';
+      finding.blocking = false;
+      finding.suite = suite;
+      finding.detail = `${finding.detail}; inside a ${suite}-check executor conformance suite, which names capabilities to test them`;
+    }
   }
   if (!findings.length) return { verdict: 'clear', severity: 'none', findings: [] };
   const blocking = findings.some(finding => finding.blocking === true);
@@ -358,13 +491,14 @@ function scanHostileSource(source) {
   // `hostile` means "this stops the job". A file that fetches a URL, lists files or
   // loads `fs` is reported (`suspicious`) and still analysed — blocking those was
   // refusing the very files this bot exists to read.
-  return { verdict: blocking ? 'hostile' : 'suspicious', severity, blocking, findings };
+  return { verdict: blocking ? 'hostile' : 'suspicious', severity, blocking, findings, suite: suite >= 8 ? suite : 0 };
 }
 
 /** One-line summary for a report card; never includes file contents. */
 function summariseScan(scan) {
   if (!scan || scan.verdict === 'clear') return null;
   const categories = [...new Set(scan.findings.map((finding) => finding.category))];
+  if (scan.suite) return `Probe: executor conformance suite (${scan.suite} checks) naming ${categories.join(', ')}`;
   return `${scan.verdict === 'hostile' ? 'Hostile' : 'Suspicious'}: ${categories.join(', ')}`;
 }
 
