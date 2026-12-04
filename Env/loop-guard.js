@@ -4,7 +4,7 @@
 // A target that never yields (the common anti-tamper guard is a `while true`
 // that prints, or retries forever) is only stopped by the host's wall clock,
 // and a run killed that way loses every observation it made. Injecting one
-// `__step_budget()` call at the top of each loop body lets the simulated
+// short guard call at the top of each loop body lets the simulated
 // runtime stop the target itself and report a bounded trace instead.
 //
 // This is a text/AST transform of untrusted input, so it is deliberately
@@ -16,8 +16,10 @@
 //     but not instrumented, and that is reported to the caller.
 // It is not a sandbox and does not prove that every loop terminates.
 const path = require('node:path');
+const crypto = require('node:crypto');
 const SEARCH = [__dirname, process.cwd(), path.resolve(__dirname, '../DiscordBot'), '/app'];
 const MAX_LOOPS = 256;
+const GUARD_GLOBAL = '__step_budget';
 const LOOP_NODES = new Set(['while_statement', 'repeat_statement', 'for_statement']);
 
 
@@ -71,7 +73,28 @@ function bodyKeywordOffset(source, from, repeatStyle) {
   return -1;
 }
 
-function collectWithTreeSitter(source, limits = {}) {
+function guardLocalName(source) {
+  const digest = crypto.createHash('sha1').update(source).digest('hex');
+  for (let length = 4; length <= digest.length; length++) {
+    const name = '_g' + digest.slice(0, length);
+    if (!new RegExp('(^|[^A-Za-z0-9_])' + name + '($|[^A-Za-z0-9_])').test(source)) return name;
+  }
+  return '_g' + digest;
+}
+
+function prologueFor(name) {
+  return 'local ' + name + ' = ' + GUARD_GLOBAL + ' or function() end; ' + GUARD_GLOBAL + ' = nil;';
+}
+
+function alreadyInstrumented(source) {
+  const body = source.charCodeAt(0) === 0xfeff ? source.slice(1) : source;
+  const match = /^local (_g[0-9a-f]{4,}) = __step_budget(?: or function\(\) end)?; __step_budget = nil;/.exec(body);
+  if (!match) return null;
+  return {source, instrumented: true, loops: body.split(match[1] + '()').length - 1,
+    skipped: 0, reason: 'already-instrumented', guard: match[1]};
+}
+
+function collectWithTreeSitter(source, limits = {}, call) {
   const Parser = require(require.resolve('tree-sitter', { paths: SEARCH }));
   const grammar = require(require.resolve('tree-sitter-luau', { paths: SEARCH }));
   const parser = new Parser();
@@ -95,12 +118,12 @@ function collectWithTreeSitter(source, limits = {}) {
         // block opener instead so `while true do end` is still bounded.
         if (block) {
           if (positions.length >= maxLoops) skipped += 1;
-          else positions.push({ at: block.startIndex, text: '__step_budget() ' });
+          else positions.push({ at: block.startIndex, text: ' ' + call + '(); ' });
         } else {
           const at = bodyKeywordOffset(source, node.startIndex, node.type === 'repeat_statement');
           if (positions.length >= maxLoops) skipped += 1;
           else if (at < 0) skipped += 1;
-          else positions.push({ at, text: ' __step_budget() ' });
+          else positions.push({ at, text: ' ' + call + '(); ' });
         }
       }
       const children = node.namedChildren;
@@ -112,7 +135,7 @@ function collectWithTreeSitter(source, limits = {}) {
   }
 }
 
-function collectWithLuaparse(source) {
+function collectWithLuaparse(source, call) {
   const luaparse = require(require.resolve('luaparse', { paths: SEARCH }));
   const ast = luaparse.parse(source, { ranges: true, luaVersion: '5.1', comments: false, scope: false });
   const positions = [];
@@ -127,14 +150,14 @@ function collectWithLuaparse(source) {
       const body = node.body;
       if (positions.length >= MAX_LOOPS) skipped += 1;
       else if (Array.isArray(body) && body.length && body[0] && body[0].range) {
-        positions.push({ at: body[0].range[0], text: '__step_budget() ' });
+        positions.push({ at: body[0].range[0], text: ' ' + call + '(); ' });
       }
       else {
         // Empty body: place the guard directly after the `do`/`repeat` keyword.
         const text = source.slice(node.range[0], node.range[1]);
         const marker = node.type === 'RepeatStatement' ? /^repeat\b/ : /\bdo\b/;
         const match = marker.exec(text);
-        if (match) positions.push({ at: node.range[0] + match.index + match[0].length, text: ' __step_budget() ' });
+        if (match) positions.push({ at: node.range[0] + match.index + match[0].length, text: ' ' + call + '(); ' });
         else skipped += 1;
       }
     }
@@ -156,6 +179,8 @@ function instrumentLoops(source, options = {}) {
   if (typeof source !== 'string' || source.length === 0) {
     return { source, instrumented: false, loops: 0, skipped: 0, reason: 'empty' };
   }
+  const existing = alreadyInstrumented(source);
+  if (existing) return existing;
   let collected = null;
   // A caller that runs the target itself may want every loop bounded, not the
   // first 256: the caps move, the defaults do not.
@@ -163,9 +188,10 @@ function instrumentLoops(source, options = {}) {
     maxNodes: Math.max(0, Number(options.maxNodes) || 0) || 250000,
     maxLoops: Math.max(0, Number(options.maxLoops) || 0) || MAX_LOOPS,
   };
-  try { collected = collectWithTreeSitter(source, limits); } catch { collected = null; }
+  const guardName = guardLocalName(source);
+  try { collected = collectWithTreeSitter(source, limits, guardName); } catch { collected = null; }
   if (!collected) {
-    try { collected = collectWithLuaparse(source); } catch {
+    try { collected = collectWithLuaparse(source, guardName); } catch {
       // A target the parsers reject (syntax they do not support) is left
       // byte-identical rather than half-rewritten.
       return { source, instrumented: false, loops: 0, skipped: 0, reason: 'unsupported-syntax' };
@@ -175,13 +201,14 @@ function instrumentLoops(source, options = {}) {
     return { source, instrumented: false, loops: collected.loops, skipped: collected.skipped,
       reason: collected.loops ? 'no-insertion-point' : 'no-loops' };
   }
+  const bom = source.charCodeAt(0) === 0xfeff ? 1 : 0;
   const seen = new Set();
-  const edits = collected.positions
+  const edits = [{ at: bom, text: prologueFor(guardName) }].concat(collected.positions)
     .filter((edit) => (seen.has(edit.at) ? false : seen.add(edit.at)))
     .sort((a, b) => b.at - a.at);
   let output = source;
   for (const edit of edits) output = output.slice(0, edit.at) + edit.text + output.slice(edit.at);
-  return { source: output, instrumented: true, loops: collected.loops, skipped: collected.skipped };
+  return { source: output, instrumented: true, loops: collected.loops, skipped: collected.skipped, guard: guardName };
 }
 
 module.exports = { instrumentLoops, MAX_LOOPS };

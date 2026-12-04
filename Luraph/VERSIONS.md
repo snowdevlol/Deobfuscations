@@ -57,6 +57,18 @@ right-hand measurements come from running the smallest file of each folder throu
 | v15.1 | 7 | 280,360 | 97,174 B (100%) | LPH + base85 + zstd/LZMA + VM |
 | v15.2 | 6 | 185,739 | — (no loadstring call) | LPH + base85 + zstd/LZMA + VM |
 
+## v14.6 at runtime (env-logger round)
+
+`Luraph/v146/logger.js` runs a v14.6 sample inside the simulated Roblox environment and records what it
+does; the measured round over 13 samples is [v146/report.md](v146/report.md), with a link per sample.
+Two results carry evidence: `e45f80fbe0bad64c.lua` (v14.6.2) finishes on its own after passing 2,567
+characters to `loadstring` and calls `game:HttpGet("/loader/stage2/?k=")`; `38efd642c16bd672.lua`
+(v14.6.0) reaches a capture only at a 20,000,000-step budget, where it calls
+`game:HttpGet("https://raw.githubusercontent.com/Lucent-N/Nexus/refs/heads/a/src/onset")`. Six samples
+stopped at the loop budget, two ran past the 45-second wall clock, and three are truncated 20,000-byte
+files that do not compile. This is observed behavior in a simulated environment — not decryption, not
+the protected program's source, and not a statement about the other v14.6 files.
+
 ## What the measurements show
 
 Three different designs, not one product evolving smoothly:

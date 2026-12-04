@@ -136,13 +136,20 @@ expected behaviour of each suite and the hashes used to run them.
 
 A non-yielding target (the usual anti-tamper guard is a `while true` that prints
 or retries) used to be stopped only by the wall clock, which discarded the whole
-trace. Before execution, `Env/loop-guard.js` inserts one `__arena_guard()` call at
-the start of each loop body it can prove safe (tree-sitter, falling back to
-`luaparse`), up to 256 loops. The simulated runtime then stops the target at a
-loop budget (500,000 iterations), an output budget (about 35% of the 6 MB cap) or
-80% of the time limit, and reports `status: "loop_budget"` plus
-`diagnostics.loopGuard` (`instrumented`, `loops`, `skipped`, `reason`) with the
-observations collected so far. Points that are not instrumented stay unbounded:
+trace. Before execution, `Env/loop-guard.js` inserts one guard call at the start
+of each loop body it can prove safe (tree-sitter, falling back to `luaparse`), up
+to 256 loops, plus a prologue on the chunk's first line that copies the runtime's
+guard into a local and clears the global. Every inserted call uses that local, so
+a target that calls `setfenv` on its own functions still reaches the guard instead
+of a nil global, and the simulated environment carries no guard name while the
+target runs. Each call ends with `;`: a body whose first statement starts with
+`(` would otherwise be parsed as the guard call's argument list
+(`g(); (f)(x)` versus `g() (f)(x)`). The simulated runtime then stops the target at
+a loop budget (500,000 iterations, or the caller's `loopBudget`/`--budget` up to
+50,000,000), an output budget (about 35% of the 6 MB cap) or 80% of the time
+limit, and reports `status: "loop_budget"` plus `diagnostics.loopGuard`
+(`instrumented`, `loops`, `skipped`, `reason`, `budget`) with the observations
+collected so far. Points that are not instrumented stay unbounded:
 an empty body (`while true do end`), syntax neither parser accepts, or a target
 where `--loop-guard`/`loopGuard: false` was requested. Those still rely on the
 worker wall-clock timeout. The rewrite changes only statement positions and is

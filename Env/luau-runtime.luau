@@ -2245,9 +2245,9 @@ if __arena_no_sethook == true then
     hookless.sethook = nil
     env.debug = hookless
 end
--- Named exactly as the injected call in the instrumented target. It is also
--- exposed in the environment so a target that captured it earlier still gets a
--- clear budget error instead of a nil-call error.
+-- Named exactly as the instrumented target's prologue reads it; the prologue
+-- keeps it in a local and clears the global, so the local survives a target
+-- that replaces its own functions' environments.
 env.__step_budget = guard
 setfenv(target, env)
 targetRunning = true

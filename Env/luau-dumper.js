@@ -83,7 +83,8 @@ async function dumpLuau(source, options = {}) {
   // Asking for an executor name is a separate axis from the world profile: it
   // decides what `identifyexecutor()` answers, not how many players exist.
   const plan = resolveExecutorCandidates({executor: options.executor, version: options.executorVersion, source});
-  const instrumentation = {instrumented: instrumented.instrumented, loops: instrumented.loops, skipped: instrumented.skipped, reason: instrumented.reason || null};
+  const budget = Math.max(100000, Math.min(Math.floor(Number(options.loopBudget)) || 2000000, 50000000));
+  const instrumentation = {instrumented: instrumented.instrumented, loops: instrumented.loops, skipped: instrumented.skipped, reason: instrumented.reason || null, budget};
   const runOptions = {profile, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation};
   // One run per candidate identity, stopping at the first that captured source. The file
   // is retried only when it mentions a client check at all, so an ordinary file pays
