@@ -989,7 +989,11 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
   }
   let result;
   try {
-    result = await (options.runProcess || runProcess)(invocation.command, invocation.args, processOptions(options.tmpDir || path.dirname(inputPath), invocation, processRunOptions));
+    const jobDir = options.tmpDir || path.dirname(inputPath);
+    const processOpts = processOptions(jobDir, invocation, processRunOptions);
+    result = selectedToolKey === 'rbxlol' && !options.runProcess
+      ? await require('./rbxlol-sandbox').runRbxlol(invocation.command, invocation.args, processOpts, jobDir)
+      : await (options.runProcess || runProcess)(invocation.command, invocation.args, processOpts);
   } catch (error) {
     if (selectedToolKey === 'ironveil' && error.code === 'ENGINE_EXIT') {
       throw Object.assign(new Error('IronVeil did not recognize this input or could not decode this variant.'), { code: 'IRONVEIL_FAILED', cause: error });
