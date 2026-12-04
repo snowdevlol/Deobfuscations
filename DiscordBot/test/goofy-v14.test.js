@@ -13,6 +13,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { decodeShell } = require('../src/goofy-v14/decode');
+const { decodeV141Shell } = require('../src/goofy-v14/shell-v141');
 const { extractDriver, rewriteDriver, recoveredScript } = require('../src/goofy-v14/lift');
 const { logSource, reportMarkdown, scrub } = require('../src/goofy-v14/logger');
 const { runGoofyV14, redact } = require('../src/goofy-v14');
@@ -21,6 +22,18 @@ const { TOOLS, parseCommand } = require('../src/commands');
 
 const SAMPLE = path.join(__dirname, '..', '..', 'Goofy', 'v14', 'samples', 'goofy-v14-example.lua');
 const source = fs.readFileSync(SAMPLE, 'utf8');
+// v14.1 is a different shell, not a newer v14: it has no packed program at all.
+const V141_SAMPLE = path.join(__dirname, '..', '..', 'Goofy', 'v14', 'samples', 'goofy-v141-example.lua');
+const v141Source = fs.readFileSync(V141_SAMPLE, 'utf8');
+
+// `index.js` binds the downloader when it loads, so a mock has to be in place before
+// that module is (re)loaded. One helper keeps both dispatch tests honest.
+function loadDispatcher(file) {
+  const download = require('../src/download');
+  download.downloadFromUrl = async () => ({ buffer: fs.readFileSync(file), name: path.basename(file) });
+  delete require.cache[require.resolve('../src/index')];
+  return require('../src/index');
+}
 
 test('the packed program graph decodes and every constant decrypts', () => {
   const result = decodeShell(source);
@@ -145,9 +158,7 @@ test('detection claims v14 once, and the command is registered', () => {
 // The dispatch path: `.gof14` reaches the engine, and the reply carries the
 // recovered source plus the report. Downloading is replaced, not the engine.
 test('.gof14 delivers the recovered source and the report', async () => {
-  const download = require('../src/download');
-  download.downloadFromUrl = async () => ({ buffer: fs.readFileSync(SAMPLE), name: 'goofy.lua' });
-  const { handleMessage } = require('../src/index');
+  const { handleMessage } = loadDispatcher(SAMPLE);
   const { t } = require('../src/i18n');
   const sends = [];
   const channel = {
@@ -182,5 +193,167 @@ test('.gof14 delivers the recovered source and the report', async () => {
   assert.match(second.name, /\.goofy-v14\.report\.md$/);
   assert.match(secondBytes, /GoofyScrator Dumper v14/);
   assert.ok(JSON.stringify(delivered).includes(t('status_goofy_v14_report', 'en').split('{')[0].trim()));
+  assert.deepStrictEqual(delivered.allowedMentions, { parse: [] });
+});
+
+// --- v14.1 -------------------------------------------------------------------
+// The second shell of the same family. Everything below is pinned to the shipped
+// v14.1 sample, whose whole payload is one print: the rest of its 122 KB is decoy.
+
+test('the v14.1 shell decodes to the chunk its loadstring receives', () => {
+  const result = decodeV141Shell(v141Source);
+  assert.strictEqual(result.detected, true);
+  assert.strictEqual(result.banner, true);
+  assert.strictEqual(result.error, null);
+  const format = result.decoded.format;
+  assert.strictEqual(format.alphabet, 91);
+  assert.strictEqual(format.digits, 30);
+  assert.strictEqual(format.keystream.keyBytes, 40);
+  assert.strictEqual(format.bytes, 15);
+  // Measured against the same file run in Arena Env: loadstring received exactly this.
+  assert.strictEqual(format.payload, "print('hello')\n");
+  // The decoys: a string nothing reads, a dispatch nothing calls, a chain that only
+  // walks. None of them can carry payload bytes, and the report says so as numbers.
+  assert.strictEqual(format.junkChars, 105000);
+  assert.strictEqual(format.junkUsed, false);
+  assert.deepStrictEqual(format.dispatch, { arms: 130, references: 1, dead: true });
+  assert.strictEqual(format.chain.nodes, 70);
+  assert.strictEqual(format.chain.steps, 69);
+  assert.strictEqual(format.chain.decoy, true);
+  assert.strictEqual(format.guard.present, true);
+  assert.strictEqual(format.guard.checks.length, 11);
+  assert.deepStrictEqual(format.guard.errors, ['1202', '1301', '1501']);
+});
+
+test('the v14 reader refuses v14.1 rather than inventing a program', () => {
+  // This is why v14.1 needed its own reader: the v14 markers are simply absent.
+  assert.strictEqual(decodeShell(v141Source).error, 'no packed program found');
+  assert.strictEqual(decodeV141Shell(source).detected, false);
+});
+
+test('the v14.1 payload is logged and replayed like any recovered source', async () => {
+  const observation = await logSource(v141Source, { label: 'goofy-v141-example.lua', timeoutMs: 20000 });
+  assert.strictEqual(observation.status, 'decoded');
+  assert.strictEqual(observation.shellVersion, 'v14.1');
+  assert.strictEqual(observation.format.shell, 'v14.1');
+  assert.strictEqual(observation.format.plainPayload, true);
+  assert.strictEqual(observation.format.payloadBytes, 15);
+  assert.strictEqual(observation.recovered, "print('hello')\n");
+  // No v14 pack was inside, so there are no constants to claim.
+  assert.deepStrictEqual(observation.constants, []);
+  assert.ok(observation.trace, 'the replay ran');
+  if (observation.trace.status === 'not_run') {
+    assert.ok(observation.trace.error, 'a run that did not start says why');
+    return;
+  }
+  assert.strictEqual(observation.trace.status, 'completed');
+  assert.deepStrictEqual(observation.trace.prints, ['hello']);
+  assert.deepStrictEqual(observation.trace.requests, []);
+});
+
+test('the v14.1 report names the shell, its numbers and its decoys', async () => {
+  const observation = await logSource(v141Source, { label: 'goofy-v141-example.lua', timeoutMs: 20000, trace: false });
+  const markdown = reportMarkdown([observation], { generatedAt: '2026-11-16T00:00:00Z' });
+  assert.match(markdown, /غلاف v14\.1/);
+  assert.match(markdown, /91 رمزًا/);
+  assert.match(markdown, /105000/);
+  assert.match(markdown, /130 فرعًا/);
+  assert.match(markdown, /runtime error-1501/);
+  assert.match(markdown, /الحمولة المفكوكة من الغلاف/);
+  assert.match(markdown, /print\('hello'\)/);
+  // The v14 constant table must not appear for a file that has no constants.
+  assert.doesNotMatch(markdown, /الثوابت المفكوكة/);
+  assert.match(markdown, /حدود هذا التقرير/);
+});
+
+test('a v14.1 banner with a damaged decoder is refused, not guessed', async () => {
+  const broken = [
+    '-- Protected by goofyscator v14.1 >> https://goofyscator.lua.cz/',
+    'local _slc=false; local function s77(B,N) if B==1 then return 0 end end',
+    'local m48={}; local _src=table.concat(m48)',
+    'local _fn=assert((loadstring or load)(_src))',
+    '',
+  ].join('\n');
+  const decoded = decodeV141Shell(broken);
+  assert.strictEqual(decoded.detected, true);
+  assert.strictEqual(decoded.decoded, null);
+  assert.match(decoded.error, /c96/);
+  const observation = await logSource(broken, { label: 'broken-v141.lua', trace: false });
+  assert.strictEqual(observation.status, 'not_decoded');
+  assert.strictEqual(observation.errorCode, 'GOOFY_V141_NOT_DECODED');
+  assert.strictEqual(observation.shellVersion, 'v14.1');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'goofy-v141-'));
+  const input = path.join(dir, 'broken.lua');
+  fs.writeFileSync(input, broken);
+  await assert.rejects(() => runGoofyV14(input, path.join(dir, 'broken.out.lua')), (error) => {
+    assert.strictEqual(error.code, 'GOOFY_V14_UNSUPPORTED');
+    return true;
+  });
+});
+
+test('the v14.1 adapter writes the payload the shell built', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'goofy-v141-'));
+  const input = path.join(dir, 'input.lua');
+  fs.writeFileSync(input, v141Source);
+  const output = path.join(dir, 'output.lua');
+  const result = await runGoofyV14(input, output, { timeoutMs: 20000, generatedAt: '2026-11-16T00:00:00Z' });
+  assert.strictEqual(result.goofyV14.shell, 'v14.1');
+  assert.strictEqual(result.goofyV14.plainPayload, true);
+  assert.strictEqual(result.goofyV14.payloadBytes, 15);
+  assert.strictEqual(result.goofyV14.constants, 0);
+  assert.strictEqual(fs.readFileSync(output, 'utf8'), "print('hello')\n");
+  assert.strictEqual(result.size, Buffer.byteLength("print('hello')\n"));
+  assert.match(fs.readFileSync(result.goofyV14ReportPath, 'utf8'), /غلاف v14\.1/);
+});
+
+test('the v14.1 CLI exits 0 and writes both artefacts', async () => {
+  const { main } = require('../src/goofy-v14/logger');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'goofy-v141-cli-'));
+  const report = path.join(dir, 'report.md');
+  const recovered = path.join(dir, 'recovered');
+  const code = await main([V141_SAMPLE, '--no-trace', '--out', report, '--recovered-dir', recovered, '--generated-at', '2026-11-16T00:00:00Z']);
+  assert.strictEqual(code, 0);
+  assert.match(fs.readFileSync(report, 'utf8'), /غلاف v14\.1/);
+  const written = fs.readdirSync(recovered);
+  assert.strictEqual(written.length, 1);
+  assert.strictEqual(fs.readFileSync(path.join(recovered, written[0]), 'utf8'), "print('hello')\n");
+});
+
+test('detection claims v14.1 once, and .gof14 delivers its payload', async () => {
+  const report = analyze(v141Source);
+  assert.strictEqual(report.status, 'identified');
+  assert.deepStrictEqual(report.candidates.map((candidate) => candidate.family), ['Goofy v14.1']);
+  assert.strictEqual(report.candidates[0].confidence, 'medium');
+  // The banner alone is a claim, not evidence: nothing else about the file changed.
+  assert.strictEqual(analyze('-- Protected by goofyscator v14.1 >> https://goofyscator.lua.cz/\nlocal x = 1\n').status, 'unknown');
+
+  const { handleMessage } = loadDispatcher(V141_SAMPLE);
+  const { t } = require('../src/i18n');
+  const sends = [];
+  const channel = {
+    send: async (payload) => {
+      if (payload.files) payload.contents = payload.files.map((file) => fs.readFileSync(file.attachment, 'utf8'));
+      sends.push(payload);
+      return { attachments: { size: payload.files?.length || 0 } };
+    },
+  };
+  const status = { id: 'status', channel, editable: true, edit: async () => status, delete: async () => {} };
+  await handleMessage({
+    content: '.gof14 https://example.org/goofy-v141.lua',
+    attachments: { values: () => [] },
+    author: { id: 'goofy-v141-dispatch', bot: false },
+    guildId: '1562196937506295928',
+    channelId: 'c',
+    channel,
+    reply: async () => status,
+  });
+  const delivered = sends.find((payload) => payload.files);
+  assert.ok(delivered, 'a result with attachments was sent');
+  assert.strictEqual(delivered.files.length, 2);
+  const [payloadBytes, reportBytes] = delivered.contents;
+  assert.match(payloadBytes, /print\('hello'\)/);
+  assert.match(payloadBytes, /This File Deobfuscation With Arena Devs/);
+  assert.match(reportBytes, /غلاف v14\.1/);
+  assert.ok(JSON.stringify(delivered).includes(t('status_goofy_v141_report', 'en').split('{')[0].trim()));
   assert.deepStrictEqual(delivered.allowedMentions, { parse: [] });
 });

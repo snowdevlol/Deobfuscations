@@ -251,6 +251,7 @@ const translations = {
     err_goofy_v14_unsupported: "This file is not a GoofyScrator Anti-Tamper v14 shell the static reader can open: no packed program graph was found, or its graph did not decode. Nothing was executed and no output was attached.",
     err_goofy_v14_failed: "GoofyScrator Dumper v14 could not finish on this file. Nothing was executed; no output was attached.",
     status_goofy_v14_report: "GoofyScrator Dumper v14: {constants} constant(s) decrypted, {writes} environment write(s) and {calls} environment call(s) observed. The report lists the decrypted constants, the recovered driver and the environment log; the input itself was never executed.",
+    status_goofy_v141_report: "GoofyScrator Dumper: the GoofyScrator v14.1 shell was unwrapped statically — {bytes} byte(s) reached loadstring, and the environment log recorded {prints} print(s) from that payload. v14.1 is not v14: it packs no program graph, only a digit alphabet, an XOR keystream and the decoys around them. The input itself was never executed.",
     err_goofy_unavailable: "Goofy or its required sandbox is unavailable.",
     help_cmd_lus: '`.lus <attachment|URL>` — Statically deobfuscate selected Luast v1.0.x and v1.1.3 Level 1 variants; ambiguous strings and unreconstructed control flow are rejected.',
     emojis_title: "Emojis",

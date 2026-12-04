@@ -22,7 +22,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.luac` | Decompile compatible Lua bytecode with unluac; Luau bytecode is not supported |
 | `.psu` | PSU reconstruction with optional simulated runtime observations; input executes in WASM, not an OS sandbox |
 | `.gof` | Reconstructs supported Goofy v11 formats |
-| `.gof14` | **GoofyScrator Dumper** — v14: decrypted constants + recovered driver + environment log |
+| `.gof14` | **GoofyScrator Dumper** — v14 and v14.1: decrypted constants or unwrapped payload + environment log |
 | `.lus` | Static Luast v1.0.x and selected v1.1.3 Level 1 reconstruction; unsupported control flow is rejected |
 | `.77`, `.77deobf` | Experimental 77Fuscator 0.6.1 reconstruction |
 | `.wrd`, `.lob` | WeAreDevs/Prometheus or LuaObfuscator static deobfuscation |
@@ -962,7 +962,18 @@ guessed, and a constant that fails its descriptor check is counted as a failure 
 than replaced with a placeholder. Recovered source and report both pass through the
 credential scrubber before delivery. The environment log is a property of the recovered
 driver in the simulation, not proof of what the file does in Roblox. `.gof` (v11) and
-`.gof14` are separate readers: neither accepts the other's format. Engine and limits:
+`.gof14` are separate readers: neither accepts the other's format.
+
+**v14.1** is a different shell, not a newer v14: it carries no packed program graph at
+all. The file builds one string from a 91-symbol digit alphabet, a 40-byte XOR keystream
+and a `(index × 19 + 7)` step, then hands it to `loadstring`; the other 105 KB of the
+measured sample is a string nothing reads, a 130-arm dispatch nothing calls, and a
+70-node chain that only walks. The v14 reader reports `no packed program found` on such
+a file, so `.gof14` unwraps the v14.1 layer itself with the same arithmetic-only rule,
+attaches the payload it built, and replays that payload in Arena Env. Detection names the
+family `Goofy v14.1` (three structural markers; a banner alone is not claimed), and
+`.deobf` routes both shells here. A damaged alphabet is refused as
+`GOOFY_V141_NOT_DECODED` instead of guessed at. Engine and limits:
 [Goofy/v14/README.md](../Goofy/v14/README.md).
 
 ### Goofy (`.gof`)

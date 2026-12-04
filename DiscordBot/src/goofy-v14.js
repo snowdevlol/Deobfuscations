@@ -76,6 +76,9 @@ async function runGoofyV14(inputPath, outputPath, options = {}) {
     size: Buffer.byteLength(recovered.text),
     provider: 'local',
     goofyV14: {
+      shell: observation.shellVersion || 'v14',
+      payloadBytes: observation.format.payloadBytes || 0,
+      plainPayload: Boolean(observation.format.plainPayload),
       instructions: observation.format.instructions,
       constants: observation.format.constants,
       constantErrors: observation.format.constantErrors,

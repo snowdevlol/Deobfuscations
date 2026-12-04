@@ -20,6 +20,7 @@
 const crypto = require('node:crypto');
 const path = require('node:path');
 const { decodeShell } = require('./decode');
+const { decodeV141Shell } = require('./shell-v141');
 const { extractDriver, rewriteDriver, recoveredScript } = require('./lift');
 
 const DEFAULT_TIMEOUT_MS = 30000;
@@ -103,7 +104,7 @@ async function logSource(source, options = {}) {
   const started = Date.now();
   const empty = {
     label, bytes, sha256: sha256(String(source || '')), elapsedMs: 0,
-    status: 'not_decoded', errorCode: '', errorMessage: '',
+    status: 'not_decoded', errorCode: '', errorMessage: '', shellVersion: null,
     format: null, constants: [], decodedStrings: {}, driver: null,
     recovered: '', trace: null,
   };
@@ -112,38 +113,59 @@ async function logSource(source, options = {}) {
     return { ...empty, errorCode: 'EMPTY', errorMessage: 'empty input' };
   }
 
-  const shell = decodeShell(source);
-  if (shell.error) return { ...empty, errorCode: 'GOOFY_V14_NOT_DECODED', errorMessage: shell.error };
-  const decoded = shell.decoded;
+  // v14.1 is a different shell, not a newer v14: it carries no packed program, so the
+  // v14 reader finds nothing to unwrap. Its own arithmetic layer is decoded first, and
+  // whatever it hands to loadstring is then read as the file's real body.
+  const outer = decodeV141Shell(source);
+  if (outer.detected && !outer.decoded) {
+    return { ...empty, shellVersion: 'v14.1', errorCode: 'GOOFY_V141_NOT_DECODED', errorMessage: outer.error };
+  }
+  const layer = outer.detected ? outer.decoded : null;
+  const body = layer ? layer.payload : source;
 
-  const driver = extractDriver(source);
+  const shell = decodeShell(body);
+  const decoded = shell.decoded;
+  // A v14.1 payload that is not itself a v14 pack is the script: the shell wrapped a
+  // plain chunk, and the bytes it built are the whole recovery.
+  const plainPayload = Boolean(layer) && !decoded;
+  if (!layer && shell.error) return { ...empty, errorCode: 'GOOFY_V14_NOT_DECODED', errorMessage: shell.error };
+  if (plainPayload && !body.trim()) {
+    return { ...empty, shellVersion: 'v14.1', errorCode: 'GOOFY_V141_NOT_DECODED', errorMessage: 'the decoded payload is empty' };
+  }
+
+  const driver = decoded ? extractDriver(body) : null;
   const lifted = driver ? rewriteDriver(driver.body, decoded.constants) : null;
   const recovered = lifted
     ? recoveredScript(lifted, { label, constants: decoded.constants.length, instructions: decoded.instructionCount, shell: lifted.shell })
-    : '';
+    : (plainPayload ? body : '');
 
   const observation = {
     ...empty,
     status: 'decoded',
     elapsedMs: 0,
+    shellVersion: layer ? 'v14.1' : 'v14',
     format: {
-      programs: decoded.programs,
-      instructions: decoded.instructionCount,
-      constants: decoded.constants.length,
-      constantErrors: decoded.constantErrors.length,
-      hashedConstants: decoded.hashes !== null,
-      sealedProbes: Object.keys(shell.shell.sealed || {}).length,
-      packedBytes: textOf(shell.shell.packedProgram).length,
-      constantPoolBytes: textOf(shell.shell.programConstantData).length,
+      shell: layer ? 'v14.1' : 'v14',
+      v141: layer ? layer.format : null,
+      programs: decoded ? decoded.programs : 0,
+      instructions: decoded ? decoded.instructionCount : 0,
+      constants: decoded ? decoded.constants.length : 0,
+      constantErrors: decoded ? decoded.constantErrors.length : 0,
+      hashedConstants: Boolean(decoded && decoded.hashes !== null),
+      sealedProbes: Object.keys(shell.shell?.sealed || {}).length,
+      packedBytes: textOf(shell.shell?.packedProgram).length,
+      constantPoolBytes: textOf(shell.shell?.programConstantData).length,
+      payloadBytes: layer ? Buffer.byteLength(body, 'utf8') : 0,
+      plainPayload,
     },
-    constants: decoded.constants.map((constant) => ({
+    constants: decoded ? decoded.constants.map((constant) => ({
       index: constant.index,
       kind: constant.kind,
       value: constant.kind === 'number' && !Number.isFinite(constant.value) ? String(constant.value) : constant.value,
       encoded: constant.encoded,
-    })),
-    decodedStrings: decoded.decodedStrings,
-    instructionArguments: decoded.arguments,
+    })) : [],
+    decodedStrings: decoded ? decoded.decodedStrings : {},
+    instructionArguments: decoded ? decoded.arguments : {},
     driver: lifted
       ? { found: true, statements: lifted.statements, unresolved: lifted.unresolved, shell: lifted.shell }
       : { found: false, statements: [], unresolved: [], shell: [] },
@@ -153,7 +175,9 @@ async function logSource(source, options = {}) {
   // The replay is optional: a caller that only wants the static deobfuscation gets
   // no runtime at all, and a sandbox that cannot start is reported as not_run rather
   // than silently claiming the payload was observed.
-  if (options.trace !== false && lifted && lifted.statements.length) {
+  // The replay covers exactly what was recovered: the lifted statements for a v14
+  // pack, and the payload itself for a v14.1 shell that wrapped a plain chunk.
+  if (options.trace !== false && recovered.trim()) {
     const dumpLuau = typeof options.dumpLuau === 'function' ? options.dumpLuau : loadDumpLuau();
     if (!dumpLuau) {
       observation.trace = {
@@ -207,7 +231,7 @@ function reportMarkdown(observations, meta = {}) {
     '',
     `- أُنشئ: ${generatedAt}`,
     `- عدد الملفات: ${observations.length}`,
-    '- المحرّك: GoofyScrator Dumper v14 — فك ساكن لبرنامج GoofyScrator v14، ثم إعادة تشغيل السواقات المستعادة فقط داخل Arena Env.',
+    '- المحرّك: GoofyScrator Dumper — فك ساكن لبرنامج GoofyScrator v14 وحمولة غلاف v14.1، ثم إعادة تشغيل ما استُعيد فقط داخل Arena Env.',
     '',
   ];
 
@@ -221,6 +245,30 @@ function reportMarkdown(observations, meta = {}) {
       continue;
     }
 
+    const v141 = item.format.v141;
+    if (v141) {
+      lines.push(`- الحالة: **فُكّ غلاف v14.1** في ${item.elapsedMs} مللي ثانية`);
+      lines.push('');
+      lines.push('### غلاف v14.1 (فك ساكن، بلا تنفيذ)', '',
+        'غلاف v14.1 ليس v14: لا حزمة برنامج ولا مجمّع ثوابت، بل أبجدية أرقام ومفتاح XOR وسلسلة تحكم. هذه أرقامه:', '',
+        '| البند | القيمة |', '|---|---|',
+        `| أبجدية الأرقام | ${v141.alphabet} رمزًا |`,
+        `| أزواج الأرقام | ${v141.digits / 2} زوجًا (${v141.digits} رمزًا) |`,
+        `| مفتاح XOR | ${v141.keystream.keyBytes} بايت، بخطوة ×${v141.keystream.multiplier}+${v141.keystream.offset} |`,
+        `| حمولة مفكوكة | ${v141.bytes} بايت |`,
+        `| حشو لا يُقرأ | ${v141.junkChars} حرفًا${v141.junkUsed ? ' (مُستعمل في مكان آخر)' : ''} |`,
+        `| توزيع ميت | ${v141.dispatch.arms} فرعًا، ${v141.dispatch.references - 1} استدعاء |`,
+        `| سلسلة تحكم | ${v141.chain ? `${v141.chain.nodes} عقدة، ${v141.chain.steps} خطوة، ${v141.chain.decoy ? 'تأخير محض' : 'لا تنتهي نظيفًا'}` : 'غائبة'} |`,
+        `| فحص البيئة | ${v141.guard.present ? `${v141.guard.checks.length} دالة قياسية${v141.guard.singleRun ? '، تشغيل واحد' : ''}` : 'غائب'} |`,
+        `| أكواد الفشل | ${v141.guard.errors.length ? v141.guard.errors.map((code) => `\`runtime error-${code}\``).join('، ') : 'لا شيء'} |`,
+        '');
+      lines.push(item.format.plainPayload
+        ? 'الغلاف بنى نصًا واحدًا وسلّمه إلى `loadstring`؛ الحمولة نص Lua عادي، ولا حزمة v14 داخلها. الحشو والتوزيع والسلسلة لا تحمل بايتات.'
+        : 'الحمولة التي بناها الغلاف هي حزمة v14، وقد فُكّت في الجدول التالي.');
+      lines.push('');
+    }
+
+    if (!item.format.plainPayload) {
     lines.push(`- الحالة: **فُكّ البرنامج** في ${item.elapsedMs} مللي ثانية`);
     lines.push('');
     lines.push('| البند | القيمة |', '|---|---|',
@@ -233,6 +281,7 @@ function reportMarkdown(observations, meta = {}) {
       `| حجم الحزمة المشفّرة | ${item.format.packedBytes} حرف |`,
       `| حجم مجمع الثوابت | ${item.format.constantPoolBytes} حرف |`, '');
     lines.push('');
+    }
 
     if (item.constants.length) {
       lines.push('### الثوابت المفكوكة', '', '| # | النوع | القيمة |', '|---|---|---|');
@@ -249,6 +298,11 @@ function reportMarkdown(observations, meta = {}) {
       lines.push('');
     }
 
+    if (item.format.plainPayload) {
+      lines.push('### الحمولة المفكوكة من الغلاف', '', 'هذا هو النص الذي بناه الغلاف وسلّمه إلى `loadstring`، كما هو:', '', '```lua',
+        scrub(item.recovered).trimEnd().slice(0, 4000), '```', '');
+    }
+    if (!item.format.plainPayload) {
     lines.push('### السواقات المستعادة', '');
     if (item.driver.statements.length) {
       for (const statement of item.driver.statements) {
@@ -260,6 +314,7 @@ function reportMarkdown(observations, meta = {}) {
       lines.push('- لم تُستعد أي عبارة قابلة للتشغيل.');
     }
     lines.push('');
+    }
 
     const trace = item.trace;
     if (trace) {
