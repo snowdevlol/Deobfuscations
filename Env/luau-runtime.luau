@@ -51,12 +51,21 @@ loopBudget = math.floor(math.min(loopBudget, 50000000))
 local loopUsed = 0
 local loopCut = false
 local cutoffReason = ""
+local timeBudget = __arena_time_budget
+local clock = os.clock
+local startedAt = clock and clock() or 0
 local function guard()
     loopUsed += 1
     if loopUsed > loopBudget then
         loopCut = true
         cutoffReason = "loop-budget"
         error("Arena Env: simulated loop budget exhausted after " .. tostring(loopBudget) .. " iterations; the target was stopped", 0)
+    end
+    if type(timeBudget) == "number" and timeBudget > 0 and loopUsed % 512 == 0
+       and clock() - startedAt > timeBudget / 1000 then
+        loopCut = true
+        cutoffReason = "time-budget"
+        error("Arena Env: simulated time budget reached after " .. tostring(loopUsed) .. " loop iterations; the target was stopped", 0)
     end
     if truncated then
         loopCut = true
@@ -2253,6 +2262,7 @@ setfenv(target, env)
 targetRunning = true
 local results = table.pack(pcall(target))
 targetRunning = false
+local hadObservation = #events > 0
 if schedulerMode == "deterministic" then
     runDueTasks()
     if #scheduledTasks > 0 then emit("-- Arena Env: " .. #scheduledTasks .. " deterministic task(s) remain queued beyond simulated time; not executed") end
@@ -2265,7 +2275,11 @@ if results[1] then
     end
 else
     local message = tostring(results[2]):gsub("[\r\n]+", " "):gsub("[%z\1-\8\11\12\14-\31]", "?")
-    if string.find(message, "simulated loop budget exhausted", 1, true)
+    if string.find(message, "simulated time budget reached", 1, true) then
+        runStatus = "loop_budget"
+        loopCut = true
+        cutoffReason = "time-budget"
+    elseif string.find(message, "simulated loop budget exhausted", 1, true)
        or string.find(message, "output limit reached; the target was stopped", 1, true) then
         runStatus = "loop_budget"
         loopCut = true
@@ -2275,6 +2289,9 @@ else
     end
     runError = string.sub(message, 1, 400)
     record({kind="error", text="-- Runtime error: " .. message})
+end
+if loopCut and not hadObservation then
+    record({kind="line", text="-- Arena Env: the target made no observable call before it was stopped; bulk decoding and an environment check both look like this, so raise the loop budget or the wall clock to tell them apart"})
 end
 local pendingTasks = #scheduledTasks
 local observedCount = #events

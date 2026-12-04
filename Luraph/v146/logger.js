@@ -10,7 +10,6 @@ const ABSOLUTE_URL = /https?:\/\/[^\s"'<>()`\\]+/g;
 const NETWORK_CALL = /(HttpGet|HttpPost|HttpGetAsync|HttpPostAsync)$/;
 const CAPTURE_MARKER = 'source passed to loadstring';
 const DEFAULT_TIMEOUT_MS = 45000;
-const DEFAULT_BUDGET = 2000000;
 
 function versionOf(source) {
   const match = BANNER.exec(String(source || '').slice(0, 512));
@@ -67,7 +66,7 @@ async function logSource(source, options = {}) {
   try {
     run = await dumpLuau(source, {
       timeoutMs: options.timeoutMs || DEFAULT_TIMEOUT_MS,
-      loopBudget: options.loopBudget || DEFAULT_BUDGET,
+      loopBudget: options.loopBudget,
       trace: true,
       profile: options.profile,
     });
@@ -143,8 +142,9 @@ function renderMarkdown(results, meta = {}) {
   lines.push('هذا سجل **سلوك وقت التشغيل** لملف محمي: ما استدعاه، وما مرّره إلى `loadstring`، وأي عنوان طلبه، داخل بيئة Roblox محاكاة. ليس فك تشفير، وليس السورس الأصلي، والتغطية لا تُعمَّم على بقية نسخ 14.6.');
   lines.push('');
   if (meta.timeoutMs || meta.loopBudget) {
+    const budgetText = meta.loopBudget ? `${meta.loopBudget} خطوة` : 'تلقائية: 32 × حجم الملف بحد أدنى 2,000,000';
     const escalated = meta.escalate ? ` · وجولة موسّعة بميزانية ${meta.escalate} خطوة للملفات التي أوقفها الحارس` : '';
-    lines.push(`معاملات الجولة: مهلة ${meta.timeoutMs || '—'} ms لكل ملف · ميزانية الحلقات ${meta.loopBudget || '—'} خطوة${escalated} · محاكاة Luau بلا شبكة حقيقية.`);
+    lines.push(`معاملات الجولة: مهلة ${meta.timeoutMs || '—'} ms لكل ملف · ميزانية الحلقات ${budgetText}${escalated} · محاكاة Luau بلا شبكة حقيقية.`);
     lines.push('');
   }
   lines.push('الحالات: `completed` انتهى الهدف بنفسه · `bounded` أوقفه حارس الحلقات عند الميزانية · `timeout` لم ينتهِ داخل المهلة فلم يُحفظ أثر · `syntax_invalid` الملف لا يُترجم (غالبًا مقطوع) · `runtime_error` الهدف رمى خطأ · `not_run` تعذّر التشغيل.');
@@ -198,14 +198,14 @@ function renderMarkdown(results, meta = {}) {
 }
 
 function parseArgs(argv) {
-  const options = {targets: [], out: null, json: null, traceDir: null, links: null, linkBase: null, generatedAt: null, timeoutMs: DEFAULT_TIMEOUT_MS, loopBudget: DEFAULT_BUDGET};
+  const options = {targets: [], out: null, json: null, traceDir: null, links: null, linkBase: null, generatedAt: null, timeoutMs: DEFAULT_TIMEOUT_MS, loopBudget: null, escalate: 0};
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--out') options.out = argv[++i];
     else if (arg === '--json') options.json = argv[++i];
     else if (arg === '--trace-dir') options.traceDir = argv[++i];
     else if (arg === '--timeout') options.timeoutMs = Number(argv[++i]) || DEFAULT_TIMEOUT_MS;
-    else if (arg === '--budget') options.loopBudget = Number(argv[++i]) || DEFAULT_BUDGET;
+    else if (arg === '--budget') options.loopBudget = Number(argv[++i]) || null;
     else if (arg === '--links') options.links = JSON.parse(fs.readFileSync(argv[++i], 'utf8'));
     else if (arg === '--link-base') options.linkBase = argv[++i];
     else if (arg === '--generated-at') options.generatedAt = argv[++i];
@@ -237,14 +237,14 @@ async function main(argv) {
   for (const file of files) {
     const result = await logFile(file, {timeoutMs: options.timeoutMs, loopBudget: options.loopBudget,
       links: options.links, linkBase: options.linkBase});
-    if (options.escalate > options.loopBudget && result.status === 'bounded') {
+    if (options.escalate > 0 && options.escalate > (options.loopBudget || 0) && result.status === 'bounded') {
       result.escalated = await logFile(file, {timeoutMs: options.timeoutMs, loopBudget: options.escalate});
     }
     results.push(result);
     process.stdout.write(`${result.label}\t${result.status}\tcaptures=${result.captures}\trequests=${result.requests.length}\turls=${result.urls.length}\t${result.elapsedMs}ms\n`);
   }
   const markdown = renderMarkdown(results, {timeoutMs: options.timeoutMs, loopBudget: options.loopBudget,
-    escalate: options.escalate > options.loopBudget ? options.escalate : 0, generatedAt: options.generatedAt});
+    escalate: options.escalate, generatedAt: options.generatedAt});
   if (options.out) await fs.promises.writeFile(options.out, markdown + '\n');
   else process.stdout.write(markdown + '\n');
   if (options.json) {

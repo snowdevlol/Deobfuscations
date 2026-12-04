@@ -145,11 +145,14 @@ of a nil global, and the simulated environment carries no guard name while the
 target runs. Each call ends with `;`: a body whose first statement starts with
 `(` would otherwise be parsed as the guard call's argument list
 (`g(); (f)(x)` versus `g() (f)(x)`). The simulated runtime then stops the target at
-a loop budget (500,000 iterations, or the caller's `loopBudget`/`--budget` up to
-50,000,000), an output budget (about 35% of the 6 MB cap) or 80% of the time
-limit, and reports `status: "loop_budget"` plus `diagnostics.loopGuard`
+a loop budget (32 steps per input byte, at least 2,000,000 and at most
+32,000,000, or the caller's `loopBudget` up to 50,000,000), at 80% of the caller's
+time budget checked every 512 loop steps, or at an output budget (about 35% of the
+6 MB cap), and reports `status: "loop_budget"` plus `diagnostics.loopGuard`
 (`instrumented`, `loops`, `skipped`, `reason`, `budget`) with the observations
-collected so far. Points that are not instrumented stay unbounded:
+collected so far. A run cut before its first observed call also records a line
+saying so, because bulk decoding and an environment check are indistinguishable
+from the trace alone. Points that are not instrumented stay unbounded:
 an empty body (`while true do end`), syntax neither parser accepts, or a target
 where `--loop-guard`/`loopGuard: false` was requested. Those still rely on the
 worker wall-clock timeout. The rewrite changes only statement positions and is

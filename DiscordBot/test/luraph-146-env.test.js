@@ -109,6 +109,25 @@ test('a source that cannot be compiled is reported, not silently dropped', async
   assert.equal(result.captures, 0);
 });
 
+test('the loop budget scales with the file instead of a fixed ceiling', async () => {
+  const padding = '-- ' + 'x'.repeat(200000) + '\n';
+  const result = await logSource(padding + 'local n = 0 while n < 2 do n += 1 end', {label: 'big.lua', timeoutMs: 30000});
+  assert.equal(result.status, 'completed');
+  assert.ok(result.guard.budget > 6000000, 'budget ' + result.guard.budget);
+});
+
+test('a run cut with nothing observed says so instead of returning silence', async () => {
+  const result = await logSource('while true do end', {label: 'spin.lua', timeoutMs: 30000, loopBudget: 200000});
+  assert.equal(result.status, 'bounded');
+  assert.match(result.trace, /made no observable call/);
+});
+
+test('time is a second ceiling and keeps the trace', async () => {
+  const result = await logSource('while true do end', {label: 'spin.lua', timeoutMs: 4000, loopBudget: 50000000});
+  assert.equal(result.status, 'bounded');
+  assert.equal(result.cutoffReason, 'time-budget');
+});
+
 test('the report states what the run was and keeps the sample links', () => {
   const markdown = renderMarkdown([{label: 'a.lua', link: 'https://example.invalid/a.lua', bytes: 10, version: '14.6',
     status: 'completed', elapsedMs: 5, errorMessage: '', captures: 1, capturedCharacters: 12, requests: [],

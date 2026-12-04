@@ -83,9 +83,11 @@ async function dumpLuau(source, options = {}) {
   // Asking for an executor name is a separate axis from the world profile: it
   // decides what `identifyexecutor()` answers, not how many players exist.
   const plan = resolveExecutorCandidates({executor: options.executor, version: options.executorVersion, source});
-  const budget = Math.max(100000, Math.min(Math.floor(Number(options.loopBudget)) || 2000000, 50000000));
+  const scaled = Math.max(2000000, Math.min(32 * Buffer.byteLength(source, 'utf8'), 32000000));
+  const budget = Math.max(100000, Math.min(Math.floor(Number(options.loopBudget)) || scaled, 50000000));
   const instrumentation = {instrumented: instrumented.instrumented, loops: instrumented.loops, skipped: instrumented.skipped, reason: instrumented.reason || null, budget};
-  const runOptions = {profile, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation};
+  const timeBudgetMs = Math.max(1000, Math.floor(timeout * 0.8));
+  const runOptions = {profile, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation, timeBudgetMs};
   // One run per candidate identity, stopping at the first that captured source. The file
   // is retried only when it mentions a client check at all, so an ordinary file pays
   // nothing for this. The run kept is the one with evidence, and every attempt is

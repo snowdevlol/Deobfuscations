@@ -36,6 +36,7 @@ const { callbackTable } = require('./callback-sources');
     }
     state.env.set('__arena_entry_call', workerData.entryCall === true, true);
     state.env.set('__arena_trace', workerData.trace === true, true);
+    if (Number(workerData.timeBudgetMs) > 0) state.env.set('__arena_time_budget', Math.floor(Number(workerData.timeBudgetMs)), true);
     state.env.set('__arena_psu_trace', workerData.psuTrace === true, true);
     state.env.set('__arena_compat', workerData.compat === true, true);
     if (workerData.instrumentation && workerData.instrumentation.instrumented) {
