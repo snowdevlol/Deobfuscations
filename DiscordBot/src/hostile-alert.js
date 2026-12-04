@@ -39,7 +39,7 @@ function formatBytes(bytes) {
  * @param {string} [input.ownerId]
  * @param {string} [input.roleId]
  */
-function buildHostileAlert({ scan, reportOnly = false, userId, userTag, fileName, bytes, channelId, quarantine, ownerId, roleId }) {
+function buildHostileAlert({ scan, userId, userTag, fileName, bytes, channelId, quarantine, ownerId, roleId }) {
   const mentions = [];
   if (ownerId) mentions.push(`<@${ownerId}>`);
   if (roleId) mentions.push(`<@&${roleId}>`);
@@ -61,23 +61,18 @@ function buildHostileAlert({ scan, reportOnly = false, userId, userTag, fileName
   });
 
   facts.push(fact('Stored for review:', quarantine?.stored
-    ? `\`${clip(quarantine.id, 80)}\` — the file was saved and ${reportOnly ? 'the job continued with host access withheld' : 'was not executed on the host'}.`
+    ? `\`${clip(quarantine.id, 80)}\` — the file was saved and was not executed on the host.`
     : 'no — the copy could not be written; the details above are all the evidence.'));
-
-  const title = reportOnly ? 'Hostile-shaped upload — reported, not refused' : 'Hostile file detected';
-  const caution = reportOnly
-    ? 'Detection is static and this bot is running with `HOSTILE_SCREEN=report`: the file was screened, stored and reported, and the job was allowed to continue. The sandbox still gives it no host access.'
-    : 'Detection is static. The sandbox never gives a target real file access, so nothing on disk was changed.';
 
   return {
     payload: cardMessage([card({
-      title,
+      title: 'Hostile file detected',
       tone: 'warn',
       lead: mentions.length ? mentions.join(' ') : null,
       facts,
       blocks: [
         block('What it tried to do', findings.join('\n') || '• no finding was recorded'),
-        block('Caution', caution),
+        block('Caution', 'Detection is static. The sandbox never gives a target real file access, so nothing on disk was changed.'),
       ],
     })]),
     allowedMentions: {

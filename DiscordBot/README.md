@@ -22,7 +22,6 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.luac` | Decompile compatible Lua bytecode with unluac; Luau bytecode is not supported |
 | `.psu` | PSU reconstruction with optional simulated runtime observations; input executes in WASM, not an OS sandbox |
 | `.gof` | Reconstructs supported Goofy v11 formats |
-| `.gof14` | **GoofyScrator Dumper** — v14 and v14.1: decrypted constants or unwrapped payload + environment log |
 | `.lus` | Static Luast v1.0.x and selected v1.1.3 Level 1 reconstruction; unsupported control flow is rejected |
 | `.77`, `.77deobf` | Experimental 77Fuscator 0.6.1 reconstruction |
 | `.wrd`, `.lob` | WeAreDevs/Prometheus or LuaObfuscator static deobfuscation |
@@ -619,32 +618,16 @@ except the first:
   with no code fence, no embed and no colour. `LOG_MESSAGES=1` adds `messageCreate`,
   and `LOG_MESSAGE_CONTENT=0` keeps only metadata.
 * **Hostile uploads** (`src/hostile-screen.js`) — screened before any engine runs, not
-  only alerted, and only an **act on the host** stops the job (delete a host path, run a
-  command in code, read `/proc`/`.env`/`configs.json`, carry or harvest a token). Where
-  the text sits decides it: a name inside a string or a `type()`/`isC()` check is a
-  capability the file carries, and a command line inside a string literal is a snippet,
-  so both are reported with their line and the job continues. Naming a host command is
+  only alerted, and only an **act on the host** stops the job (delete, run a command,
+  read `/proc`/`.env`/`configs.json`, carry or harvest a token). Naming a host command is
   not running one: `"os.execute"` in an obfuscated string table, or a match inside a
   single line of generated identifiers, is reported as `host command named` and the file
   is analysed normally. A shell finding blocks only when a command line is actually
   handed over (`os.execute("…")`, `pcall(os.execute, "…")`,
   `process.spawn("cat", {"/proc/…"})`), and a delete call blocks when the call itself can
-  be read on its line **and** names something the script did not write itself: deleting
-  the marker file it just created is cleanup, not destruction. Three more shapes are
-  probes, not acts — a name inside a `type()`/`typeof()`/`isC()`/`getnameof()` check, a
-  `type(os.getenv) == "nil"` absence test, and a credential-looking word elsewhere in
-  the file while the read itself points at a plain name — and a file that registers
-  numbered capability checks (`register(293, "writefile is C Closure", …)`) is read as an
-  executor conformance suite: its findings are capped at `medium`, nothing in it blocks
-  unless it really reads a credential path, runs a command or deletes a host path, and
-  the job continues. A suite of 235 KB of API checks used to be refused as
-  `filesystem destruction (critical)`; that was the screen refusing the file it exists to
-  read. A loader that fetches a
+  be read on its line. A loader that fetches a
   URL, writes a file, lists files or loads `fs` is written to the audit log and then
-  analysed normally. `HOSTILE_SCREEN=report` keeps the whole guard — the scan, the
-  stored copy, the owner alert and the audit entry — and drops only the refusal, for an
-  operator who would rather see a suspicious upload than lose a job to it;
-  `HOSTILE_SCREEN=off` skips the pre-filter entirely. The alert now goes to `ADMIN_ALERT_CHANNEL_ID`, else the **owner's
+  analysed normally; `HOSTILE_SCREEN=off` skips the pre-filter entirely. The alert now goes to `ADMIN_ALERT_CHANNEL_ID`, else the **owner's
   DMs**, and never to the channel the file arrived in: an upload in a DM resolves to
   the submitter's own DM, so that fallback delivered the report to the attacker. The
   file is quarantined, the submitter is told, and the event is written to the audit log
@@ -725,42 +708,44 @@ mask holds; and it runs the file in a wasmoon VM with `package` deleted, then
 with `os`, `io`, `debug`, `require` and `load` deleted, to prove neither case can
 abort it.
 
-## Result links
+## Read the result without downloading it (Pastefy)
 
-Finished text results can be published to Anonim and Pastefy independently.
-The reply contains two buttons: **Anonim** opens the raw text and **Pastefy**
-opens its paste. A button is disabled when its provider is unconfigured or
-publishing fails. Pastefy requires `PASTEFY_TOKEN`. Only the primary result is
-published; Goofy report attachments and report blocks are no longer sent.
-The source attachment remains available. **Anyone with a link can read its
-contents**: disable publishing for private work. Expiry is requested from the
-service, not guaranteed locally.
+With `PASTEFY_TOKEN` set, every finished job also publishes its primary output as
+one **unlisted** Pastefy paste and the card carries the link; the attachment stays
+exactly as it was. Without the variable the feature is off, not broken. The token is
+an `Authorization: Bearer` header and nothing else: it is never written to a file, a
+URL, a log line or an error message, and it must never be committed. Use a pastefy
+account token, and rotate it if it has ever been pasted somewhere shared.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `RESULT_LINKS` | on | Set `off` to disable external publishing. |
-| `RESULT_LINK_PROVIDER` | `both` | `both`, `raw` or `pastefy` (requires `PASTEFY_TOKEN`). |
-| `RESULT_LINK_SOURCE` | on | Set `off` to disable source publishing. |
-| `RESULT_LINK_EXPIRES` | `1d` | `10m`, `30m`, `1h`, `6h`, `12h`, `1d`, `7d`, `1M`, `1y`, or `never`. |
-| `RESULT_LINK_URL` | `https://huseyinboyraz.com.tr/paste` | Service base URL (without `/api`). |
-| `RESULT_LINK_MAX_BYTES` | 307200 | Maximum bytes per raw-service paste. |
-| `RESULT_LINK_TIMEOUT_MS` | 6000 | Request timeout in milliseconds. |
+| `PASTEFY_TOKEN` | — | account token; unset turns publishing off |
+| `PASTEFY_URL` | `https://pastefy.app` | the instance, for a self-hosted pastefy |
+| `PASTEFY_VISIBILITY` | `UNLISTED` | `PUBLIC`, `UNLISTED` or `PRIVATE`; anything else falls back to `UNLISTED` |
+| `PASTEFY_EXPIRE_HOURS` | none | sends `expireAt` that many hours ahead |
+| `PASTEFY_TAGS` | none | comma-separated tags, at most five |
+| `PASTEFY_MAX_BYTES` | 409600 | larger results are skipped and the attachment is the only copy |
+| `PASTEFY_TIMEOUT_MS` | 8000 | a slow instance is a skipped paste, not a stalled job |
 
-Empty, binary, oversized, credential-shaped and configured-secret-bearing output
-is refused before sending. These checks cannot identify every possible secret; do
-not rely on them to make private code safe to publish. Titles are generic and do
-not include input filenames. Automatic publishing is disabled under `node --test`
-unless explicitly enabled. To check the service manually with non-sensitive text:
+The request is the one pastefy's own client (`@interaapps/pastefy` 1.0.1) makes:
+`POST {PASTEFY_URL}/api/v2/paste`, bearer token, and the same JSON fields —
+`content`, `title`, `visibility`, plus `expireAt`/`tags` when configured — read back
+as `{paste: {id, raw_url}}`. No `type` field is sent, because the reference client
+does not send one.
+
+Check the token before the bot depends on it; the script prints the URL or the failure
+code and never the token:
 
 ```sh
-node DiscordBot/scripts/rawlink-smoke.js --text 'hello' --expires 1h
+PASTEFY_TOKEN=… node DiscordBot/scripts/pastefy-smoke.js out.lua
+PASTEFY_TOKEN=… node DiscordBot/scripts/pastefy-smoke.js --text "hello" --title demo
 ```
 
-For Pastefy, set `PASTEFY_TOKEN`; optional
-`PASTEFY_URL`, `PASTEFY_VISIBILITY`, `PASTEFY_EXPIRE_HOURS`, `PASTEFY_TAGS`,
-`PASTEFY_MAX_BYTES`, and `PASTEFY_TIMEOUT_MS` control that provider. Its token is
-sent as a bearer header, never as a URL. Unlike the partner service, Pastefy has
-no expiry by default. Check it with `node DiscordBot/scripts/pastefy-smoke.js`.
+Only text is published: a bytecode or otherwise binary output is skipped, as is an
+output that a credential shape matches (`credential-scrub`), because a public URL is
+outside this server's boundary. Every failure is a status on the job — `PASTEFY_TIMEOUT`,
+`PASTEFY_REJECTED`, `PASTEFY_UNREACHABLE`, `PASTEFY_TOO_LARGE`, `PASTEFY_CREDENTIAL` —
+and never an error the user sees: the result is delivered either way.
 
 ## Docker and deployment
 
@@ -941,35 +926,6 @@ For a narrow recognized flattened string-VM/stub shape, the eight supported engi
 For Hercules partial VM entry candidates, `.hec` and `.deobf` may attach an additional `.readable-candidate.txt` from the bundled decompiler while preserving the raw `.candidate.txt`. Both remain unverified and may be incomplete or wrong. Constants-only results are not converted into source; if readability processing fails, the raw result is retained.
 
 For Luast, `.lus` and Luast-routed `.deobf` attempt the source-level decompiler and may additionally attach a partially restructured `.partial-candidate.luau`. The original result is retained, loops not proven safe remain, and the candidate is not behaviorally verified. For Hercules VM results that otherwise only yield constants, the bot may additionally attach `.isolated-candidates.txt`: independent, unconnected function candidates with omitted prototypes listed. This is not a recovered program and does not recover missing constants.
-
-### GoofyScrator Dumper v14 (`.gof14`)
-
-A v14 file is a readable shell around one packed blob: a base91 program graph whose
-constants are encrypted per index with a key derived from the graph, plus a pool of
-constant payloads. `.gof14` decrypts that graph and every constant with arithmetic
-only — the submitted file is never executed — then rewrites the file's **own** `run()`
-driver with those constants inlined (`getConstant(8)` → `"GUF_OBFUSCATED"`), and
-replays **only the recovered statements** in the simulated Arena Env. The bot
-attaches the recovered Lua only; it does not send a Markdown report. The local
-logger CLI remains available for diagnostics.
-
-Statements the lift cannot resolve are listed under `-- unsupported:` instead of being
-guessed, and a constant that fails its descriptor check is counted as a failure rather
-than replaced with a placeholder. Recovered source passes through the credential scrubber before delivery. The environment log is a property of the recovered
-driver in the simulation, not proof of what the file does in Roblox. `.gof` (v11) and
-`.gof14` are separate readers: neither accepts the other's format.
-
-**v14.1** is a different shell, not a newer v14: it carries no packed program graph at
-all. The file builds one string from a 91-symbol digit alphabet, a 40-byte XOR keystream
-and a `(index × 19 + 7)` step, then hands it to `loadstring`; the other 105 KB of the
-measured sample is a string nothing reads, a 130-arm dispatch nothing calls, and a
-70-node chain that only walks. The v14 reader reports `no packed program found` on such
-a file, so `.gof14` unwraps the v14.1 layer itself with the same arithmetic-only rule,
-attaches the payload it built, and replays that payload in Arena Env. Detection names the
-family `Goofy v14.1` (three structural markers; a banner alone is not claimed), and
-`.deobf` routes both shells here. A damaged alphabet is refused as
-`GOOFY_V141_NOT_DECODED` instead of guessed at. Engine and limits:
-[Goofy/v14/README.md](../Goofy/v14/README.md).
 
 ### Goofy (`.gof`)
 

@@ -9,8 +9,8 @@ async function send(attachment){const sent=[],edits=[];const channel={send:async
 test('real Discord routing decompiles binary URL and attachment with truthful byte statistics',async()=>{
  for(const attachment of [false,true]){const r=await send(attachment);assert.equal(opt.allowBytecode,true);assert.equal(opt.allowLuauBytecode,true);assert.equal(r.sent.length,1,JSON.stringify(r.edits));
  const file=r.sent[0];assert.match(file.name,/\.luau$/);assert.match(file.data.toString(),/print\("hello", 3\)/);const card=JSON.stringify(file.payload.components);
- assert.match(card,/luau-bytecode/);assert.match(card,/not prove equivalence/);
- assert.doesNotMatch(card,/Result report/);}
+ assert.match(card,/Luau bytecode decompiler/);assert.match(card,/Not applicable \(Luau bytecode input\)/);assert.match(card,/unverified/);
+ assert.ok(card.includes(`${bytes.length} bytes input`));assert.ok(card.includes(`${file.data.length} bytes primary attachment`));assert.match(card,/Size does not indicate recovery success/);}
 });
 test('malformed Luau bytecode produces a safe error and no attachment',async()=>{
  bytes=Buffer.from([14,3,255]);const r=await send(false);assert.equal(r.sent.length,0);assert.match(JSON.stringify(r.edits),/Could not decompile this Luau bytecode/);

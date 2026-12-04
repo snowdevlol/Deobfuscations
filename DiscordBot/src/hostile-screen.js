@@ -45,13 +45,7 @@ function createHostileScreen({ config, audit = null, deduper = createAlertDedupe
    * input is clean or cannot be read as text.
    */
   return async function screen(message, input, { reply } = {}) {
-    const mode = String(process.env.HOSTILE_SCREEN || '').trim().toLowerCase();
-    if (mode === 'off') return null;
-    // `report` keeps everything the guard does — the scan, the stored copy, the
-    // operator alert, the audit entry — and drops only the refusal. The sandbox is
-    // still the boundary, so an operator who would rather see a suspicious upload in
-    // the log than have a job refused can run this way.
-    const reportOnly = mode === 'report';
+    if (String(process.env.HOSTILE_SCREEN || '').trim().toLowerCase() === 'off') return null;
     if (!input?.buffer?.length) return null;
     // Bytecode and other binary inputs are not scanned as text: decoding them
     // would produce noise instead of evidence.
@@ -97,7 +91,6 @@ function createHostileScreen({ config, audit = null, deduper = createAlertDedupe
       if (channel?.send) {
         const alert = buildHostileAlert({
           scan,
-          reportOnly,
           userId: message?.author?.id,
           userTag: message?.author?.username,
           fileName: input.name,
@@ -131,16 +124,11 @@ function createHostileScreen({ config, audit = null, deduper = createAlertDedupe
     });
 
     // The submitter is told what happened, without a ping, and never with the
-    // stored copy or its location. In report mode nothing was refused, so there is
-    // nothing to tell them and the job continues.
-    if (!reportOnly && typeof reply === 'function') {
+    // stored copy or its location.
+    if (typeof reply === 'function') {
       try { await reply(submitterNotice(scan, stored)); } catch { /* the alert is what matters */ }
     }
-    return {
-      scan: reportOnly ? { ...scan, blocking: false, reportOnly: true } : scan,
-      stored,
-      alerted,
-    };
+    return { scan, stored, alerted };
   };
 }
 
