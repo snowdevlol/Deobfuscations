@@ -2613,20 +2613,23 @@ async function handleMessage(message) {
       i === 0 && (autoLuac || partialAnalysis || toolResult?.inspectionOnly === true) ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
     const outputBytes = (await fs.promises.stat(outgoing[0].path)).size;
     const toolLabel = outputTool?.label || toolKey;
-    // Read the result in a browser without downloading it. Opt-in through
-    // PASTEFY_TOKEN, text-only, and never allowed to change the result: a paste
-    // that fails leaves the attachment, the note and the status as they were.
-    const paste = await require('./pastefy').attachResultPaste({
+    // Read the result in a browser without downloading it: the recovered output and,
+    // when the tool produced one, its report. Use the partner service by default;
+    // Pastefy can be selected explicitly. A failure leaves the attachment, note and
+    // status as they were.
+    const links = toolKey === 'ironbrew2' ? { status: 'disabled' } : await require('./result-links').attachResultLinks({
       result,
-      filePath: outgoing[0].path,
-      title: `${toolLabel}: ${input.name}`,
+      files: outgoing,
+      env: process.env,
     });
-    if (paste.status === 'published') {
-      result.note = [result.note, t('status_pastefy_note', lang, { url: paste.url, bytes: paste.bytes })]
+    if (links.status === 'published') {
+      const parts = links.links.map((link) =>
+        `${t(link.kind === 'report' ? 'status_result_link_report' : 'status_result_link_source', lang)}: ${link.url}${link.rawUrl ? ` | Raw: ${link.rawUrl}` : ''}${link.expiration ? ` (${link.expiration})` : ''}`);
+      result.note = [result.note, t('status_result_links_note', lang, { links: parts.join(' · ') })]
         .filter(Boolean).join('\n\n');
-    } else if (paste.status !== 'disabled') {
+    } else if (links.status !== 'disabled') {
       // The reason is kept for the log, not for the card: a user cannot act on it.
-      result.pasteFailed = paste.status;
+      result.pasteFailed = links.status;
     }
     if (toolKey !== 'ironbrew2' && toolKey !== 'mnv' && toolKey !== 'eat' && toolKey !== 'xhider' && toolKey !== 'luraph') result.report = buildResultReport({detection, toolLabel,
       toolKey, result, toolResult, autoLuac, inputBytes: input.buffer.length, outputBytes});

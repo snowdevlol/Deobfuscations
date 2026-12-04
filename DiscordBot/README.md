@@ -725,44 +725,41 @@ mask holds; and it runs the file in a wasmoon VM with `package` deleted, then
 with `os`, `io`, `debug`, `require` and `load` deleted, to prove neither case can
 abort it.
 
-## Read the result without downloading it (Pastefy)
+## Result links
 
-With `PASTEFY_TOKEN` set, every finished job also publishes its primary output as
-one **unlisted** Pastefy paste and the card carries the link; the attachment stays
-exactly as it was. Without the variable the feature is off, not broken. The token is
-an `Authorization: Bearer` header and nothing else: it is never written to a file, a
-URL, a log line or an error message, and it must never be committed. Use a pastefy
-account token, and rotate it if it has ever been pasted somewhere shared.
+Finished text results are automatically sent to the partner service at
+`https://huseyinboyraz.com.tr/paste/api`; the reply includes view and raw URLs,
+plus a link to the first text/Markdown report when available. The existing
+attachments remain available if publishing fails. IronBrew2's attachment-only
+card does not publish links. The service requires no token. **Anyone with a link
+can read its contents**: this sends the result to an external service, so disable
+it for private work. Expiry is requested from the service, not guaranteed locally.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `PASTEFY_TOKEN` | — | account token; unset turns publishing off |
-| `PASTEFY_URL` | `https://pastefy.app` | the instance, for a self-hosted pastefy |
-| `PASTEFY_VISIBILITY` | `UNLISTED` | `PUBLIC`, `UNLISTED` or `PRIVATE`; anything else falls back to `UNLISTED` |
-| `PASTEFY_EXPIRE_HOURS` | none | sends `expireAt` that many hours ahead |
-| `PASTEFY_TAGS` | none | comma-separated tags, at most five |
-| `PASTEFY_MAX_BYTES` | 409600 | larger results are skipped and the attachment is the only copy |
-| `PASTEFY_TIMEOUT_MS` | 8000 | a slow instance is a skipped paste, not a stalled job |
+| `RESULT_LINKS` | on | Set `off` to disable external publishing. |
+| `RESULT_LINK_PROVIDER` | `raw` | `raw` or `pastefy` (requires `PASTEFY_TOKEN`). |
+| `RESULT_LINK_SOURCE` | on | Set `off` to publish only a report, if present. |
+| `RESULT_LINK_EXPIRES` | `1d` | `10m`, `30m`, `1h`, `6h`, `12h`, `1d`, `7d`, `1M`, `1y`, or `never`. |
+| `RESULT_LINK_URL` | `https://huseyinboyraz.com.tr/paste` | Service base URL (without `/api`). |
+| `RESULT_LINK_MAX_BYTES` | 307200 | Maximum bytes per raw-service paste. |
+| `RESULT_LINK_TIMEOUT_MS` | 6000 | Request timeout in milliseconds. |
 
-The request is the one pastefy's own client (`@interaapps/pastefy` 1.0.1) makes:
-`POST {PASTEFY_URL}/api/v2/paste`, bearer token, and the same JSON fields —
-`content`, `title`, `visibility`, plus `expireAt`/`tags` when configured — read back
-as `{paste: {id, raw_url}}`. No `type` field is sent, because the reference client
-does not send one.
-
-Check the token before the bot depends on it; the script prints the URL or the failure
-code and never the token:
+Empty, binary, oversized, credential-shaped and configured-secret-bearing output
+is refused before sending. These checks cannot identify every possible secret; do
+not rely on them to make private code safe to publish. Titles are generic and do
+not include input filenames. Automatic publishing is disabled under `node --test`
+unless explicitly enabled. To check the service manually with non-sensitive text:
 
 ```sh
-PASTEFY_TOKEN=… node DiscordBot/scripts/pastefy-smoke.js out.lua
-PASTEFY_TOKEN=… node DiscordBot/scripts/pastefy-smoke.js --text "hello" --title demo
+node DiscordBot/scripts/rawlink-smoke.js --text 'hello' --expires 1h
 ```
 
-Only text is published: a bytecode or otherwise binary output is skipped, as is an
-output that a credential shape matches (`credential-scrub`), because a public URL is
-outside this server's boundary. Every failure is a status on the job — `PASTEFY_TIMEOUT`,
-`PASTEFY_REJECTED`, `PASTEFY_UNREACHABLE`, `PASTEFY_TOO_LARGE`, `PASTEFY_CREDENTIAL` —
-and never an error the user sees: the result is delivered either way.
+For Pastefy, set `RESULT_LINK_PROVIDER=pastefy` and `PASTEFY_TOKEN`; optional
+`PASTEFY_URL`, `PASTEFY_VISIBILITY`, `PASTEFY_EXPIRE_HOURS`, `PASTEFY_TAGS`,
+`PASTEFY_MAX_BYTES`, and `PASTEFY_TIMEOUT_MS` control that provider. Its token is
+sent as a bearer header, never as a URL. Unlike the partner service, Pastefy has
+no expiry by default. Check it with `node DiscordBot/scripts/pastefy-smoke.js`.
 
 ## Docker and deployment
 
