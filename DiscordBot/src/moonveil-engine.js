@@ -696,8 +696,7 @@ async function runMoonVeilRuntimeLocked(inputPath, outputPath, options = {}) {
     };
     try {
       await (options.runProcess || runProcess)(command, args, {
-        cwd: work, jobDir: dir, engineDir: path.dirname(prefix[prefix.length - 1]),
-        readOnlyPaths: [luau], cleanupProcessGroup: true, timeoutMs, maxOutputBytes: 256 * 1024, env,
+        cwd: work, cleanupProcessGroup: true, timeoutMs, maxOutputBytes: 256 * 1024, env,
       });
     } catch (error) {
       // The CLI prints `FAILED: <reason>` on stderr. That line is the difference

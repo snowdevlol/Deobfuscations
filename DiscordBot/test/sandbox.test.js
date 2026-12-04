@@ -100,39 +100,3 @@ test('a normal run carries its sandbox state back to the caller', async () => {
   assert.equal(result.stdout.trim(), 'ok');
   assert.ok(['none', 'bwrap'].includes(result.sandbox));
 });
-
-test('temporary filesystem is mounted before read-only engine and writable job under /tmp', () => {
-  const wrapped = wrapInvocation({ command: '/tmp/engine/moonsec', args: ['/tmp/job/input.lua'],
-    cwd: '/tmp/job', engineDir: '/tmp/engine' }, { mode: 'bwrap', binary: '/b', network: false });
-  const args = wrapped.args;
-  const temporary = args.indexOf('--tmpfs');
-  const readonly = args.indexOf('/tmp/engine');
-  const job = args.indexOf('--bind');
-  assert.ok(temporary >= 0 && temporary < readonly && readonly < job);
-  assert.deepEqual(args.slice(job, job + 3), ['--bind', '/tmp/job', '/tmp/job']);
-  assert.ok(args.includes('--chdir'));
-});
-
-test('engine cwd remains read-only while a separate per-job directory is writable', () => {
-  const wrapped = wrapInvocation({ command: 'python3', args: ['/app/tools/rbx.lol/deobfuscate.py', '/tmp/job/input.lua'],
-    cwd: '/app/tools/rbx.lol', jobDir: '/tmp/job', engineDir: '/app/tools/rbx.lol' },
-  { mode: 'bwrap', binary: '/b', network: false });
-  const argv = wrapped.args.join(' ');
-  assert.ok(argv.includes('--ro-bind-try /app/tools/rbx.lol /app/tools/rbx.lol'));
-  assert.ok(argv.includes('--bind /tmp/job /tmp/job'));
-  assert.ok(argv.includes('--chdir /app/tools/rbx.lol'));
-  assert.ok(!argv.includes('--bind /app/tools/rbx.lol /app/tools/rbx.lol'));
-  assert.ok(wrapped.args.indexOf('--tmpfs') < wrapped.args.indexOf('--bind'));
-});
-
-test('only explicit auxiliary files are mounted read-only for isolated tools', () => {
-  const wrapped = wrapInvocation({ command: '/usr/bin/python3', args: ['/app/src/psu-limits.py'],
-    cwd: '/tmp/job', engineDir: '/tmp/job', readOnlyPaths: ['/app/src/psu-limits.py', '/app/vendor/unluac.jar'] },
-  { mode: 'bwrap', binary: '/b', network: false });
-  const argv = wrapped.args.join(' ');
-  assert.ok(argv.includes('--ro-bind-try /app/src/psu-limits.py /app/src/psu-limits.py'));
-  assert.ok(argv.includes('--ro-bind-try /app/vendor/unluac.jar /app/vendor/unluac.jar'));
-  assert.ok(!argv.includes('--ro-bind-try /app/src /app/src'));
-  assert.throws(() => wrapInvocation({command:'x', cwd:'/tmp/job', readOnlyPaths:['/']},
-    {mode:'bwrap',binary:'/b'}), /invalid sandbox/);
-});

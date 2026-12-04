@@ -34,7 +34,7 @@ async function compactLuastCandidate(input, destination, options = {}) {
     const report = path.join(workDir, 'report.txt');
     await runProcess(process.env.LUAST_PYTHON || process.env.PYTHON_BIN || 'python3',
       [tool, input, '-o', candidate, '--report', report, '--factor-joins'], {
-        cwd: workDir, jobDir: tmpDir, engineDir: path.dirname(path.dirname(tool)), timeoutMs: remaining(), maxOutputBytes: 8192,
+        cwd: workDir, timeoutMs: remaining(), maxOutputBytes: 8192,
         env: { PATH: process.env.PATH || '/usr/bin:/bin', HOME: workDir, TMPDIR: workDir,
           LANG: 'C.UTF-8', PYTHONDONTWRITEBYTECODE: '1' },
       });

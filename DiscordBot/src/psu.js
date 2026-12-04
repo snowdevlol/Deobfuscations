@@ -60,7 +60,7 @@ async function runPsu(input, output, options, locations) {
     try {
       await (options.runProcess || runProcess)(process.env.PYTHON_BIN || 'python3',
         [path.join(__dirname,'psu-limits.py'), process.execPath, '--max-old-space-size=384', path.join(engineCopy,'bot-adapter.js'), rawInput, rawOutput, jar],
-        {cwd:work, env, readOnlyPaths:[path.join(__dirname,'psu-limits.py'), jar], timeoutMs:remaining(), maxOutputBytes:65536});
+        {cwd:work, env, timeoutMs:remaining(), maxOutputBytes:65536});
     } catch (err) {
       if (['ETIMEDOUT','OUTPUT_LIMIT'].includes(err.code)) throw err;
       if (err.code === 'ENOENT') throw fail('PSU_UNAVAILABLE');

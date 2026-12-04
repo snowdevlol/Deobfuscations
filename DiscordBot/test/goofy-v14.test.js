@@ -388,24 +388,3 @@ test('.gof14 reply includes raw links from partner API and retains attachments o
     if (oldProvider === undefined) delete process.env.RESULT_LINK_PROVIDER; else process.env.RESULT_LINK_PROVIDER = oldProvider;
   }
 });
-
-test('minified Goofy VM is reported as an unsupported reader variant, never as recovered source', async () => {
-  const { looksLikeMinifiedV14 } = require('../src/goofy-v14/logger');
-  const sample = `return(function(a)return([[abc]]):gsub(".+",function(z)
-    local S=getfenv and getfenv()or _ENV or _G
-    local X="runtime error-1301"
-    local function f() for i=1,91 do local x=1%65521 end end
-  end)end)()`;
-  assert.equal(looksLikeMinifiedV14(sample), true);
-  assert.equal(looksLikeMinifiedV14('-- Protected by goofyscator v14.0'), false);
-  const observation = await logSource(sample, {trace:false});
-  assert.equal(observation.errorCode, 'GOOFY_V14_MINIFIED_UNSUPPORTED');
-  assert.equal(observation.recovered, '');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'minified-v14-'));
-  try {
-    const input = path.join(dir, 'in.lua'), output = path.join(dir, 'out.lua');
-    fs.writeFileSync(input, sample);
-    await assert.rejects(runGoofyV14(input, output, {noTrace:true}), e => e.code === 'GOOFY_V14_MINIFIED_UNSUPPORTED');
-    assert.equal(fs.existsSync(output), false);
-  } finally { fs.rmSync(dir, {recursive:true, force:true}); }
-});

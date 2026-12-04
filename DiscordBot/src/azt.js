@@ -26,7 +26,7 @@ async function runAzt(inputPath, outputPath, options = {}) {
     const result = await (options.runProcess || runProcess)('/usr/bin/prlimit', [
       `--as=${256 * 1024 * 1024}`, `--fsize=${maxBytes}`, `--cpu=${Math.ceil(timeoutMs / 1000) + 1}`,
       '--', python, '-B', '-s', '-E', path.resolve(cli), path.resolve(inputPath),
-    ], { cwd: tmpDir, engineDir: path.dirname(path.resolve(cli)), timeoutMs, maxOutputBytes: maxBytes,
+    ], { cwd: tmpDir, timeoutMs, maxOutputBytes: maxBytes,
       env: { PATH: process.env.PATH || '/usr/bin:/bin', HOME: tmpDir, TMPDIR: tmpDir, LANG: 'C.UTF-8' } });
     if (typeof result.stdout !== 'string' || !result.stdout.startsWith(HEADER))
       throw fail('AZT_FAILED', 'Invalid candidate output');

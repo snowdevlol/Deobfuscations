@@ -159,15 +159,12 @@ function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
         throw Object.assign(new Error('Luast deobfuscator is not installed.'), { code: 'LUAST_UNAVAILABLE' });
       }
       return { command: process.env.LUAST_PYTHON || process.env.PYTHON_BIN || 'python3',
-        args: [locations.luastAdapter, inputPath, outputPath], cwd: path.dirname(locations.luastAdapter),
-        // The adapter imports its sibling decompiler; mount the Luast project,
-        // not only the adapter directory, read-only in the sandbox.
-        engineDir: path.dirname(path.dirname(locations.luastAdapter)) };
+        args: [locations.luastAdapter, inputPath, outputPath], cwd: path.dirname(locations.luastAdapter) };
     case 'moonsec':
       if (fs.existsSync(locations.moonsecExecutable)) {
         return { command: locations.moonsecExecutable, args: ['-dev', '-i', inputPath, '-o', outputPath], cwd: locations.toolsRoot };
       }
-      if (!fs.existsSync(locations.moonsecProject)) throw Object.assign(new Error('MoonSec CLI is missing.'), { code: 'MOONSEC_UNAVAILABLE' });
+      if (!fs.existsSync(locations.moonsecProject)) throw new Error('MoonSec CLI is missing. Build it with .NET 9 or use the Docker image.');
       return {
         command: process.env.DOTNET_BIN || 'dotnet',
         args: ['run', '--project', locations.moonsecProject, '-c', 'Release', '--no-launch-profile', '--', '-dev', '-i', inputPath, '-o', outputPath],
@@ -234,8 +231,6 @@ function processOptions(tmpDir, invocation, options) {
   if (options.skipHerculesDecompiler) env.HERCULES_SKIP_DECOMPILER = '1';
   return {
     cwd: invocation.cwd,
-    jobDir: tmpDir,
-    ...(invocation.engineDir ? { engineDir: invocation.engineDir } : {}),
     env,
     timeoutMs: options.timeoutMs || 90000,
     maxOutputBytes: options.maxOutputBytes || 1024 * 1024,
@@ -411,7 +406,7 @@ async function run77(inputPath, outputPath, options, locations) {
     if (!bytes.subarray(0, 5).equals(Buffer.from([0x1b, 0x4c, 0x75, 0x61, 0x51]))) throw new Error('Invalid Lua 5.1 bytecode header');
     stage = 'decompile';
     if (!locations.unluacJar || !fs.existsSync(locations.unluacJar)) throw new Error('unluac is not installed');
-    const decompiler = { command: process.env.JAVA_BIN || 'java', args: ['-jar', locations.unluacJar, bytecodePath], cwd: tmpDir, engineDir: path.dirname(locations.unluacJar) };
+    const decompiler = { command: process.env.JAVA_BIN || 'java', args: ['-jar', locations.unluacJar, bytecodePath], cwd: tmpDir };
     const decoded = await run(decompiler.command, decompiler.args, processOptions(tmpDir, decompiler, {
       ...options, timeoutMs: remainingTime(options, startedAt), maxOutputBytes,
     }));
@@ -615,26 +610,17 @@ async function runMoonsec(inputPath, outputPath, options, locations) {
   const run = options.runProcess || runProcess;
   const maxOutputBytes = options.maxOutputBytes || 8 * 1024 * 1024;
   const startedAt = Date.now();
-  let stage = 'lift';
 
-  if ([inputPath, outputPath].some(file => path.resolve(file) === path.resolve(bytecodePath))) {
-    throw Object.assign(new Error('Temporary path conflicts with input or output'), { code: 'MOONSEC_FAILED' });
-  }
   try {
-    await fs.promises.rm(bytecodePath, { force: true });
-    const baseInvocation = buildInvocation('moonsec', inputPath, bytecodePath, locations);
-    // The job directory, not the engine directory, must be writable and visible
-    // in bubblewrap. Keep the executable/project directory read-only.
-    const invocation = { ...baseInvocation, cwd: tmpDir, engineDir: fs.existsSync(locations.moonsecExecutable)
-      ? path.dirname(locations.moonsecExecutable) : path.dirname(locations.moonsecProject) };
+    const invocation = buildInvocation('moonsec', inputPath, bytecodePath, locations);
     const firstStage = await run(invocation.command, invocation.args, processOptions(tmpDir, invocation, options));
     let bytecodeStat;
     try { bytecodeStat = await fs.promises.stat(bytecodePath); } catch {
-      throw Object.assign(new Error('The MoonSec engine did not produce bytecode.'), { code: 'MOONSEC_LIFT_FAILED' });
+      const detail = String(firstStage.stderr || firstStage.stdout || '').trim().slice(0, 800);
+      throw new Error(detail || 'The MoonSec engine did not produce bytecode.');
     }
-    if (!bytecodeStat.isFile() || bytecodeStat.size === 0) throw Object.assign(new Error('The MoonSec engine did not produce valid bytecode.'), { code: 'MOONSEC_LIFT_FAILED' });
+    if (!bytecodeStat.isFile() || bytecodeStat.size === 0) throw new Error('The MoonSec engine did not produce valid bytecode.');
     if (bytecodeStat.size > maxOutputBytes) throw Object.assign(new Error('The output exceeds the size limit.'), { code: 'OUTPUT_LIMIT' });
-    stage = 'decompile';
     let secondStage;
     let decompiledSource = '';
     const jteResult = await tryJteDecompiler(bytecodePath, options, locations, startedAt, maxOutputBytes);
@@ -642,12 +628,11 @@ async function runMoonsec(inputPath, outputPath, options, locations) {
       secondStage = jteResult.result;
       decompiledSource = jteResult.source;
     } else {
-      if (!locations.unluacJar || !fs.existsSync(locations.unluacJar)) throw Object.assign(new Error('The MoonSec decompiler is not installed.'), { code: 'MOONSEC_UNAVAILABLE' });
+      if (!fs.existsSync(locations.unluacJar)) throw new Error('The MoonSec decompiler is not installed.');
       const decompiler = {
         command: process.env.JAVA_BIN || 'java',
         args: ['-jar', locations.unluacJar, bytecodePath],
         cwd: tmpDir,
-        engineDir: path.dirname(locations.unluacJar),
       };
       try {
         secondStage = await run(decompiler.command, decompiler.args, processOptions(tmpDir, decompiler, {
@@ -655,7 +640,7 @@ async function runMoonsec(inputPath, outputPath, options, locations) {
           timeoutMs: remainingTime(options, startedAt),
         }));
       } catch (error) {
-        if (['ETIMEDOUT', 'OUTPUT_LIMIT', 'ENOENT', 'EACCES', 'SANDBOX_REFUSED'].includes(error.code)) throw error;
+        if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;
         throw Object.assign(new Error('Could not decompile this MoonSec bytecode into readable Lua.'), { code: 'MOONSEC_DECOMPILE_FAILED', cause: error });
       }
       decompiledSource = String(secondStage.stdout || '');
@@ -664,7 +649,6 @@ async function runMoonsec(inputPath, outputPath, options, locations) {
       const detail = String(secondStage.stderr || '').trim().slice(0, 800);
       throw Object.assign(new Error(detail || 'Could not decompile the MoonSec bytecode into readable Lua.'), { code: 'MOONSEC_DECOMPILE_FAILED' });
     }
-    stage = 'source';
     const { source: simplifiedSource } = simplifyLua(decompiledSource);
     const darkLuaSource = await tryDarkLua(simplifiedSource, options, locations, tmpDir, startedAt, maxOutputBytes);
     const localSource = improveLuaReadability(darkLuaSource);
@@ -676,15 +660,6 @@ async function runMoonsec(inputPath, outputPath, options, locations) {
     assertMoonsecSourceQuality(finalized.source);
     await fs.promises.writeFile(outputPath, finalized.source, { encoding: 'utf8', mode: 0o600 });
     return { ...firstStage, stdout: finalized.source, stderr: [firstStage.stderr, secondStage.stderr].filter(Boolean).join('\n'), size: finalized.size, validator: finalized.validator, syntax: finalized.syntax, renameProvider: 'local', renamed: false };
-  } catch (error) {
-    if (stage === 'lift' && error.code === 'ENGINE_EXIT') {
-      throw Object.assign(new Error('MoonSec could not lift this input.'), { code: 'MOONSEC_LIFT_FAILED', cause: error });
-    }
-    if (['ENOENT', 'EACCES'].includes(error.code)) {
-      throw Object.assign(new Error('MoonSec or a required dependency could not be started.'), { code: 'MOONSEC_UNAVAILABLE', cause: error });
-    }
-    if (!error.code) throw Object.assign(new Error('MoonSec processing failed.'), { code: 'MOONSEC_FAILED', stage, cause: error });
-    throw error;
   } finally {
     await fs.promises.rm(bytecodePath, { force: true }).catch(() => {});
   }

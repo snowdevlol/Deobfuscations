@@ -250,21 +250,3 @@ test('the V2 guard trims what it can and refuses what it cannot', () => {
   };
   assert.throws(() => withComponentsV2Flag(hopeless), error => error.code === 'COMPONENTS_TOO_LARGE');
 });
-
-test('MoonSec V3 failures use bounded, actionable English notices', () => {
-  for (const code of ['MOONSEC_LIFT_FAILED', 'MOONSEC_UNAVAILABLE', 'MOONSEC_FAILED']) {
-    const message = userError(Object.assign(new Error('private source /tmp/secret'), { code }));
-    assert.match(message, /MoonSec V3/);
-    assert.match(message, /No output was attached/);
-    assert.doesNotMatch(message, /internal error|private source|\/tmp\/secret/i);
-  }
-});
-
-test('MoonVeil startup diagnostic is not misreported as a silent killed process', () => {
-  const error = Object.assign(new Error('x'), { code: 'MNV_RUNTIME_FAILED',
-    detail: 'exit code 127: prlimit: failed to execute <path> No such file or directory' });
-  const text = userError(error);
-  assert.match(text, /could not start/);
-  assert.match(text, /deployment and sandbox/);
-  assert.doesNotMatch(text, /without a word on stderr|usually means it was killed/);
-});

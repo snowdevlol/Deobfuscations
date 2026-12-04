@@ -179,7 +179,7 @@ async function runEatfuscator(inputPath, outputPath, options = {}) {
       if (remaining <= 0) throw fail('ETIMEDOUT');
       return (options.runProcess || runProcess)('/usr/bin/prlimit', ['--as=3221225472', '--fsize=33554432',
         `--cpu=${Math.ceil(remaining/1000)+1}`, '--nofile=128', '--', '/usr/bin/python3.11', '-B', '-s', '-E', script, src, ...args, '--profile', profile], {
-        cwd: dir, engineDir: path.dirname(path.resolve(script)), cleanupProcessGroup: true, timeoutMs: remaining, maxOutputBytes: max,
+        cwd: dir, cleanupProcessGroup: true, timeoutMs: remaining, maxOutputBytes: max,
         env: {PATH:'/usr/bin:/bin', HOME:dir, TMPDIR:dir, LANG:'C.UTF-8', PYTHONNOUSERSITE:'1'}
       });
     };

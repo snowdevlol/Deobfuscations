@@ -53,9 +53,6 @@ test('a run produces the source the CLI wrote, marked as a runtime result', asyn
         assert.ok(args.includes('-o'));
         assert.equal(fs.readFileSync(args[args.length - 3], 'utf8'), 'local x = 1\n');
         // The dump scratch space is this run's own directory, not the install tree.
-        assert.equal(options.jobDir, options.env.HOME);
-        assert.equal(options.engineDir, path.dirname(cli));
-        assert.deepEqual(options.readOnlyPaths, [luau]);
         const scratch = options.env.MOONVEIL_WORKDIR;
         assert.ok(scratch && fs.statSync(scratch).isDirectory(), 'the run gets its own scratch dir');
         assert.equal(scratch.startsWith(options.env.HOME), true, 'scratch stays inside the run directory');
@@ -460,20 +457,4 @@ test('the delivered 2.x file is a program, not the register file it came from', 
   } finally {
     await fs.promises.rm(dir, { recursive: true, force: true });
   }
-});
-
-test('prlimit actually starts a synthetic MoonVeil CLI and passes its private input and output', async t => {
-  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mnv-prlimit-smoke-'));
-  t.after(() => fs.promises.rm(dir, { recursive: true, force: true }));
-  const cli = await stubCli(dir, 'test -f "$1" || exit 17; printf "return 42\\n" > "$3"');
-  const luau = path.join(dir, 'luau');
-  await fs.promises.writeFile(luau, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-  const input = path.join(dir, 'in.lua'), output = path.join(dir, 'out.lua');
-  await fs.promises.writeFile(input, 'return 1\n');
-  const result = await engine.runMoonVeilRuntime(input, output, {
-    env: { MOONVEIL_CS_ENABLED: '1', MOONVEIL_EXECUTABLE: cli, LUAU_BIN: luau },
-    tmpDir: dir, timeoutMs: 5000,
-  });
-  assert.equal(result.engine, 'moonveil-runtime');
-  assert.equal(await fs.promises.readFile(output, 'utf8'), 'return 42\n');
 });

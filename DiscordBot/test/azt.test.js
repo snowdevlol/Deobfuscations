@@ -57,8 +57,7 @@ test('worker works with only the two AZT scripts in a deployed tools layout', as
   const deployed = path.join(dir, 'AZT'); fs.mkdirSync(deployed);
   for (const name of ['candidate.py', 'inspect_azt.py']) fs.copyFileSync(path.join(root, name), path.join(deployed, name));
   const output = path.join(dir, 'out.txt');
-  const jobInput = path.join(dir, 'input.lua'); fs.copyFileSync(input(2), jobInput);
-  const result = await runTool('azt', jobInput, output, {tmpDir: dir, paths:{aztCandidate:path.join(deployed, 'candidate.py')}});
+  const result = await runTool('azt', input(2), output, {tmpDir: dir, paths:{aztCandidate:path.join(deployed, 'candidate.py')}});
   assert.equal(result.partialKind, 'azt-candidate');
   assert.ok(fs.readFileSync(output, 'utf8').includes('Sapphire'));
 }));
@@ -72,7 +71,6 @@ test('worker uses bounded resources and does not inherit secrets', async () => t
   assert.ok(call.args.includes('--as=268435456'));
   assert.ok(call.args.includes('--cpu=16'));
   assert.equal(call.opts.timeoutMs, 15000);
-  assert.equal(call.opts.engineDir, root);
   assert.equal(call.opts.env.DISCORD_TOKEN, undefined);
   assert.equal(call.opts.env.PYTHONPATH, undefined);
   assert.equal(result.size, Buffer.byteLength(HEADER + 'example\n'));

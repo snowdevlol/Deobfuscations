@@ -117,7 +117,7 @@ async function runProcess(command, args, options = {}) {
     return { ...result, sandbox: plan.mode };
   }
   const wrapped = sandbox.wrapInvocation({
-    command, args, cwd: options.cwd, jobDir: options.jobDir, engineDir: options.engineDir || options.cwd, readOnlyPaths: options.readOnlyPaths,
+    command, args, cwd: options.cwd, engineDir: options.engineDir || options.cwd,
   }, plan);
   try {
     const result = await runOnce(wrapped.command, wrapped.args, options);
