@@ -10,14 +10,14 @@
  * off — so an `os.execute`/`HttpPost` constant shows up as a call the simulated
  * environment has no target for, not as a command this host runs.
  *
- * Output policy: the recovered Lua and the report both pass through the same
+ * Output policy: the recovered Lua passes through the same
  * credential scrubber as the rest of the bot's output, because a decrypted constant
  * can be a token.
  */
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { logSource, reportMarkdown } = require('./goofy-v14/logger');
+const { logSource } = require('./goofy-v14/logger');
 const { scrubCredentials } = require('./credential-scrub');
 
 const MAX_INPUT_BYTES = 2 * 1024 * 1024;
@@ -65,10 +65,6 @@ async function runGoofyV14(inputPath, outputPath, options = {}) {
   const recovered = redact(observation.recovered);
   await fs.promises.writeFile(outputPath, recovered.text, { mode: 0o600 });
 
-  const reportPath = `${outputPath}.goofy-v14.report.md`;
-  const report = redact(reportMarkdown([observation], { generatedAt: options.generatedAt }));
-  await fs.promises.writeFile(reportPath, report.text, { mode: 0o600 });
-
   const statements = observation.driver.statements;
   return {
     stdout: '',
@@ -89,9 +85,8 @@ async function runGoofyV14(inputPath, outputPath, options = {}) {
       prints: observation.trace?.prints?.length || 0,
       requests: observation.trace?.requests?.length || 0,
       traceStatus: observation.trace?.status || 'not_run',
-      redacted: recovered.redacted || report.redacted,
+      redacted: recovered.redacted,
     },
-    goofyV14ReportPath: reportPath,
   };
 }
 

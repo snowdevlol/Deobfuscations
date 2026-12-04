@@ -727,20 +727,20 @@ abort it.
 
 ## Result links
 
-Finished text results are automatically sent to the partner service at
-`https://huseyinboyraz.com.tr/paste/api`; the reply includes view and raw URLs,
-plus a link to the first text/Markdown report when available. The existing
-attachments remain available if publishing fails; the reply shows a safe failure code
-(e.g. `RAW_LINK_UNREACHABLE`, `RAW_LINK_REJECTED` or `RAW_LINK_CREDENTIAL`). IronBrew2's attachment-only
-card does not publish links. The service requires no token. **Anyone with a link
-can read its contents**: this sends the result to an external service, so disable
-it for private work. Expiry is requested from the service, not guaranteed locally.
+Finished text results can be published to Anonim and Pastefy independently.
+The reply contains two buttons: **Anonim** opens the raw text and **Pastefy**
+opens its paste. A button is disabled when its provider is unconfigured or
+publishing fails. Pastefy requires `PASTEFY_TOKEN`. Only the primary result is
+published; Goofy report attachments and report blocks are no longer sent.
+The source attachment remains available. **Anyone with a link can read its
+contents**: disable publishing for private work. Expiry is requested from the
+service, not guaranteed locally.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `RESULT_LINKS` | on | Set `off` to disable external publishing. |
-| `RESULT_LINK_PROVIDER` | `raw` | `raw` or `pastefy` (requires `PASTEFY_TOKEN`). |
-| `RESULT_LINK_SOURCE` | on | Set `off` to publish only a report, if present. |
+| `RESULT_LINK_PROVIDER` | `both` | `both`, `raw` or `pastefy` (requires `PASTEFY_TOKEN`). |
+| `RESULT_LINK_SOURCE` | on | Set `off` to disable source publishing. |
 | `RESULT_LINK_EXPIRES` | `1d` | `10m`, `30m`, `1h`, `6h`, `12h`, `1d`, `7d`, `1M`, `1y`, or `never`. |
 | `RESULT_LINK_URL` | `https://huseyinboyraz.com.tr/paste` | Service base URL (without `/api`). |
 | `RESULT_LINK_MAX_BYTES` | 307200 | Maximum bytes per raw-service paste. |
@@ -756,7 +756,7 @@ unless explicitly enabled. To check the service manually with non-sensitive text
 node DiscordBot/scripts/rawlink-smoke.js --text 'hello' --expires 1h
 ```
 
-For Pastefy, set `RESULT_LINK_PROVIDER=pastefy` and `PASTEFY_TOKEN`; optional
+For Pastefy, set `PASTEFY_TOKEN`; optional
 `PASTEFY_URL`, `PASTEFY_VISIBILITY`, `PASTEFY_EXPIRE_HOURS`, `PASTEFY_TAGS`,
 `PASTEFY_MAX_BYTES`, and `PASTEFY_TIMEOUT_MS` control that provider. Its token is
 sent as a bearer header, never as a URL. Unlike the partner service, Pastefy has
@@ -949,16 +949,13 @@ constants are encrypted per index with a key derived from the graph, plus a pool
 constant payloads. `.gof14` decrypts that graph and every constant with arithmetic
 only — the submitted file is never executed — then rewrites the file's **own** `run()`
 driver with those constants inlined (`getConstant(8)` → `"GUF_OBFUSCATED"`), and
-replays **only the recovered statements** in the simulated Arena Env. It attaches the
-recovered Lua and a Markdown report listing the decrypted constants, the ready-made
-string table, the recovered driver, the environment log (prints, environment writes and
-calls, calls the simulation has no target for, `HttpGet`/`HttpPost`, file calls, URLs),
-what was not recovered, and the shell plumbing that was deliberately not replayed.
+replays **only the recovered statements** in the simulated Arena Env. The bot
+attaches the recovered Lua only; it does not send a Markdown report. The local
+logger CLI remains available for diagnostics.
 
 Statements the lift cannot resolve are listed under `-- unsupported:` instead of being
 guessed, and a constant that fails its descriptor check is counted as a failure rather
-than replaced with a placeholder. Recovered source and report both pass through the
-credential scrubber before delivery. The environment log is a property of the recovered
+than replaced with a placeholder. Recovered source passes through the credential scrubber before delivery. The environment log is a property of the recovered
 driver in the simulation, not proof of what the file does in Roblox. `.gof` (v11) and
 `.gof14` are separate readers: neither accepts the other's format.
 
