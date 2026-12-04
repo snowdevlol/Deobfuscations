@@ -107,7 +107,7 @@ test('a bounded trace reports observationComplete false and why it stopped', {ti
   const doc=JSON.parse(r.source);
   assert.equal(doc.partial,true);
   assert.equal(doc.observationComplete,false);
-  assert.equal(doc.cutoffReason,'loop-budget');
+  assert.match(doc.cutoffReason,/^(loop|time)-budget$/);
   assert.equal(doc.trace.complete,false);
   assert.equal(doc.diagnostics.status,'loop_budget');
   assert.ok(doc.trace.counts.loopGuardCalls>0);

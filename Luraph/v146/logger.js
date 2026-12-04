@@ -39,6 +39,7 @@ function emptyObservation(extra) {
     requests: [],
     urls: [],
     steps: {used: 0, budget: 0},
+    hotSites: [],
     guard: {instrumented: false, loops: 0, skipped: 0, reason: null, budget: 0},
     observationComplete: false,
     cutoffReason: '',
@@ -106,6 +107,7 @@ async function logSource(source, options = {}) {
     requests,
     urls,
     steps: {used: Number(diagnostics.loopUsed) || 0, budget: Number(diagnostics.loopBudget) || 0},
+    hotSites: Array.isArray(diagnostics.loopSites) ? diagnostics.loopSites : [],
     guard: {
       instrumented: guard.instrumented === true,
       loops: Number(guard.loops) || 0,
@@ -173,6 +175,10 @@ function renderMarkdown(results, meta = {}) {
     }
     lines.push(`اكتمال الملاحظة: ${result.observationComplete ? 'انتهى الهدف بنفسه' : 'قُطع'}${result.cutoffReason ? ` (${result.cutoffReason})` : ''}`);
     lines.push(`الالتقاطات: ${result.captures} · أحرف ملتقطة: ${result.capturedCharacters}`);
+    for (const site of (result.hotSites || []).slice(0, 3)) {
+      const where = site.line ? `السطر ${site.line} عمود ${site.column}` : `الموقع ${site.id}`;
+      lines.push(`- أكثر حلقات استهلاكًا: ${site.calls} خطوة عند ${where} — \`${site.around}\``);
+    }
     if (result.errorMessage) lines.push(`رسالة التشغيل: ${result.errorMessage}`);
     if (result.requests.length) {
       lines.push('');

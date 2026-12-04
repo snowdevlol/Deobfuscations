@@ -150,7 +150,10 @@ a loop budget (32 steps per input byte, at least 2,000,000 and at most
 time budget checked every 512 loop steps, or at an output budget (about 35% of the
 6 MB cap), and reports `status: "loop_budget"` plus `diagnostics.loopGuard`
 (`instrumented`, `loops`, `skipped`, `reason`, `budget`) with the observations
-collected so far. A run cut before its first observed call also records a line
+collected so far. Every injected call carries a site id, and the runtime counts
+iterations per site, so a bounded run also prints the sites that spent the budget
+with their line, column and a short excerpt of the code around them. A run cut
+before its first observed call also records a line
 saying so, because bulk decoding and an environment check are indistinguishable
 from the trace alone. Points that are not instrumented stay unbounded:
 an empty body (`while true do end`), syntax neither parser accepts, or a target

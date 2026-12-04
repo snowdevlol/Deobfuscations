@@ -54,8 +54,10 @@ local cutoffReason = ""
 local timeBudget = __arena_time_budget
 local clock = os.clock
 local startedAt = clock and clock() or 0
-local function guard()
+local guardSites = {}
+local function guard(site)
     loopUsed += 1
+    if type(site) == "number" then guardSites[site] = (guardSites[site] or 0) + 1 end
     if loopUsed > loopBudget then
         loopCut = true
         cutoffReason = "loop-budget"
@@ -65,7 +67,7 @@ local function guard()
        and clock() - startedAt > timeBudget / 1000 then
         loopCut = true
         cutoffReason = "time-budget"
-        error("Arena Env: simulated time budget reached after " .. tostring(loopUsed) .. " loop iterations; the target was stopped", 0)
+        error("Arena Env: simulated time budget exhausted after " .. tostring(loopUsed) .. " loop iterations; the target was stopped", 0)
     end
     if truncated then
         loopCut = true
@@ -2275,7 +2277,7 @@ if results[1] then
     end
 else
     local message = tostring(results[2]):gsub("[\r\n]+", " "):gsub("[%z\1-\8\11\12\14-\31]", "?")
-    if string.find(message, "simulated time budget reached", 1, true) then
+    if string.find(message, "simulated time budget exhausted", 1, true) then
         runStatus = "loop_budget"
         loopCut = true
         cutoffReason = "time-budget"
@@ -2399,6 +2401,14 @@ local executorField = "null"
 if type(executorName) == "string" and executorName ~= "" then
     executorField = "{\"name\":" .. jsonQuote(executorName) .. ",\"simulated\":true}"
 end
+local siteList = {}
+for id, calls in pairs(guardSites) do siteList[#siteList + 1] = {id = id, calls = calls} end
+table.sort(siteList, function(a, b) return a.calls > b.calls end)
+local siteParts = {}
+for index = 1, math.min(#siteList, 8) do
+    siteParts[#siteParts + 1] = "{\"id\":" .. tostring(siteList[index].id) .. ",\"calls\":" .. tostring(siteList[index].calls) .. "}"
+end
+local loopSitesJson = "[" .. table.concat(siteParts, ",") .. "]"
 local traceJson = "{\"schemaVersion\":1,\"runtime\":\"luau-web\",\"profile\":" .. jsonQuote(profileName)
     .. ",\"executor\":" .. executorField
     .. ",\"scheduler\":" .. jsonQuote(schedulerMode) .. ",\"complete\":" .. ((truncated or snapshotLimited or callbackLimited or schedulerLimited or instanceLimited or taskErrors > 0 or taskYielded or pendingTasks > 0 or runStatus ~= "completed") and "false" or "true")
@@ -2412,6 +2422,7 @@ local diagnostics = "{\"status\":" .. jsonQuote(runStatus) .. ",\"error\":" .. j
     .. ",\"taskYielded\":" .. tostring(taskYielded) .. ",\"pendingTasks\":" .. tostring(pendingTasks)
     .. ",\"loopCut\":" .. tostring(loopCut) .. ",\"loopBudget\":" .. tostring(loopBudget)
     .. ",\"loopUsed\":" .. tostring(loopUsed) .. ",\"captures\":" .. tostring(capturedSources)
+    .. ",\"loopSites\":" .. loopSitesJson
     .. ",\"cutoffReason\":" .. jsonQuote(cutoffReason)
     .. ",\"fabricated\":{\"services\":" .. tostring(fabricatedServices)
     .. ",\"classes\":" .. tostring(fabricatedClasses)
