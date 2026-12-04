@@ -74,3 +74,42 @@ test('bot refuses bootstrap-only graphs rather than presenting them as recovered
   assert.deepEqual(result.bootstrap, {nodes:2, prototypes:0});
   assert.equal(result.recovered, '');
 });
+
+function variantNumber(n) {
+  const parts = [];
+  do { parts.unshift(n % 128); n = Math.floor(n / 128); } while (n);
+  return parts.map((part, i) => (part * 101 + 77) % 128 + (i === parts.length - 1 ? 128 : 0));
+}
+function variantValue(v) {
+  if (typeof v === 'number') return [210, ...variantNumber(v)];
+  if (typeof v === 'string') { const b = [...Buffer.from(v, 'latin1')]; return [118, ...variantNumber(b.length), ...b]; }
+  if (Array.isArray(v)) return [71, ...variantNumber(v.length), ...v.slice().reverse().flatMap(variantValue)];
+  const entries = Object.entries(v);
+  return [207, ...variantNumber(entries.length), ...entries.flatMap(([k, val]) => [...variantValue(k), ...variantValue(val)])];
+}
+function variantSample(graph) {
+  const raw = variantValue(graph), n = raw.length;
+  const data = [109, 0, n % 256, Math.floor(n / 256) % 256, Math.floor(n / 65536) % 256, Math.floor(n / 16777216), ...raw];
+  let seed = 123;
+  const encrypted = data.map((b, i) => {
+    seed = ((seed * 277 + 129 - (i + 1)) % 65521 + 65521) % 65521;
+    return (((seed + Math.floor(seed / 16) * 22 + 129) % 256 - b * 53) % 256 + 256) % 256;
+  });
+  const alphabet = Array.from({length:91}, (_, i) => String.fromCharCode(33 + i)).join('');
+  const pool = encode91(encrypted, alphabet);
+  return `([[abc]]):gsub(".+",function(z) end);local X="runtime error-1301";local env=getfenv and getfenv()or _ENV or _G;local pool=${JSON.stringify(pool)};do local alphabet=${JSON.stringify(alphabet)};for i=1,91 do x[i]=i end;end;local y=E(123,1,${pool.length});local n={};for k=0,127 do n[k]=(k-77)*109%128 end;local function E() seed=(seed*277+129-k)%65521; q=((seed+(seed-seed%16)/16*22+129)%256-R[k])*29%256+1] end`;
+}
+
+test('decodes the second bootstrap profile with big-endian integers and reversed arrays', async () => {
+  const graph = { D: [123, [1, 2, 3], 'x'.repeat(70000)], f: {}, O: {}, H: {}, b: {}, S: { x: 1 }, g: 32768 };
+  const source = variantSample(graph);
+  const result = readMinifiedBootstrap(source);
+  assert.equal(result.status, 'decoded');
+  assert.deepEqual(result.graph.D.slice(0, 2), [123, [1, 2, 3]]);
+  assert.equal(result.graph.g, 32768);
+  assert.equal(result.nodes, 5);
+  assert.equal(result.prototypes, 1);
+  const observation = await require('../src/goofy-v14/logger').logSource(source, { trace: false });
+  assert.equal(observation.errorCode, 'GOOFY_V14_BOOTSTRAP_ONLY');
+  assert.equal(observation.recovered, '');
+});

@@ -147,7 +147,7 @@ async function logSource(source, options = {}) {
         errorCode: bootstrap.status === 'decoded' ? 'GOOFY_V14_BOOTSTRAP_ONLY' : 'GOOFY_V14_MINIFIED_UNSUPPORTED',
         errorMessage: bootstrap.status === 'decoded' ? 'bootstrap graph decoded; protected payload not recovered' : shell.error,
         // Metadata only; do not expose decrypted values, paths, or credentials.
-        bootstrap: bootstrap.status === 'decoded' ? { nodes: bootstrap.graph.v.length, prototypes: Object.keys(bootstrap.graph.g).length } : null,
+        bootstrap: bootstrap.status === 'decoded' ? { nodes: bootstrap.nodes, prototypes: bootstrap.prototypes } : null,
       };
     }
     return { ...empty, errorCode: 'GOOFY_V14_NOT_DECODED', errorMessage: shell.error };

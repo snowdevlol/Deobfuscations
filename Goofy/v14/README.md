@@ -134,4 +134,9 @@ provided `aZh4mred` sample without executing the sample. It identifies 744 entri
 in its flattened instruction-type array, 3,994 argument-table keys and 177
 prototype-table keys. This is the **bootstrap VM**, not the user's recovered
 program: the subsequent protected payload and the opcode semantics remain
-unresolved. The other 18 submitted links are not decoded by this profile reader. The bot still refuses to attach bootstrap data as source.
+unresolved. A second static profile also decodes the bootstrap graph in `DsGsAPnZ` and
+`CrETUdAM` (identical inputs): 5,507 flattened instruction entries and 184
+prototype-table keys. It handles a different byte cipher, big-endian variable
+integers and reversed serialized arrays. The other 16 submitted links remain
+unsupported. No protected program has been recovered from these profiles, and
+the bot refuses to attach bootstrap data as source.
