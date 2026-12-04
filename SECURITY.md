@@ -54,7 +54,7 @@ is a deployment change, not a regex.
 | Alerts go to the admin channel or the owner's DMs — never to the channel the file arrived in | `src/hostile-screen.js` |
 | A hostile upload blocks that account **permanently** from this bot (never a Discord ban, liftable with `.guard reset`) | `src/index.js`, `HOSTILE_BLOCK` |
 | Engine output that contains the bot's own configured secret is withheld, and never published to Pastefy | `src/sensitive-output.js`, `src/pastefy.js` |
-| Engines can read nothing they were not given: result files are written to the job's temp dir | `src/tools.js` |
+| Engine result files are written to the job's temporary directory; this does not restrict reads or network | `src/tools.js` |
 
 These cost the member nothing. They are on by default.
 
@@ -71,35 +71,20 @@ working. It is the single most effective switch for a public server, and it is
 reversible in one redeploy. `src/safe-mode.js` holds the list, and a test fails if an
 executing engine is missing from it.
 
-### Layer 2 — the sandbox the engines run in (implemented)
+### Layer 2 — engine isolation status
 
-`src/sandbox.js`, one choke point in `src/process-runner.js` (every engine in this
-repository is spawned there):
+The shared process runner does **not** apply Bubblewrap to deobfuscation
+engines by default. Goofy, ExFuscator and Luraph deobfuscation paths also run
+without their optional Landlock/seccomp restrictions. Environment logger paths
+may retain their own restrictions. Output screening and resource limits are not an OS
+security boundary: code that executes or escapes an engine can potentially
+read host files and secrets, access the network, or affect other jobs. Run the
+bot in a dedicated container with no sensitive files and restrict public access.
 
-* the engine runs under **bubblewrap**: `--unshare-all` (own PID, mount, IPC, UTS, cgroup
-  namespaces), so `/proc/1` is the child itself and the bot's environment is not in its
-  process table;
-* `/usr`, `/bin`, `/lib*` and the **engine's own directory** are mounted read-only, so a
-  run can use the tool but cannot edit it, and cannot see `DiscordBot/`, `data/`, the
-  secrets or any other path in the image;
-* the job's directory is the **only** writable location, `/tmp` is a fresh tmpfs, the
-  network is off unless `SANDBOX_NET=on`, and the directory is deleted when the run
-  ends (`createSandboxDir` / `destroySandbox`);
-* after the run, the engine's console **and** its output are scanned before anything is
-  returned. A configured secret, a `passwd` line, a `/proc/*/environ` reference or a
-  repository path means the run is **refused** (`SANDBOX_REFUSED`) — not scrubbed,
-  because a scrub would still ship a file the boundary failed to contain;
-* if the kernel refuses the boundary (some containers disable unprivileged user
-  namespaces), the job is retried once outside it and the result is marked
-  `sandbox: 'unavailable'`; the startup line says `Sandbox: none`. It never pretends.
-
-The image already ships `bubblewrap` in its runtime package list, so a normal deploy has
-`Sandbox: bwrap (own /proc, /tmp and the job dir only, engine and /usr read-only,
-network off)` in the `Config:` lines. `SANDBOX=none` turns it off explicitly.
-
-This is the answer to "the Environment logger may be stolen, but the Deobfuscations
-files must not be": an engine that escapes reaches only its own read-only mounts and its
-throwaway directory. The repository is not in its namespace at all.
+The Environment Dumper uses disposable workers and Lua/Luau VM isolation; these
+are **not** an OS filesystem or network sandbox. Do not rely on the dumper as a
+security boundary against a VM or native runtime escape. Separating the dumper
+into its own OS-isolated service requires additional deployment work.
 
 ### What is refused, and what is only reported
 
@@ -111,11 +96,10 @@ now split:
 |---|---|
 | deletes files/folders, runs a host command (`os.execute`, `io.popen`, `process.spawn`), reads `/proc`, `.env`, `configs.json`, carries a token, harvests tokens | **refused**: quarantined, the owner is alerted, the account is blocked |
 | writes a file, lists files, loads `fs`/`@lune/fs`, reads environment variables, calls a URL | **reported** in the audit log, job continues |
-| `HOSTILE_SCREEN=off` | the pre-filter is skipped entirely; the sandbox is still the boundary |
+| `HOSTILE_SCREEN=off` | the pre-filter is skipped entirely |
 
-Nothing in this repository ever fetches a URL a submitted file names: the sandbox has no
-network (`SANDBOX_NET=off` default), so a loader that wants a remote body simply fails to
-get it inside the run, and the file is decrypted and read with what it carries.
+Do not assume the input scanner blocks every hostile script or that a
+non-sandboxed engine has no network access.
 
 ### Layer 3 — a volume, so an incident is answerable
 

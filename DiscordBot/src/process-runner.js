@@ -103,15 +103,11 @@ function runOnce(command, args, options = {}) {
   });
 }
 
-// Two things happen here and nowhere else: the engine is put inside the boundary,
-// and its text is scanned after it exits.
-//
-// A kernel that refuses the boundary (unprivileged user namespaces are disabled in
-// some containers) must not turn every command into an error, so that specific
-// failure is retried once without it and marked `sandbox: 'unavailable'` — visible,
-// not silent, and never confused with a clean sandboxed run.
+// Engine processes are not wrapped by default. A caller must opt in explicitly.
+// VM/resource limits and output screening are not an OS security boundary.
+// Some specialized analyzers implement their own independent restrictions.
 async function runProcess(command, args, options = {}) {
-  const plan = options.sandbox === false ? { mode: 'none' } : sandbox.sandboxPlan();
+  const plan = options.sandbox === true ? sandbox.sandboxPlan() : { mode: 'none' };
   if (plan.mode !== 'bwrap') {
     const result = await runOnce(command, args, options);
     return { ...result, sandbox: plan.mode };

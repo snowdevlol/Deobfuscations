@@ -156,26 +156,29 @@ STAGE = 'arguments'
 
 def main():
     global STAGE
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] != '--unconfined'):
         raise RuntimeError('invalid sandbox arguments')
+    unconfined = len(sys.argv) == 3
     work = os.path.realpath(sys.argv[1])
     if not os.path.isdir(work) or not os.path.isabs(work):
         raise RuntimeError('invalid work directory')
-    STAGE = 'privileges'
-    no_privileges()
+    if not unconfined:
+        STAGE = 'privileges'
+        no_privileges()
     STAGE = 'limits'
     limits()
-    STAGE = 'landlock'
-    limit_filesystem(work)
-    STAGE = 'seccomp'
-    limit_syscalls()
+    if not unconfined:
+        STAGE = 'landlock'
+        limit_filesystem(work)
+        STAGE = 'seccomp'
+        limit_syscalls()
     STAGE = 'exec'
     os.chdir(work)
     os.environ.clear()
     os.environ.update({'PATH': '/usr/bin:/bin', 'HOME': work, 'TMPDIR': os.path.join(work, 'tmp'),
                        'LANG': 'C.UTF-8', 'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONNOUSERSITE': '1',
                        'PYTHONPATH': os.path.join(work, 'deps')})
-    sys.stderr.write('GOOFY_SANDBOX_READY\n')
+    sys.stderr.write('GOOFY_ENGINE_READY\n' if unconfined else 'GOOFY_SANDBOX_READY\n')
     sys.stderr.flush()
     os.execv('/usr/bin/python3.11', ['/usr/bin/python3.11', os.path.join(work, 'engine', 'bot_v11.py')])
 

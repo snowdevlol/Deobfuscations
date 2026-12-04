@@ -31,14 +31,14 @@ test('capture sandbox denies network and files outside its private job', {skip:!
   assert.doesNotMatch(result.stdout,/allowed|secret/);
 });
 
-test('missing isolation proof and symlink output cannot become a candidate', {skip:!linux}, async t => {
+test('missing engine readiness and symlink output cannot become a candidate', {skip:!linux}, async t => {
   for (const symlink of [false,true]) {
     const dir=await fsp.mkdtemp(path.join(os.tmpdir(),'lph-check-'));
     t.after(()=>fsp.rm(dir,{recursive:true,force:true}));
     const fake=async (_cmd,args)=>{
       const job=args[1];
       if (symlink) await fsp.symlink('/etc/passwd',path.join(job,'result.luau'));
-      return {stdout:'',stderr:symlink ? 'LURAPH_SANDBOX_READY\nLURAPH_RESULT_KIND=devirt\n' : ''};
+      return {stdout:'',stderr:symlink ? 'LURAPH_ENGINE_READY\nLURAPH_RESULT_KIND=devirt\n' : ''};
     };
     assert.equal(await tryArchive147(Buffer.from('test'),dir,{archiveRunProcess:fake}),null);
   }
@@ -74,12 +74,12 @@ test('uploaded 14.3 sample reaches its research backend and fails safely', {skip
   assert.ok(['formatted_wrapper','unchanged'].includes(result.luraphMode));
 });
 
-test('14.3 trace requires sandbox proof, completed run, trace marker and nonempty trace', {skip:!linux,timeout:15000}, async t => {
+test('14.3 trace requires engine readiness, completed run, trace marker and nonempty trace', {skip:!linux,timeout:15000}, async t => {
   for (const [idx,stderr,content] of [
     [0,'LURAPH_RESULT_KIND=trace\n[*] run status: finished\n','-- 1 statements recorded\nprint(1)\n'],
-    [1,'LURAPH_SANDBOX_READY\nLURAPH_RESULT_KIND=trace\n','-- 1 statements recorded\nprint(1)\n'],
-    [2,'LURAPH_SANDBOX_READY\nLURAPH_RESULT_KIND=devirt\n[*] run status: finished\n','-- 1 statements recorded\nprint(1)\n'],
-    [3,'LURAPH_SANDBOX_READY\nLURAPH_RESULT_KIND=trace\n[*] run status: finished\n','-- 0 statements recorded\n'],
+    [1,'LURAPH_ENGINE_READY\nLURAPH_RESULT_KIND=trace\n','-- 1 statements recorded\nprint(1)\n'],
+    [2,'LURAPH_ENGINE_READY\nLURAPH_RESULT_KIND=devirt\n[*] run status: finished\n','-- 1 statements recorded\nprint(1)\n'],
+    [3,'LURAPH_ENGINE_READY\nLURAPH_RESULT_KIND=trace\n[*] run status: finished\n','-- 0 statements recorded\n'],
   ]) {
     const dir=await fsp.mkdtemp(path.join(os.tmpdir(),'lph143-proof-'));
     t.after(()=>fsp.rm(dir,{recursive:true,force:true}));
