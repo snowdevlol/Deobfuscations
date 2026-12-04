@@ -114,3 +114,17 @@ Arena Env ليُسجَّل ما يفعله.
 - لا يعيد بناء «السورس الأصلي» للحمولة: يعيد **السواقة + الثوابت**، وهي كل ما يحمله الملف.
 - التعليمات تُعرض كأرقام (`instructions`) مع حوافها؛ لا يوجد مترجم أوامر عام لأن برنامج
   v14 يحمل سواقته معه.
+
+### Minified v14 VM corpus (reader limitation)
+
+Nineteen provided paste inputs (18 distinct byte sequences) use a minified VM
+with randomized bindings and a contiguous encoded string pool. The current named
+`packedProgram` reader does not decode this format. A structural hint reports the
+reader limitation, but does not establish provenance, validity, or safety; banner
+text alone is not enough. No recovered source is claimed for this corpus.
+
+In Arena Env, these 19 inputs were observed with loop instrumentation disabled:
+all stopped with `runtime error-1010` and zero captured source. This does not
+explain a separate reported `runtime error-1301`, which may arise at several guard
+or decoder checks. Neither code proves that an input is malicious. The inputs
+were not run directly on the host.

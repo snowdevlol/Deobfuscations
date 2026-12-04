@@ -59,7 +59,7 @@ async function runGoofyV14(inputPath, outputPath, options = {}) {
   } catch (error) {
     throw failure('GOOFY_V14_FAILED', String(error?.message || error).slice(0, 200));
   }
-  if (observation.status !== 'decoded') throw failure('GOOFY_V14_UNSUPPORTED', observation.errorMessage || 'not a GoofyScrator v14 shell');
+  if (observation.status !== 'decoded') throw failure(observation.errorCode === 'GOOFY_V14_MINIFIED_UNSUPPORTED' ? observation.errorCode : 'GOOFY_V14_UNSUPPORTED', observation.errorMessage || 'not a GoofyScrator v14 shell');
   if (!observation.recovered.trim()) throw failure('GOOFY_V14_UNSUPPORTED', 'no driver could be recovered');
 
   const recovered = redact(observation.recovered);

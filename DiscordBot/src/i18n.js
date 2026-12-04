@@ -248,6 +248,7 @@ const translations = {
     status_goofy_candidate: "Unverified candidate. Cleaned reading candidate, not the original: guards or effects may be removed. Use `.gof --raw` for the unmodified reconstruction.",
     err_goofy_unsupported_profile: "This Goofy-style VM wrapper or instruction sequence is not supported by the static reader. No source was recovered or attached.",
     err_goofy_failed: "Goofy could not recover source from this format; only supported v11 inputs are accepted. No output attached.",
+    err_goofy_v14_minified_unsupported: "This file resembles a minified GoofyScrator VM variant the current static reader cannot decode. This is a reader limitation, not proof the file is damaged. No output was recovered or executed.",
     err_goofy_v14_unsupported: "This file is not a GoofyScrator Anti-Tamper v14 shell the static reader can open: no packed program graph was found, or its graph did not decode. Nothing was executed and no output was attached.",
     err_goofy_v14_failed: "GoofyScrator Dumper v14 could not finish on this file. Nothing was executed; no output was attached.",
     status_goofy_v14_report: "GoofyScrator Dumper v14: {constants} constant(s) decrypted, {writes} environment write(s) and {calls} environment call(s) observed. The report lists the decrypted constants, the recovered driver and the environment log; the input itself was never executed.",

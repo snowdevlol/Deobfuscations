@@ -414,6 +414,7 @@ function userError(error, lang) {
   if (['PSU_RAW_MISSING','PSU_RAW_EMPTY','PSU_RAW_BINARY','PSU_RAW_ENCODING','PSU_RAW_SYNTAX','PSU_RAW_GOTO_SCOPE'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang);
   if (['PSU_LOGGER_UNAVAILABLE','PSU_LOGGER_FAILED','PSU_LOGGER_SYNTAX'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang);
   if (code === 'PSU_UNAVAILABLE' || code === 'PSU_FAILED') return t(code === 'PSU_UNAVAILABLE' ? 'err_psu_unavailable' : 'err_psu_failed', resolvedLang);
+  if (code === 'GOOFY_V14_MINIFIED_UNSUPPORTED') return t('err_goofy_v14_minified_unsupported', resolvedLang);
   if (code === 'GOOFY_V14_UNSUPPORTED') return t('err_goofy_v14_unsupported', resolvedLang);
   if (code === 'GOOFY_V14_FAILED') return t('err_goofy_v14_failed', resolvedLang);
   if (code === 'GOOFY_UNAVAILABLE' || code === 'GOOFY_FAILED' || code === 'GOOFY_UNSUPPORTED_PROFILE') return t(code === 'GOOFY_UNAVAILABLE' ? 'err_goofy_unavailable' : code === 'GOOFY_UNSUPPORTED_PROFILE' ? 'err_goofy_unsupported_profile' : 'err_goofy_failed', resolvedLang);
