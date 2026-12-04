@@ -176,3 +176,51 @@ test('two uploads of identical bytes in the same millisecond are both kept', () 
   const manifests = fs.readdirSync(dir).filter((name) => name.endsWith('.json'));
   assert.strictEqual(manifests.length, 2);
 });
+
+test('HOSTILE_SCREEN=report stores and alerts but lets the job continue', async () => {
+  const dir = path.join(scratch(), 'q');
+  const sent = [];
+  const replies = [];
+  const screen = createHostileScreen({
+    config: { ownerId: '999', adminRoleId: '333', adminAlertChannelId: '' },
+    quarantiner: (options) => quarantineSource({ ...options, dir }),
+    channelResolver: async () => ({ send: async (payload) => { sent.push(payload); } }),
+  });
+  const message = { author: { id: '111', username: 'kid' }, guildId: 'g', channelId: 'c', id: 'm', channel: {} };
+  const input = { name: 'delall.luau', buffer: Buffer.from(SAMPLE) };
+  const previous = process.env.HOSTILE_SCREEN;
+  process.env.HOSTILE_SCREEN = 'report';
+  try {
+    const result = await screen(message, input, { reply: async (text) => { replies.push(text); } });
+    // The finding is still found, the copy is still kept and the operator is still
+    // told — but nothing is refused, and the submitter is not told their job died.
+    assert.strictEqual(result.scan.verdict, 'hostile');
+    assert.strictEqual(result.scan.blocking, false);
+    assert.strictEqual(result.scan.reportOnly, true);
+    assert.strictEqual(result.stored.stored, true);
+    assert.strictEqual(sent.length, 1);
+    const text = sent[0].components[0].components.map((c) => c.content).join('\n');
+    assert.match(text, /reported, not refused/);
+    assert.match(text, /HOSTILE_SCREEN=report/);
+    assert.strictEqual(replies.length, 0);
+    const { blocksJob } = require('../src/hostile-screen');
+    assert.strictEqual(blocksJob(result.scan), false);
+  } finally {
+    if (previous === undefined) delete process.env.HOSTILE_SCREEN;
+    else process.env.HOSTILE_SCREEN = previous;
+  }
+});
+
+test('HOSTILE_SCREEN=off skips the screen entirely', async () => {
+  const screen = createHostileScreen({ config: {} });
+  const previous = process.env.HOSTILE_SCREEN;
+  process.env.HOSTILE_SCREEN = 'off';
+  try {
+    const result = await screen({ author: { id: '1' }, channel: {} }, { name: 'x.lua', buffer: Buffer.from(SAMPLE) });
+    assert.strictEqual(result, null);
+  } finally {
+    if (previous === undefined) delete process.env.HOSTILE_SCREEN;
+    else process.env.HOSTILE_SCREEN = previous;
+  }
+});
+

@@ -618,8 +618,11 @@ except the first:
   with no code fence, no embed and no colour. `LOG_MESSAGES=1` adds `messageCreate`,
   and `LOG_MESSAGE_CONTENT=0` keeps only metadata.
 * **Hostile uploads** (`src/hostile-screen.js`) — screened before any engine runs, not
-  only alerted, and only an **act on the host** stops the job (delete, run a command,
-  read `/proc`/`.env`/`configs.json`, carry or harvest a token). Naming a host command is
+  only alerted, and only an **act on the host** stops the job (delete a host path, run a
+  command in code, read `/proc`/`.env`/`configs.json`, carry or harvest a token). Where
+  the text sits decides it: a name inside a string or a `type()`/`isC()` check is a
+  capability the file carries, and a command line inside a string literal is a snippet,
+  so both are reported with their line and the job continues. Naming a host command is
   not running one: `"os.execute"` in an obfuscated string table, or a match inside a
   single line of generated identifiers, is reported as `host command named` and the file
   is analysed normally. A shell finding blocks only when a command line is actually
@@ -637,7 +640,10 @@ except the first:
   `filesystem destruction (critical)`; that was the screen refusing the file it exists to
   read. A loader that fetches a
   URL, writes a file, lists files or loads `fs` is written to the audit log and then
-  analysed normally; `HOSTILE_SCREEN=off` skips the pre-filter entirely. The alert now goes to `ADMIN_ALERT_CHANNEL_ID`, else the **owner's
+  analysed normally. `HOSTILE_SCREEN=report` keeps the whole guard — the scan, the
+  stored copy, the owner alert and the audit entry — and drops only the refusal, for an
+  operator who would rather see a suspicious upload than lose a job to it;
+  `HOSTILE_SCREEN=off` skips the pre-filter entirely. The alert now goes to `ADMIN_ALERT_CHANNEL_ID`, else the **owner's
   DMs**, and never to the channel the file arrived in: an upload in a DM resolves to
   the submitter's own DM, so that fallback delivered the report to the attacker. The
   file is quarantined, the submitter is told, and the event is written to the audit log

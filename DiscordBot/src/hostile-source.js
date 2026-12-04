@@ -112,7 +112,11 @@ const SHELL_ENTRY = /\b(?:io\.popen|os\.execute|child_process\.[\w]+)|\.spawn\b/
  */
 function shellAct(source) {
   const text = String(source);
+  const spans = stringSpans(text);
   for (const match of text.matchAll(SHELL_ENTRY)) {
+    // Inside a string it is a snippet, not a call: `"os.execute(\"…\")"` in a string
+    // table is a name the file carries, and it is reported as one.
+    if (inString(spans, match.index)) continue;
     const end = match.index + match[0].length;
     const rest = text.slice(end, end + 16);
     let handOver = /^\s*\(\s*[^)\s]/.test(rest);
@@ -132,8 +136,10 @@ function shellAct(source) {
 /** True when at least one match sits on a line a reader could attribute to an act. */
 function attributable(source, pattern) {
   const text = String(source);
+  const spans = stringSpans(text);
   const flags = pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`;
   for (const match of text.matchAll(new RegExp(pattern.source, flags))) {
+    if (inString(spans, match.index)) continue;
     if (!insideMinifiedBlob(text, match.index)) return true;
   }
   return false;
@@ -252,6 +258,54 @@ function suiteSize(text) {
   let count = 0;
   for (const _ of String(text).matchAll(/\bregister\s*\(\s*\d+\s*,/g)) count += 1;
   return count;
+}
+
+/** Spans of string literals, so text inside one is read as data, not as code.
+ *
+ *  A quoted `os.execute("…")` is a snippet a file carries — an obfuscator's string
+ *  table, a scanner's own pattern list, a payload the script never decodes here —
+ *  and treating it as a call is what made ordinary files look like shell escapes.
+ *  Handles escapes, and Lua's long brackets (`[[…]]`, `[==[…]==]`). */
+function stringSpans(text) {
+  const spans = [];
+  let index = 0;
+  while (index < text.length) {
+    const char = text[index];
+    if (char === '"' || char === "'") {
+      const start = index;
+      index += 1;
+      while (index < text.length && text[index] !== char) {
+        if (text[index] === '\\') index += 1;
+        index += 1;
+      }
+      spans.push([start, Math.min(index + 1, text.length)]);
+      index += 1;
+      continue;
+    }
+    if (char === '[') {
+      const longOpen = /^\[(=*)\[/.exec(text.slice(index, index + 64));
+      if (longOpen) {
+        const close = `]${longOpen[1]}]`;
+        const end = text.indexOf(close, index + longOpen[0].length);
+        const stop = end === -1 ? text.length : end + close.length;
+        spans.push([index, stop]);
+        index = stop;
+        continue;
+      }
+    }
+    index += 1;
+  }
+  return spans;
+}
+
+function inString(spans, index) {
+  // Spans are sorted and never overlap; a scan is cheap enough at this file size
+  // and keeps the call sites simple.
+  for (const [start, end] of spans) {
+    if (index < start) return false;
+    if (index < end) return true;
+  }
+  return false;
 }
 
 const RULES = [

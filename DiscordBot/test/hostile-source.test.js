@@ -228,7 +228,7 @@ test('naming a host command is reported, not treated as running one', () => {
   assert.strictEqual(blocksJob(bare), false);
 });
 
-test('a command line handed over is still an act', () => {
+test('a command line handed over is still an act, and the finding carries its line', () => {
   for (const source of [
     'os.execute("curl http://example.test/x")',
     'pcall(os.execute, "rm -rf /tmp/x")',
@@ -236,8 +236,30 @@ test('a command line handed over is still an act', () => {
   ]) {
     const scan = scanHostileSource(source);
     assert.strictEqual(scan.verdict, 'hostile', source);
-    assert.ok(scan.findings.some(finding => finding.id === 'shell-escape'), source);
+    const escape = scan.findings.find(finding => finding.id === 'shell-escape');
+    assert.ok(escape, source);
+    assert.ok(escape.evidence.length > 0, 'the operator gets the line, not just the category');
+    assert.match(escape.evidence[0].snippet, /execute|spawn/, source);
   }
+});
+
+test('a command line inside a string is a snippet the file carries, not an act', () => {
+  const { blocksJob } = require('../src/hostile-screen');
+  for (const source of [
+    "local t = { \"os.execute('curl http://example.test/x')\" }\nprint(t[1])",
+    'local s = [[os.execute("touch /tmp/x")]]\nprint(s)',
+    'local s = "he said \\"os.execute(cmd)\\" to me"\nprint(s)',
+    "local s = 'say \"os.execute(cmd)\"'\nprint(s)",
+    'local s = "delfile(\\"./x\\")"\nprint(s)',
+  ]) {
+    const scan = scanHostileSource(source);
+    assert.strictEqual(blocksJob(scan), false, source);
+    assert.ok(scan.findings.some(finding => finding.id === 'shell-mention' || finding.id === 'fs-destroy'), source);
+  }
+  // The same text as code is still an act, and it still stops the job.
+  const real = scanHostileSource('local s = "x"\nos.execute("touch /tmp/x")');
+  assert.strictEqual(real.verdict, 'hostile');
+  assert.strictEqual(blocksJob(real), true);
 });
 
 test('a match inside a minified payload is reported rather than stopped', () => {
