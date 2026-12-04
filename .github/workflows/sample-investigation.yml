@@ -1,32 +1,36 @@
 name: Sample investigation
 on:
   push:
-    branches:
-      - arena/b7a05451-deobfuscations
-    paths:
-      - .github/workflows/sample-investigation.yml
+    branches: [arena/b7a05451-deobfuscations]
+    paths: [.github/workflows/sample-investigation.yml]
 permissions:
-  contents: read
+  contents: write
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
-      - name: Fetch public samples without executing them
+      - name: Fetch public sample bytes as private repository blobs; never execute
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
         run: |
-          mkdir samples
-          for id in DsGsAPnZ CrETUdAM aZh4mred 9wKJY659 5E8fUZN6 P0J8DjDI wTRXHHLc m1UVMQ7W zCTIG9uY kLtxKuGK fiLq4hOw F0Jz15jS 11jZHslb j9YOIwMJ wjhWcGRw bXgGfduU DY1MhHYu nB7OIhce SjAcKLZQ; do
-            if curl --fail --silent --show-error --location --max-time 30 --max-filesize 6000000 "https://pastefy.app/$id/raw" -o "samples/$id.lua"; then
-              printf '%s: %s bytes\n' "$id" "$(wc -c < "samples/$id.lua")"
-            else
-              rm -f "samples/$id.lua"
-              printf '%s: unavailable\n' "$id"
-            fi
-          done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: goofy-samples
-          path: samples/*.lua
-          retention-days: 1
-          if-no-files-found: error
+          set -eu
+          python3 - <<'PY'
+          import base64, json, os, urllib.request, urllib.error
+          ids = 'DsGsAPnZ CrETUdAM aZh4mred 9wKJY659 5E8fUZN6 P0J8DjDI wTRXHHLc m1UVMQ7W zCTIG9uY kLtxKuGK fiLq4hOw F0Jz15jS 11jZHslb j9YOIwMJ wjhWcGRw bXgGfduU DY1MhHYu nB7OIhce SjAcKLZQ'.split()
+          for name in ids:
+              try:
+                  with urllib.request.urlopen('https://pastefy.app/' + name + '/raw', timeout=30) as response:
+                      data = response.read(6000001)
+                  if len(data) > 6000000:
+                      print(name, 'too large', flush=True); continue
+                  body = json.dumps({'content': base64.b64encode(data).decode('ascii'), 'encoding': 'base64'}).encode()
+                  req = urllib.request.Request('https://api.github.com/repos/' + os.environ['REPOSITORY'] + '/git/blobs', body, headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept':'application/vnd.github+json', 'Content-Type':'application/json'}, method='POST')
+                  with urllib.request.urlopen(req, timeout=60) as response:
+                      sha = json.load(response)['sha']
+                  print(name, len(data), sha, flush=True)
+              except Exception as e:
+                  print(name, 'unavailable', type(e).__name__, getattr(e, 'code', ''), flush=True)
+          PY
