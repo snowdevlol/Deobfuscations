@@ -128,3 +128,10 @@ all stopped with `runtime error-1010` and zero captured source. This does not
 explain a separate reported `runtime error-1301`, which may arise at several guard
 or decoder checks. Neither code proves that an input is malicious. The inputs
 were not run directly on the host.
+
+The static minified-bootstrap reader now decodes the first bootstrap graph in the
+provided `aZh4mred` sample without executing the sample. It identifies 744 entries
+in its flattened instruction-type array, 3,994 argument-table keys and 177
+prototype-table keys. This is the **bootstrap VM**, not the user's recovered
+program: the subsequent protected payload and the opcode semantics remain
+unresolved. The other 18 submitted links are not decoded by this profile reader. The bot still refuses to attach bootstrap data as source.

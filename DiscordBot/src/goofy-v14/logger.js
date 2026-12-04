@@ -140,7 +140,18 @@ async function logSource(source, options = {}) {
   // A v14.1 payload that is not itself a v14 pack is the script: the shell wrapped a
   // plain chunk, and the bytes it built are the whole recovery.
   const plainPayload = Boolean(layer) && !decoded;
-  if (!layer && shell.error) return { ...empty, errorCode: looksLikeMinifiedV14(source) ? 'GOOFY_V14_MINIFIED_UNSUPPORTED' : 'GOOFY_V14_NOT_DECODED', errorMessage: shell.error };
+  if (!layer && shell.error) {
+    if (looksLikeMinifiedV14(source)) {
+      const bootstrap = require('./minified-bootstrap').readMinifiedBootstrap(source);
+      return { ...empty,
+        errorCode: bootstrap.status === 'decoded' ? 'GOOFY_V14_BOOTSTRAP_ONLY' : 'GOOFY_V14_MINIFIED_UNSUPPORTED',
+        errorMessage: bootstrap.status === 'decoded' ? 'bootstrap graph decoded; protected payload not recovered' : shell.error,
+        // Metadata only; do not expose decrypted values, paths, or credentials.
+        bootstrap: bootstrap.status === 'decoded' ? { nodes: bootstrap.graph.v.length, prototypes: Object.keys(bootstrap.graph.g).length } : null,
+      };
+    }
+    return { ...empty, errorCode: 'GOOFY_V14_NOT_DECODED', errorMessage: shell.error };
+  }
   if (plainPayload && !body.trim()) {
     return { ...empty, shellVersion: 'v14.1', errorCode: 'GOOFY_V141_NOT_DECODED', errorMessage: 'the decoded payload is empty' };
   }
