@@ -1788,12 +1788,16 @@ if type(executorName) == "string" and executorName ~= "" then
         simulatedFiles[key] = append and ((old or "") .. value) or value
     end
     env.writefile = function(filePath, data)
-        simulated("writefile", quote(tostring(filePath)))
-        storeFile(filePath, data, false)
+        local key = tostring(filePath)
+        if #key > 1024 then error("Arena Env: simulated file path limit", 2) end
+        simulated("writefile", quote(key))
+        storeFile(key, data, false)
     end
     env.appendfile = function(filePath, data)
-        simulated("appendfile", quote(tostring(filePath)))
-        storeFile(filePath, data, true)
+        local key = tostring(filePath)
+        if #key > 1024 then error("Arena Env: simulated file path limit", 2) end
+        simulated("appendfile", quote(key))
+        storeFile(key, data, true)
     end
     env.readfile = function(filePath)
         local key = tostring(filePath)
@@ -1827,23 +1831,39 @@ if type(executorName) == "string" and executorName ~= "" then
         return nil
     end
     env.listfiles = function(folderPath)
-        local prefix, names = tostring(folderPath), {}
+        local prefix, names, seen = tostring(folderPath), {}, {}
+        if #prefix > 1024 then error("Arena Env: simulated file path limit", 2) end
+        if prefix == "." then prefix = "" end
         if prefix ~= "" and string.sub(prefix, -1) ~= "/" then prefix ..= "/" end
-        for name in simulatedFiles do
-            if string.sub(name, 1, #prefix) == prefix then names[#names + 1] = name end
+        local function add(name)
+            if string.sub(name, 1, #prefix) ~= prefix then return end
+            local tail = string.sub(name, #prefix + 1)
+            if tail == "" or string.find(tail, "/", 1, true) or seen[name] then return end
+            seen[name] = true
+            names[#names + 1] = name
         end
+        for name in simulatedFiles do add(name) end
+        for name in simulatedFolders do add(name) end
         table.sort(names)
         return names
     end
     env.loadfile = function(filePath)
         return env.loadstring(env.readfile(filePath), "=simulated-file")
     end
+    -- Clipboard is an isolated bounded value, never the host clipboard. Do not
+    -- echo clipboard contents in the metadata line.
+    local simulatedClipboard = ""
     env.setclipboard = function(text)
-        simulated("setclipboard", quote(tostring(text)))
-        return nil
+        local value = tostring(text)
+        if #value > 65536 then error("Arena Env: simulated clipboard limit", 2) end
+        simulated("setclipboard", "bytes=" .. tostring(#value))
+        simulatedClipboard = value
     end
     env.toclipboard = env.setclipboard
-    env.getclipboard = function() return "" end
+    env.getclipboard = function()
+        simulated("getclipboard")
+        return simulatedClipboard
+    end
     -- No network is configured, so a request is recorded and answered as a
     -- failure rather than being invented or attempted.
     local function noNetwork(request)
@@ -1851,6 +1871,7 @@ if type(executorName) == "string" and executorName ~= "" then
         if type(request) == "table" then
             url = tostring(request.Url or request.url or request.URL or "")
         end
+        if #url > 2048 then url = string.sub(url, 1, 2048) .. "..." end
         simulated("request", quote(url))
         return {
             StatusCode = 0, StatusMessage = "Arena Env: no network", Body = "",
@@ -1900,6 +1921,10 @@ if type(executorName) == "string" and executorName ~= "" then
     end
     env.base64_encode = b64Encode
     env.base64_decode = b64Decode
+    env.base64 = {encode = b64Encode, decode = b64Decode}
+    env.crypt = {base64encode = b64Encode, base64decode = b64Decode,
+        base64_encode = b64Encode, base64_decode = b64Decode,
+        base64 = {encode = b64Encode, decode = b64Decode}}
     env.lz4compress = function()
         simulated("lz4compress")
         return nil, "Arena Env: compression is not simulated"
@@ -1938,9 +1963,18 @@ if type(executorName) == "string" and executorName ~= "" then
     env.setthreadidentity = function() return nil end
     env.setstackhidden = function() return nil end
     env.queue_on_teleport = function() return nil end
+    local hiddenUi = nil
     env.gethui = function()
         simulated("gethui")
-        return {}
+        if hiddenUi == nil then
+            if trackedCount >= 1024 then instanceLimited = true; error("Arena Env: mock instance limit reached", 2) end
+            local name = fresh()
+            emitCall(name, "gethui", "", " --[[ simulated UI container ]]", "")
+            hiddenUi = makeProxy(name, "Folder")
+            proxyInfo[hiddenUi].treeTracked = true
+            trackedCount += 1
+        end
+        return hiddenUi
     end
     env.getcustomasset = function()
         simulated("getcustomasset")

@@ -60,8 +60,8 @@ records `setfpscap`, `keypress`, `keyrelease`, `keyclick`, `mouse1press`,
 `mouse1release`, `mouse1click`, `mouse2press`, `mouse2release`, `mouse2click`,
 `mousemoverel`, `mousemoveabs`, and `mousescroll` without sending real input or
 changing FPS. `decompile` always returns an explicit unavailable comment; it does
-not use a network service or recover bytecode. `gethui` is an existing generic
-placeholder, not a Roblox UI. Arguments, errors, persistence and behavior are
+not use a network service or recover bytecode. `gethui` returns a synthetic,
+run-local folder-like instance, not a real Roblox UI. Arguments, errors, persistence and behavior are
 simulations and are not asserted to match Delta. Calls are recorded as bounded
 `executor_call` events; internal storage is reset for each run.
 
@@ -85,6 +85,15 @@ ordinary dumps to Luau. Bubblewrap requires user namespaces permitted by the hos
 verify on the actual deployment. This setting does not sandbox other engines or
 scripts the user runs outside the bot. `SAFE_MODE=on` disables executing tools.
 
+The common simulated surface has bounded virtual clipboard state per run, UNC
+base64 aliases under `base64` and `crypt`, and a synthetic `gethui` container
+that can parent tracked mock instances. `listfiles` returns immediate simulated
+file/folder names only, sorted; it does not access host paths. Clipboard metadata
+records byte counts rather than its content, though scripts can explicitly print
+values into the trace. Requests still fail locally without network access. These
+features have been exercised under the Delta, Solara, Xeno, Hydrogen, and
+Opiumware identities; the tests verify this simulator only, not real clients.
+
 The executor surface records simulated calls as structured `executor_call` events
 (with a readable comment), caps the in-memory filesystem at 256 files, 2 MiB per
 file and 4 MiB total, and limits folders. Hooks are recorded but do not install real
@@ -98,8 +107,8 @@ not proof of compatibility with Delta or any specific executor version.
 An ordinary `.dump` prompts for an Arena Env simulated identity before running. The
 picker keeps the original input and options for up to ten minutes and is restricted
 to the requesting user and selection message. Arena Env selects identity `off`;
-Delta, Solara, Xeno, and Hydrogen only set a simulated name, while Automatic tries
-existing identity candidates. This picker uses Luau. For non-interactive use,
+Delta, Solara, Xeno, and Hydrogen select simulated identities; Delta also has
+additional documented stubs, while Automatic tries existing identity candidates. This picker uses Luau. For non-interactive use,
 provide `--executor Name` (or `--executor off`); `--legacy` keeps its existing
 non-interactive legacy behavior. These names do not establish executor-specific API
 coverage, prove compatibility with any executor version, or connect to an executor.
@@ -114,8 +123,8 @@ is still encoded.
 **This is automatic; no flag is needed.** When the input mentions a client check, the
 simulated environment answers as the client the file itself asks for: the literal it
 compares against (`identifyexecutor() == "…"`, `:find("…")`, `:lower() == "…"`, also when
-the answer is stored first) is tried first, then `Delta`, `Solara`, `Hydrogen`, `Opiumware`
-in that order. Each attempt is a separate run, and attempts stop at the first one that
+the answer is stored first) is tried first, then `Delta`, `Solara`, `Hydrogen`, `Opiumware`, `Xeno`
+in that order, subject to the attempt and time limits. Each attempt is a separate run, and attempts stop at the first one that
 captured source; if none does, the first observation is kept and every attempt is listed.
 A file that never *compares* the identity is run once and is not impersonated — printing
 `identifyexecutor()` or listing the environment's keys is not a gate, and answering those
