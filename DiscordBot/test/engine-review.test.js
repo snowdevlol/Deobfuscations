@@ -80,3 +80,42 @@ test('real WeAreDevs subprocess and formatter propagate a clean synthetic review
   assert.deepEqual(result.engineReview, []);
   assert.match(fs.readFileSync(output, 'utf8'), /return 3/);
 });
+
+test('WeAreDevs adapter refuses to overwrite input or existing output', t => {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'wrd-no-overwrite-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const input=path.join(dir,'input.lua'), output=path.join(dir,'output.lua');
+  const source='local a=1 local b=2 return a+b';
+  fs.writeFileSync(input,source); fs.writeFileSync(output,'existing output');
+  const adapter=path.join(root,'WeAreDevs-Deobfuscator/bot-adapter.js');
+  for(const target of [input,output]) {
+    const child=spawnSync(process.execPath,[adapter,input,target],{encoding:'utf8',timeout:30000});
+    assert.notEqual(child.status,0);assert.match(child.stderr,/WeAreDevs deobfuscation failed/);
+    assert.doesNotMatch(child.stderr,/input\.lua|output\.lua/);
+    assert.equal(fs.readFileSync(input,'utf8'),source);assert.equal(fs.readFileSync(output,'utf8'),'existing output');
+  }
+});
+
+test('WeAreDevs adapter hides exception text and leaves no output on failure', t => {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'wrd-error-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const input=path.join(dir,'input.lua'), output=path.join(dir,'output.lua'), preload=path.join(dir,'preload.js');
+  fs.writeFileSync(input,'return 1');
+  const index=path.join(root,'WeAreDevs-Deobfuscator/src/index.js');
+  fs.writeFileSync(preload,`require(${JSON.stringify(index)}).deobfuscate = () => { throw Error('private source @everyone'); };`);
+  const child=spawnSync(process.execPath,['--require',preload,path.join(root,'WeAreDevs-Deobfuscator/bot-adapter.js'),input,output],{encoding:'utf8',timeout:30000});
+  assert.notEqual(child.status,0);assert.equal(child.stderr,'WeAreDevs deobfuscation failed.\n');
+  assert.doesNotMatch(child.stderr,/private|@everyone/);assert.equal(fs.existsSync(output),false);
+});
+
+test('WeAreDevs skips unverified goto cleanup before mutating the AST', () => {
+  const {parse}=require('../../WeAreDevs-Deobfuscator/src');
+  const {Context}=require('../../WeAreDevs-Deobfuscator/src/pipeline');
+  const pass=require('../../WeAreDevs-Deobfuscator/src/steps/09-fmt');
+  const chunk=parse('if flag then goto done end\nprint("other")\n::done::\nprint("done")\nreturn 1');
+  const context=new Context(chunk);context.step=pass.name;const before=context.source();
+  pass.run(context);
+  assert.equal(context.source(),before);
+  assert.equal(context.warnings.length,1);
+  assert.match(context.warnings[0].message,/goto cleanup is not verified/);
+});

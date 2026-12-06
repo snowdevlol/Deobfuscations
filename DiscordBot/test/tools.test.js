@@ -548,7 +548,7 @@ test('prefers jte bytecode decompilation and applies the MoonSec darklua cleanup
 });
 
 test('falls back to unluac when jte fails or emits invalid Lua', async (t) => {
-  for (const failureMode of ['process failure', 'invalid source']) {
+  for (const failureMode of ['process failure', 'invalid source', 'comment-only output']) {
     await t.test(failureMode, async (subtest) => {
       const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-jte-fallback-'));
       subtest.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
@@ -570,7 +570,7 @@ test('falls back to unluac when jte fails or emits invalid Lua', async (t) => {
         }
         if (command === luaDecompilerExecutable) {
           if (failureMode === 'process failure') throw new Error('jte exited unsuccessfully');
-          fs.writeFileSync(args[1], 'local = (');
+          fs.writeFileSync(args[1], failureMode === 'comment-only output' ? '-- no program recovered\n' : 'local = (');
           return { stdout: '', stderr: '', code: 0 };
         }
         assert.deepEqual(args.slice(0, 2), ['-jar', unluacJar]);
@@ -1186,4 +1186,29 @@ test('LuaObfuscator analysis fallback accepts only a fresh bounded regular UTF-8
   await assert.rejects(runTool('luaobfuscator',input,input,options),{code:'LUAOBF_FAILED'});
   await assert.rejects(runTool('luaobfuscator',report,output,options),{code:'LUAOBF_FAILED'});
   assert.equal(fs.readFileSync(input,'utf8'),'input');
+});
+
+
+test('MoonSec V3 lift failures report their stage without writing output', async t => {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'moonsec-lift-failure-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const executable=path.join(dir,'moonsec'), input=path.join(dir,'input.lua'), output=path.join(dir,'output.lua');
+  fs.writeFileSync(executable,'placeholder');fs.writeFileSync(input,'-- input');
+  const paths={repoRoot:dir,toolsRoot:dir,moonsecExecutable:executable,moonsecProject:'',unluacJar:''};
+  const cause=Object.assign(new Error('private details'),{code:'ENGINE_EXIT',stderr:'secret'});
+  await assert.rejects(runTool('moonsec',input,output,{paths,tmpDir:dir,runProcess:async()=>{throw cause;}}),e=>e.code==='MOONSEC_LIFT_FAILED'&&e.cause===cause&&!e.message.includes('secret'));
+  assert.equal(fs.existsSync(output),false);
+});
+
+test('MoonSec V3 does not reuse stale bytecode when the engine writes nothing', async t => {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'moonsec-stale-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const executable=path.join(dir,'moonsec'), input=path.join(dir,'input.lua'), output=path.join(dir,'output.lua');
+  const stale=path.join(dir,'moonsec-output.lua.luac');
+  fs.writeFileSync(executable,'placeholder');fs.writeFileSync(input,'-- input');fs.writeFileSync(stale,'old bytecode');
+  const paths={repoRoot:dir,toolsRoot:dir,moonsecExecutable:executable,moonsecProject:'',unluacJar:''};
+  let calls=0;
+  await assert.rejects(runTool('moonsec',input,output,{paths,tmpDir:dir,runProcess:async()=>{calls++;return {stdout:'',stderr:'',code:0};}}),{code:'MOONSEC_LIFT_FAILED'});
+  assert.equal(calls,1);assert.equal(fs.existsSync(output),false);assert.equal(fs.readFileSync(stale,'utf8'),'old bytecode');
+  assert.equal(fs.readdirSync(dir).some(x=>x.startsWith('moonsec-lift-')),false);
 });

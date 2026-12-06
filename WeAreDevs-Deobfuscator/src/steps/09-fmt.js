@@ -13,6 +13,8 @@ const shapes = require('../beautify/shapes');
 const jumps = require('../beautify/jumps');
 const loops = require('../beautify/loops');
 const callbacks = require('../beautify/callbacks');
+const { collect } = require('../lua/walk');
+const { Kind } = require('../lua/ast');
 
 const ROUNDS = 8;
 
@@ -60,6 +62,13 @@ function tidy(context, counters) {
 }
 
 function run(context) {
+  // The goto cleanup has unimplemented bounds and can fail after earlier
+  // transformations already mutated the AST. Keep this pass atomic by leaving
+  // such chunks untouched, and surface the limitation via the review protocol.
+  if (collect(context.chunk, node => node.kind === Kind.Goto).length) {
+    context.warn('formatting skipped: goto cleanup is not verified');
+    return;
+  }
   const counters = { eliminated: 0, merged: 0, idioms: 0, unwanted: 0 };
   for (const [name] of PASSES) counters[name] = 0;
   context.resolve();

@@ -458,3 +458,23 @@ test('the delivered 2.x file is a program, not the register file it came from', 
     await fs.promises.rm(dir, { recursive: true, force: true });
   }
 });
+
+test('MoonVeil behavior comparisons preserve output whitespace and reject process failures', async () => {
+  let count = 0;
+  const differ = {runProcess:async()=>({stdout:++count === 1 ? '  value\n' : 'value\n',stderr:''})};
+  assert.equal(await engine.sameBehaviour(differ,'original','candidate','/bin/true'),false);
+  count=0;
+  const blank = {runProcess:async()=>({stdout:++count === 1 ? '\nvalue\n' : 'value\n',stderr:''})};
+  assert.equal(await engine.sameBehaviour(blank,'original','candidate','/bin/true'),false);
+  for (const code of ['ENOENT','EACCES','ETIMEDOUT','OUTPUT_LIMIT']) {
+    const missing={runProcess:async()=>{throw Object.assign(new Error('could not run'),{code});}};
+    assert.equal(await engine.sameBehaviour(missing,'original','candidate','/bin/true'),false,code);
+  }
+  const signal={runProcess:async()=>{throw Object.assign(new Error('stopped'),{code:'ENGINE_EXIT',exitCode:null,signal:'SIGKILL'});}};
+  assert.equal(await engine.sameBehaviour(signal,'original','candidate','/bin/true'),false);
+});
+
+test('real Luau comparisons distinguish whitespace in printed output', {skip:!process.env.LUAU_BIN,timeout:15000}, async () => {
+  assert.equal(await engine.sameBehaviour({}, 'print("  value")', 'print("value")', process.env.LUAU_BIN), false);
+  assert.equal(await engine.sameBehaviour({}, 'print("same")', 'print("same")', process.env.LUAU_BIN), true);
+});

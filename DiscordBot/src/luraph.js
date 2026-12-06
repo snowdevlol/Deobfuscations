@@ -128,14 +128,28 @@ async function runLuraph(inputPath, outputPath, options = {}) {
     if (eligible && mode === 'unchanged' && data.length >= 1024 && (versionMatch[1] === '14.3' || source.includes('LPH'))) {
       try {
         const backend = versionMatch[1] === '14.7' ? 'tryArchive147' : 'tryArchive143';
-        let candidate = await (options[backend] || require('./luraph-archive')[backend])(data, work, options);
+        const runBackend = options[backend] || require('./luraph-archive')[backend];
+        const started = Date.now();
+        const totalBudget = Math.max(1000, Math.min(Number(options.timeoutMs) || 150000, 150000));
+        let timedOut = false;
+        const primaryOptions = versionMatch[1] === '14.7'
+          ? {...options, archiveTimeoutMs: Math.min(Number(options.archiveTimeoutMs) || 90000, Math.max(1000, totalBudget - 22000)),
+              onArchiveTimeout: () => { timedOut = true; }} : options;
+        let candidate = await runBackend(data, work, primaryOptions);
+        // On an actual timeout only, a shorter per-walk budget may yield a
+        // limited VM analysis. It is never labelled as application recovery.
+        const remaining = totalBudget - (Date.now() - started);
+        if (!candidate && timedOut && versionMatch[1] === '14.7' && remaining >= 10000) {
+          candidate = await runBackend(data, work, {...options, archiveBoundedLift:true,
+            archiveTimeoutMs: Math.min(20000, remaining - 1000), onArchiveTimeout:undefined});
+        }
         // The static v14.3 research tool handles only a narrow shape. For small
         // inputs, a separate run may return a clearly labelled trace.
         if (!candidate && versionMatch[1] === '14.3' && data.length <= 256*1024)
           candidate = await (options.tryArchive143Trace || require('./luraph-archive').tryArchive143Trace)(data, work, options);
         if (candidate && candidate.bytes.length <= maxOutput) {
           output = candidate.bytes;
-          mode = candidate.trace ? 'behavior_trace' : candidate.partial ? 'partial_candidate' : 'candidate';
+          mode = candidate.vmAnalysis ? 'vm_analysis' : candidate.trace ? 'behavior_trace' : candidate.partial ? 'partial_candidate' : 'candidate';
         }
       } catch { /* No working backend: preserve existing fallback. */ }
     }
