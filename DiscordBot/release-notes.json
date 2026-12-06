@@ -1,8 +1,7 @@
 {
- "id": "dump-identity-delivery",
- "title": "Arena Env identity picker delivery",
+ "id": "runtime-compat",
+ "title": "Typed Values, Real Enum Numbers, and EncodingService",
  "new": [
-  "`.dump` offers simulated executor identities after receiving a source; choose an option to run the logger. The identities are simulations, not real executor connections.",
   "Core properties answer with their real type: `PlaceId`, `GameId`, `JobId` and the rest of the DataModel set, `Workspace.Gravity`, and `Players.MaxPlayers` — so arithmetic and concatenation behave like Roblox instead of failing on a proxy.",
   "`Enum.<Type>.<Item>.Value` and `.Name` come from the Roblox API metadata the repository already ships: `KeyCode.A` is 97, `Material.Plastic` is 256, and an item outside that metadata answers nil instead of a guess.",
   "`EncodingService` is modelled: `Base64Encode`/`Base64Decode` compute real Base64; the Zstd and hash methods raise a labelled \"not simulated\" error instead of returning a proxy.",
@@ -10,7 +9,6 @@
   "Diagnostics now report `fabricated: {services, classes, members}` — how many answers the permissive mock invented for this run."
  ],
  "fixed": [
-  "If the processing message cannot be edited, the identity picker is sent as a new message instead. Explicit `--executor` still skips the picker.",
   "A script that did arithmetic or string concatenation on `game.JobId`, `game.PlaceId` or `workspace.Gravity` failed with \"attempt to perform arithmetic on table\" because those were proxies; they are numbers and strings now."
  ],
  "removed": [
