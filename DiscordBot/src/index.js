@@ -2738,8 +2738,11 @@ async function start() {
   if (!config.token) throw new Error('Set DISCORD_TOKEN in DiscordBot/.env or hosting environment variables.');
   const client = new Client({
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages, GatewayIntentBits.MessageContent,
-      ...(config.antiRaidJoinMonitor ? [GatewayIntentBits.GuildMembers] : [])],
-    partials: [Partials.Channel, Partials.Message],
+      GatewayIntentBits.GuildMembers],
+    partials: [Partials.Channel, Partials.Message, Partials.GuildMember],
+  });
+  const memberWelcome = require('./member-welcome').createMemberWelcome({
+    client, guildId: config.guildId, channelId: config.welcomeChannelId, roleId: config.memberRoleId,
   });
   client.once('ready', (readyClient) => {
     console.log(`Deobfuscations bot ready as ${readyClient.user.tag}`);
@@ -2772,6 +2775,7 @@ async function start() {
       })
       .catch(() => require('./event-log').attachEventLogging({ client: readyClient, audit: auditLog }));
     requestDeploymentAnnouncement(readyClient);
+    memberWelcome.start();
   });
   const antiRaid = createAntiRaid({guildId:config.guildId, ownerId:config.ownerId, autoTimeout:config.antiRaidAutoTimeout});
   client.on('messageCreate', (message) => {
@@ -2779,9 +2783,11 @@ async function start() {
     antiRaid.onMessage(message).catch(() => console.error('Anti-raid message check failed.'));
     handleMessage(message).catch((error) => console.error('Message handler failed:', error.message));
   });
-  if (config.antiRaidJoinMonitor) client.on('guildMemberAdd', member => {
-    antiRaid.onJoin(member).catch(() => console.error('Anti-raid join check failed.'));
+  client.on('guildMemberAdd', member => {
+    void memberWelcome.onJoin(member);
+    if (config.antiRaidJoinMonitor) antiRaid.onJoin(member).catch(() => console.error('Anti-raid join check failed.'));
   });
+  client.on('guildMemberRemove', member => { void memberWelcome.onLeave(member); });
   client.on('messageDelete', message => {
     attachmentMonitor.removeMessage(message).catch(() => console.error('Deleted attachment repost failed.'));
   });
@@ -2819,6 +2825,7 @@ async function start() {
   } catch (error) {
     stopWatchdog();
     stopUpdateRetry();
+    memberWelcome.stop();
     if (healthServer) await new Promise(resolve => healthServer.close(resolve));
     client.destroy();
     throw error;
@@ -2826,6 +2833,7 @@ async function start() {
   const shutdown = () => {
     stopWatchdog();
     stopUpdateRetry();
+    memberWelcome.stop();
     client.destroy();
     if (healthServer) healthServer.close();
     process.exit(0);

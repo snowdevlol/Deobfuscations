@@ -43,6 +43,8 @@ module.exports = {
   emojiPackPath: process.env.EMOJI_PACK_PATH || '',
   guildId: '1562196937506295928',
   ownerId: '1568317536465068124',
+  welcomeChannelId: '1579183331717816501',
+  memberRoleId: '1574207549115465819',
   updatesChannelId: String(process.env.UPDATES_CHANNEL_ID || '').trim(),
   // Where a hostile upload is reported. When this is unset the alert goes to the
   // owner's DMs — never to the channel the file arrived in, which is a channel the

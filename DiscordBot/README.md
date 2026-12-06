@@ -1085,3 +1085,17 @@ unexecuted branches or guaranteed behavior. A guard or runtime limit may stop
 execution before the payload is observed. Diagnostics include scheduler limits and whether loop instrumentation was available. A timeout stops execution and returns a status-only file if the worker returned no trace. The command requires Bubblewrap and
 fails closed when isolation is unavailable. `SAFE_MODE=1` and
 `DISABLE_ENV_LOGGER=1` disable it.
+
+### Member welcome and automatic role
+
+For the configured server, joins and departures are announced in channel
+`1579183331717816501`. The bot grants role `1574207549115465819` on join and
+reconciles all members (including bots) on startup and hourly, using paginated
+member listing. It only adds the role, never removes other roles. Failures are
+logged and retried by the next scan.
+
+Enable **Server Members Intent** under Discord Developer Portal → application →
+Bot → Privileged Gateway Intents before deploying; otherwise Discord may refuse
+bot login. The bot needs View Channel and Send Messages in the welcome channel,
+plus Manage Roles and a bot role above the member role in the server role list.
+The gateway intent may require Discord approval for verified applications.
