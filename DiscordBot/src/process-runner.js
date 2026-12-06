@@ -90,6 +90,8 @@ function runOnce(command, args, options = {}) {
       stderr += stderrDecoder.end();
       if (failure) {
         failure.stderr = stderr;
+        // Opt-in for callers that deliberately inspect partial worker output.
+        if (options.captureFailureStdout === true) failure.stdout = stdout;
         return finish(failure);
       }
       if (code !== 0) {

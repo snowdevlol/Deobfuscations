@@ -8,6 +8,25 @@ const {runProcess} = require('./process-runner');
 const root = path.resolve(process.env.TOOLS_ROOT || path.join(__dirname, '../..'));
 const sandbox = path.join(__dirname, 'luraph-sandbox.py');
 
+// Only fixed labels and bounded numeric counters may cross from the engine's
+// diagnostics into a delivered file; never echo stderr or user-controlled text.
+function captureStatus(stderr) {
+  const statuses = [...String(stderr || '').matchAll(/^\[\*\] run status:[ \t]*([^\r\n]*)/gim)];
+  return !statuses.length ? 'unknown' : statuses.length === 1 && /^finished[ \t]*$/i.test(statuses[0][1]) ? 'finished' : 'incomplete';
+}
+
+function boundedSummary(stderr, checkpoint = false) {
+  const log = String(stderr || '');
+  const capture = captureStatus(log);
+  const pattern = checkpoint
+    ? /^\[\*\] checkpoint stats: (\d{1,7}) functions, (\d{1,7}) unlifted blocks, (\d{1,7}) unstructured jumps[ \t]*$/gm
+    : /^\[\*\][ \t]+(\d{1,7}) functions, (\d{1,7}) unlifted blocks, (\d{1,7}) unstructured jumps, \d{1,7} new constant requests(?:[ \t]|$)/gm;
+  const matches = [...log.matchAll(pattern)];
+  const match = matches.at(-1);
+  const stats = match ? `; functions: ${Number(match[1])}; unlifted blocks: ${Number(match[2])}; unstructured jumps: ${Number(match[3])}` : '';
+  return `-- Capture: ${capture}${stats}. Counts describe this partial analysis, not recovery coverage.\n`;
+}
+
 async function tryArchive(source, work, version, options = {}) {
   if (!['14.3','14.3-trace','14.7'].includes(version)) return null;
   const traceMode = version === '14.3-trace';
@@ -34,24 +53,35 @@ async function tryArchive(source, work, version, options = {}) {
   await fs.promises.writeFile(path.join(job, 'input.lua'), source, {mode:0o600, flag:'wx'});
   const timeoutMs = Math.max(1000, Math.min(options.archiveTimeoutMs || 90000, options.timeoutMs || 100000, 100000));
   let result;
+  let checkpoint = false;
   try {
     result = await (options.archiveRunProcess || runProcess)('/usr/bin/python3.11', [sandbox, job, version, '--unconfined', ...(boundedLift ? ['--bounded-lift'] : [])], {
       cwd:job, timeoutMs, maxOutputBytes:2*1024*1024, cleanupProcessGroup:true,
+      captureFailureStdout:boundedLift,
       env:{PATH:'/usr/bin:/bin', HOME:job, TMPDIR:path.join(job,'tmp'), LANG:'C.UTF-8'}
     });
   } catch (error) {
     if (error?.code === 'ETIMEDOUT') { try { options.onArchiveTimeout?.(); } catch {} }
-    return null;
+    // Only a bounded worker's atomic checkpoint is eligible after timeout.
+    // Keep the same output screening as successful workers and reject all other
+    // failures; input code is never trusted to supply a finished result.
+    if (!boundedLift || error?.code !== 'ETIMEDOUT' || typeof error.stderr !== 'string' || typeof error.stdout !== 'string' ||
+        !error.stderr.includes('LURAPH_ENGINE_READY\n') || !error.stderr.includes('LURAPH_CHECKPOINT_READY\n') ||
+        require('./sandbox').scanSandboxResult({stdout:error.stdout, stderr:error.stderr}).verdict === 'refused') return null;
+    result = {stderr:error.stderr};
+    checkpoint = true;
   }
   if (!result.stderr?.includes('LURAPH_ENGINE_READY\n')) return null;
-  if (traceMode) {
+  if (checkpoint) {
+    // No result-kind marker can exist until the worker finishes.
+  } else if (traceMode) {
     if (!result.stderr.includes('LURAPH_RESULT_KIND=trace\n') ||
         !result.stderr.includes('[*] run status: finished')) return null;
   } else if (!result.stderr.includes('LURAPH_RESULT_KIND=devirt\n')) return null;
   // Never follow a symlink created by a worker; cap and validate before return.
   let file;
   try {
-    file = await fs.promises.open(path.join(job, 'result.luau'), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    file = await fs.promises.open(path.join(job, checkpoint ? 'bounded-checkpoint.luau' : 'result.luau'), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
     const stat = await file.stat();
     if (!stat.isFile() || stat.size < 1 || stat.size > 4*1024*1024) return null;
     const bytes = await file.readFile();
@@ -67,18 +97,21 @@ async function tryArchive(source, work, version, options = {}) {
     ], {cwd:work, timeoutMs:5000, maxOutputBytes:4096, cleanupProcessGroup:true, input:text,
       env:{PATH:'/usr/bin:/bin', HOME:work, TMPDIR:work, LANG:'C.UTF-8'}});
     if (check.stdout !== 'OK\n') return null;
-    const partial = boundedLift || staticMode || /\berror\s*\(\s*["']devirt:|\b[1-9]\d* unlifted blocks?\b/i.test(text + '\n' + result.stderr);
+    // A failed capture can omit prototypes even when the captured ones lift
+    // without errors. Never promote such an incomplete run to a full candidate.
+    const captureIncomplete = !staticMode && captureStatus(result.stderr) !== 'finished';
+    const partial = boundedLift || staticMode || captureIncomplete || result.stderr.includes('LURAPH_CONSTANTS_INCOMPLETE\n') || /\berror\s*\(\s*["']devirt:|\b[1-9]\d* unlifted blocks?\b/i.test(text + '\n' + result.stderr);
     const warning = traceMode
       ? '-- Behavior trace from a simulated run; NOT recovered source. Unseen branches are missing.\n'
       : boundedLift ? '-- Bounded experimental VM analysis, NOT recovered application source. Incomplete and unverified; do not execute.\n'
-      : partial ? '-- Partial, unverified recovery; unresolved blocks or devirtualization errors remain.\n'
+      : partial ? '-- Partial, unverified recovery; capture, constants, or devirtualization may be incomplete.\n'
       : '-- Experimental recovery; completeness and behavior are not verified.\n';
     const body = boundedLift ? text.replace(/^-- deobfuscated by kfc\r?\n/i, '') : text;
-    return {bytes:Buffer.from(warning + body, 'utf8'), partial, trace:traceMode, vmAnalysis:boundedLift};
+    return {bytes:Buffer.from(warning + (checkpoint ? '-- Worker timed out; the last complete checkpoint is shown.\n' : '') + (boundedLift ? boundedSummary(result.stderr, checkpoint) : '') + body, 'utf8'), partial, trace:traceMode, vmAnalysis:boundedLift};
   } catch { return null; }
   finally { if (file) await file.close(); }
 }
 const tryArchive147 = (source, work, options) => tryArchive(source, work, '14.7', options);
 const tryArchive143 = (source, work, options) => tryArchive(source, work, '14.3', options);
 const tryArchive143Trace = (source, work, options) => tryArchive(source, work, '14.3-trace', options);
-module.exports = {tryArchive143, tryArchive143Trace, tryArchive147};
+module.exports = {tryArchive143, tryArchive143Trace, tryArchive147, boundedSummary};
