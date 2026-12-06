@@ -1,4 +1,5 @@
 """Luraph 14.7 envelope decoder and version-specific VM normalization."""
+import os
 import re
 from pathlib import Path
 
@@ -127,7 +128,9 @@ class LuraphV147(Obfuscator):
         job.spin_patch = lambda text: patch_watchdog(text, job.path(".v147-watchdog.lua"))
         job.spin_checks = 64
         job.tag_helpers = True
-        job.walk_seconds = max(1, float(job.args.timeout))
+        # A fallback analysis is intentionally time-bounded per VM walk. It may
+        # produce incomplete VM code and is never represented as recovered source.
+        job.walk_seconds = 0.25 if os.environ.get("ARENA_LURAPH_BOUNDED_LIFT") == "1" else max(1, float(job.args.timeout))
         def normalize_chunk(text):
             path = job.write(job.path(".v147-chunk.lua"), text, encoding="latin-1")
             return normalize_loops(text, path)

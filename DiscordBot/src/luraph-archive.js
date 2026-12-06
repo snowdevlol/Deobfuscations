@@ -11,6 +11,7 @@ const sandbox = path.join(__dirname, 'luraph-sandbox.py');
 async function tryArchive(source, work, version, options = {}) {
   if (!['14.3','14.3-trace','14.7'].includes(version)) return null;
   const traceMode = version === '14.3-trace';
+  const boundedLift = version === '14.7' && options.archiveBoundedLift === true;
   const staticMode = version === '14.3';
   const archive = path.join(root, 'Luraph', staticMode ? 'archive143' : 'archive147');
   const entry = staticMode ? 'bot_adapter.py' : 'deob.py';
@@ -18,7 +19,7 @@ async function tryArchive(source, work, version, options = {}) {
       !fs.existsSync(sandbox) || !fs.existsSync(path.join(archive, 'engine', entry)) ||
       (!staticMode && (!fs.existsSync(path.join(archive, 'runtime', 'luau')) ||
       !fs.existsSync(path.join(archive, 'runtime', 'luau-ast'))))) return null;
-  const job = path.join(work, traceMode ? 'archive-trace-job' : 'archive-job');
+  const job = path.join(work, traceMode ? 'archive-trace-job' : boundedLift ? 'archive-bounded-job' : 'archive-job');
   await fs.promises.mkdir(job, {mode:0o700});
   await fs.promises.cp(path.join(archive, 'engine'), path.join(job, 'engine'), {recursive:true});
   if (!staticMode) {
@@ -34,11 +35,14 @@ async function tryArchive(source, work, version, options = {}) {
   const timeoutMs = Math.max(1000, Math.min(options.archiveTimeoutMs || 90000, options.timeoutMs || 100000, 100000));
   let result;
   try {
-    result = await (options.archiveRunProcess || runProcess)('/usr/bin/python3.11', [sandbox, job, version, '--unconfined'], {
+    result = await (options.archiveRunProcess || runProcess)('/usr/bin/python3.11', [sandbox, job, version, '--unconfined', ...(boundedLift ? ['--bounded-lift'] : [])], {
       cwd:job, timeoutMs, maxOutputBytes:2*1024*1024, cleanupProcessGroup:true,
       env:{PATH:'/usr/bin:/bin', HOME:job, TMPDIR:path.join(job,'tmp'), LANG:'C.UTF-8'}
     });
-  } catch { return null; }
+  } catch (error) {
+    if (error?.code === 'ETIMEDOUT') { try { options.onArchiveTimeout?.(); } catch {} }
+    return null;
+  }
   if (!result.stderr?.includes('LURAPH_ENGINE_READY\n')) return null;
   if (traceMode) {
     if (!result.stderr.includes('LURAPH_RESULT_KIND=trace\n') ||
@@ -63,12 +67,14 @@ async function tryArchive(source, work, version, options = {}) {
     ], {cwd:work, timeoutMs:5000, maxOutputBytes:4096, cleanupProcessGroup:true, input:text,
       env:{PATH:'/usr/bin:/bin', HOME:work, TMPDIR:work, LANG:'C.UTF-8'}});
     if (check.stdout !== 'OK\n') return null;
-    const partial = staticMode || /\berror\s*\(\s*["']devirt:|\b[1-9]\d* unlifted blocks?\b/i.test(text + '\n' + result.stderr);
+    const partial = boundedLift || staticMode || /\berror\s*\(\s*["']devirt:|\b[1-9]\d* unlifted blocks?\b/i.test(text + '\n' + result.stderr);
     const warning = traceMode
       ? '-- Behavior trace from a simulated run; NOT recovered source. Unseen branches are missing.\n'
+      : boundedLift ? '-- Bounded experimental VM analysis, NOT recovered application source. Incomplete and unverified; do not execute.\n'
       : partial ? '-- Partial, unverified recovery; unresolved blocks or devirtualization errors remain.\n'
       : '-- Experimental recovery; completeness and behavior are not verified.\n';
-    return {bytes:Buffer.from(warning + text, 'utf8'), partial, trace:traceMode};
+    const body = boundedLift ? text.replace(/^-- deobfuscated by kfc\r?\n/i, '') : text;
+    return {bytes:Buffer.from(warning + body, 'utf8'), partial, trace:traceMode, vmAnalysis:boundedLift};
   } catch { return null; }
   finally { if (file) await file.close(); }
 }
