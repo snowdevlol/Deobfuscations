@@ -88,6 +88,8 @@ jobs:
           for sample in 0d39cafe25e1b09a 334391d760c96421 d5da068997af48e5; do
             curl -fsSL "https://raw.githubusercontent.com/terrorlua/obfuscator-samples/6fe426e556401fe204e704f3d424f0cdc90232dc/77fuscator/0.6.1/$sample.lua" -o "$RUNNER_TEMP/f77-samples/$sample.lua"
           done
+          curl -fsSL https://raw.githubusercontent.com/terrorlua/obfuscator-samples/6fe426e556401fe204e704f3d424f0cdc90232dc/77fuscator/0.6.1/da9ca0b0f4fec52b.lua -o "$RUNNER_TEMP/f77-samples/da9ca0b0f4fec52b.lua"
+          echo "f89719568f10729090dd3e50cc316a9eb81b3068534b703c3fa5687232b8c3b6  $RUNNER_TEMP/f77-samples/da9ca0b0f4fec52b.lua" | sha256sum -c -
       - name: Inspect pinned 0.4.7 wire format without executing it
         env:
           F77_047_SAMPLE: ${{ runner.temp }}/f77-047.lua
