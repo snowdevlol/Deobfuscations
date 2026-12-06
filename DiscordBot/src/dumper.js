@@ -239,7 +239,7 @@ async function dumpEnvironmentInProcess(source, options = {}) {
   if (options.executor === undefined && options.runtime !== 'legacy' && looksLikeClientCheck(source)) {
     options = {...options, runtime: 'luau', executor: 'auto'};
   }
-  if (options.runtime === 'luau' || options.exploreEvents || options.trace || options.profile || options.scheduler || options.compat) return dumpWithLuau(source, options);
+  if (process.env.ARENA_ENV_OS_SANDBOX === 'required' || options.runtime === 'luau' || options.exploreEvents || options.trace || options.profile || options.scheduler || options.compat) return dumpWithLuau(source, options);
   if (options.runtime && options.runtime !== 'legacy') throw Object.assign(new Error('Unknown dumper runtime.'), {code: 'DUMPER_UNAVAILABLE'});
   const stage = (name) => { try { options.onStage?.(name); } catch {} };
   stage('Starting sandbox');
@@ -561,6 +561,9 @@ function capturedDynamicSource(text) {
 }
 
 async function dumpPrimary(source, options = {}) {
+  if (process.env.ARENA_ENV_OS_SANDBOX === 'required' && options.runtime === 'legacy') {
+    throw Object.assign(new Error('Legacy dumper is disabled when Luau OS isolation is required.'), {code:'DUMPER_SANDBOX_UNAVAILABLE'});
+  }
   if (typeof source !== 'string' || Buffer.byteLength(source, 'utf8') > 4 * 1024 * 1024) {
     throw Object.assign(new Error('Input exceeds the dumper limit.'), {code: 'DUMPER_INPUT_LIMIT'});
   }

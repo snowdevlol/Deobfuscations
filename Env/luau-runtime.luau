@@ -1721,7 +1721,8 @@ if type(executorName) == "string" and executorName ~= "" then
         local count = (simulatedSeen[name] or 0) + 1
         simulatedSeen[name] = count
         if count <= 8 then
-            emit("-- Arena Env: " .. name .. "(" .. (detail or "") .. ") simulated")
+            record({kind="executor_call", name=name, args=detail or "", note="simulated; no real executor effect",
+                text="-- Arena Env: " .. name .. "(" .. (detail or "") .. ") simulated"})
         elseif count == 9 then
             emit("-- Arena Env: further " .. name .. " calls are simulated and not printed")
         end
@@ -1741,6 +1742,7 @@ if type(executorName) == "string" and executorName ~= "" then
     env.iscclosure = function() return false end
     env.islclosure = function(value) return type(value) == "function" end
     env.isexecutorclosure = function(value) return type(value) == "function" end
+    env.checkclosure = env.isexecutorclosure
     env.newcclosure = function(fn) return fn end
     env.clonefunction = function(fn) return fn end
     env.restorefunction = function(fn) return fn end
@@ -1748,6 +1750,7 @@ if type(executorName) == "string" and executorName ~= "" then
         simulated("hookfunction")
         return fn
     end
+    env.replaceclosure = env.hookfunction
     env.hookmetamethod = function(object, name)
         simulated("hookmetamethod", quote(tostring(name)))
         local mt = getmetatable(object)
@@ -1771,15 +1774,26 @@ if type(executorName) == "string" and executorName ~= "" then
     -- A virtual filesystem: a wrapper that writes a key file or reads a config
     -- gets an answer it can branch on, and nothing touches the disk.
     local simulatedFiles, simulatedFolders = {}, {}
+    local fileBytes, fileCount, folderCount = 0, 0, 0
+    local function storeFile(filePath, data, append)
+        local key, value = tostring(filePath), tostring(data)
+        if #key > 1024 then error("Arena Env: simulated file path limit", 2) end
+        local old = simulatedFiles[key]
+        local size = (append and #(old or "") or 0) + #value
+        if size > 2 * 1024 * 1024 or fileBytes - #(old or "") + size > 4 * 1024 * 1024 or (old == nil and fileCount >= 256) then
+            error("Arena Env: simulated filesystem limit", 2)
+        end
+        if old == nil then fileCount += 1 end
+        fileBytes = fileBytes - #(old or "") + size
+        simulatedFiles[key] = append and ((old or "") .. value) or value
+    end
     env.writefile = function(filePath, data)
         simulated("writefile", quote(tostring(filePath)))
-        simulatedFiles[tostring(filePath)] = tostring(data)
-        return nil
+        storeFile(filePath, data, false)
     end
     env.appendfile = function(filePath, data)
-        local key = tostring(filePath)
-        simulatedFiles[key] = (simulatedFiles[key] or "") .. tostring(data)
-        return nil
+        simulated("appendfile", quote(tostring(filePath)))
+        storeFile(filePath, data, true)
     end
     env.readfile = function(filePath)
         local key = tostring(filePath)
@@ -1791,19 +1805,30 @@ if type(executorName) == "string" and executorName ~= "" then
     env.isfile = function(filePath) return simulatedFiles[tostring(filePath)] ~= nil end
     env.isfolder = function(folderPath) return simulatedFolders[tostring(folderPath)] == true end
     env.makefolder = function(folderPath)
-        simulatedFolders[tostring(folderPath)] = true
+        local key = tostring(folderPath)
+        if #key > 1024 or (not simulatedFolders[key] and folderCount >= 256) then
+            error("Arena Env: simulated folder limit", 2)
+        end
+        if not simulatedFolders[key] then folderCount += 1 end
+        simulatedFolders[key] = true
         return nil
     end
     env.delfolder = function(folderPath)
-        simulatedFolders[tostring(folderPath)] = nil
+        local key = tostring(folderPath)
+        if simulatedFolders[key] then folderCount -= 1 end
+        simulatedFolders[key] = nil
         return nil
     end
     env.delfile = function(filePath)
-        simulatedFiles[tostring(filePath)] = nil
+        local key = tostring(filePath)
+        local old = simulatedFiles[key]
+        if old ~= nil then fileBytes -= #old; fileCount -= 1 end
+        simulatedFiles[key] = nil
         return nil
     end
     env.listfiles = function(folderPath)
         local prefix, names = tostring(folderPath), {}
+        if prefix ~= "" and string.sub(prefix, -1) ~= "/" then prefix ..= "/" end
         for name in simulatedFiles do
             if string.sub(name, 1, #prefix) == prefix then names[#names + 1] = name end
         end
@@ -1920,6 +1945,64 @@ if type(executorName) == "string" and executorName ~= "" then
     env.getcustomasset = function()
         simulated("getcustomasset")
         return ""
+    end
+    -- Delta-specific observations from a public Gloop source snapshot. These are
+    -- intentionally isolated stubs, not real Android/executor operations.
+    if string.lower(executorName) == "delta" then
+        local internalFiles, internalBytes, internalCount = {}, 0, 0
+        env.writeinternal = function(pathValue, data)
+            local key, value = tostring(pathValue), tostring(data)
+            if #key > 1024 then error("Arena Env: simulated internal storage path limit", 2) end
+            simulated("writeinternal", quote(key))
+            local old = internalFiles[key]
+            local size = #value
+            if #key > 1024 or size > 1024 * 1024 or internalBytes - #(old or "") + size > 2 * 1024 * 1024 or (old == nil and internalCount >= 128) then
+                error("Arena Env: simulated internal storage limit", 2)
+            end
+            if old == nil then internalCount += 1 end
+            internalBytes = internalBytes - #(old or "") + size
+            internalFiles[key] = value
+        end
+        env.readinternal = function(pathValue)
+            local key = tostring(pathValue)
+            if #key > 1024 then error("Arena Env: simulated internal storage path limit", 2) end
+            simulated("readinternal", quote(key))
+            return internalFiles[key]
+        end
+        env.gethwid = function()
+            simulated("gethwid")
+            return "ARENA-ENV-SIMULATED-HWID"
+        end
+        env.setfpscap = function(value)
+            if type(value) ~= "number" then error("Arena Env: setfpscap expects a number", 2) end
+            simulated("setfpscap", number(value))
+        end
+        local function keyInput(name)
+            return function(key)
+                if (type(key) == "string" and #key > 128) or (type(key) ~= "string" and type(key) ~= "number" and not proxyInfo[key]) then
+                    error("Arena Env: " .. name .. " expects a simulated key", 2)
+                end
+                simulated(name, arguments(key))
+            end
+        end
+        for _, name in ipairs({"keypress", "keyrelease", "keyclick"}) do env[name] = keyInput(name) end
+        local function mouseInput(name, optional)
+            return function(x, y)
+                if (not optional or x ~= nil) and type(x) ~= "number" then error("Arena Env: " .. name .. " expects a number", 2) end
+                if (not optional or y ~= nil) and type(y) ~= "number" then error("Arena Env: " .. name .. " expects a number", 2) end
+                simulated(name, arguments(x, y))
+            end
+        end
+        for _, name in ipairs({"mouse1press", "mouse1release", "mouse1click", "mouse2press", "mouse2release", "mouse2click"}) do env[name] = mouseInput(name, true) end
+        for _, name in ipairs({"mousemoverel", "mousemoveabs"}) do env[name] = mouseInput(name, false) end
+        env.mousescroll = function(amount)
+            if type(amount) ~= "number" then error("Arena Env: mousescroll expects a number", 2) end
+            simulated("mousescroll", number(amount))
+        end
+        env.decompile = function()
+            simulated("decompile")
+            return "-- Arena Env: decompile unavailable; no bytecode was recovered"
+        end
     end
     -- Rendering and signals are simulated no-ops: a wrapper that guards on them
     -- continues, and the trace records that nothing was drawn or fired.

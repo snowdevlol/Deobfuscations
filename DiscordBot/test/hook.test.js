@@ -216,3 +216,22 @@ test('a broken writefile or setclipboard does not stop the script', async () => 
   const result = await runLuau(stubs + '\n' + built.text, '1');
   assert.equal(result, 1);
 });
+
+test('request response table body is captured without changing its return value', async () => {
+  const stub = `written = {}
+function writefile(name, text) written[name] = text end
+function request(opts) return {Body=string.rep('x', 40), StatusCode=200, marker='intact'} end`;
+  const built = hookScript(`local r = request({Url='https://example.org/'})\nresultMarker = r.marker`, {plain:true});
+  const result = await runLuau(stub + '\n' + built.text, `(function() return resultMarker .. ':' .. tostring(string.find(written['hook-capture-all.lua'] or '', string.rep('x',40), 1, true) ~= nil) end)()`);
+  assert.equal(result, 'intact:true');
+});
+
+test('URL control characters cannot escape the combined output comment', async () => {
+  const stub = `written = {}
+function writefile(name,text) written[name]=text end
+function request(opts) return {Body=string.rep('x',40), StatusCode=200} end`;
+  const built = hookScript(`request({Url='https://example.org/\\nprint(123)'})`, {plain:true});
+  const combined = await runLuau(stub + '\n' + built.text, `written['hook-capture-all.lua'] or ''`);
+  assert.ok(combined.includes('https://example.org/ print(123)'));
+  assert.doesNotMatch(combined, /\nprint\(123\)/);
+});

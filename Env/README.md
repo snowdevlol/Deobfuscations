@@ -52,6 +52,58 @@ For [one narrowly recognized tamper VM](examples/larp-tamper/README.md), Discord
 
 The default checks Lua 5.4 syntax and uses the legacy logger if accepted; otherwise it falls back to Luau. If the legacy run hits the specific table-iteration runtime incompatibility, it retries in Luau with compatibility metadata, within the same deadline; the previous trace is retained as inert comments. If the retry fails, the legacy result is retained. Use `--luau` to force Luau for shared syntax. `--legacy` prevents fallback. The production Luau backend is `luau-web`, a WASM fork of Luau, not the official binary.
 
+### Delta identity: additional simulated calls
+
+`--executor Delta` adds bounded, in-memory `readinternal`/`writeinternal` and a
+fixed **synthetic** `gethwid`; nothing is persisted or read from the host. It
+records `setfpscap`, `keypress`, `keyrelease`, `keyclick`, `mouse1press`,
+`mouse1release`, `mouse1click`, `mouse2press`, `mouse2release`, `mouse2click`,
+`mousemoverel`, `mousemoveabs`, and `mousescroll` without sending real input or
+changing FPS. `decompile` always returns an explicit unavailable comment; it does
+not use a network service or recover bytecode. `gethui` is an existing generic
+placeholder, not a Roblox UI. Arguments, errors, persistence and behavior are
+simulations and are not asserted to match Delta. Calls are recorded as bounded
+`executor_call` events; internal storage is reset for each run.
+
+The names were observed in the user-supplied archive's Gloop public-source lead
+(`env-additions.lua` SHA-256 `d2513f48e0c59c6ed75ad07dc404e23c997b98c2a15279976b956ad87e0ffc3d`,
+`Delta.lua` SHA-256 `5afd72bce87daea28beb0821a0584263f72492469649f04d5196ea752d8a5dc2`).
+The archive report links the source to a mutable external runtime; it is not proof
+that all names or signatures match the APK or current Delta releases. No key
+validation, device identity, real input, online service, or bypass is implemented.
+
+### Luau process isolation
+
+The Luau worker and WASM limits alone are **not** an OS sandbox. Linux operators
+can opt in to fail-closed isolation with `ARENA_ENV_OS_SANDBOX=required` and a
+working bubblewrap installation. Set `SANDBOX_BWRAP` to its absolute path if it
+is not at `/usr/bin/bwrap` or `/usr/local/bin/bwrap`. The Luau child gets a fresh
+network namespace, temporary filesystem, process namespace, cleared environment,
+and read-only runtime/module mounts. If it cannot start, execution fails rather
+than falling back; this setting also rejects explicit `.dump --legacy` and routes
+ordinary dumps to Luau. Bubblewrap requires user namespaces permitted by the host;
+verify on the actual deployment. This setting does not sandbox other engines or
+scripts the user runs outside the bot. `SAFE_MODE=on` disables executing tools.
+
+The executor surface records simulated calls as structured `executor_call` events
+(with a readable comment), caps the in-memory filesystem at 256 files, 2 MiB per
+file and 4 MiB total, and limits folders. Hooks are recorded but do not install real
+hooks; requests return failure and the virtual files never touch the host filesystem.
+The generic names and aliases are informed by the archived
+[UNC naming standard](https://github.com/unified-naming-convention/NamingStandard),
+not proof of compatibility with Delta or any specific executor version.
+
+### Discord identity picker
+
+An ordinary `.dump` prompts for an Arena Env simulated identity before running. The
+picker keeps the original input and options for up to ten minutes and is restricted
+to the requesting user and selection message. Arena Env selects identity `off`;
+Delta, Solara, Xeno, and Hydrogen only set a simulated name, while Automatic tries
+existing identity candidates. This picker uses Luau. For non-interactive use,
+provide `--executor Name` (or `--executor off`); `--legacy` keeps its existing
+non-interactive legacy behavior. These names do not establish executor-specific API
+coverage, prove compatibility with any executor version, or connect to an executor.
+
 ## Executor surface (automatic, `--executor Name` to pin)
 
 A protected wrapper often asks which client it is running in — `identifyexecutor()`,

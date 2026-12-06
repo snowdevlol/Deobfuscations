@@ -15,16 +15,16 @@ const {handleMessage}=require('../src/index');
 
 test('Discord handler forwards explore mode and labels the synthetic result',async()=>{
   const sends=[];const channel={send:async payload=>{sends.push(payload);return {}}};
-  const message={content:'.dump --luau --explore https://example.org/input.lua',attachments:{values:()=>[]},author:{id:'env-explore-message',bot:false},guildId:'1562196937506295928',channelId:'c',channel,reply:async()=>({channel,delete:async()=>{}})};
+  const message={content:'.dump --executor=off --luau --explore https://example.org/input.lua',attachments:{values:()=>[]},author:{id:'env-explore-message',bot:false},guildId:'1562196937506295928',channelId:'c',channel,reply:async()=>({channel,delete:async()=>{}})};
   await handleMessage(message);
   assert.equal(received.engine,'dump');assert.equal(received.options.runtime,'luau');assert.equal(received.options.exploreEvents,true);
   assert.equal(sends.length,1);assert.ok(JSON.stringify(sends[0]).includes(t('status_dump_explore','en')));assert.equal(sends[0].files.length,1);
   assert.deepEqual(sends[0].allowedMentions,{parse:[]});
 });
 
- test('Discord .dump --compat forwards mode and warns about altered introspection',async()=>{
+ test('Discord .dump --executor=off --compat forwards mode and warns about altered introspection',async()=>{
   const sends=[];const channel={send:async payload=>{sends.push(payload);return {}}};
-  const message={content:'.dump --compat https://example.org/input.lua',attachments:{values:()=>[]},author:{id:'env-compat-message',bot:false},guildId:'1562196937506295928',channelId:'c',channel,reply:async()=>({channel,delete:async()=>{}})};
+  const message={content:'.dump --executor=off --compat https://example.org/input.lua',attachments:{values:()=>[]},author:{id:'env-compat-message',bot:false},guildId:'1562196937506295928',channelId:'c',channel,reply:async()=>({channel,delete:async()=>{}})};
   await handleMessage(message);
   assert.equal(received.engine,'dump');assert.equal(received.options.compat,true);
   assert.equal(received.options.runtime,'luau');

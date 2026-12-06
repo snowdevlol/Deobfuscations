@@ -15,7 +15,7 @@ async function send(id) {
   sent=[]; edits=[];
   const capture = p => { sent.push({payload:p, files:(p.files||[]).map(f=>fs.readFileSync(f.attachment,'utf8'))}); };
   const channel={send:async p=>{capture(p);return {attachments:{size:p.files?.length||0}};}};
-  const message={content:'.dump https://example.org/input.lua',attachments:{values:()=>[]},author:{id,bot:false},guildId:'1562196937506295928',channelId:'c',channel,reply:async()=>({channel,delete:async()=>{},edit:async p=>{edits.push(p);return {};}})};
+  const message={content:'.dump --legacy https://example.org/input.lua',attachments:{values:()=>[]},author:{id,bot:false},guildId:'1562196937506295928',channelId:'c',channel,reply:async()=>({channel,delete:async()=>{},edit:async p=>{edits.push(p);return {};}})};
   await handleMessage(message);
   return sent;
 }

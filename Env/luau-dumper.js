@@ -1,6 +1,7 @@
 'use strict';
 const path = require('node:path');
 const { fork } = require('node:child_process');
+const fs = require('node:fs');
 const { luaLongString } = require('./callback-sources');
 const {loadProfile} = require('./profiles');
 const {resolveExecutorCandidates, wantsClientIdentity, MAX_AUTO_ATTEMPTS} = require('./executor-profile');
@@ -30,15 +31,40 @@ function statusOf(run) {
   try { return String(JSON.parse(run.diagnostics).status || ''); } catch { return ''; }
 }
 
+// Optional fail-closed OS isolation for the Luau child only. It is deliberately
+// opt-in because some hosts disallow user namespaces even when bwrap is installed.
+function luauIsolation(runtimePath, env = process.env) {
+  if (env.ARENA_ENV_OS_SANDBOX !== 'required') return null;
+  if (process.platform !== 'linux') throw Object.assign(new Error('Luau OS sandbox requires Linux and bubblewrap.'), {code:'DUMPER_SANDBOX_UNAVAILABLE'});
+  const binary = env.SANDBOX_BWRAP || ['/usr/bin/bwrap', '/usr/local/bin/bwrap'].find(p => fs.existsSync(p));
+  if (!binary || !path.isAbsolute(binary) || !fs.existsSync(binary)) throw Object.assign(new Error('Luau OS sandbox requires an absolute bubblewrap path.'), {code:'DUMPER_SANDBOX_UNAVAILABLE'});
+  const moduleRoot = path.join(__dirname, '..', 'DiscordBot', 'node_modules');
+  const realRoot = fs.realpathSync(moduleRoot);
+  const realRuntime = fs.realpathSync(runtimePath);
+  if (!realRuntime.startsWith(realRoot + path.sep) || realRoot !== moduleRoot) throw Object.assign(new Error('Luau runtime is outside the isolated module directory.'), {code:'DUMPER_SANDBOX_UNAVAILABLE'});
+  const args = ['--unshare-all', '--die-with-parent', '--new-session', '--clearenv',
+    '--ro-bind-try','/usr','/usr','--ro-bind-try','/bin','/bin',
+    '--ro-bind-try','/lib','/lib','--ro-bind-try','/lib64','/lib64',
+    '--ro-bind-try','/etc/ld.so.cache','/etc/ld.so.cache',
+    '--ro-bind',__dirname,__dirname,'--ro-bind',moduleRoot,moduleRoot,
+    '--tmpfs','/tmp','--proc','/proc','--dev','/dev','--chdir','/tmp',
+    '--setenv','PATH','/usr/bin:/bin','--setenv','LANG','C.UTF-8',
+    '--setenv','NODE_CHANNEL_FD','3','--setenv','NODE_CHANNEL_SERIALIZATION_MODE','json',
+    '--',process.execPath,'--max-old-space-size=192','--wasm-max-mem-pages=4096'];
+  return {execPath:binary, execArgv:args};
+}
+
 function runWorker(source, runtimePath, timeout, scenario) {
   return new Promise((resolve, reject) => {
     // V8's WASM page cap bounds luau-web's linear memory; a disposable process
     // isolates fatal OOM and is killed at the wall-clock deadline. These caps
     // are defense in depth, not an OS filesystem/network security sandbox.
+    const isolation = luauIsolation(runtimePath);
     const child = fork(path.join(__dirname, 'luau-child.js'), [], {
-      execArgv: ['--max-old-space-size=192', '--wasm-max-mem-pages=4096'],
+      ...(isolation || {execArgv: ['--max-old-space-size=192', '--wasm-max-mem-pages=4096']}),
       env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' },
       stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+      detached: process.platform !== 'win32',
     });
     let finished = false;
     const timer = setTimeout(() => done(Object.assign(new Error('Arena Env Luau worker timed out; no complete trace is available.'), {code: 'ETIMEDOUT'})), timeout);
@@ -47,17 +73,19 @@ function runWorker(source, runtimePath, timeout, scenario) {
       finished = true;
       clearTimeout(timer);
       if (child.connected) child.disconnect();
-      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+      if (child.exitCode === null && child.signalCode === null) {
+        try { if (process.platform !== 'win32') process.kill(-child.pid, 'SIGKILL'); else child.kill('SIGKILL'); } catch {}
+      }
       if (error) reject(error); else resolve(value);
     }
     child.on('message', message => {
       if (!message || message.ok !== true) return done(Object.assign(new Error('Arena Env Luau worker failed.'), {code: message?.code || 'DUMPER_LUAU_FAILED'}));
       done(null, message);
     });
-    child.on('error', error => done(Object.assign(new Error('Luau worker could not start.'), {code: 'DUMPER_LUAU_FAILED', cause: error})));
-    child.on('exit', () => { if (!finished) done(Object.assign(new Error('Luau worker exited before producing a trace (possibly a resource limit).'), {code: 'DUMPER_LUAU_FAILED'})); });
+    child.on('error', error => done(Object.assign(new Error('Luau worker could not start.'), {code: isolation ? 'DUMPER_SANDBOX_UNAVAILABLE' : 'DUMPER_LUAU_FAILED', cause: error})));
+    child.on('exit', () => { if (!finished) done(Object.assign(new Error(isolation ? 'Luau sandbox failed or exited before producing a trace; no unsandboxed retry was attempted.' : 'Luau worker exited before producing a trace (possibly a resource limit).'), {code: isolation ? 'DUMPER_SANDBOX_UNAVAILABLE' : 'DUMPER_LUAU_FAILED'})); });
     child.send({ source, runtimePath, preludePath: path.join(__dirname, 'luau-runtime.luau'), ...scenario }, error => {
-      if (error) done(Object.assign(new Error('Unable to send input to Luau worker.'), {code: 'DUMPER_LUAU_FAILED'}));
+      if (error) done(Object.assign(new Error('Unable to send input to Luau worker.'), {code: isolation ? 'DUMPER_SANDBOX_UNAVAILABLE' : 'DUMPER_LUAU_FAILED'}));
     });
   });
 }
