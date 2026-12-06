@@ -58,7 +58,8 @@ def lower(entry_key, order, D, link, prefix, upnames, closure):
             b.values = CG.map_multi(b.values, conv)
 
     nerr = sum(1 for b in blocks.values() if b.kind == "error")
-    entry, body, sr = ST.structure(entry, blocks, own)
+    reserved = ST.reserved_names(blocks, own, upnames)
+    entry, body, sr = ST.structure(entry, blocks, own, reserved=reserved)
     body = ST.cleanup(body)
     body = IDI.drop_blank_branches(body)
     body = IDI.and_or(body)

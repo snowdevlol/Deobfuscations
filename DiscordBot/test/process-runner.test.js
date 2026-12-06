@@ -47,3 +47,15 @@ test('opt-in process group cleanup terminates descendants after parent exit', as
   await runProcess(process.execPath, ['-e', code], { cleanupProcessGroup: true, timeoutMs: 5000 });
   assert.ok(Date.now() - start < 5000);
 });
+
+test('failure stdout is retained only when explicitly requested', async () => {
+  const code = 'process.stdout.write("visible"); process.stderr.write("diagnostic"); setInterval(() => {}, 10000)';
+  for (const captureFailureStdout of [false, true]) {
+    await assert.rejects(runProcess(process.execPath, ['-e', code], {timeoutMs:500, captureFailureStdout}), error => {
+      assert.equal(error.code, 'ETIMEDOUT');
+      assert.equal(error.stderr, 'diagnostic');
+      assert.equal(error.stdout, captureFailureStdout ? 'visible' : undefined);
+      return true;
+    });
+  }
+});

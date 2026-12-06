@@ -166,7 +166,45 @@ def devirtualize(job, ppath, dpath, cfg, rerun, chunk_paths=(), live=None):
     cache = devirt.WalkCache()
     t0 = time.time()
     last_errors = None
+    # Attempt a checkpoint between discovery phases, then continue lifting.
+    # This timing is soft: one walk or rerun may exceed it.
+    seconds = getattr(job, "devirt_discovery_seconds", None)
+    deadline = time.monotonic() + seconds if seconds is not None else None
+    checkpoint_attempted = False
+    def maybe_checkpoint():
+        nonlocal checkpoint_attempted
+        target = getattr(job, "devirt_checkpoint", None)
+        if checkpoint_attempted or deadline is None or target is None or time.monotonic() < deadline:
+            return
+        checkpoint_attempted = True
+        try:
+            import tempfile
+            snap, stats, _, _ = devirt.run_big_stack(
+                devirt.lift_program, job.source_path, ppath, chunk_paths, None, *walk_budget)
+            content = (job.credit_header() + "-- Partial VM checkpoint; constant discovery was incomplete.\n" +
+                       devirt.finish_text(snap) + "\n").encode("utf-8")
+            if not content or len(content) > 4 * 1024 * 1024:
+                return
+            tmp = None
+            try:
+                with tempfile.NamedTemporaryFile(dir=os.path.dirname(target), prefix=".checkpoint-", delete=False) as out:
+                    tmp = out.name
+                    out.write(content)
+                os.replace(tmp, target)
+                tmp = None
+            finally:
+                if tmp is not None:
+                    try: os.unlink(tmp)
+                    except OSError: pass
+            print("[*] checkpoint stats: %d functions, %d unlifted blocks, %d unstructured jumps"
+                  % (stats["functions"], stats["errors"], stats["fallbacks"]), file=sys.stderr)
+            print("LURAPH_CHECKPOINT_READY", file=sys.stderr, flush=True)
+        except Exception:
+            # The final pass can still succeed when a checkpoint cannot be made.
+            print("[!] bounded checkpoint unavailable", file=sys.stderr)
+
     for rnd in range(1, rounds + 1):
+        maybe_checkpoint()
         t1 = time.time()
         full = not quick or last_errors == 0
         if quick and not full:
@@ -193,10 +231,13 @@ def devirtualize(job, ppath, dpath, cfg, rerun, chunk_paths=(), live=None):
                   % (stats["functions"], stats["errors"], stats["fallbacks"], len(new), time.time() - t1),
                   file=sys.stderr)
             if (not new and devirt.same_patches(last_bufs, bufs)) or rnd == rounds:
+                if rnd == rounds and (new or not devirt.same_patches(last_bufs, bufs)):
+                    print("LURAPH_CONSTANTS_INCOMPLETE", file=sys.stderr)
                 break
             if quick:
                 print("[*]   the full lift needs more constants: continuing with full lifts", file=sys.stderr)
                 quick = False
+        maybe_checkpoint()
         requested |= reqs
         last_bufs = bufs
         c = dict(cfg)
@@ -209,10 +250,26 @@ def devirtualize(job, ppath, dpath, cfg, rerun, chunk_paths=(), live=None):
             print("[*]   constant run %.1fs (total %.0fs)" % (time.time() - t1, time.time() - t0), file=sys.stderr)
         if body is None:
             print("[!] constant request run failed: " + err[-500:], file=sys.stderr)
+            print("LURAPH_CONSTANTS_INCOMPLETE", file=sys.stderr)
             break
         m = re.search(r"\x00PROTOS ([^\n]*)\n", body)
         if not m or m.group(1).startswith("error:"):
             print("[!] constant request run gave no protos", file=sys.stderr)
+            print("LURAPH_CONSTANTS_INCOMPLETE", file=sys.stderr)
+            break
+        # Do not replace the last usable snapshot with a truncated or malformed
+        # response. This is only a shallow shape check; lifting still validates
+        # the remaining contents.
+        try:
+            import json
+            captured = json.loads(m.group(1))
+            if not isinstance(captured, dict) or any(
+                    not isinstance(captured.get(key), dict)
+                    for key in ("tables", "pid_of_table", "protos")):
+                raise ValueError("invalid capture shape")
+        except (ValueError, TypeError, RecursionError):
+            print("[!] constant request run gave malformed protos; retaining previous snapshot", file=sys.stderr)
+            print("LURAPH_CONSTANTS_INCOMPLETE", file=sys.stderr)
             break
         with open(ppath, "w", encoding="utf-8", newline="\n") as f:
             f.write(m.group(1))

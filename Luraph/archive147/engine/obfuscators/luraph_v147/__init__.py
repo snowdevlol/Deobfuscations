@@ -5,9 +5,43 @@ from pathlib import Path
 
 from obfuscators.base import Obfuscator
 from obfuscators.luraph_v15 import driver, restore_header_newline, vmmap
-from obfuscators.luraph_v147.unpack import unpack, ascii85, decode_blob
+from obfuscators.luraph_v147.unpack import unpack, ascii85, decode_zstd_frame
 
 HEADER = re.compile(r"Luraph Obfuscator v14\.7(?:\s|\[|$)")
+
+
+def repeat_terminator(source, start, end):
+    """Locate the real until token between the AST body and its condition.
+
+    Comments may contain the word until (including long comments). Never use
+    substring search here: replacing a comment instead corrupts valid inputs.
+    """
+    pos = start
+    found = None
+    while pos < end:
+        if source[pos].isspace():
+            pos += 1
+            continue
+        if source.startswith("--", pos):
+            match = re.match(r"--\[(=*)\[", source[pos:end])
+            if match:
+                close = "]" + match.group(1) + "]"
+                at = source.find(close, pos + match.end(), end)
+                if at < 0:
+                    raise ValueError("unterminated repeat comment")
+                pos = at + len(close)
+            else:
+                at = source.find("\n", pos, end)
+                pos = end if at < 0 else at + 1
+            continue
+        if found is None and source.startswith("until", pos) and (pos + 5 == end or not (source[pos + 5].isalnum() or source[pos + 5] == "_")):
+            found = pos
+            pos += 5
+            continue
+        raise ValueError("unexpected repeat terminator syntax")
+    if found is None:
+        raise ValueError("could not locate repeat terminator")
+    return found
 
 
 def normalize_loops(source, path):
@@ -26,14 +60,16 @@ def normalize_loops(source, path):
             return
         l, c, end_l, end_c = vmmap.loc(node)
         body_l, body_c, body_end_l, body_end_c = vmmap.loc(node["body"])
-        cond_l, cond_c, _, _ = vmmap.loc(node["condition"])
-        start, end = offsets[l] + c, offsets[end_l] + end_c
-        # Only keywords and the constant condition change; all handler text stays intact.
+        cond_l, cond_c, cond_end_l, cond_end_c = vmmap.loc(node["condition"])
+        start = offsets[l] + c
+        cond_start = offsets[cond_l] + cond_c
+        cond_end = offsets[cond_end_l] + cond_end_c
+        tail_start = repeat_terminator(source, offsets[body_end_l] + body_end_c, cond_start)
+        # Preserve comments and whitespace around the terminator. Only replace
+        # the keywords and remove the literal/grouped false condition.
         edits.append((start, start + len("repeat"), "while true do "))
-        tail_start = source.rfind("until", offsets[body_end_l] + body_end_c, offsets[cond_l] + cond_c)
-        if tail_start < 0:
-            raise ValueError("could not locate repeat terminator")
-        edits.append((tail_start, end, "end; "))
+        edits.append((tail_start, tail_start + len("until"), "end "))
+        edits.append((cond_start, cond_end, ""))
     vmmap.walk(root, visit)
     for start, end, replacement in sorted(edits, reverse=True):
         source = source[:start] + replacement + source[end:]
@@ -53,21 +89,12 @@ def encoding_cache(root):
         try:
             packed = ascii85(node["value"])
             if packed.startswith(b"\x28\xb5\x2f\xfd"):
-                decoded = decode_blob(node["value"])
+                decoded, frame_size = decode_zstd_frame(packed)
                 values.append((packed, decoded))
-                # ASCII85 pads to four bytes; the runtime sometimes copies only
-                # the exact Zstd frame into its service argument. Determine the
-                # consumed frame length from the decoder, never trim heuristically.
-                try:
-                    from compression import zstd
-                    decoder = zstd.ZstdDecompressor()
-                    checked = decoder.decompress(packed, max_length=len(decoded) + 1)
-                except ImportError:
-                    import zstandard
-                    decoder = zstandard.ZstdDecompressor().decompressobj()
-                    checked = decoder.decompress(packed)
-                if decoder.eof and checked == decoded and decoder.unused_data:
-                    values.append((packed[:-len(decoder.unused_data)], decoded))
+                # Both forms occur in service calls: padded encoded bytes and
+                # the precise frame. Derive the length without a second decode.
+                if frame_size != len(packed):
+                    values.append((packed[:frame_size], decoded))
         except (ValueError, OverflowError, EOFError):
             # Not every string beginning LPH is an encoded envelope.
             return
@@ -130,7 +157,13 @@ class LuraphV147(Obfuscator):
         job.tag_helpers = True
         # A fallback analysis is intentionally time-bounded per VM walk. It may
         # produce incomplete VM code and is never represented as recovered source.
-        job.walk_seconds = 0.25 if os.environ.get("ARENA_LURAPH_BOUNDED_LIFT") == "1" else max(1, float(job.args.timeout))
+        bounded = os.environ.get("ARENA_LURAPH_BOUNDED_LIFT") == "1"
+        job.walk_seconds = 0.25 if bounded else max(1, float(job.args.timeout))
+        if bounded:
+            # Checkpoint the latest snapshot after discovery has run for a
+            # while, then keep working until the worker's hard timeout.
+            job.devirt_discovery_seconds = 8.0
+            job.devirt_checkpoint = os.path.join(os.getcwd(), "bounded-checkpoint.luau")
         def normalize_chunk(text):
             path = job.write(job.path(".v147-chunk.lua"), text, encoding="latin-1")
             return normalize_loops(text, path)

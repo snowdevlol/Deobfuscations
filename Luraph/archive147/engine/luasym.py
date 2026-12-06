@@ -82,8 +82,13 @@ class LuaFunc:
 def norm_key(k):
     if type(k) is int or type(k) is bytes:
         return k
-    if isinstance(k, float) and k == int(k) and not math.isinf(k):
-        return int(k)
+    if isinstance(k, float):
+        if math.isnan(k):
+            # Luau's NaN read and write semantics differ; do not turn either
+            # into Python dictionary behavior during symbolic execution.
+            raise Unsupported("NaN table key")
+        if math.isfinite(k) and k.is_integer():
+            return int(k)
     if isinstance(k, Expr):
         raise Unsupported("symbolic table key on a concrete table: %r" % (k,))
     return k

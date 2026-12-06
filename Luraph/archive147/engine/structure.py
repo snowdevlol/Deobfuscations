@@ -901,7 +901,54 @@ class Structurer:
 SPLIT_LIMIT = 3000      # statements node splitting may copy per function
 
 
-def structure(entry, blocks, own=None, rounds=60):
+def reserved_names(blocks, own=(), upnames=None):
+    """Names that generated flow variables must not shadow.
+
+    Captured closures are already rendered by the backend: their text can
+    reference a global or an outer local even if the enclosing CFG does not.
+    Reserve identifier tokens from that text conservatively (including words
+    in comments/strings; unnecessary reservations are harmless).
+    """
+    import codegen as CG
+    used = set(own or ())
+    for name in (upnames or {}).values():
+        used.update(re.findall(r"[A-Za-z_][A-Za-z_0-9]*", str(name)))
+
+    def visit(value):
+        if isinstance(value, CG.LocalName):
+            used.add(value.name)
+        elif isinstance(value, S.Global):
+            used.update(re.findall(r"[A-Za-z_][A-Za-z_0-9]*", value.name))
+        elif isinstance(value, S.Index) and isinstance(value.obj, S.Global) and value.obj.name == "_ENV" \
+                and isinstance(value.key, S.Const) and isinstance(value.key.v, bytes):
+            used.add(value.key.v.decode("latin-1"))
+        elif isinstance(value, CG.FuncE):
+            used.update(re.findall(r"[A-Za-z_][A-Za-z_0-9]*", "\n".join(value.lines)))
+
+    for block in blocks.values():
+        for statement in block.stmts:
+            if isinstance(statement, CG.AssignS):
+                for target in statement.targets:
+                    for value in CG.walk(target):
+                        visit(value)
+            for expr in CG.stmt_eval_order(statement, block):
+                visit(expr)
+        for expr in CG.stmt_eval_order(None, block):
+            visit(expr)
+    return used
+
+
+def fresh_flow_name(base, reserved):
+    name = base
+    suffix = 2
+    while name in reserved:
+        name = "%s%d" % (base, suffix)
+        suffix += 1
+    reserved.add(name)
+    return name
+
+
+def structure(entry, blocks, own=None, rounds=60, reserved=None):
     """Structurer.run, with its goto fallbacks resolved by CFG rewrites:
     - a jump out of a loop to somewhere other than the loop's exit (a
       multi-level break/continue, a second exit): every exit edge sets a
@@ -912,6 +959,7 @@ def structure(entry, blocks, own=None, rounds=60):
     irreducible loops are split first (make_reducible). Repeats until no goto
     is left; if the copy budget runs out, the function becomes a state
     machine. `own` gets the new variables. -> (entry, body, last Structurer)."""
+    reserved = set(reserved or ()) | set(own or ())
     # the graph before any rewrite, for the last resort
     first = {}
     for bid, b in blocks.items():
@@ -929,7 +977,7 @@ def structure(entry, blocks, own=None, rounds=60):
         exits = [g for g in sr.gotos if g[0] == "exit" and g[1] in sr.loop_exit]
         if exits:
             nflag += 1
-            name = "exitTo" if nflag == 1 else "exitTo%d" % nflag
+            name = fresh_flow_name("exitTo" if nflag == 1 else "exitTo%d" % nflag, reserved)
             if own is not None:
                 own.add(name)
             entry = unify_exits(entry, blocks, sr, exits[0][1], name)
@@ -953,9 +1001,10 @@ def structure(entry, blocks, own=None, rounds=60):
         if not n:
             break
     if sr.fallbacks and not any(b.kind in ("for", "forin") for b in first[1].values()):
+        name = fresh_flow_name("state", reserved)
         if own is not None:
-            own.add("state")
-        body = state_machine(*first, "state")
+            own.add(name)
+        body = state_machine(*first, name)
         sr.fallbacks = 0
     return entry, body, sr
 

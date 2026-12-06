@@ -64,6 +64,95 @@ A bounded static experiment on its bundled `sunjingwoo.lua` and our real v14.7 s
 
 The archives added at GitHub commit `b0f85feb0b7547b92dc1f9f3d162e3f23478dcbd` are `deob_Luraph_v14Full.zip` (SHA-256 `19104bbd4842aaeefcff815af8a99b196412a5db946c2e207a1400caaa9dc654`) and `fullsrc.zip` (SHA-256 `5632106bf4f212153ece803fd170e724fef3baa742a46076a8e3ab146bb222bb`). The former documents v14.2 and explicitly says its devirtualization has unresolved limitations. The latter contains a 14.7 plugin: its standalone static unpacker returned byte-for-byte identical VM and data streams to our reader for `071ece4a4f154e4a.lua`. This establishes envelope decoding for that sample only, not devirtualization.
 
-A separate one-off Linux test ran the latter archive's deobfuscator with the former archive's `luau` and `luau-ast` binaries (the latter archive did not include Linux executables in that engine directory). The protected input was executed in instrumented form in a disposable user/mount/network/PID namespace with chroot, capabilities dropped, no network, bounded time/address space/file size and an isolated writable work directory; `/usr` and libraries were mounted read-only. This experiment is not a production security boundary or deployment configuration. It reported two functions and one unlifted block; the [syntax-valid output](attachments/archive-partial-recovery.luau) terminates with an explicit symbolic-table-key devirtualization error. It is incomplete and behavior equivalence is not established. That one-off experiment was subsequently connected through the fail-closed sandbox described above; production deployment and recovery completeness remain unverified. A third-party MIT notice in the archive applies to identified upstream portions; it does not establish licensing for every archive component.
+A separate one-off Linux test ran the latter archive's deobfuscator with the former archive's `luau` and `luau-ast` binaries (the latter archive did not include Linux executables in that engine directory). The protected input was executed in instrumented form in a disposable user/mount/network/PID namespace with chroot, capabilities dropped, no network, bounded time/address space/file size and an isolated writable work directory; `/usr` and libraries were mounted read-only. This experiment is not a production security boundary or deployment configuration. It reported two functions and one unlifted block; the [syntax-valid output](attachments/archive-partial-recovery.luau) terminates with an explicit symbolic-table-key devirtualization error. It is incomplete and behavior equivalence is not established. The bot subsequently connected the archive backend, but its current capture path runs without an OS sandbox; production isolation and recovery completeness remain unverified. A third-party MIT notice in the archive applies to identified upstream portions; it does not establish licensing for every archive component.
 
 The initial independent decoder was informed by the user-provided `deob_Luraph_v14Full` / `fullsrc` material. The v14.7 plugin's own license is unclear and its implementation was not incorporated. Little-endian base85 groups and raw LZMA/Zstandard framing are format observations, not a claim of general version support. No support for v14.2 or other versions is claimed.
+
+## Bounded v14.7 analysis after timeout
+
+The bot may retry a timed-out v14.7 lift using a limited per-walk budget. The
+result is partial VM analysis, not recovered source. Capture statuses that are
+missing, ambiguous, or indicate an error are marked partial. The bounded
+output includes sanitized status and diagnostic counts when available; these
+are not a measure of coverage. The bot capture backend executes uploaded Lua
+without OS isolation; use an independently configured boundary for untrusted
+inputs.
+
+## General v14.7 adapter regressions
+
+The archive adapter validates complete ASCII85 word groups rather than silently
+discarding trailing digits. Its `repeat ... until false` normalization locates
+the `until` keyword while skipping comments and preserves comments and existing
+semicolons; nested loops and grouped conditions are covered. Synthetic tests
+compare the before/after behavior of trusted fixture programs in the bundled
+Luau runtime. The parser and normalizer also processed six independently pinned
+public v14.7 wrappers in an isolated, network-disabled environment without
+executing them; all six parsed before and after, four required loop changes.
+These are adapter correctness checks, not evidence of general devirtualization.
+Run `python3 -m unittest discover -s Luraph -p 'test_*.py'`.
+
+The archive adapter also accepts either order for a two-stream VM/data
+envelope only when exactly one decoded stream looks like a VM. Ambiguous
+streams are rejected, not guessed. Zstandard decoding uses bounded output and
+validates the complete frame and its zero word-padding, including frames with
+unknown content size. It caches both padded and exact frame bytes without a
+second decompression. Synthetic tests cover malformed frames, both stream
+orders, ambiguous streams and size limits. Two of the six public wrappers
+contained two-stream envelopes; their extracted VM and data matched the
+independent static reader byte-for-byte. This verifies envelope handling only,
+not application recovery or behavior.
+
+The v14.7 archive's control-flow reconstruction now reserves existing local,
+global, upvalue and already-rendered nested-function names when generating its
+state-machine and multi-exit variables. Otherwise a generated `state` or
+`exitTo` could shadow a program value and change behavior. Synthetic CFG tests
+exercise both name conflicts and a loop/branch state-machine fallback in Luau.
+These tests do not imply that every irreducible flow shape is supported.
+
+In isolated bounded end-to-end experiments on two distinct pinned public v14.7
+wrappers, one produced syntax-valid partial devirtualization with one unlifted
+block and the other exceeded a 22-second limit during constant requests. These
+results do not establish full recovery, general compatibility or equivalence.
+
+During a bounded retry, the engine attempts an atomic checkpoint after eight
+seconds of constant discovery, then continues toward a final lift. If the
+worker times out, the bot may return that checkpoint only after checking the
+worker markers, output screening, file type, size, UTF-8 and Luau syntax. The
+checkpoint is always labelled partial and may miss later constants. A normal
+finished result takes priority. This does not change the normal non-bounded
+lift. A checkpoint is not guaranteed: an individual discovery, replay or lift
+can overrun the overall timeout before the checkpoint is ready.
+
+Two pinned public wrappers were exercised through the bot archive adapter in
+an independently network-isolated, resource-limited sandbox with a 16-second
+worker timeout. Both returned syntax-checked partial checkpoints after timeout
+(2 and 25 functions, with 2 and 18 unlifted blocks respectively). They do not
+establish general coverage or behavioral equivalence.
+
+Constant-request replays now reject malformed JSON or missing top-level capture
+maps before replacing the previous prototype snapshot. This is a shallow shape
+check, not validation of every nested value. A failed replay, malformed replay,
+or a round limit reached while requests or buffer patches remain outstanding
+marks the output partial even if the last lift reported no unlifted blocks.
+Synthetic regressions cover replay failures and newer valid snapshots.
+
+For timed-out checkpoint results, the adapter screens both captured stdout and
+stderr, rejects ambiguous capture-status markers, and opens candidates without
+following symlinks or blocking on FIFOs. These checks do not isolate the
+unconfined capture engine or establish that a checkpoint is complete.
+
+The VM lifter now reaches its existing register-array store handler before
+normalizing symbolic keys, and conservatively clears inferred instruction facts
+on such a write. This supports the already-recognized `base + index` form;
+other dynamic register indices remain unsupported. Synthetic tests cover both
+addition orders, unknown-index rejection, fact invalidation, and an emitted
+store/read fixture run in Luau. Infinite numeric table keys no longer trigger
+Python integer conversion errors; NaN keys remain unsupported rather than
+being interpreted using Python's different table semantics.
+
+After this change, two pinned public wrappers were run through the bounded bot
+adapter under independent network and resource isolation. Both produced
+syntax-checked partial checkpoints (2 functions/2 unlifted and 25 functions/
+18 unlifted, respectively), with no demonstrated decrease in unlifted blocks.
+These tests do not establish application-level equivalence or complete support
+for symbolic table keys or dynamic register access.

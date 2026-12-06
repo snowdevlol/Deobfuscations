@@ -1287,16 +1287,20 @@ class ProtoLifter:
         if isinstance(key, Multi):
             key = key.first()
         if isinstance(obj, RegFile):
-            getattr(self, "instruction_facts", {}).pop(S.norm_key(key), None)
-            span = self.packs.get(RETURN_SPAN)
-            if span is not None and isinstance(key, int) and key >= span.extra[b"start"]:
-                span.extra[key - span.extra[b"start"] + 1] = Reg(key)
             if is_sym(key):
                 arr = self.reg_array(key)
                 if arr is None:
                     raise Unsupported("symbolic register store")
+                # A dynamic index can alias any register fact; do not keep
+                # values inferred before this write. Handle it before norm_key,
+                # which only accepts concrete keys.
+                getattr(self, "instruction_facts", {}).clear()
                 self.emit(Assign(Index(*arr), self.value_of(v)))
                 return
+            getattr(self, "instruction_facts", {}).pop(S.norm_key(key), None)
+            span = self.packs.get(RETURN_SPAN)
+            if span is not None and isinstance(key, int) and key >= span.extra[b"start"]:
+                span.extra[key - span.extra[b"start"] + 1] = Reg(key)
             if isinstance(v, RegFile):
                 self.jvals[S.norm_key(key)] = FRAME
                 return
