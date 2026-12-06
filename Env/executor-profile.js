@@ -44,7 +44,7 @@ function normalizeExecutor(name, version) {
 // Names a protected file commonly checks for, in the order they are tried when the
 // file itself names nobody. This is a list of product names seen in client checks, not
 // a preference between them and not a claim about any of their internals.
-const AUTO_NAMES = ['Delta', 'Solara', 'Hydrogen', 'Opiumware'];
+const AUTO_NAMES = ['Delta', 'Solara', 'Hydrogen', 'Opiumware', 'Xeno'];
 
 const GATE = /identifyexecutor|getexecutorname|isexecutorclosure|getexecutor/i;
 const MAX_AUTO_ATTEMPTS = 6;

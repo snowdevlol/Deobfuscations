@@ -121,7 +121,7 @@ local function allText()
   local parts = {}
   -- The links the file touched belong with the source: the user asked for a copy
   -- that carries both.
-  if #urls > 0 then parts[#parts + 1] = '-- [hook] urls seen: ' .. table.concat(urls, ' ') end
+  if #urls > 0 then parts[#parts + 1] = '-- [hook] urls seen: ' .. string.gsub(table.concat(urls, ' '), '[%c]', ' ') end
   for index = 1, captured do
     parts[#parts + 1] = '-- ===== captured source ' .. index .. ' from ' .. origins[index] ..
       ' (' .. #chunks[index] .. ' bytes, layer ' .. index .. ', depth ' .. depths[index] ..
@@ -202,7 +202,7 @@ local function keep(text, origin)
 end
 
 local function remember(url)
-  if type(url) ~= 'string' or url == '' or seenUrl[url] then return end
+  if type(url) ~= 'string' or url == '' or #url > 2048 or #urls >= 128 or seenUrl[url] then return end
   seenUrl[url] = true
   urls[#urls + 1] = url
   say('url', url)
@@ -388,7 +388,11 @@ if OPTIONS.wrapHttp then
         error(results[2], 0)
       end
       local answer = results[2]
-      pcall(keep, answer, name .. ' answer')
+      if type(answer) == 'table' then
+        pcall(keep, answer.Body or answer.body, name .. ' response body')
+      else
+        pcall(keep, answer, name .. ' answer')
+      end
       pcall(reportHttp, name, target, true, answer)
       return unpack(results, 2, results.n)
     end
@@ -671,7 +675,8 @@ function hookScript(payload, options = {}) {
     '-- loadstring, load, a refilled setfenv and the executor\'s shared table are all',
     '-- watched — then copied to the clipboard (setclipboard) and saved as',
     '-- hook-capture-N.lua plus hook-capture-all.lua where writefile exists.',
-    '-- Nothing is sent anywhere. The logger block above is generated per build',
+    '-- The logger does not send captures; the original script can still access the network.',
+    '-- The logger block above is generated per build',
     '-- (shuffled alphabet, multi-key streams, random dispatcher); `--plain` gives the',
     '-- readable block. A wrapper that checks the shape of loadstring can still notice',
     '-- this one: set OPTIONS.wrapLoadstring = false in a --plain build if it refuses.',

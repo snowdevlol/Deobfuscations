@@ -56,6 +56,8 @@ const { parseEmojiArgs, runEmojiCommand } = require('./emoji-command');
 const {
   IS_COMPONENTS_V2,
   buildProcessingContainer,
+  buildDumpIdentityContainer,
+  DUMP_IDENTITIES,
   buildPingContainer,
   buildStatusContainer,
   buildResultContainer,
@@ -430,6 +432,7 @@ function userError(error, lang) {
   if (code === 'EXF_UNAVAILABLE' || code === 'EXF_FAILED') return t(code === 'EXF_UNAVAILABLE' ? 'err_exf_unavailable' : 'err_exf_failed', resolvedLang);
   if (code === 'DUMPER_OPTION_UNSUPPORTED') return t('err_dump_options', resolvedLang);
   if (code === 'EXF_ENV_UNAVAILABLE') return t('err_exfenv_unavailable', resolvedLang);
+  if (code === 'DUMPER_SANDBOX_UNAVAILABLE') return 'Arena Env could not start the required OS sandbox. No unsandboxed retry was attempted; check bubblewrap and host namespace support. The legacy backend is disabled in this mode.';
   if (code === 'DUMPER_UNAVAILABLE') return t('err_dumper_unavailable', resolvedLang);
   if (code === 'DUMPER_EMPTY') return t('err_dumper_empty', resolvedLang);
   if (code === 'DUMPER_SENSITIVE_OUTPUT') return 'Output withheld by the configured-secret safety check. No file was attached.';
@@ -1087,7 +1090,7 @@ async function sendError(target, messageText, lang, kind = null) {
 function selectionMessage(sourceMessage, choice, command, interactionMessage, input, detectionStartedAt, detection) {
   const selected = Object.create(Object.getPrototypeOf(sourceMessage));
   Object.assign(selected, sourceMessage, {
-    content: choice.kind === 'url' ? `${command} ${choice.url}` : command,
+    content: choice.kind === 'url' ? `${command} ${choice.url}` : choice.kind === 'code' ? `${command}\n${choice.code}` : command,
     reference: null,
     attachments: choice.kind === 'attachment' ? { values: () => [choice.attachment] } : { values: () => [] },
     [SELECTION_INPUT]: { input, detectionStartedAt, detection },
@@ -1157,7 +1160,7 @@ async function runSelected(pending, token, command, interaction) {
 
 async function handleObfuscatorSelection(interaction) {
   const customId = String(interaction?.customId || '');
-  if (!interaction?.isButton?.() || !/^(?:deobf-select|detect-deobf|deobf-method|deobf-dumper):/.test(customId)) return false;
+  if (!interaction?.isButton?.() || !/^(?:deobf-select|detect-deobf|deobf-method|deobf-dumper|dump-identity):/.test(customId)) return false;
   if (interaction.guildId !== config.guildId) {
     await interaction.reply(textMessage('This server is not authorized.', {ephemeral: true}));
     return true;
@@ -1176,7 +1179,7 @@ async function handleObfuscatorSelection(interaction) {
     ? pending?.kind !== 'detect' || requested !== 'auto'
     : pending?.kind === 'detect');
   if (!pending || Date.now() >= pending.expiresAt || (pending.statusId && interaction.message?.id !== pending.statusId) ||
-      wrongPicker || (!onPicker && !pending.toolKey)) {
+      wrongPicker || (prefix === 'dump-identity' ? pending.kind !== 'dump-identity' : pending.kind === 'dump-identity' || (!onPicker && !pending.toolKey))) {
     await interaction.reply(textMessage(t('detect_select_expired', getUserLanguage(interaction.user?.id)), {ephemeral: true}));
     return true;
   }
@@ -1208,6 +1211,18 @@ async function handleObfuscatorSelection(interaction) {
   }
   if (pending.kind === 'detect' && !pending.ready) {
     await interaction.reply(textMessage(t('detect_select_busy', pending.lang), {ephemeral: true}));
+    return true;
+  }
+
+  if (prefix === 'dump-identity') {
+    if (!DUMP_IDENTITIES.some(([value]) => value === requested)) {
+      await interaction.reply(textMessage(t('detect_select_expired', pending.lang), {ephemeral: true}));
+      return true;
+    }
+    const opts = pending.dumpOptions;
+    const flags = [opts.trace && '--trace', opts.exploreEvents && '--explore', opts.dumpCompat && '--compat',
+      opts.profile && `--profile=${opts.profile}`, opts.scheduler && `--scheduler=${opts.scheduler}`].filter(Boolean);
+    await runSelected(pending, token, `.dump --executor=${requested} ${flags.join(' ')}`.trim(), interaction);
     return true;
   }
 
@@ -1876,6 +1891,30 @@ async function handleMessage(message) {
     }).catch(() => null);
     if (blocksJob(screened?.scan)) {
       throw Object.assign(new Error('hostile input'), { code: 'HOSTILE_INPUT', scan: screened.scan });
+    }
+
+    // Explicit --executor and --legacy are non-interactive compatibility paths.
+    // A selection keeps exactly the fetched bytes and is tied to its author and message.
+    if (parsed.command === '.dump' && parsed.executor === undefined && parsed.runtime !== 'legacy' && !message[SELECTION_INPUT]) {
+      require('./safe-mode').assertToolAllowed('dump');
+      for (const [oldToken, old] of pendingSelections) {
+        if (old.userId === message.author.id) { clearTimeout(old.timer); pendingSelections.delete(oldToken); }
+      }
+      const pendingBytes = [...pendingSelections.values()].reduce((sum, entry) => sum + entry.input.buffer.length, 0);
+      if (pendingSelections.size >= MAX_PENDING_SELECTIONS || pendingBytes + input.buffer.length > MAX_PENDING_BYTES)
+        throw Object.assign(new Error('Selection queue is full.'), {code:'SELECTION_BUSY'});
+      if (!status?.id) throw Object.assign(new Error('Selection message unavailable.'), {code:'SELECTION_DELIVERY_FAILED'});
+      const token = randomBytes(12).toString('hex');
+      const timer = setTimeout(() => pendingSelections.delete(token), 10 * 60 * 1000); timer.unref?.();
+      pendingSelections.set(token, {kind:'dump-identity', userId:message.author.id, message, choice, input, lang, timer,
+        dumpOptions:parsed, statusId:status.id, detectionStartedAt:lastStarted.get(message.author.id), expiresAt:Date.now()+10*60*1000});
+      try {
+        await status.edit(withComponentsV2Flag({components:buildDumpIdentityContainer(token).map(c => c.toJSON()), allowedMentions:{parse:[]}}));
+      } catch (error) {
+        clearTimeout(timer); pendingSelections.delete(token);
+        throw Object.assign(new Error('Selection delivery failed.'), {code:'SELECTION_DELIVERY_FAILED', cause:error});
+      }
+      return;
     }
 
     if (parsed.command === '.detect') {

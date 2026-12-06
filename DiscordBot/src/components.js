@@ -84,6 +84,21 @@ function simpleCard(containerOptions) {
   return card(containerOptions);
 }
 
+// This selects a simulated identity, not a real executor or its complete APIs.
+const DUMP_IDENTITIES = Object.freeze([
+  ["off", "Arena Env"], ["Delta", "Delta"], ["Solara", "Solara"],
+  ["Xeno", "Xeno"], ["Hydrogen", "Hydrogen"], ["auto", "Automatic"],
+]);
+function buildDumpIdentityContainer(token) {
+  const buttons = DUMP_IDENTITIES.map(([value, label]) => new ButtonBuilder()
+    .setCustomId(`dump-identity:${token}:${value}`).setLabel(label)
+    .setStyle(value === 'off' ? ButtonStyle.Primary : ButtonStyle.Secondary));
+  const rows = [new ActionRowBuilder().addComponents(...buttons.slice(0, 5)),
+    new ActionRowBuilder().addComponents(...buttons.slice(5))];
+  return [card({title:'Arena Env Logger — choose simulated identity', tone:'dump',
+    blocks:[block('Simulation only', 'These options change the reported identity in Arena Env. They are not real executor connections or full executor API emulation; network and filesystem effects are simulated. Output is a partial observation, not recovered source.')], rows})];
+}
+
 function buildProcessingContainer(engine, filename, lang, t, queued = false) {
   return [card({
     title: t('status_received', lang),
@@ -627,6 +642,8 @@ module.exports = {
   simpleCard,
   cardBrand,
   buildProcessingContainer,
+  buildDumpIdentityContainer,
+  DUMP_IDENTITIES,
   buildResultContainer,
   buildEmojiContainer,
   buildErrorContainer,

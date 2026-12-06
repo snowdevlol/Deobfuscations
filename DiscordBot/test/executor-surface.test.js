@@ -149,3 +149,24 @@ test('typing a name still pins it, and off turns impersonation off', async () =>
   assert.doesNotMatch(off.source, /executor surface answers as/);
   assert.doesNotMatch(off.source, /print\("pinned"\)/);
 });
+
+test('executor calls are structured and virtual files stay bounded and isolated', async () => {
+  const script = `writefile('dir/a', 'hello')
+appendfile('dir/a', '!')
+writefile('dir2/b', 'other')
+local f = listfiles('dir')
+print(readfile('dir/a'), #f, f[1])
+local ok = pcall(writefile, 'large', string.rep('x', 2 * 1024 * 1024 + 1))
+print('limited', ok, isfile('large'))
+delfile('dir/a')
+print('deleted', isfile('dir/a'))
+hookfunction(function() end, function() end)
+request({Url='https://example.org/test'})`;
+  const result = JSON.parse((await dumpEnvironment(script, {executor:'Delta', trace:true, timeoutMs:15000})).source);
+  assert.equal(result.diagnostics.status, 'completed');
+  assert.ok(result.trace.events.some(e => e.type === 'invoke' && e.args === '"hello!", 1, "dir/a"'));
+  assert.ok(result.trace.events.some(e => e.type === 'invoke' && e.args === '"limited", false, false'));
+  assert.ok(result.trace.events.some(e => e.type === 'invoke' && e.args === '"deleted", false'));
+  for (const name of ['writefile', 'appendfile', 'hookfunction', 'request'])
+    assert.ok(result.trace.events.some(e => e.type === 'executor_call' && e.name === name && e.note.includes('simulated')), name);
+});
