@@ -24,6 +24,15 @@ test('distinguishes MoonSec wrappers and recognizes Clyde without running sample
   assert.ok(family(clyde).includes('Clyde'));
 });
 
+test('MoonSec V3 marker alone is an unverified low-confidence claim', () => {
+  const source = '([[This file was protected with MoonSec V3]]):gsub(".+", function(a) end); return 1';
+  const result = analyze(source);
+  assert.equal(result.candidates[0].family, 'MoonSec V3');
+  assert.equal(result.candidates[0].confidence, 'low');
+  assert.deepEqual(result.candidates[0].evidence, ['moonsecV3']);
+  assert.match(t('detect_moonsecV3', 'en'), /unverified claim/);
+});
+
 test('IronBrew-like shape is structural and low-confidence, not a claim of version or support', () => {
   const prefix = 'local a=string.byte;local b=string.char;local c=string.sub;local d=table.concat;local e=table.insert;local f=math.ldexp;';
   const sample = `${prefix}\n-- ${'x'.repeat(4100)}\nreturn 1`;

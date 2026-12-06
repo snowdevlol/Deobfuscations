@@ -149,12 +149,11 @@ async function runChunk(options, body, luau) {
   const timeoutMs = Math.min(Number(options.timeoutMs) || 60000, 60000);
   const dir = await fs.promises.mkdtemp(path.join(options.tmpDir || os.tmpdir(), 'moonveil-2x-run-'));
   const file = path.join(dir, 'chunk.lua');
-  // The file name and the line numbers are the only things that differ between
-  // two spellings of one program, so they are what a comparison ignores.
-  const normalize = text => String(text ?? '')
+  // Only diagnostics may contain our temporary filename and source line.
+  // Stdout is program data: even whitespace and path-like text must match.
+  const normalizeDiagnostic = text => String(text ?? '')
     .split(file).join('<chunk>')
-    .replace(/<chunk>:\d+/g, '<chunk>')
-    .replace(/^\s+/gm, '');
+    .replace(/<chunk>:\d+/g, '<chunk>');
   try {
     await fs.promises.writeFile(file, body, { encoding: 'utf8', mode: 0o600 });
     const result = await (options.runProcess || runProcess)(luau, [file], {
@@ -169,10 +168,12 @@ async function runChunk(options, body, luau) {
       },
       cleanupProcessGroup: true,
     });
-    return { code: 0, out: normalize(result?.stdout), err: normalize(result?.stderr) };
+    return { code: 0, out: String(result?.stdout ?? ''), err: normalizeDiagnostic(result?.stderr) };
   } catch (error) {
-    if (error?.code === 'ETIMEDOUT') return null;
-    return { code: error?.exitCode ?? 1, out: normalize(error?.stdout), err: normalize(error?.stderr) };
+    // A failure to start, timeout, signal, or output limit is not a run of the
+    // target, and two such failures must never count as matching behavior.
+    if (error?.code !== 'ENGINE_EXIT' || !Number.isInteger(error.exitCode) || error.signal) return null;
+    return { code: error.exitCode, out: String(error.stdout ?? ''), err: normalizeDiagnostic(error.stderr) };
   } finally {
     await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
   }

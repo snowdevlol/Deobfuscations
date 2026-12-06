@@ -458,6 +458,7 @@ function userError(error, lang) {
   if (code === 'OUTPUT_SYNTAX_INVALID') return t('err_output_syntax_invalid', resolvedLang);
   if (code === 'INPUT_LIMIT' || code === 'DUMPER_INPUT_LIMIT') return t('err_file_too_large', resolvedLang, { max: config.maxInputBytes });
   if (code === 'FORMAT_FAILED') return t('err_deobfuscation_failed', resolvedLang);
+  if (code === 'MOONSEC_LIFT_FAILED') return t('err_moonsec_lift_failed', resolvedLang);
   if (code === 'MOONSEC_DECOMPILE_FAILED') return t('err_moonsec_decompile_failed', resolvedLang);
   if (code === 'MOONSEC_QUALITY_REJECTED') return t('err_unsupported_format', resolvedLang);
   if (code === 'MOONSEC_V2_FAILED') return t('err_moonsec_v2_failed', resolvedLang);
@@ -1209,7 +1210,7 @@ async function handleObfuscatorSelection(interaction) {
     await interaction.reply(textMessage(accessFailure(error), {ephemeral:true}));
     return true;
   }
-  if (pending.kind === 'detect' && !pending.ready) {
+  if ((pending.kind === 'detect' || pending.kind === 'dump-identity') && !pending.ready) {
     await interaction.reply(textMessage(t('detect_select_busy', pending.lang), {ephemeral: true}));
     return true;
   }
@@ -1903,13 +1904,40 @@ async function handleMessage(message) {
       const pendingBytes = [...pendingSelections.values()].reduce((sum, entry) => sum + entry.input.buffer.length, 0);
       if (pendingSelections.size >= MAX_PENDING_SELECTIONS || pendingBytes + input.buffer.length > MAX_PENDING_BYTES)
         throw Object.assign(new Error('Selection queue is full.'), {code:'SELECTION_BUSY'});
-      if (!status?.id) throw Object.assign(new Error('Selection message unavailable.'), {code:'SELECTION_DELIVERY_FAILED'});
+      // Stop progress before publishing the picker, so no later progress edit
+      // can replace the buttons. Bind only to the message actually delivered.
+      progress.stop();
       const token = randomBytes(12).toString('hex');
       const timer = setTimeout(() => pendingSelections.delete(token), 10 * 60 * 1000); timer.unref?.();
-      pendingSelections.set(token, {kind:'dump-identity', userId:message.author.id, message, choice, input, lang, timer,
-        dumpOptions:parsed, statusId:status.id, detectionStartedAt:lastStarted.get(message.author.id), expiresAt:Date.now()+10*60*1000});
+      pendingSelections.set(token, {kind:'dump-identity', ready:false, userId:message.author.id, message, choice, input, lang, timer,
+        dumpOptions:parsed, statusId:null, detectionStartedAt:lastStarted.get(message.author.id), expiresAt:Date.now()+10*60*1000});
       try {
-        await status.edit(withComponentsV2Flag({components:buildDumpIdentityContainer(token).map(c => c.toJSON()), allowedMentions:{parse:[]}}));
+        const payload = withComponentsV2Flag({components:buildDumpIdentityContainer(token).map(c => c.toJSON()), allowedMentions:{parse:[]}});
+        let displayed;
+        let editSucceeded = false;
+        if (status?.id && status.editable !== false && typeof status.edit === 'function') {
+          try { displayed = await status.edit(payload); editSucceeded = true; }
+          catch (error) {
+            const code = /^[A-Za-z0-9_.-]{1,40}$/.test(String(error?.code || '')) ? error.code : 'unknown';
+            console.warn(`Dump selection edit failed: code=${code}; trying a new message`);
+          }
+          // Discord.js returns the edited message; retain the known original ID
+          // if an adapter returns no value after a successful edit.
+          if (!displayed?.id && editSucceeded) displayed = status;
+        }
+        // An edit error must not silently leave a processing card in place.
+        // Send a fresh interactive message when the original cannot be edited.
+        if (!displayed?.id) displayed = null;
+        if (!displayed && status?.channel?.send) {
+          displayed = await status.channel.send(payload);
+        }
+        const pending = pendingSelections.get(token);
+        if (!displayed?.id || !pending) throw new Error('Selection message unavailable');
+        pending.statusId = displayed.id;
+        pending.ready = true;
+        if (displayed.id !== status?.id && typeof status?.delete === 'function') {
+          void Promise.resolve().then(() => status.delete()).catch(() => {});
+        }
       } catch (error) {
         clearTimeout(timer); pendingSelections.delete(token);
         throw Object.assign(new Error('Selection delivery failed.'), {code:'SELECTION_DELIVERY_FAILED', cause:error});

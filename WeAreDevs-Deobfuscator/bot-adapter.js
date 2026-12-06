@@ -9,7 +9,8 @@ async function main() {
   const source = await fs.promises.readFile(inputPath, 'latin1');
   const result = deobfuscate(source, { name: path.basename(inputPath) });
   if (!result || typeof result.code !== 'string' || !result.code.trim()) throw new Error('empty WeAreDevs output');
-  await fs.promises.writeFile(outputPath, result.code, { encoding: 'latin1', mode: 0o600 });
+  // Never overwrite the submitted source or a previous result on failure.
+  await fs.promises.writeFile(outputPath, result.code, { encoding: 'latin1', mode: 0o600, flag: 'wx' });
   // Only fixed review codes cross into Discord; warnings can contain user code.
   const warnings = result.warnings;
   const codes = !Array.isArray(warnings) ? ['unavailable'] : warnings.length
@@ -18,7 +19,8 @@ async function main() {
   process.stdout.write(`WRD_REVIEW_V1:${codes.join(',')}\n`);
 }
 
-main().catch((error) => {
-  process.stderr.write(`WeAreDevs deobfuscation failed: ${String(error?.message || error).replace(/[\r\n]+/g, ' ').slice(0, 500)}\n`);
+main().catch(() => {
+  // Parser errors may include untrusted source and paths; report only a fixed message.
+  process.stderr.write('WeAreDevs deobfuscation failed.\n');
   process.exitCode = 1;
 });

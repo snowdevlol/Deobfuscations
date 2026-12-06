@@ -250,3 +250,11 @@ test('the V2 guard trims what it can and refuses what it cannot', () => {
   };
   assert.throws(() => withComponentsV2Flag(hopeless), error => error.code === 'COMPONENTS_TOO_LARGE');
 });
+
+test('MoonSec V3 lift errors identify the stage without claiming the file is invalid', () => {
+  const error = Object.assign(new Error('private /tmp/path'), {code:'MOONSEC_LIFT_FAILED'});
+  const message = userError(error, 'en');
+  assert.match(message, /MoonSec V3.*bytecode/);
+  assert.match(message, /may be unsupported or the engine may have failed/);
+  assert.doesNotMatch(message, /private|\/tmp/);
+});

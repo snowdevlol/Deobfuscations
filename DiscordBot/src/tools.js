@@ -84,6 +84,9 @@ async function tryJteDecompiler(bytecodePath, options, locations, startedAt, max
     if (!stat.isFile() || stat.size === 0 || stat.size > maxOutputBytes) throw new Error('jte output is empty or exceeds the output limit.');
     const source = await fs.promises.readFile(outputPath, 'utf8');
     await validateSource(source, options);
+    // A comment-only chunk is syntactically valid, but cannot stand in for a
+    // decompiled program. Try unluac before rejecting the result outright.
+    assertMoonsecSourceQuality(source);
     return { source, result };
   } catch (error) {
     if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;
@@ -606,20 +609,27 @@ async function run77(inputPath, outputPath, options, locations) {
 
 async function runMoonsec(inputPath, outputPath, options, locations) {
   const tmpDir = options.tmpDir || path.dirname(inputPath);
-  const bytecodePath = path.join(tmpDir, `moonsec-${path.basename(outputPath)}.luac`);
+  // A private job directory avoids stale bytecode and collisions between runs.
+  const workDir = await fs.promises.mkdtemp(path.join(tmpDir, 'moonsec-lift-'));
+  const bytecodePath = path.join(workDir, 'output.luac');
   const run = options.runProcess || runProcess;
   const maxOutputBytes = options.maxOutputBytes || 8 * 1024 * 1024;
   const startedAt = Date.now();
 
   try {
     const invocation = buildInvocation('moonsec', inputPath, bytecodePath, locations);
-    const firstStage = await run(invocation.command, invocation.args, processOptions(tmpDir, invocation, options));
+    let firstStage;
+    try {
+      firstStage = await run(invocation.command, invocation.args, processOptions(tmpDir, invocation, options));
+    } catch (error) {
+      if (error.code === 'ENGINE_EXIT') throw Object.assign(new Error('MoonSec V3 bytecode lifting failed.'), {code:'MOONSEC_LIFT_FAILED', cause:error});
+      throw error;
+    }
     let bytecodeStat;
     try { bytecodeStat = await fs.promises.stat(bytecodePath); } catch {
-      const detail = String(firstStage.stderr || firstStage.stdout || '').trim().slice(0, 800);
-      throw new Error(detail || 'The MoonSec engine did not produce bytecode.');
+      throw Object.assign(new Error('MoonSec V3 did not produce bytecode.'), {code:'MOONSEC_LIFT_FAILED'});
     }
-    if (!bytecodeStat.isFile() || bytecodeStat.size === 0) throw new Error('The MoonSec engine did not produce valid bytecode.');
+    if (!bytecodeStat.isFile() || bytecodeStat.size === 0) throw Object.assign(new Error('MoonSec V3 did not produce bytecode.'), {code:'MOONSEC_LIFT_FAILED'});
     if (bytecodeStat.size > maxOutputBytes) throw Object.assign(new Error('The output exceeds the size limit.'), { code: 'OUTPUT_LIMIT' });
     let secondStage;
     let decompiledSource = '';
@@ -661,7 +671,7 @@ async function runMoonsec(inputPath, outputPath, options, locations) {
     await fs.promises.writeFile(outputPath, finalized.source, { encoding: 'utf8', mode: 0o600 });
     return { ...firstStage, stdout: finalized.source, stderr: [firstStage.stderr, secondStage.stderr].filter(Boolean).join('\n'), size: finalized.size, validator: finalized.validator, syntax: finalized.syntax, renameProvider: 'local', renamed: false };
   } finally {
-    await fs.promises.rm(bytecodePath, { force: true }).catch(() => {});
+    await fs.promises.rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
 }
 

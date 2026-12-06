@@ -22,3 +22,29 @@ test('pasted source uses the saved content and default identity is explicitly of
 test('explicit executor continues without another picker',async()=>{
  downloads=0;jobs=[];const r=request('dump-picker-explicit','.dump --executor=Solara https://example.org/input.lua');await handleMessage(r.message);assert.equal(jobs.length,1);assert.equal(jobs[0].executor,'Solara');
 });
+
+test('when status edit fails, picker is sent as a new bound message',async()=>{
+ downloads=0;jobs=[];const r=request('dump-picker-replacement','.dump --explore https://example.org/input.lua');
+ let deleted=false;const replacement={id:'replacement-picker',channel:r.message.channel,edit:async()=>replacement,delete:async()=>{}};
+ r.status.edit=async()=>{throw Object.assign(new Error('edit rejected'),{code:50035});};
+ r.status.delete=async()=>{deleted=true;};
+ r.message.channel.send=async payload=>{r.sent.push(payload);return replacement;};
+ await handleMessage(r.message);
+ assert.equal(r.sent.length,1);const b=button(r.sent[0],'Delta');assert.ok(b);assert.equal(deleted,true);assert.equal(jobs.length,0);
+ const wrong=click(r.message.author.id,r.status,b);await handleObfuscatorSelection(wrong);assert.equal(wrong.replies.length,1);assert.equal(jobs.length,0);
+ await handleObfuscatorSelection(click(r.message.author.id,replacement,b));assert.equal(jobs.length,1);assert.equal(jobs[0].source,'print("original")');assert.equal(jobs[0].executor,'Delta');
+});
+test('a non-editable processing message uses a fresh picker',async()=>{
+ downloads=0;jobs=[];const r=request('dump-picker-noneditable','.dump https://example.org/input.lua');r.status.editable=false;
+ const replacement={id:'replacement-noneditable',channel:r.message.channel,edit:async()=>replacement,delete:async()=>{}};
+ r.message.channel.send=async payload=>{r.sent.push(payload);return replacement;};
+ await handleMessage(r.message);const b=button(r.sent[0],'Xeno');assert.ok(b);
+ await handleObfuscatorSelection(click(r.message.author.id,replacement,b));assert.equal(jobs.length,1);assert.equal(jobs[0].executor,'Xeno');
+});
+test('failed delivery clears the pending selection and never starts a job',async()=>{
+ downloads=0;jobs=[];const r=request('dump-picker-delivery-fail','.dump https://example.org/input.lua');
+ r.status.edit=async()=>{throw Object.assign(new Error('rejected'),{code:50035});};
+ r.message.channel.send=async()=>{throw Object.assign(new Error('cannot send'),{code:50013});};
+ // The delivery error is surfaced through the bot error handler; no engine may run.
+ try { await handleMessage(r.message); } catch {} assert.equal(jobs.length,0);
+});
