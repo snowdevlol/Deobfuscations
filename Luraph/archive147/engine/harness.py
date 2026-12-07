@@ -281,14 +281,22 @@ class HarnessServer:
     pipe is block-buffered, and the padding the harness prints after the
     sentinel only pushes the buffer out."""
     END = b"\x00ENVLOG-END"
+    # The REPL output does not pass through the outer worker's stdout limit.
+    # Bound each response independently, including any leading REPL text.
+    MAX_REPLY_BYTES = 32 * 1024 * 1024
 
     def __init__(self, luau, source, cfg, chunks):
         import tempfile
         self.dir = tempfile.mkdtemp(prefix="deobf_serve_")
-        with open(os.path.join(self.dir, "harness.luau"), "w", encoding="latin-1", newline="\n") as f:
-            f.write(build_harness(source, dict(cfg, serve=True), chunks))
-        self.proc = subprocess.Popen([luau], cwd=self.dir, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                     stderr=subprocess.STDOUT)
+        try:
+            with open(os.path.join(self.dir, "harness.luau"), "w", encoding="latin-1", newline="\n") as f:
+                f.write(build_harness(source, dict(cfg, serve=True), chunks))
+            self.proc = subprocess.Popen([luau], cwd=self.dir, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                         stderr=subprocess.STDOUT)
+        except BaseException:
+            import shutil
+            shutil.rmtree(self.dir, ignore_errors=True)
+            raise
         self.buf = b""
         self.eof = False
         self.nreq = 0
@@ -304,7 +312,7 @@ class HarnessServer:
     def _watchdog(self):
         while self.proc.poll() is None:
             d = self.deadline
-            if d is not None and time.time() > d:
+            if d is not None and time.monotonic() > d:
                 self.timed_out = True
                 self.proc.kill()
                 return
@@ -320,10 +328,19 @@ class HarnessServer:
     def reply(self, timeout):
         """The next response (the text between ENVLOG-BEGIN and ENVLOG-END), or
         (None, error)."""
-        self.deadline = time.time() + timeout
+        self.deadline = time.monotonic() + timeout
         try:
             start = 0
-            while self.END not in self.buf[start:]:
+            while True:
+                end_at = self.buf.find(self.END, start)
+                if ((end_at < 0 and len(self.buf) > self.MAX_REPLY_BYTES) or
+                        (end_at >= 0 and end_at + len(self.END) > self.MAX_REPLY_BYTES)):
+                    self.eof = True
+                    self.buf = b""
+                    self.close()
+                    return None, "harness response exceeded size limit"
+                if end_at >= 0:
+                    break
                 start = max(0, len(self.buf) - len(self.END))
                 b = b"" if self.eof else self.proc.stdout.read1(1 << 20)
                 if not b:
@@ -373,8 +390,14 @@ class HarnessServer:
 
     def close(self):
         if self.proc.poll() is None:
-            self.proc.kill()
-            self.proc.wait()
+            try:
+                self.proc.kill()
+            except ProcessLookupError:
+                pass  # The watchdog may have killed it at the same time.
+        self.proc.wait()
+        for stream in (self.proc.stdin, self.proc.stdout):
+            if stream is not None:
+                stream.close()
         import shutil
         shutil.rmtree(self.dir, ignore_errors=True)
 
