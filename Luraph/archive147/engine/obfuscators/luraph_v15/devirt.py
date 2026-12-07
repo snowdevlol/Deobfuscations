@@ -1537,7 +1537,63 @@ class ProtoLifter:
             return left[0] or right[0], left[1] + sign * right[1], left[2] + sign * right[2]
         return None
 
+    def symbolic_vararg_copy(self, node, scope, start, end, step, it):
+        """Recognize a complete suffix copy from a packed list into registers.
+
+        Only the verified form `R[i] = packed[offset + counter]; counter += 1`
+        is handled; any writes or unknown bounds fall back to Unsupported.
+        """
+        body = node["body"]["body"]
+        if type(start) is not int or start < 1 or step != 1 or len(body) != 2:
+            return False
+        store, increment = body
+        if store.get("type") != "AstStatAssign" or len(store["vars"]) != 1 or len(store["values"]) != 1:
+            return False
+        if increment.get("type") != "AstStatCompoundAssign" or increment.get("op") != "Add":
+            return False
+        counter = vmmap.unwrap_group(increment["var"])
+        addend = vmmap.unwrap_group(increment["value"])
+        if counter.get("type") != "AstExprLocal" or addend.get("type") != "AstExprConstantNumber" \
+                or addend.get("value") != 1 or it.eval(counter, scope) != 0:
+            return False
+        target, source = (vmmap.unwrap_group(store["vars"][0]), vmmap.unwrap_group(store["values"][0]))
+        if target.get("type") != "AstExprIndexExpr" or source.get("type") != "AstExprIndexExpr":
+            return False
+        index, from_index = vmmap.unwrap_group(target["index"]), vmmap.unwrap_group(source["index"])
+        if index.get("type") != "AstExprLocal" or index["local"]["location"] != node["var"]["location"] \
+                or from_index.get("type") != "AstExprBinary" or from_index.get("op") != "Add":
+            return False
+        left, right = vmmap.unwrap_group(from_index["left"]), vmmap.unwrap_group(from_index["right"])
+        if right.get("type") != "AstExprLocal" or right["local"]["location"] != counter["local"]["location"]:
+            return False
+        if left.get("type") not in ("AstExprLocal", "AstExprConstantNumber"):
+            return False
+        target_expr, source_expr = vmmap.unwrap_group(target["expr"]), vmmap.unwrap_group(source["expr"])
+        if target_expr.get("type") != "AstExprLocal" or source_expr.get("type") != "AstExprLocal":
+            return False
+        offset = it.eval(left, scope)
+        if type(offset) is not int or offset < 1:
+            return False
+        dst, src = it.eval(target_expr, scope), it.eval(source_expr, scope)
+        if not isinstance(dst, RegFile) or not isinstance(src, SymList) \
+                or not isinstance(src.tail, (TempTail, VarargTail)) or src.extra:
+            return False
+        expected = self.tail_affine(src.count_expr())
+        if expected is None or self.tail_affine(end) != \
+                (expected[0], expected[1], expected[2] + start - offset):
+            return False
+        drop = offset - 1
+        prefix = src.items[drop:]
+        tail = src.tail.drop(max(0, drop - len(src.items)))
+        span = SymList(prefix, tail, src.nkey)
+        span.extra[b"start"] = start
+        self.packs[RETURN_SPAN] = span
+        it.setvar(scope, counter["local"], span.count_expr())
+        return True
+
     def symbolic_for(self, node, scope, start, end, step, it):
+        if self.symbolic_vararg_copy(node, scope, start, end, step, it):
+            return True
         body = node["body"]["body"]
         if not isinstance(start, int) or step != 1 or len(body) != 2:
             return False
@@ -1684,6 +1740,25 @@ class ProtoLifter:
                         raise Unsupported("dynamic return list overwritten before unpack")
                     prefix = [self.index(t, n, None) for n in range(i, span.extra[b"start"])]
                     return Multi(prefix + span.items, span.tail)
+                # A suffix of the function varargs may start beyond the number
+                # of supplied arguments. Its count is clamped to zero, whereas
+                # the original register end may be smaller than start - 1.
+                # Preserve that original end by unpacking a runtime pack,
+                # rather than blindly returning the whole fixed prefix.
+                if (type(i) is int and 1 <= i <= span.extra[b"start"] <= 65536
+                        and isinstance(span.tail, VarargTail)
+                        and set(span.extra) == {b"start"}):
+                    base = self.tail_affine(TailCount(VarargTail(1)))
+                    expected = (base[0], base[1], span.extra[b"start"] - span.tail.start + len(span.items))
+                    if self.tail_affine(j) == expected:
+                        prefix = [self.value_of(self.index(t, n, None))
+                                  for n in range(i, span.extra[b"start"])]
+                        values = [self.value_of(x) for x in span.items]
+                        packed = SymList(prefix + values, span.tail)
+                        end = Bin("Sub", self.as_expr(j), Const(i - 1))
+                        temp = self.new_temp()
+                        self.emit(CallStmt(temp, Global("table.unpack"), Multi([packed, Const(1), end])))
+                        return Multi([], TempTail(temp))
             if not isinstance(i, int) or not isinstance(j, int):
                 raise Unsupported("unpack registers with symbolic range")
             return Multi([FrameArg(n) if self.jvals.get(n) is FRAME else self.index(t, n, None)
@@ -3466,12 +3541,15 @@ class Program:
         depth_at = {}       # stack VM: (mode, pc) -> carried locals (the stack depth)
         hubs = set()        # stack VM: (mode, pc) of pop-and-jump instructions
         steps = 0
-        nerr = 0
+        step_errors = set()  # current stepper failures, not historical retries
         unique_pc = set()
         last_unique = 0
         plateau = 0
+        interrupted_key = None
+        lf.walk_incomplete = False
         while work and len(order) < limit:
             if deadline is not None and time.monotonic() >= deadline:
+                lf.walk_incomplete = True
                 break
             k = work.pop()
             inwork.discard(k)
@@ -3495,7 +3573,7 @@ class Program:
                         traceback.print_exc()
                     node = Node([], outcome=None)
                     node.error = str(e)
-                    nerr += 1
+                    step_errors.add(k)
                 finally:
                     lf.instruction_facts = {}
                 if getattr(st, "new_carry", False):
@@ -3511,13 +3589,16 @@ class Program:
                     if len(unique_pc) == last_unique:
                         plateau += 5000
                         if plateau >= 25000:
+                            lf.walk_incomplete = True
+                            interrupted_key = k
                             break
                     else:
                         last_unique = len(unique_pc)
                         plateau = 0
-                if lf.walk_only and nerr > WALK_MAX_ERRORS:
+                if lf.walk_only and len(step_errors) > WALK_MAX_ERRORS:
                     # a request walk that forked on a not yet decoded
                     # constant into junk code: keep what it asked for so far
+                    lf.walk_incomplete = True
                     break
             steps += 1
             if vm.info.get("external_vm"):
@@ -3535,9 +3616,15 @@ class Program:
                         node.error = str(ex)
                     finally:
                         lf.instruction_facts = {}
+                    if getattr(node, "error", None):
+                        step_errors.add(k)
+                    else:
+                        step_errors.discard(k)
                     nodes[k] = node
                     order[order_index[k]] = (k, node)
             if steps > limit * 20:
+                lf.walk_incomplete = True
+                interrupted_key = k
                 break
             if lf.stack_base is not None and len(order) > STACK_WALK_MAX and getattr(st, "carry", None):
                 # a stack VM function whose states multiply (subroutine calls
@@ -3606,17 +3693,22 @@ class Program:
                     work.append(nk)
                     inwork.add(nk)
         self.facts = facts
+        lf.walk_incomplete = lf.walk_incomplete or bool(work)
         if pending:
             lf.jump_regs |= pending
             return s0, order, True
-        if work and not lf.walk_only:
-            for key in work:
+        if not lf.walk_only:
+            unfinished = list(work)
+            if interrupted_key is not None and interrupted_key not in unfinished:
+                unfinished.append(interrupted_key)
+            for key in unfinished:
                 node = nodes.get(key)
                 if node is None:
                     node = Node([], outcome=None)
                     nodes[key] = node
                     order.append((key, node))
-                node.error = "VM traversal budget exhausted before this state converged"
+                if not getattr(node, "error", None):
+                    node.error = "VM traversal budget exhausted before this state converged"
         return s0, order, False
 
 def show_op(prog, key, mode, pc, force_op=None):
@@ -3719,15 +3811,25 @@ class FunctionLifter:
     def lift(self, vm, vmobj, proto, upvals, upnames, depth=0):
         self.stats["functions"] += 1
         self.lifted.add(id(proto))
+        try:
+            return self._lift(vm, vmobj, proto, upvals, upnames, depth)
+        finally:
+            self.lifted.discard(id(proto))
+
+    def _lift(self, vm, vmobj, proto, upvals, upnames, depth):
         lf = ProtoLifter(vm, self.prog.dump, vmobj, proto, upvals, self.prog.globals)
-        st = make_stepper(vm, lf)
-        for _ in range(WALK_RESTARTS):
-            s0, order, restart = self.prog._walk(vm, lf, st, 400000)
-            if not restart:
-                break
-        else:
-            raise Unsupported("VM traversal did not stabilize after %d restarts" % WALK_RESTARTS)
-        self.prog.requests |= lf.requests
+        try:
+            st = make_stepper(vm, lf)
+            for _ in range(WALK_RESTARTS):
+                s0, order, restart = self.prog._walk(vm, lf, st, 400000)
+                if not restart:
+                    break
+            else:
+                raise Unsupported("VM traversal did not stabilize after %d restarts" % WALK_RESTARTS)
+        finally:
+            # Even an unsupported walk can have found constants needed for a
+            # later attempt. Do not discard them when emitting a partial stub.
+            self.prog.requests |= lf.requests
         if lf.reg_arrays:
             k0 = s0.key(vm.kstack_link)
             for k, node in order:
@@ -3792,7 +3894,9 @@ class FunctionLifter:
         import codegen as CG
         proto = c.proto
         if id(proto) in self.lifted:
-            return CG.FuncE(["function(...) --[[ recursive proto ]] end"])
+            # Do not silently replace a recursive function with a no-op.
+            self.stats["errors"] += 1
+            return CG.FuncE(['function(...) error("devirt: recursive closure not lifted") end'])
         capnames = getattr(c, "capnames", {})
         upnames = {}
         fmap = getattr(c, "frame_map", {})
@@ -3836,9 +3940,10 @@ class FunctionLifter:
                 lines = self.lift(cvm, vmobj, proto, UpList(fidx), upnames, depth + 1)
                 params = self.params
             except Unsupported as ex:
-                lines = ["error(\"devirt: could not lift closure: %s\")" % str(ex).replace("\"", "'")]
+                self.stats["errors"] += 1
+                message = ("devirt: could not lift closure: " + str(ex)).encode("utf-8", "replace")
+                lines = ["error(%s)" % fmt_const(message)]
             memo[ckey] = (lines, params)
-        self.lifted.discard(id(proto))
         f = CG.FuncE(["function(%s)" % ", ".join(params)] + ["\t" + l for l in lines] + ["end"])
         f.captures = set(upnames.values())
         return f
@@ -3999,20 +4104,21 @@ def lift_program(source, protos_path, chunk_paths=(), fetch=None, walk_seconds=N
                 out.append("-- (Luraph loader VM %s, %d protos: not part of the script, not lifted)"
                            % (where, len(lst)))
             continue
-        try:
-            vm = prog.vm_of(cap)
-        except Unsupported as ex:
-            out.append("-- VM %s: root proto #%s not lifted: %s" % (where, pid, ex))
-            out.append("")
-            continue
-        proto = vm.proto_of(cap)
-        vmobj = vm.vmobj_of(cap)
         role = "the script" if tag == payload else "Luraph loader, not called"
         if loaders or os.environ.get("DEVIRT_DEBUG"):
             out.append("-- VM %s: root proto #%s (%d protos captured; %s)" % (where, pid, len(lst), role))
         if tag == payload:
             payload_pid = pid
-        lines = fl.lift(vm, vmobj, proto, UpList(), {}, 0)
+        try:
+            vm = prog.vm_of(cap)
+            proto, vmobj = vm.proto_of(cap), vm.vmobj_of(cap)
+            lines = fl.lift(vm, vmobj, proto, UpList(), {}, 0)
+        except Unsupported as ex:
+            # Keep any other VM roots and make the missing one explicit.
+            fl.stats["errors"] += 1
+            fl.params = ["..."]
+            message = ("devirt: could not lift VM root: " + str(ex)).encode("utf-8", "replace")
+            lines = ["error(%s)" % fmt_const(message)]
         if tag == payload and not loaders:
             if pid == _returned_vm_root(prog):
                 out.append("return function(%s)" % ", ".join(fl.params))
@@ -4250,6 +4356,9 @@ def _walk_one(prog, vm, vmobj, proto, pkey):
     dump.buf_patch, dump.tab_patch = PatchLog(), PatchLog()
     nmiss = sum(dump.misses.values())
     ent = {"requests": set(), "children": [], "errors": 0, "clean": False, "bw": {}, "tw": {}}
+    lf = None
+    order = []
+    failed = False
     try:
         lf = ProtoLifter(vm, dump, vmobj, proto, UpList(), prog.globals)
         lf.walk_only = True
@@ -4258,14 +4367,21 @@ def _walk_one(prog, vm, vmobj, proto, pkey):
             s0, order, restart = prog._walk(vm, lf, st, 400000)
             if not restart:
                 break
+        else:
+            failed = True  # restart budget exhausted; graph never stabilized
     except Unsupported:
-        ent["errors"] = 1
-        return ent
+        failed = True
     finally:
         ent["bw"], ent["tw"] = stable_patches(dump)
         dump.buf_patch, dump.tab_patch = saved
-    ent["requests"] = lf.requests
-    ent["errors"] = sum(1 for _, n in order if getattr(n, "error", None))
+    if lf is None:
+        ent["errors"] = 1
+        return ent
+    # A failed walk may already have discovered constants or child protos.
+    # Preserve them for the next round, but never cache this incomplete walk.
+    ent["requests"] = set(lf.requests)
+    ent["errors"] = max(int(failed or getattr(lf, "walk_incomplete", False)),
+                        sum(1 for _, n in order if getattr(n, "error", None)))
     if os.environ.get("DEVIRT_ERRS"):
         for s, n in order:
             if getattr(n, "error", None):
@@ -4274,7 +4390,7 @@ def _walk_one(prog, vm, vmobj, proto, pkey):
     kids = [c for c in lf.children if isinstance(c.proto, LTable)]
     ent["children"] = [pkey.get(c.proto.tid, c.proto) for c in kids]
     ent["child_vms"] = [getattr(getattr(c, "vm", None), "tag", None) for c in kids]
-    ent["clean"] = not lf.requests and sum(dump.misses.values()) == nmiss and \
+    ent["clean"] = not ent["errors"] and not lf.requests and sum(dump.misses.values()) == nmiss and \
         all(isinstance(c, str) for c in ent["children"])
     return ent
 

@@ -142,6 +142,42 @@ def patch_entries(source, path, tag_helpers=False):
     return "\n".join(lines)
 
 
+def valid_proto_snapshot(data):
+    """Shallow capture validation, not proof of semantic equivalence."""
+    import json
+    if not isinstance(data, str) or data.startswith("error:"):
+        return False
+    try:
+        value = json.loads(data)
+        return isinstance(value, dict) and all(isinstance(value.get(key), dict)
+                for key in ("tables", "pid_of_table", "protos"))
+    except (ValueError, TypeError, RecursionError):
+        return False
+
+
+def replace_proto_snapshot(path, data):
+    """Publish only a complete snapshot; retain the previous file on failure."""
+    if not valid_proto_snapshot(data):
+        return False
+    import tempfile
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n",
+                                         dir=os.path.dirname(os.path.abspath(path)),
+                                         prefix=".protos-", delete=False) as f:
+            tmp = f.name
+            f.write(data)
+        os.replace(tmp, path)
+        tmp = None
+        return True
+    except OSError:
+        return False
+    finally:
+        if tmp is not None:
+            try: os.unlink(tmp)
+            except OSError: pass
+
+
 def devirtualize(job, ppath, dpath, cfg, rerun, chunk_paths=(), live=None):
     """Lift the captured protos; constants that only Luraph's lazy decoder can
     produce (code that never ran) are requested from further runs. With a
@@ -257,22 +293,10 @@ def devirtualize(job, ppath, dpath, cfg, rerun, chunk_paths=(), live=None):
             print("[!] constant request run gave no protos", file=sys.stderr)
             print("LURAPH_CONSTANTS_INCOMPLETE", file=sys.stderr)
             break
-        # Do not replace the last usable snapshot with a truncated or malformed
-        # response. This is only a shallow shape check; lifting still validates
-        # the remaining contents.
-        try:
-            import json
-            captured = json.loads(m.group(1))
-            if not isinstance(captured, dict) or any(
-                    not isinstance(captured.get(key), dict)
-                    for key in ("tables", "pid_of_table", "protos")):
-                raise ValueError("invalid capture shape")
-        except (ValueError, TypeError, RecursionError):
+        if not replace_proto_snapshot(ppath, m.group(1)):
             print("[!] constant request run gave malformed protos; retaining previous snapshot", file=sys.stderr)
             print("LURAPH_CONSTANTS_INCOMPLETE", file=sys.stderr)
             break
-        with open(ppath, "w", encoding="utf-8", newline="\n") as f:
-            f.write(m.group(1))
     if text is None:
         print("[!] constant decoding stopped before a full lift; recovering the last captured snapshot",
               file=sys.stderr)
@@ -440,27 +464,43 @@ def lift(job, runner, patched, cfg, chunks, run_text, ppath, dpath, chunk_paths)
     run per round if it fails or behaves differently."""
     args = job.args
     bridge = runner.bridge
+    serve_timeout = min(args.timeout, getattr(job, "serve_timeout_seconds", args.timeout))
     server = [None]
     synced = [False]    # the long-lived harness made the current dump
     if not bridge and not os.environ.get("DEOB_NO_SERVE"):
-        hs = harness.HarnessServer(runner.luau, patched, cfg, chunks)
+        try:
+            hs = harness.HarnessServer(runner.luau, patched, cfg, chunks)
+        except OSError:
+            hs = None
         server[0] = hs
-        first, err = hs.reply(args.timeout)
+        if hs is None:
+            first, err = None, "could not start"
+        else:
+            try:
+                first, err = hs.reply(serve_timeout)
+            except OSError:
+                first, err = None, "I/O failure"
         server.append(True)
-        if first is not None and harness.same_trace(harness.trace_text(first), run_text):
+        initial = trace.take_line(first, "PROTOS")[0] if first is not None else None
+        compatible = first is not None and harness.same_trace(harness.trace_text(first), run_text)
+        # Table IDs are assigned independently by each run. Live responses
+        # must be decoded against the snapshot from the *same* session.
+        if compatible and replace_proto_snapshot(ppath, initial):
             synced[0] = True
         else:
-            print("[!] the long-lived harness %s; running the script once per round instead"
-                  % ("failed: " + (err or "no response")[-300:] if first is None else "traced differently"),
+            reason = ("failed: " + (err or "no response")[-300:] if first is None else
+                      "traced differently" if not compatible else "gave an invalid prototype snapshot")
+            print("[!] the long-lived harness %s; running the script once per round instead" % reason,
                   file=sys.stderr)
-            hs.close()
+            if hs is not None:
+                hs.close()
             server[0] = None
 
     def live():
         hs = server[0]
         if hs is None or not synced[0] or os.environ.get("DEOB_NO_FETCH"):
             return None
-        return lambda paths, bufs: hs.fetch(paths, bufs, args.timeout)
+        return lambda paths, bufs: hs.fetch(paths, bufs, serve_timeout)
 
     def rerun(c):
         synced[0] = False
@@ -469,7 +509,7 @@ def lift(job, runner, patched, cfg, chunks, run_text, ppath, dpath, chunk_paths)
         hs = server[0]
         if hs is not None and not server[1]:
             server[1] = True
-            first, err = hs.reply(args.timeout)
+            first, err = hs.reply(serve_timeout)
             if os.environ.get("DEOB_SERVE_DIFF") and first is not None:
                 for nm, tx in (("run", run_text), ("served", harness.trace_text(first))):
                     with open(job.path(".serve_%s.txt" % nm), "w", encoding="utf-8") as f:
@@ -481,7 +521,7 @@ def lift(job, runner, patched, cfg, chunks, run_text, ppath, dpath, chunk_paths)
                 hs.close()
                 hs = server[0] = None
         if hs is not None:
-            res = hs.request(c, args.timeout)
+            res = hs.request(c, serve_timeout)
             if res[0] is not None:
                 synced[0] = True
                 return res

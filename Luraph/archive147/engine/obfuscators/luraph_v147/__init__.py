@@ -162,7 +162,10 @@ class LuraphV147(Obfuscator):
         if bounded:
             # Checkpoint the latest snapshot after discovery has run for a
             # while, then keep working until the worker's hard timeout.
-            job.devirt_discovery_seconds = 8.0
+            job.devirt_discovery_seconds = 5.0
+            # If the optional live harness is enabled, bound each handshake and
+            # request so a stalled session does not consume the whole retry.
+            job.serve_timeout_seconds = 2.5
             job.devirt_checkpoint = os.path.join(os.getcwd(), "bounded-checkpoint.luau")
         def normalize_chunk(text):
             path = job.write(job.path(".v147-chunk.lua"), text, encoding="latin-1")

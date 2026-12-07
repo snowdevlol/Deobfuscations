@@ -114,7 +114,7 @@ wrappers, one produced syntax-valid partial devirtualization with one unlifted
 block and the other exceeded a 22-second limit during constant requests. These
 results do not establish full recovery, general compatibility or equivalence.
 
-During a bounded retry, the engine attempts an atomic checkpoint after eight
+During a bounded retry, the engine attempts an atomic checkpoint after five
 seconds of constant discovery, then continues toward a final lift. If the
 worker times out, the bot may return that checkpoint only after checking the
 worker markers, output screening, file type, size, UTF-8 and Luau syntax. The
@@ -156,3 +156,85 @@ syntax-checked partial checkpoints (2 functions/2 unlifted and 25 functions/
 18 unlifted, respectively), with no demonstrated decrease in unlifted blocks.
 These tests do not establish application-level equivalence or complete support
 for symbolic table keys or dynamic register access.
+
+### Experimental persistent constant-fetch research
+
+When using the long-lived harness, its table IDs can
+differ from those in the initial capture even if the trace looks similar. The
+lifter now replaces the prototype snapshot with the same session's capture
+before enabling live requests, or falls back to ordinary reruns if the trace or
+snapshot is unsuitable. Prototype snapshots are published atomically and a
+failed publication retains the prior file. The trace comparison and shallow
+JSON check do not prove behavioral equivalence.
+
+The bot now attempts this live path only for the bounded v14.7 retry; the
+normal lift remains unchanged. In isolated research on two pinned public wrappers,
+one finished with one unlifted block while the other timed out after decoding
+thousands of constants and produced a syntax-valid partial checkpoint with 13
+unlifted blocks. The latter's walk observed more functions than the checkpoint
+lift, which did not use live fetch. These observations do not show complete or
+correct recovery; production enablement needs additional testing and safeguards.
+
+Request-discovery walks now retain already-discovered requests and children
+when a later step aborts. Walks with error nodes, exhausted restart budgets, or
+unfinished graph traversal are not cached as complete. This prevents later
+rounds from reusing an incomplete walk and losing opportunities to request
+constants, but may require more work per round. Synthetic tests exercise these
+cases and a real walker with an expired budget. Two 16-second isolated bounded
+bot runs still returned partial checkpoints with 2 and 18 unlifted blocks,
+respectively; no reduction in these errors was demonstrated by those runs.
+
+The lifter also recognizes a restricted symbolic numeric-loop form that copies
+an entire suffix of packed arguments into VM registers. It checks the loop
+shape, counter, source, offset and bounds before modeling the copy as a
+variable-length span; unmatched forms remain unsupported. Trusted synthetic
+Luau fixtures compare the modeled result with the original loop for multiple
+argument counts, offsets and nil values. The form was observed in an
+independently isolated public-wrapper experiment with the experimental live
+harness. A 22-second run produced a syntax-valid partial checkpoint without
+that particular numeric-for error, but other errors remained; timings and
+coverage varied, so this does not establish full recovery. Two 16-second bot
+bounded runs without the experimental harness still had 2 and 18 unlifted
+blocks respectively.
+
+The VM graph walker now tracks current handler failures when re-specializing
+nodes, rather than counting failures that were later resolved. This prevents a
+resolved historical error from prematurely stopping constant discovery, while
+newly failing specializations still count against the safety limit. If an
+iteration limit interrupts a currently popped node, it is explicitly marked
+unlifted even when the pending queue is empty. Synthetic graph tests cover both
+cases. The two public-wrapper bounded runs remained partial (2 and 18
+unlifted blocks); these changes have not demonstrated a reduction there.
+
+Unsupported VM-root and closure lifts now emit explicit `devirt` error stubs
+and increment the unlifted count instead of discarding other roots or silently
+turning recursive closures into no-ops. Previously discovered constant requests
+survive a later failed graph walk, and diagnostics in generated stubs are
+escaped as Lua strings. Synthetic tests cover independent roots, recursive and
+failed closures, syntax, request retention and recursion-state cleanup. These
+stubs describe missing behavior; they do not recover it. Repeating the two
+public-wrapper bounded tests still produced partial checkpoints with 2 and 18
+unlifted blocks respectively.
+
+The experimental persistent harness now bounds each reply to 32 MiB, uses a
+monotonic watchdog, cleans up child-process pipes and temporary files, and falls
+back to separate runs when startup or the initial handshake fails. If enabled
+in bounded mode, each live handshake or request uses at most 2.5 seconds (the
+outer job timeout remains authoritative). Tests use a trusted Luau fixture to
+exercise repeated requests, timeout, oversized output, and cleanup. These are
+resource limits and reliability measures, not a security sandbox. The bounded
+v14.7 retry attempts this path and remains explicitly marked partial.
+
+In independently isolated experiments with the live path enabled and a
+22-second external limit, the two public wrappers respectively finished with
+one unlifted block and timed out after a syntax-valid checkpoint with 13
+unlifted blocks. The default bot path remained partial with 2 and 18 unlifted
+blocks in separate 16-second runs. Results and counts vary with capture and
+budgets and do not establish equivalent or complete application recovery.
+
+With the live path enabled through the bot adapter itself in independent
+16-second isolated runs, the first pinned wrapper finished with one unlifted
+block; the second timed out and returned a syntax-checked checkpoint with 20
+functions and 13 unlifted blocks. Earlier non-live checkpoints recorded 25
+functions and 18 unlifted blocks on the second input, so the counts are not
+directly comparable and neither result demonstrates full recovery.

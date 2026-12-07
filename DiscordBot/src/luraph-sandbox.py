@@ -44,6 +44,10 @@ try:
                        'DEOB_NO_SERVE': '1'})
     if '--bounded-lift' in flags:
         os.environ['ARENA_LURAPH_BOUNDED_LIFT'] = '1'
+        # The bounded retry can use a synchronized live session to decode lazy
+        # constants more quickly. It remains partial analysis and the caller
+        # still enforces the overall worker timeout.
+        os.environ.pop('DEOB_NO_SERVE', None)
     sys.stderr.write('LURAPH_ENGINE_READY\n' if unconfined else 'LURAPH_SANDBOX_READY\n')
     sys.stderr.flush()
     if version == '14.3':
