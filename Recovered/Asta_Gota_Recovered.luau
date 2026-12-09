@@ -1,23 +1,13 @@
--- Recovered from asta_obf.lua by decoding its Base64/XOR wrapper and literal strings.
--- Static recovery only; behavior and correctness have not been verified by execution.
--- The original anti-reexecution guard is retained below.
+-- Asta Gota: readable recovery of asta_obf.lua.
+-- Decoded wrapper and strings; embedded assets are preserved.
+-- Executor/Roblox APIs and game-specific behavior require in-game testing.
+-- Prevent duplicate sessions; the unload action releases this flag.
 local l0Il0ll0Illl = getgenv and getgenv()
 if l0Il0ll0Illl then
 	if l0Il0ll0Illl["O0000IOIIIIOIO"] then
 		return
 	end
-	l0Il0ll0Illl["I0llOOl"] = true
-end
-local lII0IIllIllII
-do
-	local OIllOlOl = { 167, 58, 173, 211, 198, 79, 206, 243 }
-	lII0IIllIllII = function(lI00I0lOl)
-		local I0I0l0I000I0l, _lOIlIlOI0l = {}, 0
-		for _lOIlIlOI0l, v in ipairs(lI00I0lOl) do
-			I0I0l0I000I0l[_lOIlIlOI0l] = string.char(bit32.bxor(v, OIllOlOl[((_lOIlIlOI0l - 1) % 8) + 1]))
-		end
-		return table.concat(I0I0l0I000I0l)
-	end
+	l0Il0ll0Illl["O0000IOIIIIOIO"] = true
 end
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -4592,6 +4582,9 @@ local function unload()
 		end)
 	end
 	gui:Destroy()
+	if l0Il0ll0Illl then
+		l0Il0ll0Illl["O0000IOIIIIOIO"] = nil
+	end
 end
 local KFX = { current = 1, range = 45 }
 KFX.list = {
