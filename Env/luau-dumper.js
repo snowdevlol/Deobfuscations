@@ -27,6 +27,12 @@ function findLuau() {
 function capturesOf(run) {
   try { return Number(JSON.parse(run.diagnostics).captures) || 0; } catch { return 0; }
 }
+function evidenceOf(run) {
+  try {
+    const d = JSON.parse(run.diagnostics);
+    return {dynamic: Number(d.dynamicSourceCaptures) || 0, remote: Number(d.remoteLoadAttempts) || 0};
+  } catch { return {dynamic: 0, remote: 0}; }
+}
 function statusOf(run) {
   try { return String(JSON.parse(run.diagnostics).status || ''); } catch { return ''; }
 }
@@ -112,7 +118,18 @@ async function dumpLuau(source, options = {}) {
   // decides what `identifyexecutor()` answers, not how many players exist.
   const plan = resolveExecutorCandidates({executor: options.executor, version: options.executorVersion, source});
   const instrumentation = {instrumented: instrumented.instrumented, loops: instrumented.loops, skipped: instrumented.skipped, reason: instrumented.reason || null};
-  const runOptions = {profile, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation};
+  // This internal option is for explicitly scoped simulated runs only. Never
+  // derive a universe/GameId from a PlaceId or accept unsafe integer coercions.
+  let simulationIdentity;
+  if (options.simulationIdentity !== undefined) {
+    const identity = options.simulationIdentity;
+    if (!identity || !Number.isSafeInteger(identity.placeId) || identity.placeId <= 0 ||
+        typeof identity.jobId !== 'string' || !/^[a-f0-9-]{36}$/.test(identity.jobId) ||
+        typeof identity.hwid !== 'string' || !/^arena-[a-f0-9]{32}$/.test(identity.hwid))
+      throw Object.assign(new Error('Invalid simulated identity.'), {code:'DUMPER_OPTION_INVALID'});
+    simulationIdentity = {placeId:identity.placeId, jobId:identity.jobId, hwid:identity.hwid};
+  }
+  const runOptions = {profile, simulationIdentity, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation};
   // One run per candidate identity, stopping at the first that captured source. The file
   // is retried only when it mentions a client check at all, so an ordinary file pays
   // nothing for this. The run kept is the one with evidence, and every attempt is
@@ -123,7 +140,7 @@ async function dumpLuau(source, options = {}) {
   const retryable = wantsClientIdentity(source);
   // `off` asks for no surface at all: one run, no identity.
   const list = plan.list.length ? plan.list : [null];
-  let baseline;
+  let baseline, baselineExecutor = null, bestRank = -1;
   for (let index = 0; index < list.length; index++) {
     if (plan.mode === 'auto' && index > 0) {
       if (!retryable) break;
@@ -134,14 +151,26 @@ async function dumpLuau(source, options = {}) {
     const budget = plan.mode === 'auto' && index > 0
       ? Math.max(4000, Math.min(timeout, deadline - Date.now()))
       : timeout;
-    const run = await runWorker(source, runtimePath, budget, {...runOptions, executor: candidate});
-    attempts.push({name: candidate ? candidate.name : null, captures: capturesOf(run), status: statusOf(run)});
-    // The first run is the one kept unless a later attempt captured source: an identity
-    // that changed nothing must not replace the trace the caller would have had.
-    if (!baseline || capturesOf(run) > 0) baseline = run;
-    if (capturesOf(run) > 0) break;
+    let run;
+    try { run = await runWorker(source, runtimePath, budget, {...runOptions, executor: candidate}); }
+    catch (error) {
+      if (!baseline) throw error;
+      // A later timeout must not discard an earlier useful observation.
+      const status = error?.code === 'ETIMEDOUT' ? 'timeout' : 'failed';
+      attempts.push({name: candidate ? candidate.name : null, captures:0, dynamic:0, remote:0, status});
+      break;
+    }
+    const evidence = evidenceOf(run);
+    attempts.push({name: candidate ? candidate.name : null, captures: capturesOf(run),
+      dynamic:evidence.dynamic, remote:evidence.remote, status: statusOf(run)});
+    // A remote placeholder is useful evidence, but it is not decoded source.
+    // Prefer an actual dynamic source capture; keep the earliest equally useful
+    // trace so a less complete retry never silently replaces it.
+    const rank = evidence.dynamic > 0 ? 2 : evidence.remote > 0 ? 1 : 0;
+    if (rank > bestRank) { baseline = run; baselineExecutor = candidate; bestRank = rank; }
+    if (evidence.dynamic > 0) break;
   }
-  let executor = list[attempts.length - 1] || null;
+  let executor = baselineExecutor;
   let output = baseline.output;
   let diagnostics;
   try { diagnostics = JSON.parse(baseline.diagnostics); }
@@ -150,6 +179,13 @@ async function dumpLuau(source, options = {}) {
     diagnostics.diagnosis = diagnoseRuntimeError({message: diagnostics.error, runtime: 'luau', status: diagnostics.status});
   }
   if (options.compat === true) diagnostics.compat = true;
+  // Keep remote placeholders separate from real dynamic source passed to the
+  // loader: HttpGet is simulated and cannot demonstrate a recovered layer.
+  if (diagnostics.dynamicSourceCaptures > 0 || diagnostics.remoteLoadAttempts > 0) {
+    output = `-- Arena Env: ${diagnostics.dynamicSourceCaptures || 0} dynamic source capture(s); `
+      + `${diagnostics.remoteLoadAttempts || 0} remote load attempt(s) not fetched; `
+      + `${diagnostics.truncatedDynamicSources || 0} captured source excerpt(s) truncated.\n` + output;
+  }
   // The diagnostics carry the simulated identity as well, so a consumer that only
   // reads diagnostics still learns the environment impersonated a client.
   if (executor) diagnostics.executor = { name: executor.name, version: executor.version, simulated: true };
@@ -166,7 +202,7 @@ async function dumpLuau(source, options = {}) {
       let trace, status = 'completed';
       try {
         const scenario = await runWorker(source, runtimePath, Math.min(remaining, 8000), {
-          exploreIndex: i + 1, exploreFingerprint: candidates[i], profile, executor, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation,
+          exploreIndex: i + 1, exploreFingerprint: candidates[i], profile, simulationIdentity, executor, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation,
         });
         trace = scenario.scenario || '-- Arena Env: no synthetic trace available';
         if (trace.includes('-- Arena Env: synthetic callback skipped: replay registration changed')) status = 'skipped';

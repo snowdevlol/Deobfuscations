@@ -28,6 +28,7 @@ local taskYielded = false
 -- How many times the target passed source to a loader. A run whose count is zero and
 -- whose file asks about its client is the one worth retrying with another identity.
 local capturedSources = 0
+local capturedDynamicSources, remoteLoadAttempts, truncatedDynamicSources = 0, 0, 0
 local instanceLimited = false
 local fabricatedServices, fabricatedClasses, fabricatedMembers = 0, 0, 0
 local targetRunning = false
@@ -538,7 +539,7 @@ local inferableParents = {LocalPlayer="Players", Character="Player", PlayerGui="
 local inferableChildClass = {LocalPlayer="Player", Character="Model", PlayerGui="PlayerGui", Humanoid="Humanoid"}
 
 local typedProperties = {
-    DataModel = {PlaceId = 1682398744, GameId = 4782903151, JobId = "5b0f3c62-8b1a-4c47-9b8f-1a2d3e4f5a6b",
+    DataModel = {PlaceId = __arena_place_id or 1682398744, GameId = 4782903151, JobId = __arena_job_id or "5b0f3c62-8b1a-4c47-9b8f-1a2d3e4f5a6b",
         PrivateServerId = "", PlaceVersion = 1, CreatorId = 1},
     Workspace = {Gravity = 196.2, FilteringEnabled = true, StreamingEnabled = false, DistributedGameTime = 0},
     Players = {MaxPlayers = 12, RespawnTime = 5},
@@ -926,7 +927,8 @@ makeProxy = function(path, class, parent, key)
                     error("Arena Env: " .. operation .. " is a property, not a method", 2)
                 end
             end
-            if method and (proxyInfo[info.parent].reference or info.parent) == game and info.key == "HttpGet" then
+            if method and (proxyInfo[info.parent].reference or info.parent) == game
+                and (info.key == "HttpGet" or info.key == "HttpGetAsync") then
                 -- No network: use a per-call synthetic string which can be
                 -- traced through loadstring without confusing unrelated code.
                 httpCounter += 1
@@ -2005,7 +2007,7 @@ if type(executorName) == "string" and executorName ~= "" then
         end
         env.gethwid = function()
             simulated("gethwid")
-            return "ARENA-ENV-SIMULATED-HWID"
+            return __arena_hwid or "ARENA-ENV-SIMULATED-HWID"
         end
         env.setfpscap = function(value)
             if type(value) ~= "number" then error("Arena Env: setfpscap expects a number", 2) end
@@ -2086,7 +2088,11 @@ env.loadstring = function(source, chunkName)
         local equals = "="
         while string.find(captured, "]" .. equals .. "]", 1, true) do equals ..= "=" end
         capturedSources += 1
-        emit("--[" .. equals .. "[ Arena Env: source passed to loadstring; " .. (#source > #captured and "truncated" or "captured") .. "; dynamic code may execute\n" .. captured .. "\n]" .. equals .. "]")
+        capturedDynamicSources += 1
+        if #source > #captured then truncatedDynamicSources += 1 end
+        record({kind="dynamic_capture", name="loadstring", shape="string:" .. tostring(#source),
+            note=(#source > #captured and "excerpt truncated" or "complete capture") .. "; code may execute in simulation",
+            text="--[" .. equals .. "[ Arena Env: source passed to loadstring; " .. (#source > #captured and "truncated" or "captured") .. "; dynamic code may execute\n" .. captured .. "\n]" .. equals .. "]"})
         local fn, err = compileDynamic(source)
         if not fn then
             emit("-- Arena Env: dynamic source failed to compile")
@@ -2099,7 +2105,10 @@ env.loadstring = function(source, chunkName)
     local loadedName = fresh()
     local extra = chunkName ~= nil and (", " .. serialize(chunkName)) or ""
     capturedSources += 1
-    emit("local " .. loadedName .. " = loadstring(" .. httpName .. extra .. ") --[[ remote source not fetched ]]")
+    remoteLoadAttempts += 1
+    record({kind="remote_load", name=loadedName, path="loadstring", args=httpName .. extra,
+        note="simulated remote response; not fetched", shape="remote-placeholder",
+        text="local " .. loadedName .. " = loadstring(" .. httpName .. extra .. ") --[[ remote source not fetched ]]"})
     return function(...)
         local resultName = fresh()
         emit("local " .. resultName .. " = " .. loadedName .. "(" .. arguments(...) .. ") --[[ simulated loaded result ]]")
@@ -2512,6 +2521,9 @@ local diagnostics = "{\"status\":" .. jsonQuote(runStatus) .. ",\"error\":" .. j
     .. ",\"taskYielded\":" .. tostring(taskYielded) .. ",\"pendingTasks\":" .. tostring(pendingTasks)
     .. ",\"loopCut\":" .. tostring(loopCut) .. ",\"loopBudget\":" .. tostring(loopBudget)
     .. ",\"loopUsed\":" .. tostring(loopUsed) .. ",\"captures\":" .. tostring(capturedSources)
+    .. ",\"dynamicSourceCaptures\":" .. tostring(capturedDynamicSources)
+    .. ",\"remoteLoadAttempts\":" .. tostring(remoteLoadAttempts)
+    .. ",\"truncatedDynamicSources\":" .. tostring(truncatedDynamicSources)
     .. ",\"cutoffReason\":" .. jsonQuote(cutoffReason)
     .. ",\"fabricated\":{\"services\":" .. tostring(fabricatedServices)
     .. ",\"classes\":" .. tostring(fabricatedClasses)

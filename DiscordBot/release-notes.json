@@ -1,19 +1,14 @@
 {
- "id": "dump-identity-delivery",
- "title": "Arena Env identity picker delivery",
- "new": [
-  "`.dump` offers simulated executor identities after receiving a source; choose an option to run the logger. The identities are simulations, not real executor connections.",
-  "Core properties answer with their real type: `PlaceId`, `GameId`, `JobId` and the rest of the DataModel set, `Workspace.Gravity`, and `Players.MaxPlayers` — so arithmetic and concatenation behave like Roblox instead of failing on a proxy.",
-  "`Enum.<Type>.<Item>.Value` and `.Name` come from the Roblox API metadata the repository already ships: `KeyCode.A` is 97, `Material.Plastic` is 256, and an item outside that metadata answers nil instead of a guess.",
-  "`EncodingService` is modelled: `Base64Encode`/`Base64Decode` compute real Base64; the Zstd and hash methods raise a labelled \"not simulated\" error instead of returning a proxy.",
-  "`Vector3.zero/one/xAxis/yAxis/zAxis`, `Vector2.zero/one`, `TweenInfo.new`, `collectgarbage` and `task.cancel/synchronize/desynchronize` exist; a queued cancelled task is skipped and the trace says so.",
-  "Diagnostics now report `fabricated: {services, classes, members}` — how many answers the permissive mock invented for this run."
- ],
- "fixed": [
-  "If the processing message cannot be edited, the identity picker is sent as a new message instead. Explicit `--executor` still skips the picker.",
-  "A script that did arithmetic or string concatenation on `game.JobId`, `game.PlaceId` or `workspace.Gravity` failed with \"attempt to perform arithmetic on table\" because those were proxies; they are numbers and strings now."
- ],
- "removed": [
-  "The silent invention of `EncodingService` method results."
- ]
+  "id": "loader-env-experimental-2026",
+  "title": "Experimental Loader and Arena Env",
+  "new": [
+    "`.loader` accepts an HTTPS URL, attachment, or fenced Lua/Luau code block and offers a requester-only PlaceId picker for supported loader patterns.",
+    "Loader analysis tries selected supported engines and can use bounded simulated observations with the candidate PlaceId and temporary synthetic session identifiers.",
+    "Arena Env distinguishes captured dynamic source from remote load attempts that were never fetched; HttpGetAsync is also observed."
+  ],
+  "fixed": [
+    "Automatic simulated executor retries prefer a captured dynamic source over an unfetched remote placeholder and preserve earlier evidence on retry failure.",
+    "Unsupported or unsuccessful selected-payload decoding returns the fetched text unchanged, subject to output safety checks."
+  ],
+  "removed": []
 }
