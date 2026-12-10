@@ -2,6 +2,20 @@
 
 Arena Env runs input in a simulated environment and emits a partial behavioral trace as Luau. **It is not a decompiler and does not recover the original source.** Mock Roblox objects and scheduler behavior are not Roblox, and no Roblox Studio test is claimed.
 
+The Luau recorder distinguishes source passed directly to `loadstring` from
+simulated remote `HttpGet`/`HttpGetAsync` responses passed to it. The latter
+are recorded as remote-load attempts, **not fetched payloads**. The file and
+diagnostics report `dynamicSourceCaptures`, `remoteLoadAttempts`, and
+`truncatedDynamicSources`; a dynamic-source excerpt is limited to 32 KiB.
+An observed source excerpt is not necessarily the complete program or original
+source. `captures` remains the combined historical count for compatibility.
+Structured traces label these events `dynamic_capture` and `remote_load`; the
+latter is a synthetic placeholder, not downloaded content. Automatic executor
+retries prefer an observed dynamic source over a remote-only trace, preserve the
+first equally useful run, and retain an earlier trace if a later retry fails.
+Executor attempts and identity remain simulated. No URL in an observation is
+fetched by the logger.
+
 ## Usage
 
 Install the dependencies in `DiscordBot/` with `npm ci`, then run from the repository root:

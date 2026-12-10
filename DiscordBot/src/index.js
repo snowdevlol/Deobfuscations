@@ -9,6 +9,7 @@ const {
   AttachmentBuilder,
   ButtonBuilder,
   ButtonStyle,
+  StringSelectMenuBuilder,
   Client,
   GatewayIntentBits,
   MessageFlags,
@@ -119,7 +120,7 @@ const TOOL_COMMANDS = new Set([
   '.hook', '.dump', '.snv', '.exfenv', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier', '.xh', '.lph', '.flc',
   // .25ms and .wyn were both added to commands.js without being registered here,
   // so the router treated them as ordinary chat and never dispatched them.
-  '.25ms', '.wyn', '.obsc', '.obs',
+  '.25ms', '.wyn', '.obsc', '.obs', '.loader',
 ]);
 
 // Auto-detection order for .deobf: try most common / safest engines first.
@@ -824,6 +825,16 @@ function withComponentsV2Flag(payload) {
 
 async function obtainInput(choice, maxBytes, options = {}) {
   if (choice.kind === 'url') {
+    // Only a selected loader place may use the known host's handshake. The
+    // selected PlaceId is passed through; never reuse operator headers here.
+    if (options.loaderPlace && scriptHost.isScriptHost(new URL(choice.url).hostname)) {
+      // The existing host adapter otherwise silently substitutes a default ID.
+      // Refuse rather than claiming a different place to the remote host.
+      if (scriptHost.normalizeRobloxId(options.loaderPlace) !== options.loaderPlace)
+        throw new Error('The selected PlaceId is unsupported by this host adapter.');
+      const response = await scriptHost.fetchScriptHost(choice.url, maxBytes, {robloxId:options.loaderPlace});
+      return {...response, name:'selected.lua'};
+    }
     // `.obs` asked for an Obscura entry: a bare request only gets the decoy, so
     // read it the way `.get` does. When the host withholds the payload it still
     // hands out the bootstrap, and that is what there is to analyse.
@@ -1137,6 +1148,50 @@ const DUMPER_MATCHES = new Map([
   ['luraph', (engineKey) => engineKey === 'luraph'],
   ['snowveil', (engineKey) => engineKey === 'snowveil'],
 ]);
+
+function buildLoaderPicker(token, places, stage) {
+  const menu = new StringSelectMenuBuilder().setCustomId(`loader:${token}`)
+    .setPlaceholder('Choose a Place ID')
+    .addOptions(places.map((p, i) => ({label:(p.name ? `${p.name} — ${p.placeId}` : `Place ${p.placeId}`).slice(0,100),
+      description:p.name ? 'Experience name; exact sub-place name may differ' : 'Name unavailable', value:String(i)})));
+  return [card({title:'Loader Cracker — choose a map', tone:'scan',
+    blocks:[cardBlock('Analysis', `Found ${places.length} candidate place(s) via ${stage}. A candidate may not be reachable; results are unverified. Only the selected URL will be fetched.`)],
+    rows:[new ActionRowBuilder().addComponents(menu)]})];
+}
+
+async function handleLoaderSelection(interaction) {
+  const customId = String(interaction?.customId || '');
+  if (!interaction?.isStringSelectMenu?.() || !/^loader:[a-f0-9]{24}$/.test(customId)) return false;
+  const token = customId.slice(7), pending = pendingSelections.get(token);
+  if (interaction.guildId !== config.guildId || !pending || pending.kind !== 'loader' || !pending.ready ||
+      Date.now() >= pending.expiresAt || interaction.message?.id !== pending.statusId) {
+    await interaction.reply(textMessage('This selection has expired.', {ephemeral:true})); return true;
+  }
+  if (interaction.user?.id !== pending.userId) {
+    await interaction.reply(textMessage('Only the person who requested this loader can select a map.', {ephemeral:true})); return true;
+  }
+  if (devMode.pausedFor(interaction.user.id, config.ownerId)) {
+    await interaction.reply(textMessage('The bot is temporarily paused.', {ephemeral:true})); return true;
+  }
+  try {
+    if (interaction.user.id !== config.ownerId && accessStore.status(interaction.user.id).bannedUntil) {
+      await interaction.reply(textMessage('You are temporarily banned from using this bot.', {ephemeral:true})); return true;
+    }
+  } catch { await interaction.reply(textMessage('Access check unavailable.', {ephemeral:true})); return true; }
+  const value = interaction.values?.length === 1 ? interaction.values[0] : '';
+  if (!/^(0|[1-9]\d*)$/.test(value) || !pending.places[Number(value)]) {
+    await interaction.reply(textMessage('Invalid selection.', {ephemeral:true})); return true;
+  }
+  const place = pending.places[Number(value)];
+  clearTimeout(pending.timer); pendingSelections.delete(token);
+  await interaction.deferUpdate();
+  const choice = {kind:'url', url:place.url};
+  const selected = selectionMessage(pending.message, choice, '.loader', interaction.message,
+    undefined, pending.detectionStartedAt, undefined);
+  selected[SELECTION_INPUT].loaderPlace = place;
+  await handleMessage(selected);
+  return true;
+}
 
 /** Show a panel in place of the message that carries it. */
 async function showPanel(interaction, containers) {
@@ -1868,6 +1923,7 @@ async function handleMessage(message) {
       allowBytecode: ['.luac', '.lbc'].includes(parsed.command),
       allowLuauBytecode: parsed.command === '.lbc',
       obscura: parsed.command === '.obs' || parsed.command === '.obsc',
+      loaderPlace: parsed.command === '.loader' ? message[SELECTION_INPUT]?.loaderPlace?.placeId : undefined,
       scriptHostHeaders: config.scriptHostHeaders, scriptHostRobloxId: config.scriptHostRobloxId,
     });
     inputSize = input.buffer.length;
@@ -1892,6 +1948,67 @@ async function handleMessage(message) {
     }).catch(() => null);
     if (blocksJob(screened?.scan)) {
       throw Object.assign(new Error('hostile input'), { code: 'HOSTILE_INPUT', scan: screened.scan });
+    }
+
+    if (parsed.command === '.loader') {
+      const {discoverLoader, fetchSelected} = require('./loader-workflow');
+      const {createLoaderRuntime, resolvePlaceNames} = require('./loader-runtime');
+      let source;
+      try { source = new TextDecoder('utf-8', {fatal:true}).decode(input.buffer); }
+      catch { throw Object.assign(new Error('invalid UTF-8'), {code:'INVALID_UTF8'}); }
+      tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'loader-bot-'));
+      await fs.promises.chmod(tempDir, 0o700);
+      const runtime = createLoaderRuntime({dir:tempDir, timeoutMs:Math.min(config.processTimeoutMs, 30000),
+        maxOutputBytes:config.maxOutputBytes, allowLogger:!config.disableEnvLogger});
+      const selectedPlace = message[SELECTION_INPUT]?.loaderPlace;
+      if (selectedPlace) {
+        const selected = await fetchSelected(selectedPlace, {...runtime, fetch:async () => ({buffer:input.buffer})});
+        if (selected.buffer.length > config.maxOutputBytes) throw Object.assign(new Error('Selected output exceeds the size limit.'), {code:'OUTPUT_LIMIT'});
+        require('./sensitive-output').rejectSensitiveOutput(selected.buffer.toString('utf8'));
+        const filename = `place-${selectedPlace.placeId}.${selected.mode === 'candidate' ? 'deobfuscated.' : ''}lua`;
+        const note = selected.mode === 'candidate'
+          ? `Experimental ${selected.engine} candidate; correctness and behavior are unverified. Do not execute untrusted output.`
+          : 'Fetched content returned unchanged. Protection may be unsupported or deobfuscation may have failed; no bypass is claimed.';
+        progress.stop();
+        await sendResult(status, {success:true, engine:'Loader Cracker', originalFilename:'Selected place',
+          outputFilename:filename, durationMs:Date.now()-lastStarted.get(message.author.id), note}, lang,
+          {path:selected.buffer, name:filename});
+        return;
+      }
+      const discovery = await discoverLoader(source, runtime);
+      if (!discovery.places.length) {
+        progress.stop();
+        await sendError(status, 'No supported PlaceId-to-URL mapping was found. Deobfuscation and the environment logger can be incomplete or unavailable; no map was guessed.', lang, 'engine');
+        return;
+      }
+      const places = await resolvePlaceNames(discovery.places);
+      for (const [oldToken, old] of pendingSelections) {
+        if (old.userId === message.author.id) {clearTimeout(old.timer); pendingSelections.delete(oldToken);}
+      }
+      const pendingBytes = [...pendingSelections.values()].reduce((sum, entry) => sum + entry.input.buffer.length, 0);
+      if (pendingSelections.size >= MAX_PENDING_SELECTIONS || pendingBytes + input.buffer.length > MAX_PENDING_BYTES)
+        throw Object.assign(new Error('Selection queue is full.'), {code:'SELECTION_BUSY'});
+      progress.stop();
+      const token = randomBytes(12).toString('hex');
+      const timer = setTimeout(() => pendingSelections.delete(token), 10 * 60 * 1000); timer.unref?.();
+      pendingSelections.set(token, {kind:'loader', ready:false, userId:message.author.id, message, choice, input, lang, timer, places,
+        statusId:null, detectionStartedAt:lastStarted.get(message.author.id), expiresAt:Date.now()+10*60*1000});
+      try {
+        const payload = withComponentsV2Flag({components:buildLoaderPicker(token, places, discovery.stage).map(c => c.toJSON()), allowedMentions:{parse:[]}});
+        let displayed;
+        if (status?.id && status.editable !== false && typeof status.edit === 'function') {
+          try { displayed = await status.edit(payload) || status; } catch { /* try a fresh message */ }
+        }
+        if (!displayed?.id && status?.channel?.send) displayed = await status.channel.send(payload);
+        const pending = pendingSelections.get(token);
+        if (!displayed?.id || !pending) throw new Error('Selection message unavailable');
+        pending.statusId = displayed.id; pending.ready = true;
+        if (displayed.id !== status?.id && typeof status?.delete === 'function') void status.delete().catch(() => {});
+      } catch (error) {
+        clearTimeout(timer); pendingSelections.delete(token);
+        throw Object.assign(new Error('Selection delivery failed.'), {code:'SELECTION_DELIVERY_FAILED', cause:error});
+      }
+      return;
     }
 
     // Explicit --executor and --legacy are non-interactive compatibility paths.
@@ -2798,7 +2915,7 @@ async function start() {
   const isReady = trackDiscordReadiness(client);
   client.on('interactionCreate', (interaction) => {
     (async () => {
-      if (!await setup.interaction(interaction)) {
+      if (!await handleLoaderSelection(interaction) && !await setup.interaction(interaction)) {
         if (!await handleSuggestion(interaction)) {
           if (!await decorator.interaction(interaction)) {
             if (!await handleHelpPage(interaction)) await handleObfuscatorSelection(interaction);
@@ -2859,6 +2976,8 @@ module.exports = {
   handleMessage,
   handleSuggestion,
   handleObfuscatorSelection,
+  handleLoaderSelection,
+  buildLoaderPicker,
   outputExtensionFor,
   safeOutputName,
   userError,

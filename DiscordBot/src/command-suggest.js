@@ -3,7 +3,7 @@
 // guessed command on its own: the answer is a button the author must press.
 const COMMAND_LABELS = Object.freeze({
   '.get': 'Get', '.deobf': 'Deobf', '.help': 'Help', '.support': 'Support',
-  '.ping': 'Ping', '.status': 'Status', '.detect': 'Detect', '.dump': 'Dump', '.hook': 'Hook',
+  '.ping': 'Ping', '.status': 'Status', '.detect': 'Detect', '.dump': 'Dump', '.hook': 'Hook', '.loader': 'Loader Cracker',
   '.emojis': 'Emojis', '.guard': 'Guard', '.dev': 'Dev', '.set-up': 'Setup',
   '.update': 'Update', '.cd': 'Countdown', '.decomplier': 'Decompiler',
   '.luac': 'Lua Bytecode', '.lbc': 'Luau Bytecode', '.psu': 'PSU', '.ib2': 'IronBrew 2',

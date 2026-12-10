@@ -754,6 +754,7 @@ async function runDump(inputPath, outputPath, options = {}) {
     loopGuard: options.loopGuard !== false,
     executor: options.executor,
     executorVersion: options.executorVersion,
+    simulationIdentity: options.simulationIdentity,
     // The pipeline's own phases are reported from inside the dumper, so the card shows
     // the step that is running rather than the step the caller guessed.
     onStage: options.onStage,

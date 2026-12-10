@@ -1,7 +1,8 @@
 'use strict';
-const {firstUrl, urlsIn, sourceFromText} = require('./input-source');
+const {firstUrl, urlsIn, sourceFromText, fencedCode} = require('./input-source');
 
 const TOOLS = Object.freeze({
+  '.loader': { key: 'loader', label: 'Loader Cracker', outputExtension: '.lua', outputNote: 'Experimental loader analysis; mapping and deobfuscation are unverified' },
   '.lbc': { key: 'luau-bytecode', label: 'Luau bytecode decompiler', outputExtension: '.luau', outputNote: 'Experimental static Luau bytecode decompilation; output is unverified' },
   '.luac': { key: 'luac', label: 'Lua bytecode decompiler', outputExtension: '.lua', outputNote: 'unluac output is unverified; supports compatible Lua bytecode, not Luau bytecode' },
   '.psu': { key: 'psu', label: 'PSU Deobfuscation', outputExtension: '.lua', outputNote: 'PSU candidate plus simulated Luau runtime observations; WASM is not an OS sandbox; names and behavior unverified' },
@@ -103,7 +104,7 @@ function parseCommand(content) {
     return { kind: 'decor', action: text.replace(/^\.decor\s*/i, '').trim() };
   }
   if (/^\.emojis(?:\s|$)/i.test(text)) return { kind: 'emojis', argument: text.replace(/^\.emojis\s*/i, '') };
-  const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof14|\.gof|\.azt|\.phs|\.mnv2|\.mnv|\.eat|\.lph|\.xh|\.exfenv|\.exf|\.lus|\.77|\.25ms|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.obs|\.obsc|\.hook|\.dump|\.snv|\.rbx|\.wyn|\.flc|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
+  const match = /^(\.loader|\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof14|\.gof|\.azt|\.phs|\.mnv2|\.mnv|\.eat|\.lph|\.xh|\.exfenv|\.exf|\.lus|\.77|\.25ms|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.obs|\.obsc|\.hook|\.dump|\.snv|\.rbx|\.wyn|\.flc|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();
@@ -289,7 +290,8 @@ function replySource(replyMessage) {
 
 function resolveInputChoice(message, parsed, repliedMessage = null) {
   const attachments = [...attachmentsOf(message), ...attachmentsOf(repliedMessage)];
-  const commandSource = sourceFromText(parsed.remainder);
+  const fenced = parsed.command === ".loader" ? fencedCode(parsed.remainder) : null;
+  const commandSource = fenced?.code ? {kind:"code", code:fenced.code, from:"code-block"} : sourceFromText(parsed.remainder);
   const repliedSource = replySource(repliedMessage);
   if (attachments.length > 1) throw new Error('Attach only one file per request.');
   if (attachments.length === 1) {
