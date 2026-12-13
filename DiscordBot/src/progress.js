@@ -26,6 +26,7 @@ const TOOL_STAGES = {
   dump: ENV_LOGGER_STAGES,
   snv: ENV_LOGGER_STAGES,
   exfenv: ENV_LOGGER_STAGES,
+  goofyenv: ['Running the engine', 'Clean Result', 'Verifying the result', 'Preparing download'],
   hook: ['Reading input', 'Sealing the hook block', 'Preparing download'],
   flc: ['Reading wrapper', 'Tracing fetch sites', 'Lifting the branches', 'Verifying lifted source', 'Preparing download'],
 };

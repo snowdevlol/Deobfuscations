@@ -288,6 +288,7 @@ const translations = {
     status_hercules_isolated_candidates: "Extra file contains isolated function candidates, not a program.",
     status_luast_readable_candidate: "Extra partial candidate; unverified and may assume standard libraries.",
     status_lob_partial: 'Static analysis only — no decompiled program',
+    status_goofy_env_observation: 'Partial simulated environment trace',
     status_hercules_partial: 'Constants only — no decompiled program',
     status_hercules_partial_note: "Constants only, not recovered source.",
     status_hercules_note: "Hercules source; behavior is unverified.",

@@ -2386,7 +2386,7 @@ async function handleMessage(message) {
       success: !partialAnalysis && toolResult?.inspectionOnly !== true,
       partialAnalysis,
       inspectionOnly: toolResult?.inspectionOnly === true,
-      partialKind: goofyFinalPartial || decomplierGoofyPartial ? 'goofy-final-candidate' : partialAnalysis ? toolResult.partialKind : undefined,
+      partialKind: goofyEnvObservation ? 'goofy-env-observation' : goofyFinalPartial || decomplierGoofyPartial ? 'goofy-final-candidate' : partialAnalysis ? toolResult.partialKind : undefined,
       analysisStatus: goofyEnvObservation ? toolResult.observationStatus : partialAnalysis ? toolResult.analysisStatus : undefined,
       engine: toolKey,
       originalFilename: input.name,
@@ -2496,7 +2496,7 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     if (toolKey === 'goofyenv') {
-      result.note = `Partial simulated environment observations only; not deobfuscated source. Run status: ${['completed','runtime_error','timeout','loop_budget'].includes(toolResult?.observationStatus) ? toolResult.observationStatus : 'unknown'}. Check the report for errors and limits.`;
+      result.note = `Partial simulated environment observations only; not deobfuscated source. Run status: ${['completed','runtime_error','timeout','loop_budget','syntax_error','output_limit'].includes(toolResult?.observationStatus) ? toolResult.observationStatus : 'unknown'}. Check the report for errors and limits.`;
       if (toolResult?.limitation === 'font_metrics') result.note += ' Roblox font metrics were requested but are unavailable; no text size was guessed.';
       result.reviewWarning = true;
     }

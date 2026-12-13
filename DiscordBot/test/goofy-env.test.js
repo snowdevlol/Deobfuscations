@@ -205,3 +205,61 @@ test('provided Goofyscator v14 sample identifies the actual font metric limit', 
   assert.doesNotMatch(text,/runtime error-1010/);
  } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
 });
+test('Clean Result removes only standalone proxy-read comments and preserves strings and warnings',()=>{
+ const {cleanGoofyObservation}=require('../src/goofy-env-cleaner');
+ const source='-- Goofyscator environment observation (partial, simulated; NOT deobfuscated source).\nerror("Environment observation only; do not execute this trace.")\n-- Environment logger: simulated proxy read game["Name"]\nlocal x = [=[\n-- Environment logger: simulated proxy read this is inside a string\n]=]\n-- Arena Env: yielded task was not resumed by the simulated scheduler\nprint("Hello,, world!")\n';
+ const r=cleanGoofyObservation(source);
+ assert.equal(r.status,'completed');assert.equal(r.removed,1);
+ assert.doesNotMatch(r.source,/proxy read game/);assert.match(r.source,/proxy read this is inside a string/);
+ assert.match(r.source,/yielded task was not resumed/);assert.match(r.source,/error\("Environment observation only/);
+ assert.match(r.source,/print\("Hello,, world!"\)/);assert.equal(require('../src/luau-syntax').parseLuau(r.source).ok,true);
+});
+test('Clean Result keeps an invalid trace unchanged',()=>{
+ const {cleanGoofyObservation}=require('../src/goofy-env-cleaner');const input='-- Environment logger: simulated proxy read x\nlocal =\n';
+ const r=cleanGoofyObservation(input);assert.equal(r.status,'skipped');assert.equal(r.source,input);
+});
+test('Goofy logger exposes the actual Clean Result pipeline stage',async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP='/bin/true';const stages=[];
+ try {
+  const report={kind:'psu-environment-observation',partial:true,trace:{kind:'arena-env-trace',trace:{events:[]},stats:{},diagnostics:{status:'completed'},observationComplete:false,renderedTrace:'-- PSU logger: simulated proxy read game["Name"]\nprint("hello")\n'}};
+  await runGoofyEnv(input,output,{onStage:s=>stages.push(s),runProcess:async()=>({stdout:JSON.stringify(report)})},{toolsRoot:root});
+  const text=await fs.readFile(output,'utf8');assert.ok(stages.includes('Clean Result'));assert.match(text,/Clean Result: omitted 1/);assert.match(text,/print\("hello"\)/);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('Goofyscator progress includes Clean Result in the correct sequence',()=>{
+ assert.deepEqual(require('../src/progress').stagesFor('goofyenv'),['Running the engine','Clean Result','Verifying the result','Preparing download']);
+});
+test('syntax-invalid samples return a clear status-only observation without inventing events', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:45000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.writeFile(input,'local = invalid');
+  const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});
+  const text=await fs.readFile(output,'utf8');
+  assert.equal(r.observationStatus,'syntax_error');assert.match(text,/Run status: syntax_error/);
+  assert.match(text,/no trace was returned/);assert.match(text,/Recorded events: 0/);assert.match(text,/Observation complete: no/);
+  assert.equal(require('../src/luau-syntax').parseLuau(text).ok,true);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('worker output limit returns a truthful status-only report',async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP='/bin/true';
+ try {
+  const r=await runGoofyEnv(input,output,{runProcess:async()=>{throw Object.assign(new Error('too much output'),{code:'OUTPUT_LIMIT'});}},{toolsRoot:root});
+  const text=await fs.readFile(output,'utf8');assert.equal(r.observationStatus,'output_limit');assert.match(text,/Run status: output_limit/);
+  assert.match(text,/no trace was returned/);assert.match(text,/Recorded events: 0/);assert.match(text,/Observation complete: no/);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('different source samples produce distinct isolated traces without protection detection', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:60000},async t=>{
+ const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  for(const [source,expected] of [
+   ['print("sample-alpha")',/print\("sample-alpha"\)/],
+   ['local p=Instance.new("Part") p.Name="sample-beta" print(p.Name)',/sample-beta/],
+   ['game:GetService("ReplicatedStorage") print("sample-gamma")',/sample-gamma/],
+  ]) {
+   const {input,output}=await makeFiles(t);await fs.writeFile(input,source);
+   const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});
+   const text=await fs.readFile(output,'utf8');assert.equal(r.observationStatus,'completed');assert.match(text,expected);
+   assert.match(text,/NOT deobfuscated source/);assert.equal(require('../src/luau-syntax').parseLuau(text).ok,true);
+  }
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});

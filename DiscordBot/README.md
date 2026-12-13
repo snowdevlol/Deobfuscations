@@ -1081,7 +1081,10 @@ an OS sandbox. The runtime Docker image includes the AZT scripts. See
 `.gofenv <attachment|URL>` (also `.gof14`) runs in the existing bot and observes
 input inside the isolated Arena Env runtime. It returns a syntax-checked Luau
 trace with an execution barrier: a reading aid, not recovered source or a runnable
-replacement. Paths that did not run are not captured. Callback exploration is
+replacement. The `Clean Result` step removes only standalone simulated proxy-read
+comments from the readable trace (and reports how many); calls, warnings and
+synthetic scenario labels are retained. Removed proxy reads are not available in
+the delivered file. Paths that did not run are not captured. Callback exploration is
 synthetic and explicitly labelled, not an observed event. The logger simulates
 only selected Roblox behavior; for example, SmoothDamp is a numerical approximation
 and FloatCurve support is limited to linear keys. Results can differ from Roblox.
@@ -1095,7 +1098,11 @@ Loop instrumentation and a bounded 10-million-step budget help preserve a trace
 when a loop is stopped; if instrumentation is unavailable, a wall-clock timeout may
 return only a status. The trace reports its status, limits and scheduler gaps. One
 provided Goofyscator hello-world sample reached its print in the simulated sandbox;
-that is not a general guarantee. Bubblewrap is mandatory; without it the logger
+that is not a general guarantee. Source is not restricted to identified Goofyscator
+samples, but must be nonempty UTF-8 Luau within the input limits. Invalid syntax,
+worker-output overflow and timeouts produce status-only reports when possible;
+no observations are fabricated. Some scripts can still stop on unsupported APIs
+or sandbox limits. Bubblewrap is mandatory; without it the logger
 fails closed. `SAFE_MODE=1` and `DISABLE_ENV_LOGGER=1` disable the command.
 If Railway fails while pushing a build image with a registry `503`, retry the
 deployment after checking Railway's service status; verify that the deployment
