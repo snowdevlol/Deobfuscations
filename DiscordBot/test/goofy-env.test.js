@@ -263,3 +263,27 @@ test('different source samples produce distinct isolated traces without protecti
   }
  } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
 });
+test('raw option is scoped to Goofyscator logger aliases and preserves input selection',()=>{
+ for(const cmd of ['.gofenv','.gof14']) {
+  const parsed=parseCommand(`${cmd} --raw https://example.org/file.lua`);
+  assert.equal(parsed.rawGoofyEnv,true);assert.equal(parsed.remainder,'https://example.org/file.lua');
+  assert.equal(parseCommand(`${cmd} --raw`).rawGoofyEnv,true);
+  assert.equal(parseCommand(`${cmd} https://example.org/file.lua`).rawGoofyEnv,undefined);
+  assert.equal(parseCommand(`${cmd} \`\`\`lua\n--raw\nprint(1)\n\`\`\``).rawGoofyEnv,undefined);
+ }
+ assert.equal(parseCommand('.gof --raw').rawGoofyEnv,undefined);
+});
+test('raw mode keeps proxy-read comments, warnings, and execution barrier',async t=>{
+ const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP='/bin/true';
+ try {
+  const report={kind:'psu-environment-observation',partial:true,trace:{kind:'arena-env-trace',trace:{events:[]},stats:{},diagnostics:{status:'completed'},observationComplete:false,renderedTrace:'-- PSU logger: simulated proxy read game["Name"]\n-- Arena Env: simulated return\nprint("hello")\n'}};
+  const runProcess=async()=>({stdout:JSON.stringify(report)});
+  const a=await makeFiles(t), b=await makeFiles(t);
+  await runGoofyEnv(a.input,a.output,{rawGoofyEnv:true,runProcess},{toolsRoot:root});
+  await runGoofyEnv(b.input,b.output,{runProcess},{toolsRoot:root});
+  const raw=await fs.readFile(a.output,'utf8'),clean=await fs.readFile(b.output,'utf8');
+  assert.match(raw,/disabled by --raw/);assert.match(raw,/Environment logger: simulated proxy read game/);
+  assert.doesNotMatch(clean,/Environment logger: simulated proxy read game/);assert.match(clean,/omitted 1/);
+  for(const text of [raw,clean]) {assert.match(text,/Arena Env: simulated return/);assert.match(text,/print\("hello"\)/);assert.match(text,/error\("Environment observation only/);assert.equal(require('../src/luau-syntax').parseLuau(text).ok,true);}
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});

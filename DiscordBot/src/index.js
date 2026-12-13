@@ -2215,6 +2215,7 @@ async function handleMessage(message) {
       // One Lua file per request: optionally ask for the unmodified reconstruction.
       skipGoofyDecompiler: toolKey === 'goofy' && parsed.rawGoofy === true,
       skipGoofyCleaner: toolKey === 'goofy' && parsed.rawGoofy === true,
+      rawGoofyEnv: toolKey === 'goofyenv' && parsed.rawGoofyEnv === true,
       runtime: toolKey === 'dump' ? parsed.runtime : undefined,
       snowveilDump: parsed.command === '.snv' && parsed.trace !== true && parsed.snvBehavior !== true,
       snowveilClean: parsed.command === '.snv' && parsed.trace !== true && parsed.snvBehavior === true,

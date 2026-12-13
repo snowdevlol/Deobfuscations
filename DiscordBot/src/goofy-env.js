@@ -74,10 +74,14 @@ async function runGoofyEnv(input, output, options = {}, locations = {}) {
     }
     const rendered = renderObservation(trace);
     if (typeof options.onStage === 'function') { try { options.onStage('Clean Result'); } catch {} }
-    const cleaned = cleanGoofyObservation(rendered.source);
-    const cleanNote = cleaned.status === 'completed'
-      ? `-- Clean Result: omitted ${cleaned.removed} simulated proxy-read comments; other observations remain.\n`
-      : '-- Clean Result: skipped; original observation retained.\n';
+    const cleaned = options.rawGoofyEnv === true
+      ? {source:rendered.source, status:'raw', removed:0}
+      : cleanGoofyObservation(rendered.source);
+    const cleanNote = cleaned.status === 'raw'
+      ? '-- Clean Result: disabled by --raw; proxy-read comments retained when present.\n'
+      : cleaned.status === 'completed'
+        ? `-- Clean Result: omitted ${cleaned.removed} simulated proxy-read comments; other observations remain.\n`
+        : '-- Clean Result: skipped; original observation retained.\n';
     const data = Buffer.from(cleanNote + cleaned.source);
     if (data.length > Math.min(options.maxOutputBytes || 8*1024*1024, 8*1024*1024)) throw Object.assign(new Error('Output limit.'), {code:'OUTPUT_LIMIT'});
     await fs.writeFile(output, data, {mode:0o600, flag:'wx'});

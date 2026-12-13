@@ -1083,8 +1083,10 @@ input inside the isolated Arena Env runtime. It returns a syntax-checked Luau
 trace with an execution barrier: a reading aid, not recovered source or a runnable
 replacement. The `Clean Result` step removes only standalone simulated proxy-read
 comments from the readable trace (and reports how many); calls, warnings and
-synthetic scenario labels are retained. Removed proxy reads are not available in
-the delivered file. Paths that did not run are not captured. Callback exploration is
+synthetic scenario labels are retained. Use `.gofenv --raw <attachment|URL>`
+(or `.gof14 --raw`) to retain proxy-read comments in the rendered trace instead.
+Raw mode is still a bounded simulated observation, not the original input or an
+exhaustive trace. Paths that did not run are not captured. Callback exploration is
 synthetic and explicitly labelled, not an observed event. The logger simulates
 only selected Roblox behavior; for example, SmoothDamp is a numerical approximation
 and FloatCurve support is limited to linear keys. Results can differ from Roblox.
