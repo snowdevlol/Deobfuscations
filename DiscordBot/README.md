@@ -1085,6 +1085,11 @@ replacement. Paths that did not run are not captured. Callback exploration is
 synthetic and explicitly labelled, not an observed event. The logger simulates
 only selected Roblox behavior; for example, SmoothDamp is a numerical approximation
 and FloatCurve support is limited to linear keys. Results can differ from Roblox.
+`InstanceHandle:Wait` cannot simulate streaming and returns immediately. The
+isolated Luau logger does not have Roblox font metrics: a valid
+`TextService:GetTextSize` request raises an explicit error instead of guessing a
+size. Even if the script catches it, the report marks the observation incomplete.
+Nineteen tested v14 samples reached this limit, not their payloads.
 
 Loop instrumentation and a bounded 10-million-step budget help preserve a trace
 when a loop is stopped; if instrumentation is unavailable, a wall-clock timeout may

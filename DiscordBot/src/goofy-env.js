@@ -70,7 +70,10 @@ async function runGoofyEnv(input, output, options = {}, locations = {}) {
     const data = Buffer.from(rendered.source);
     if (data.length > Math.min(options.maxOutputBytes || 8*1024*1024, 8*1024*1024)) throw Object.assign(new Error('Output limit.'), {code:'OUTPUT_LIMIT'});
     await fs.writeFile(output, data, {mode:0o600, flag:'wx'});
-    return {outputPath:output, size:data.length, provider:'local', logger:'goofy-env', syntax:'luau', observationStatus:rendered.status, stats:result.stats, summaryLimit:result.summaryLimit};
+    // The recorder sets this flag even when target code catches the error.
+    // Never infer a simulator limitation from an attacker-controlled error.
+    const limitation = trace.diagnostics?.missingFontMetrics === true ? 'font_metrics' : null;
+    return {outputPath:output, size:data.length, provider:'local', logger:'goofy-env', syntax:'luau', observationStatus:rendered.status, limitation, stats:result.stats, summaryLimit:result.summaryLimit};
   } finally { await fs.rm(work,{recursive:true,force:true}); }
 }
 module.exports = {runGoofyEnv, renderObservation};

@@ -25,6 +25,7 @@ local callbackLimited = false
 local schedulerLimited = false
 local taskErrors = 0
 local taskYielded = false
+local missingFontMetrics = false
 -- How many times the target passed source to a loader. A run whose count is zero and
 -- whose file asks about its client is the one worth retrying with another identity.
 local capturedSources = 0
@@ -264,7 +265,7 @@ local function access(key)
     end
     return "[" .. serialize(key) .. "]"
 end
-local makeProxy, makeVector3, path2dOperation, cframeInstance, nativeSyncCFrame
+local makeProxy, makeVector3, makeInstanceHandle, path2dOperation, cframeInstance, nativeSyncCFrame
 local applyRotation, composeRotation, transposeRotation
 local game, workspace
 -- State for explicitly constructed mock instances only. Generic proxy
@@ -597,14 +598,22 @@ end
 -- goes through the proxy, so tracing is unchanged.
 local functionMembers = {}
 for _, name in ipairs({"HttpGet", "HttpGetAsync", "HttpPostAsync", "GetService", "FindService",
-    "IsLoaded", "IsClient", "IsServer", "IsStudio", "IsRunning", "SmoothDamp", "GetJobsInfo", "GetPlaySessionId", "SetPlaceId", "BindToClose", "GetPlayers",
+    "IsLoaded", "IsClient", "IsServer", "IsStudio", "IsRunning", "SmoothDamp", "GetTextSize", "GetJobsInfo", "GetPlaySessionId", "SetPlaceId", "BindToClose", "GetPlayers",
     "GetNetworkPing", "GetLogHistory", "GetChildren", "GetDescendants", "FindFirstChild",
     "FindFirstChildOfClass", "FindFirstChildWhichIsA", "WaitForChild", "IsA", "IsDescendantOf",
-    "Destroy", "Clone", "GetAttribute", "SetAttribute", "GetAttributes", "IsPropertyModified", "ResetPropertyToDefault", "InsertKey", "GetValueAtTime", "Connect", "Once",
+    "Destroy", "Clone", "GetAttribute", "SetAttribute", "GetAttributes", "IsPropertyModified", "ResetPropertyToDefault", "InsertKey", "GetValueAtTime", "SetBaseMaterialOverride", "GetBaseMaterialOverride", "Connect", "Once",
     "Disconnect", "ConnectParallel", "Fire", "Invoke", "SendMessage", "GetPropertyChangedSignal"}) do
     functionMembers[name] = true
 end
 local functionWrappers = setmetatable({}, {__mode = "k"})
+-- Luau requires the same __eq function on both metatables.
+local function proxyEquals(left, right)
+    local a, b = proxyInfo[left], proxyInfo[right]
+    if a and b and a.class == "InstanceHandle" and b.class == "InstanceHandle" and a.valueObject and b.valueObject then
+        return a.handleIdentity == b.handleIdentity
+    end
+    return rawequal(left, right)
+end
 
 makeProxy = function(path, class, parent, key)
     local object = {}
@@ -625,6 +634,23 @@ makeProxy = function(path, class, parent, key)
                 end
             end
             if info.present[k] then return info.properties[k] end
+            if info.class == "InstanceHandle" and info.valueObject and (k == "Get" or k == "Wait") then
+                return function(receiver, timeout)
+                    if canonical(receiver) ~= canonical(object) then error("Arena Env: InstanceHandle receiver expected", 2) end
+                    if k == "Wait" then
+                        if timeout ~= nil and (type(timeout) ~= "number" or timeout < 0) then error("Arena Env: invalid InstanceHandle timeout", 2) end
+                        emit("-- Arena Env: InstanceHandle:Wait returns immediately; no streaming is simulated")
+                    end
+                    local target = info.handleTarget[1]
+                    local targetInfo = target and proxyInfo[canonical(target)]
+                    if targetInfo and not targetInfo.destroyed then return target end
+                    if k == "Wait" and timeout ~= 0 then
+                        -- We cannot know when a missing streamed object arrives.
+                        taskYielded = true
+                    end
+                    return nil
+                end
+            end
             if info.enumItem then
                 if k == "Name" then return info.enumItem.name end
                 if k == "EnumType" then return info.parent end
@@ -801,7 +827,14 @@ makeProxy = function(path, class, parent, key)
             end
             if not emitted then emitSet(path .. access(k), serialize(value), shapeOf(value)) end
         end,
-        __tostring = function() return path end,
+        __tostring = function()
+            if info.class == "InstanceHandle" and info.valueObject then
+                local target = info.handleTarget[1]
+                return target and (nameOf(target) or "nil") or "nil"
+            end
+            return path
+        end,
+        __eq = proxyEquals,
         __mul = function(left, right)
             local frame, other = proxyInfo[left], proxyInfo[right]
             if not frame or frame.class ~= "CFrame" or not frame.rotation then
@@ -1020,6 +1053,32 @@ makeProxy = function(path, class, parent, key)
             end
             -- These client-side service probes return concrete booleans, not
             -- truthy proxy objects. This is a simulation, not a Roblox session.
+            if ownerInfo and ownerInfo.class == "TextService" and info.key == "GetTextSize" then
+                local text, size, font, bounds = args[start], args[start+1], args[start+2], args[start+3]
+                local fontInfo, boundsInfo = proxyInfo[font], proxyInfo[bounds]
+                if type(text) ~= "string" or #text > 65536 or type(size) ~= "number" or size <= 0 or size > 4096 or
+                    not fontInfo or not fontInfo.enumItem or fontInfo.enumItem.enumType ~= "Font" or
+                    not boundsInfo or boundsInfo.class ~= "Vector2" or not boundsInfo.valueObject then
+                    error("Arena Env: unsupported simulated GetTextSize arguments", 2)
+                end
+                -- Font metrics influence decoders, so a guessed width could
+                -- silently corrupt execution. The sandbox has no Roblox fonts.
+                missingFontMetrics = true
+                emit("-- Arena Env: GetTextSize is unavailable; Roblox font metrics are not simulated")
+                error("Arena Env: TextService:GetTextSize requires unavailable Roblox font metrics", 2)
+            end
+            if ownerInfo and ownerInfo.class == "MaterialService" and
+                (info.key == "SetBaseMaterialOverride" or info.key == "GetBaseMaterialOverride") then
+                local material = proxyInfo[args[start]]
+                local item = material and material.enumItem
+                if not item or item.enumType ~= "Material" then error("Arena Env: expected Enum.Material", 2) end
+                ownerInfo.materialOverrides = ownerInfo.materialOverrides or {}
+                if info.key == "GetBaseMaterialOverride" then return ownerInfo.materialOverrides[item.name] or "" end
+                local override = args[start+1]
+                if type(override) ~= "string" or #override > 1024 then error("Arena Env: invalid material override", 2) end
+                ownerInfo.materialOverrides[item.name] = override
+                return nil
+            end
             if ownerInfo and partClasses[ownerInfo.class] and
                 (info.key == "IsPropertyModified" or info.key == "ResetPropertyToDefault") then
                 local property = args[start]
@@ -1213,7 +1272,13 @@ makeProxy = function(path, class, parent, key)
                     if operation == "GetAttribute" then return ownerInfo.attributes[key] end
                     local value = args[start + 1]
                     local valueType = type(value)
-                    if valueType ~= "nil" and valueType ~= "string" and valueType ~= "number" and valueType ~= "boolean" then
+                    local valueInfo = proxyInfo[value]
+                    if valueInfo and valueInfo.class and not valueInfo.valueObject then
+                        value = makeInstanceHandle(value)
+                        valueInfo = proxyInfo[value]
+                    end
+                    local isHandle = valueInfo and valueInfo.class == "InstanceHandle" and valueInfo.valueObject
+                    if not isHandle and valueType ~= "nil" and valueType ~= "string" and valueType ~= "number" and valueType ~= "boolean" then
                         error("Arena Env: unsupported simulated attribute value", 2)
                     end
                     if valueType == "string" and #value > 4096 then instanceLimited = true; error("Arena Env: attribute size limit", 2) end
@@ -1747,6 +1812,25 @@ env.getfenv = function(value)
     end
     return result
 end
+local emptyHandleIdentity = {}
+makeInstanceHandle = function(target)
+    local canonicalTarget = target ~= nil and canonical(target) or nil
+    local targetInfo = canonicalTarget and proxyInfo[canonicalTarget]
+    if canonicalTarget ~= nil and (not targetInfo or not targetInfo.class or targetInfo.valueObject) then
+        error("Arena Env: InstanceHandle expects a mock instance or nil", 2)
+    end
+    local identity = emptyHandleIdentity
+    if targetInfo then
+        if not targetInfo.handleIdentity then targetInfo.handleIdentity = {} end
+        identity = targetInfo.handleIdentity
+    end
+    local handle = makeProxy("InstanceHandle.new(" .. arguments(target) .. ")", "InstanceHandle")
+    local info = proxyInfo[handle]
+    info.valueObject, info.handleIdentity = true, identity
+    info.handleTarget = setmetatable({canonicalTarget}, {__mode="v"})
+    return handle
+end
+env.InstanceHandle = {new = makeInstanceHandle}
 env.FloatCurveKey = {new = function(time, value, interpolation)
     if type(time) ~= "number" or type(value) ~= "number" then error("Arena Env: FloatCurveKey expects time and value", 2) end
     local key = makeProxy("FloatCurveKey.new(" .. arguments(time,value,interpolation) .. ")", "FloatCurveKey")
@@ -1817,6 +1901,9 @@ end
 env.TweenInfo = tweenInfo
 env.tick = function() return clockEpoch + virtualTime end
 env.time = env.tick
+-- Both legacy spellings report simulated elapsed session time, never host time.
+env.elapsedTime = function() return virtualTime end
+env.ElapsedTime = function() return virtualTime end
 env.collectgarbage = function(option)
     if option == "count" then return 0 end
     return 0
@@ -1914,15 +2001,15 @@ if type(executorName) == "string" and executorName ~= "" then
     env.hookmetamethod = function(object, name)
         simulated("hookmetamethod", quote(tostring(name)))
         local mt = getmetatable(object)
-        return mt and mt[name]
+        return type(mt) == "table" and mt[name] or nil
     end
     env.getfunctionhash = function()
         simulated("getfunctionhash")
         return ""
     end
     env.getnamecallmethod = function() return nil end
-    -- Metatables. The raw metatable is the real one this recorder holds; write
-    -- flags are reported without pretending to protect anything.
+    -- Metatable access is simulated through ordinary getmetatable, so locked
+    -- mock roots stay locked. Write flags have no actual protection effect.
     env.getrawmetatable = function(value) return getmetatable(value) end
     env.setrawmetatable = function(value, mt)
         simulated("setrawmetatable")
@@ -2408,7 +2495,7 @@ env.typeof = function(value)
         if info.class == "Vector3" or info.class == "Vector2" or info.class == "Color3" or info.class == "UDim" or info.class == "UDim2" or (info.class == "CFrame" and info.rotation) or
            ((info.class == "Rect" or info.class == "Path2DControlPoint") and info.valueObject) or
            (__arena_psu_trace == true and (info.class == "ColorSequence" or info.class == "ColorSequenceKeypoint")) then return info.class end
-        if info.class == "RBXScriptConnection" or (info.class == "FloatCurveKey" and info.valueObject) then return info.class end
+        if info.class == "RBXScriptConnection" or ((info.class == "FloatCurveKey" or info.class == "InstanceHandle") and info.valueObject) then return info.class end
         if info.class then return "Instance" end
         return "table"
     end
@@ -2668,7 +2755,7 @@ if type(executorName) == "string" and executorName ~= "" then
 end
 local traceJson = "{\"schemaVersion\":1,\"runtime\":\"luau-web\",\"profile\":" .. jsonQuote(profileName)
     .. ",\"executor\":" .. executorField
-    .. ",\"scheduler\":" .. jsonQuote(schedulerMode) .. ",\"complete\":" .. ((truncated or snapshotLimited or callbackLimited or schedulerLimited or instanceLimited or taskErrors > 0 or taskYielded or pendingTasks > 0 or runStatus ~= "completed") and "false" or "true")
+    .. ",\"scheduler\":" .. jsonQuote(schedulerMode) .. ",\"complete\":" .. ((truncated or snapshotLimited or callbackLimited or schedulerLimited or instanceLimited or missingFontMetrics or taskErrors > 0 or taskYielded or pendingTasks > 0 or runStatus ~= "completed") and "false" or "true")
     .. ",\"events\":[" .. table.concat(jsonEvents, ",") .. "]"
     .. ",\"counts\":{\"events\":" .. tostring(#events) .. ",\"callbacks\":" .. tostring(#callbacks)
     .. ",\"instances\":" .. tostring(trackedCount) .. ",\"loopGuardCalls\":" .. tostring(loopUsed) .. "}}"
@@ -2677,6 +2764,7 @@ local diagnostics = "{\"status\":" .. jsonQuote(runStatus) .. ",\"error\":" .. j
     .. ",\"callbackLimit\":" .. tostring(callbackLimited) .. ",\"schedulerLimit\":" .. tostring(schedulerLimited)
     .. ",\"instanceLimit\":" .. tostring(instanceLimited) .. ",\"taskErrors\":" .. tostring(taskErrors)
     .. ",\"taskYielded\":" .. tostring(taskYielded) .. ",\"pendingTasks\":" .. tostring(pendingTasks)
+    .. ",\"missingFontMetrics\":" .. tostring(missingFontMetrics)
     .. ",\"loopCut\":" .. tostring(loopCut) .. ",\"loopBudget\":" .. tostring(loopBudget)
     .. ",\"loopUsed\":" .. tostring(loopUsed) .. ",\"captures\":" .. tostring(capturedSources)
     .. ",\"dynamicSourceCaptures\":" .. tostring(capturedDynamicSources)
