@@ -634,6 +634,13 @@ local function curveValue(keys, t)
     end
     return keys[#keys].value
 end
+-- Curve axes are actual named FloatCurve children. Discover them on each
+-- access so renames, reparenting and explicitly created children stay visible.
+local function curveAxis(owner, axis)
+    return findChild(owner, function(info, child)
+        return info.class == "FloatCurve" and not info.destroyed and nameOf(child) == axis
+    end, false)
+end
 local function curveKeyCopy(key)
     local value = env.FloatCurveKey.new(key.time, key.value, key.interpolation)
     local info = proxyInfo[value]
@@ -669,6 +676,7 @@ makeProxy = function(path, class, parent, key)
                 end
             end
             if info.class == "FloatCurve" and k == "Length" then return #(info.keys or {}) end
+            if info.class == "EulerRotationCurve" and k == "RotationOrder" and not info.present[k] then return env.Enum.RotationOrder.XYZ end
             if info.class == "FloatCurveKey" and info.valueObject and (k == "LeftTangent" or k == "RightTangent") then return info.properties[k] end
             if info.present[k] then return info.properties[k] end
             if info.class == "InstanceHandle" and info.valueObject and (k == "Get" or k == "Wait") then
@@ -830,7 +838,15 @@ makeProxy = function(path, class, parent, key)
         __newindex = function(_, k, value)
             local rootInfo = proxyInfo[canonical(object)]
             local emitted = false
-            if info.class == "FloatCurveKey" and info.valueObject and
+            if info.class == "FloatCurve" and k == "Length" then
+                error("Arena Env: FloatCurve.Length is read-only", 2)
+            elseif info.class == "EulerRotationCurve" and k == "RotationOrder" then
+                local mode = proxyInfo[value]
+                if not mode or not mode.enumItem or mode.enumItem.enumType ~= "RotationOrder" or not ({XYZ=true,XZY=true,YZX=true,YXZ=true,ZXY=true,ZYX=true})[mode.enumItem.name] then
+                    error("Arena Env: invalid EulerRotationCurve rotation order", 2)
+                end
+                info.properties[k], info.present[k] = value, true
+            elseif info.class == "FloatCurveKey" and info.valueObject and
                 (k == "Time" or k == "Value" or k == "Interpolation" or k == "LeftTangent" or k == "RightTangent") then
                 if k == "Interpolation" then
                     local mode = proxyInfo[value]
@@ -1238,7 +1254,7 @@ makeProxy = function(path, class, parent, key)
                 if type(t) ~= "number" then error("Arena Env: EulerRotationCurve time must be a number", 2) end
                 local result = {}
                 for i, axis in ipairs({"X", "Y", "Z"}) do
-                    local curve = ownerInfo.curves and ownerInfo.curves[axis]
+                    local curve = curveAxis(owner, axis)
                     local keys = curve and proxyInfo[curve].keys or {}
                     result[i] = curveValue(keys, t)
                 end
@@ -1249,7 +1265,7 @@ makeProxy = function(path, class, parent, key)
                 if type(t) ~= "number" then error("Arena Env: EulerRotationCurve time must be a number", 2) end
                 local values = {}
                 for _, axis in ipairs({"X", "Y", "Z"}) do
-                    local curve = ownerInfo.curves and ownerInfo.curves[axis]
+                    local curve = curveAxis(owner, axis)
                     values[axis] = curveValue(curve and proxyInfo[curve].keys or {}, t) or 0
                 end
                 local rotationOrder = ownerInfo.properties.RotationOrder
@@ -1271,7 +1287,7 @@ makeProxy = function(path, class, parent, key)
                 if type(t) ~= "number" then error("Arena Env: Vector3Curve time must be a number", 2) end
                 local result = {}
                 for i, axis in ipairs({"X","Y","Z"}) do
-                    local curve = ownerInfo.curves and ownerInfo.curves[axis]
+                    local curve = curveAxis(owner, axis)
                     local keys = curve and proxyInfo[curve].keys or {}
                     result[i] = curveValue(keys, t)
                 end
@@ -1280,17 +1296,16 @@ makeProxy = function(path, class, parent, key)
             if ownerInfo and (ownerInfo.class == "Vector3Curve" or ownerInfo.class == "EulerRotationCurve") and
                 (info.key == "X" or info.key == "Y" or info.key == "Z") then
                 if ownerInfo.destroyed then error("Arena Env: destroyed curve", 2) end
-                ownerInfo.curves = ownerInfo.curves or {}
-                if not ownerInfo.curves[info.key] then
+                local curve = curveAxis(owner, info.key)
+                if not curve then
                     if trackedCount >= 1024 then instanceLimited = true; error("Arena Env: mock instance limit reached", 2) end
-                    local curve = makeProxy(name, "FloatCurve")
+                    curve = makeProxy(name, "FloatCurve")
                     local curveInfo = proxyInfo[curve]
                     curveInfo.treeTracked, curveInfo.name = true, info.key
                     trackedCount += 1
                     setParent(curve, owner)
-                    ownerInfo.curves[info.key] = curve
                 end
-                return ownerInfo.curves[info.key]
+                return curve
             end
             if ownerInfo and ownerInfo.class == "TweenService" and info.key == "SmoothDamp" then
                 -- Approximate critically damped spring for numeric and Vector3

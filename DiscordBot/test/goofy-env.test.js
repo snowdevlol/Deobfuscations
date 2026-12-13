@@ -330,3 +330,34 @@ test('provided EulerRotationCurve protected sample progresses beyond axis probes
   assert.match(text,/simulated floating-point CFrame math/);assert.match(text,/NOT deobfuscated source/);
  } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
 });
+test('curve axes follow named child hierarchy instead of a stale cached reference', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:45000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.writeFile(input,`for _,class in ipairs({"Vector3Curve","EulerRotationCurve"}) do
+ local c=Instance.new(class)
+ if class=="EulerRotationCurve" then
+  assert(c.RotationOrder==Enum.RotationOrder.XYZ)
+  assert(not pcall(function() c.RotationOrder=Enum.Material.Plastic end))
+ end
+ local part=Instance.new("Part") part.Name="X" part.Parent=c
+ local x=Instance.new("FloatCurve") x.Name="X" x.Parent=c
+ x:InsertKey(FloatCurveKey.new(0,7,Enum.KeyInterpolationMode.Linear))
+ assert(c:X()==x and x.Length==1)
+ assert(not pcall(function() x.Length=999 end))
+ local sample=class=="Vector3Curve" and c:GetValueAtTime(0) or c:GetAnglesAtTime(0)
+ assert(sample[1]==7 and sample[2]==nil)
+ x.Name="FormerX"
+ local fresh=c:X() assert(fresh~=x and fresh.Parent==c and fresh.Length==0)
+ fresh:InsertKey(FloatCurveKey.new(0,9,Enum.KeyInterpolationMode.Linear))
+ fresh.Parent=nil
+ local after=class=="Vector3Curve" and c:GetValueAtTime(0) or c:GetAnglesAtTime(0)
+ assert(after[1]==nil)
+ local another=c:X() assert(another~=fresh and another~=x)
+ another:Destroy() assert(c:X()~=another)
+ c:Destroy()
+end
+print("curve child lifecycle passed")`);
+  const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});const text=await fs.readFile(output,'utf8');
+  assert.equal(r.observationStatus,'completed',r.stats?.diagnostics?.error);assert.match(text,/curve child lifecycle passed/);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
