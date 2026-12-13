@@ -11,7 +11,8 @@ process.stdin.on('data',chunk=>{
 process.stdin.on('end',async()=>{
   try {
     const source=new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(parts));
-    const result=await dumpLuau(source,{trace:true,psuTrace:true,exploreEvents:process.argv[2]==='--explore',timeoutMs:40000});
+    const result=await dumpLuau(source,{trace:true,psuTrace:true,exploreEvents:process.argv.includes('--explore'),
+      loopBudget:process.argv.includes('--goofy-loop-budget')?10000000:undefined,timeoutMs:40000});
     const trace=JSON.parse(result.source);
     const output={schemaVersion:1,kind:'psu-environment-observation',partial:true,
       disclaimer:'Only observed behavior in a simulated environment; not original source, not exhaustive, and not replay-safe. Ordinary global lookups are only recorded when missing; only calls to the exposed rawget wrapper on the simulated environment are logged; locals are not captured.',

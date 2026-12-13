@@ -81,3 +81,52 @@ test('Goofyscator logger explores callbacks as explicitly synthetic scenarios', 
   assert.equal(require('../src/luau-syntax').parseLuau(source).ok,true);
  } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
 });
+test('isolated logger models service, curve and property guard probes', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:45000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.writeFile(input,`assert(getmetatable(game)=="The metatable is locked")
+assert(getmetatable(workspace)=="The metatable is locked")
+local rs=game:GetService("RunService")
+assert(type(rs.IsClient)=="function" and rs:IsClient() and not rs:IsServer())
+local storage=game:GetService("ReplicatedStorage")
+assert(storage:IsA("ReplicatedStorage") and storage:IsA("Instance") and not storage:IsA("Players"))
+local tw=game:GetService("TweenService")
+local p,v=tw:SmoothDamp(0,10,0,2,100,0.125)
+assert(p>0 and p<10 and v>0)
+local vp,vv=tw:SmoothDamp(Vector3.new(0,0,0),Vector3.new(10,20,30),Vector3.zero,2,100,0.125)
+assert(vp.X>0 and vp.Y>vp.X and vv.Z>vv.Y)
+local c=Instance.new("Vector3Curve")
+local x,y,z=c:X(),c:Y(),c:Z()
+assert(x==c:X() and x.Parent==c and x:IsA("FloatCurve"))
+local mode=Enum.KeyInterpolationMode.Linear
+for i,axis in ipairs({x,y,z}) do axis:InsertKey(FloatCurveKey.new(0,0,mode)); axis:InsertKey(FloatCurveKey.new(10,100*i,mode)) end
+local values=c:GetValueAtTime(5)
+assert(values[1]==50 and values[2]==100 and values[3]==150)
+assert(x:GetValueAtTime(5)==50)
+local ok=pcall(function() x:InsertKey(FloatCurveKey.new(2,3,Enum.KeyInterpolationMode.Cubic)) end)
+assert(not ok)
+c:Destroy()
+local part=Instance.new("Part")
+assert(not part:IsPropertyModified("Transparency"))
+part.Transparency=0.5
+assert(part:IsPropertyModified("Transparency"))
+part:ResetPropertyToDefault("Transparency")
+assert(part.Transparency==0 and not part:IsPropertyModified("Transparency"))
+print("mock guards passed")`);
+  const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});
+  assert.equal(r.observationStatus,'completed',r.stats?.diagnostics?.error);
+  assert.match(await fs.readFile(output,'utf8'),/mock guards passed/);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('provided Goofyscator hello-world sample reaches its observed print', {skip:!process.env.PSU_LOGGER_TEST_BWRAP||!process.env.GOOFY_SAMPLE_PATH,timeout:55000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.copyFile(process.env.GOOFY_SAMPLE_PATH,input);
+  const r=await runGoofyEnv(input,output,{timeoutMs:40000},{toolsRoot:root});
+  const text=await fs.readFile(output,'utf8');
+  assert.equal(r.observationStatus,'completed',r.stats?.diagnostics?.error);
+  assert.match(text,/print\("Hello,, world!"\)/);
+  assert.match(text,/simulated/);
+  assert.equal(require('../src/luau-syntax').parseLuau(text).ok,true);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});

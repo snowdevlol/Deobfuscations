@@ -49,6 +49,7 @@ async function runPsuLogger(input,output,options={},locations={}) {
   }
   args.push('--chdir','/app','--','/usr/local/bin/node','--max-old-space-size=192','--wasm-max-mem-pages=4096','/app/runner.js');
   if(options.exploreEvents===true)args.push('--explore');
+  if(options.instrumentLoops===true)args.push('--goofy-loop-budget');
   let processResult;
   try {
     await fs.access(bwrap);

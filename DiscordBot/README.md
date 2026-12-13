@@ -1076,15 +1076,25 @@ The Python worker uses input/output, memory, CPU and timeout limits but is not
 an OS sandbox. The runtime Docker image includes the AZT scripts. See
 [`AZT/README.md`](../AZT/README.md) for the exact profile and limitations.
 
-### Goofy v14 environment logger
+### Goofyscator environment logger
 
-`.gof14 <attachment|URL>` observes the submitted script in the isolated Arena Env
-runtime and returns a readable, syntax-checked Luau trace. The file is a reading aid with an execution barrier, not a runnable replacement. It is an environment logger only, not a
-Goofy deobfuscator. The trace shows observed calls and runtime diagnostics, not
-unexecuted branches or guaranteed behavior. A guard or runtime limit may stop
-execution before the payload is observed. Diagnostics include scheduler limits and whether loop instrumentation was available. A timeout stops execution and returns a status-only file if the worker returned no trace. The command requires Bubblewrap and
-fails closed when isolation is unavailable. `SAFE_MODE=1` and
-`DISABLE_ENV_LOGGER=1` disable it.
+`.gofenv <attachment|URL>` (also `.gof14`) runs in the existing bot and observes
+input inside the isolated Arena Env runtime. It returns a syntax-checked Luau
+trace with an execution barrier: a reading aid, not recovered source or a runnable
+replacement. Paths that did not run are not captured. Callback exploration is
+synthetic and explicitly labelled, not an observed event. The logger simulates
+only selected Roblox behavior; for example, SmoothDamp is a numerical approximation
+and FloatCurve support is limited to linear keys. Results can differ from Roblox.
+
+Loop instrumentation and a bounded 10-million-step budget help preserve a trace
+when a loop is stopped; if instrumentation is unavailable, a wall-clock timeout may
+return only a status. The trace reports its status, limits and scheduler gaps. One
+provided Goofyscator hello-world sample reached its print in the simulated sandbox;
+that is not a general guarantee. Bubblewrap is mandatory; without it the logger
+fails closed. `SAFE_MODE=1` and `DISABLE_ENV_LOGGER=1` disable the command.
+To repeat the optional sample regression, set `PSU_LOGGER_TEST_BWRAP` to the
+Bubblewrap executable and `GOOFY_SAMPLE_PATH` to the local sample file, then run
+`node --test DiscordBot/test/goofy-env*.test.js` from the repository root.
 
 ### Member welcome and automatic role
 

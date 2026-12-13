@@ -44,7 +44,8 @@ const { callbackTable } = require('./callback-sources');
     state.env.set('__arena_psu_trace', workerData.psuTrace === true, true);
     state.env.set('__arena_compat', workerData.compat === true, true);
     if (workerData.instrumentation && workerData.instrumentation.instrumented) {
-      state.env.set('__arena_loop_budget', 2000000, true);
+      const budget = Number.isSafeInteger(workerData.loopBudget) && workerData.loopBudget >= 1 && workerData.loopBudget <= 10000000 ? workerData.loopBudget : 2000000;
+      state.env.set('__arena_loop_budget', budget, true);
     }
     if (workerData.exploreIndex) {
       state.env.set('__arena_explore_index', workerData.exploreIndex, true);
