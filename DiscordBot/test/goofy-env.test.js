@@ -46,3 +46,23 @@ test('real sandbox bounds an infinite loop and returns no invented trace', {skip
  const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
  try {await fs.writeFile(input,'while true do end');const r=await runGoofyEnv(input,output,{timeoutMs:1500},{toolsRoot:root});const data=await fs.readFile(output,'utf8');assert.equal(r.observationStatus,'timeout');assert.match(data,/no trace was returned/);assert.equal(require('../src/luau-syntax').parseLuau(data).ok,true);} finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
 });
+test('Goofyscator logger command is an alias of the isolated observation backend',()=>{
+ const parsed=parseCommand('.gofenv https://example.org/sample.lua');
+ assert.equal(parsed.tool.key,'goofyenv');
+ assert.equal(parsed.tool.outputExtension,'.luau');
+ assert.equal(parseCommand('.gof14 https://example.org/sample.lua').tool.key,'goofyenv');
+});
+test('simulated client service probes return explicit booleans', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:45000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.writeFile(input,`local r=game:GetService("RunService")
+local f=game:GetService("ReplicatedFirst")
+assert(r:IsA("RunService") and not r:IsA("Folder"))
+assert(r:IsClient() == true and r:IsServer() == false)
+assert(f:IsA("ReplicatedFirst") and not f:IsA("Folder"))
+print("service probes passed")`);
+  const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});
+  assert.equal(r.observationStatus,'completed');
+  assert.match(await fs.readFile(output,'utf8'),/service probes passed/);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});

@@ -1013,6 +1013,22 @@ makeProxy = function(path, class, parent, key)
                 end
                 return result
             end
+            -- These client-side service probes return concrete booleans, not
+            -- truthy proxy objects. This is a simulation, not a Roblox session.
+            if ownerInfo and ownerInfo.class == "RunService" then
+                if info.key == "IsClient" or info.key == "IsRunning" then return true end
+                if info.key == "IsServer" or info.key == "IsStudio" then return false end
+                if info.key == "IsA" then
+                    local wanted = args[start]
+                    if type(wanted) ~= "string" then error("Arena Env: class name must be a string", 2) end
+                    return wanted == "RunService" or wanted == "Instance"
+                end
+            end
+            if ownerInfo and not ownerInfo.treeTracked and ownerInfo.class == "ReplicatedFirst" and info.key == "IsA" then
+                local wanted = args[start]
+                if type(wanted) ~= "string" then error("Arena Env: class name must be a string", 2) end
+                return wanted == "ReplicatedFirst" or wanted == "Instance"
+            end
             if ownerInfo and (owner == game or owner == workspace) and info.key == "IsA" then
                 local wanted = args[start]
                 if type(wanted) ~= "string" then error("Arena Env: class name must be a string", 2) end

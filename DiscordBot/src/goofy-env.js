@@ -20,7 +20,7 @@ function renderObservation(trace) {
     .filter(key => diag[key] === true);
   const guard = diag.loopGuard;
   const header = [
-    '-- Goofy v14 environment observation (partial, simulated; NOT deobfuscated source).',
+    '-- Goofyscator environment observation (partial, simulated; NOT deobfuscated source).',
     '-- Observed paths only; unexecuted branches and unmodeled behavior are missing.',
     '-- Simulated returns and scheduling may differ from the original environment.',
     `-- Run status: ${status}`,
