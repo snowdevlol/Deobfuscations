@@ -131,6 +131,16 @@ local function number(n)
     if n == 0 and 1/n == -math.huge then return "-0.0" end
     return string.format("%.17g", n)
 end
+-- Numeric curve results are useful for comparing a simulation with a real
+-- client. Keep them as clearly labelled observations, never as recovered code.
+local function recordCurveSample(name, t, values, count)
+    if not traceMode then return end
+    local parts = {}
+    for i=1,count do parts[i] = values[i] == nil and "nil" or number(values[i]) end
+    local result = table.concat(parts, ", ")
+    record({kind="curve_sample", name=name, args=number(t), values=result,
+        text="-- Arena Env: simulated " .. name .. " at " .. number(t) .. " => " .. result})
+end
 local function staticSourceComment(fn)
     local ok, sourceName, line = pcall(debugInfo, fn, "sl")
     if not ok or sourceName ~= "target" then return "" end
@@ -963,9 +973,14 @@ makeProxy = function(path, class, parent, key)
                     local intoFrame = operation == "ToObjectSpace"
                     if target and target.class == "CFrame" and target.valueObject and target.position then
                         local t, m = target.position, receiverInfo.rotation
-                        local dx, dy, dz = t[1] - position[1], t[2] - position[2], t[3] - position[3]
-                        local x, y, z = applyRotation(transposeRotation(m), dx, dy, dz)
-                        return cframeInstance(intoFrame and x or t[1], intoFrame and y or t[2], intoFrame and z or t[3],
+                        local x, y, z
+                        if intoFrame then
+                            x, y, z = applyRotation(transposeRotation(m), t[1] - position[1], t[2] - position[2], t[3] - position[3])
+                        else
+                            x, y, z = applyRotation(m, t[1], t[2], t[3])
+                            x, y, z = position[1] + x, position[2] + y, position[3] + z
+                        end
+                        return cframeInstance(x, y, z,
                             intoFrame and composeRotation(transposeRotation(m), target.rotation) or composeRotation(m, target.rotation),
                             callpath)
                     end
@@ -1247,7 +1262,9 @@ makeProxy = function(path, class, parent, key)
             if ownerInfo and ownerInfo.class == "FloatCurve" and info.key == "GetValueAtTime" then
                 local t, keys = args[start], ownerInfo.keys or {}
                 if type(t) ~= "number" then error("Arena Env: FloatCurve time must be a number", 2) end
-                return curveValue(keys, t)
+                local value = curveValue(keys, t)
+                recordCurveSample("FloatCurve:GetValueAtTime", t, {value}, 1)
+                return value
             end
             if ownerInfo and ownerInfo.class == "EulerRotationCurve" and info.key == "GetAnglesAtTime" then
                 local t = args[start]
@@ -1258,6 +1275,7 @@ makeProxy = function(path, class, parent, key)
                     local keys = curve and proxyInfo[curve].keys or {}
                     result[i] = curveValue(keys, t)
                 end
+                recordCurveSample("EulerRotationCurve:GetAnglesAtTime", t, result, 3)
                 return result
             end
             if ownerInfo and ownerInfo.class == "EulerRotationCurve" and info.key == "GetRotationAtTime" then
@@ -1280,6 +1298,7 @@ makeProxy = function(path, class, parent, key)
                 local matrix=composeRotation(composeRotation(axes[string.sub(order,1,1)],axes[string.sub(order,2,2)]),axes[string.sub(order,3,3)])
                 curveLimited = true
                 emit("-- Arena Env: EulerRotationCurve rotation uses simulated floating-point CFrame math")
+                recordCurveSample("EulerRotationCurve:GetRotationAtTime matrix", t, matrix, 9)
                 return cframeInstance(0,0,0,matrix,"CFrame.new(" .. arguments(0,0,0,table.unpack(matrix)) .. ")")
             end
             if ownerInfo and ownerInfo.class == "Vector3Curve" and info.key == "GetValueAtTime" then
@@ -1291,6 +1310,7 @@ makeProxy = function(path, class, parent, key)
                     local keys = curve and proxyInfo[curve].keys or {}
                     result[i] = curveValue(keys, t)
                 end
+                recordCurveSample("Vector3Curve:GetValueAtTime", t, result, 3)
                 return result
             end
             if ownerInfo and (ownerInfo.class == "Vector3Curve" or ownerInfo.class == "EulerRotationCurve") and

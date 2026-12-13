@@ -1094,8 +1094,13 @@ interpolation for cubic segments. In accordance with Roblox documentation, unset
 tangents evaluate as zero and the default interpolation is cubic. EulerRotationCurve
 CFrame math is simulated. Curve axis methods find existing named `FloatCurve`
 children and follow their rename, removal and replacement; this is still a partial
-hierarchy simulation. Approximate curve results mark the observation incomplete
-and may affect protected decoders. Results can differ from Roblox.
+hierarchy simulation. Numeric curve samples and rotation matrices are recorded as
+labelled simulated observations for comparison, not as verified Roblox values.
+Approximate curve results mark the observation incomplete and may affect protected
+decoders. Results can differ from Roblox. The optional
+[`curve-fidelity-probe.luau`](../Env/examples/curve-fidelity-probe.luau) prints a
+fixed, non-networked set of values for comparing a Roblox Studio LocalScript with
+the isolated logger; it is a diagnostic fixture, not a decompiler.
 `InstanceHandle:Wait` cannot simulate streaming and returns immediately. The
 isolated Luau logger does not have Roblox font metrics: a valid
 `TextService:GetTextSize` request raises an explicit error instead of guessing a

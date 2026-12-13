@@ -361,3 +361,48 @@ print("curve child lifecycle passed")`);
   assert.equal(r.observationStatus,'completed',r.stats?.diagnostics?.error);assert.match(text,/curve child lifecycle passed/);
  } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
 });
+test('curve trace records bounded simulated results, including missing axes', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:45000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.writeFile(input,`local c=Instance.new("EulerRotationCurve")
+local x=c:X() x:SetKeys({FloatCurveKey.new(0,2,Enum.KeyInterpolationMode.Linear),FloatCurveKey.new(10,12,Enum.KeyInterpolationMode.Linear)})
+assert(x:GetValueAtTime(5)==7) local angles=c:GetAnglesAtTime(5) assert(angles[1]==7 and angles[2]==nil)
+c:GetRotationAtTime(5)
+local v=Instance.new("Vector3Curve") v:X():InsertKey(FloatCurveKey.new(0,4,Enum.KeyInterpolationMode.Linear))
+v:GetValueAtTime(0) print("curve observations done")`);
+  const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});const text=await fs.readFile(output,'utf8');
+  assert.equal(r.observationStatus,'completed');assert.match(text,/simulated FloatCurve:GetValueAtTime at 5 => 7/);
+  assert.match(text,/simulated EulerRotationCurve:GetAnglesAtTime at 5 => 7, nil, nil/);
+  assert.match(text,/simulated EulerRotationCurve:GetRotationAtTime matrix at 5 =>/);
+  assert.match(text,/simulated Vector3Curve:GetValueAtTime at 0 => 4, nil, nil/);
+  assert.match(text,/curve observations done/);assert.equal(require('../src/luau-syntax').parseLuau(text).ok,true);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('simulated CFrame world and object transforms compose translation and rotation', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:45000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.writeFile(input,`local parent=CFrame.new(10,20,30)*CFrame.Angles(0,0,math.pi/2)
+local child=CFrame.new(2,3,4)*CFrame.Angles(math.pi/4,0,0)
+local result=parent:ToWorldSpace(child)
+local product=parent*child
+local a={result:GetComponents()} local b={product:GetComponents()}
+for i=1,12 do assert(math.abs(a[i]-b[i])<1e-9) end
+assert(math.abs(result.Position.X-7)<1e-9 and math.abs(result.Position.Y-22)<1e-9 and math.abs(result.Position.Z-34)<1e-9)
+local back=parent:ToObjectSpace(result) local d={back:GetComponents()} local e={child:GetComponents()}
+for i=1,12 do assert(math.abs(d[i]-e[i])<1e-9) end
+print("CFrame composition passed")`);
+  const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});
+  assert.equal(r.observationStatus,'completed',r.stats?.diagnostics?.error);assert.match(await fs.readFile(output,'utf8'),/CFrame composition passed/);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('curve fidelity probe runs in isolation and records all six rotation orders', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:45000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.copyFile(path.join(root,'Env/examples/curve-fidelity-probe.luau'),input);
+  const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});const text=await fs.readFile(output,'utf8');
+  assert.equal(r.observationStatus,'completed',r.stats?.diagnostics?.error);
+  for(const order of ['XYZ','XZY','YZX','YXZ','ZXY','ZYX']) assert.match(text,new RegExp(`ARENA_CURVE ${order} 0 `));
+  assert.match(text,/ARENA_CURVE complete/);assert.match(text,/Observation complete: no/);
+  assert.equal(require('../src/luau-syntax').parseLuau(text).ok,true);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
