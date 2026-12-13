@@ -619,18 +619,17 @@ local function curveValue(keys, t)
             mode = mode and mode.enumItem and mode.enumItem.name
             if mode == "Constant" then return a.value end
             if mode == "Linear" then return a.value+(b.value-a.value)*(t-a.time)/(b.time-a.time) end
-            if mode == "Cubic" and type(a.rightTangent) == "number" and type(b.leftTangent) == "number" then
+            if mode == "Cubic" then
                 curveLimited = true
                 local dt = b.time-a.time
                 local u = (t-a.time)/dt
                 local u2,u3=u*u,u*u*u
-                emit("-- Arena Env: explicit-tangent cubic FloatCurve uses approximate Hermite interpolation")
-                return (2*u3-3*u2+1)*a.value + (u3-2*u2+u)*dt*a.rightTangent
-                    + (-2*u3+3*u2)*b.value + (u3-u2)*dt*b.leftTangent
+                emit("-- Arena Env: cubic FloatCurve uses approximate Hermite interpolation")
+                return (2*u3-3*u2+1)*a.value + (u3-2*u2+u)*dt*(a.rightTangent or 0)
+                    + (-2*u3+3*u2)*b.value + (u3-u2)*dt*(b.leftTangent or 0)
             end
             curveLimited = true
-            emit("-- Arena Env: automatic FloatCurve cubic tangents are not simulated")
-            error("Arena Env: automatic FloatCurve cubic tangents are not simulated", 3)
+            error("Arena Env: unsupported FloatCurve interpolation", 3)
         end
     end
     return keys[#keys].value
@@ -670,6 +669,7 @@ makeProxy = function(path, class, parent, key)
                 end
             end
             if info.class == "FloatCurve" and k == "Length" then return #(info.keys or {}) end
+            if info.class == "FloatCurveKey" and info.valueObject and (k == "LeftTangent" or k == "RightTangent") then return info.properties[k] end
             if info.present[k] then return info.properties[k] end
             if info.class == "InstanceHandle" and info.valueObject and (k == "Get" or k == "Wait") then
                 return function(receiver, timeout)
@@ -830,7 +830,25 @@ makeProxy = function(path, class, parent, key)
         __newindex = function(_, k, value)
             local rootInfo = proxyInfo[canonical(object)]
             local emitted = false
-            if k == "Parent" and rootInfo and rootInfo.treeTracked then
+            if info.class == "FloatCurveKey" and info.valueObject and
+                (k == "Time" or k == "Value" or k == "Interpolation" or k == "LeftTangent" or k == "RightTangent") then
+                if k == "Interpolation" then
+                    local mode = proxyInfo[value]
+                    if not mode or not mode.enumItem or mode.enumItem.enumType ~= "KeyInterpolationMode" or not ({Linear=true,Constant=true,Cubic=true})[mode.enumItem.name] then
+                        error("Arena Env: invalid FloatCurve interpolation mode", 2)
+                    end
+                    if mode.enumItem.name ~= "Cubic" then info.properties.RightTangent = nil end
+                elseif (k == "LeftTangent" or k == "RightTangent") and value == nil then
+                    -- nil represents an unset tangent.
+                elseif type(value) ~= "number" then
+                    error("Arena Env: FloatCurveKey property expects a number", 2)
+                end
+                if k == "RightTangent" and value ~= nil then
+                    local mode = proxyInfo[info.properties.Interpolation]
+                    if not mode or not mode.enumItem or mode.enumItem.name ~= "Cubic" then error("Arena Env: RightTangent requires cubic interpolation", 2) end
+                end
+                info.properties[k], info.present[k] = value, true
+            elseif k == "Parent" and rootInfo and rootInfo.treeTracked then
                 setParent(object, value)
             elseif (k == "Position" or k == "CFrame") and partClasses[info.class] and not info.valueObject then
                 -- BasePart-style members are not independent in Roblox: writing
@@ -1948,6 +1966,11 @@ end
 env.InstanceHandle = {new = makeInstanceHandle}
 env.FloatCurveKey = {new = function(time, value, interpolation)
     if type(time) ~= "number" or type(value) ~= "number" then error("Arena Env: FloatCurveKey expects time and value", 2) end
+    if interpolation == nil then interpolation = env.Enum.KeyInterpolationMode.Cubic end
+    local mode = proxyInfo[interpolation]
+    if not mode or not mode.enumItem or mode.enumItem.enumType ~= "KeyInterpolationMode" or not ({Linear=true,Constant=true,Cubic=true})[mode.enumItem.name] then
+        error("Arena Env: invalid FloatCurve interpolation mode", 2)
+    end
     local key = makeProxy("FloatCurveKey.new(" .. arguments(time,value,interpolation) .. ")", "FloatCurveKey")
     local info = proxyInfo[key]
     info.valueObject = true

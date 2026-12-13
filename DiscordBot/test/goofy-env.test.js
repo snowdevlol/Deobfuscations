@@ -104,7 +104,7 @@ local values=c:GetValueAtTime(5)
 assert(values[1]==50 and values[2]==100 and values[3]==150)
 assert(x:GetValueAtTime(5)==50)
 local inserted=x:InsertKey(FloatCurveKey.new(2,3,Enum.KeyInterpolationMode.Cubic))
-assert(inserted[1] and not pcall(function() return x:GetValueAtTime(3) end))
+assert(inserted[1] and x:GetValueAtTime(3)>3)
 c:Destroy()
 local part=Instance.new("Part")
 assert(not part:IsPropertyModified("Transparency"))
@@ -308,11 +308,16 @@ local cc=Instance.new("FloatCurve")
 local l,r=FloatCurveKey.new(0,0,Enum.KeyInterpolationMode.Cubic),FloatCurveKey.new(2,2,Enum.KeyInterpolationMode.Linear)
 l.RightTangent=1 r.LeftTangent=1 cc:SetKeys({l,r})
 assert(math.abs(cc:GetValueAtTime(1)-1)<0.00001)
-local fail=Instance.new("FloatCurve") fail:SetKeys({FloatCurveKey.new(0,0,Enum.KeyInterpolationMode.Cubic),FloatCurveKey.new(1,1,Enum.KeyInterpolationMode.Linear)})
-assert(not pcall(function() return fail:GetValueAtTime(0.5) end))
+local fail=Instance.new("FloatCurve") local default=FloatCurveKey.new(0,0)
+assert(default.Interpolation==Enum.KeyInterpolationMode.Cubic and default.LeftTangent==nil and default.RightTangent==nil)
+fail:SetKeys({default,FloatCurveKey.new(1,1,Enum.KeyInterpolationMode.Linear)})
+assert(math.abs(fail:GetValueAtTime(0.5)-0.5)<0.00001)
+local lin=FloatCurveKey.new(0,0,Enum.KeyInterpolationMode.Linear)
+assert(not pcall(function() lin.RightTangent=1 end))
+default.RightTangent=1 default.Interpolation=Enum.KeyInterpolationMode.Linear assert(default.RightTangent==nil)
 print("curve simulation checks passed")`);
   const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});const text=await fs.readFile(output,'utf8');
-  assert.equal(r.observationStatus,'completed');assert.match(text,/curve simulation checks passed/);assert.match(text,/automatic FloatCurve cubic tangents are not simulated/);assert.match(text,/Observation complete: no/);assert.match(text,/Reported limits: curveLimited/);
+  assert.equal(r.observationStatus,'completed');assert.equal(r.curveLimited,true);assert.match(text,/curve simulation checks passed/);assert.match(text,/cubic FloatCurve uses approximate Hermite interpolation/);assert.match(text,/Observation complete: no/);assert.match(text,/Reported limits: curveLimited/);
  } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
 });
 test('provided EulerRotationCurve protected sample progresses beyond axis probes', {skip:!process.env.PSU_LOGGER_TEST_BWRAP||!process.env.GOOFY_EULER_SAMPLE_PATH,timeout:55000},async t=>{

@@ -88,7 +88,7 @@ async function runGoofyEnv(input, output, options = {}, locations = {}) {
     // The recorder sets this flag even when target code catches the error.
     // Never infer a simulator limitation from an attacker-controlled error.
     const limitation = trace.diagnostics?.missingFontMetrics === true ? 'font_metrics' : null;
-    return {outputPath:output, size:data.length, provider:'local', logger:'goofy-env', syntax:'luau', observationStatus:rendered.status, limitation, stats:result.stats, summaryLimit:result.summaryLimit};
+    return {outputPath:output, size:data.length, provider:'local', logger:'goofy-env', syntax:'luau', observationStatus:rendered.status, limitation, curveLimited:trace.diagnostics?.curveLimited === true, stats:result.stats, summaryLimit:result.summaryLimit};
   } finally { await fs.rm(work,{recursive:true,force:true}); }
 }
 module.exports = {runGoofyEnv, renderObservation};
