@@ -406,3 +406,31 @@ test('curve fidelity probe runs in isolation and records all six rotation orders
   assert.equal(require('../src/luau-syntax').parseLuau(text).ok,true);
  } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
 });
+test('probe evidence is bounded, inert and does not claim anti-tamper extraction',()=>{
+ const {renderObservation}=require('../src/goofy-env');
+ const events=[
+  {type:'environment_call',name:'getfenv',args:'nil',sequence:2},
+  {type:'global_missing',name:'bad\nprint("injected")',sequence:3},
+  {type:'global_missing',name:'bad\nprint("injected")',sequence:4},
+  {type:'global_raw_read',name:'hookfunction',value:'nil',sequence:5},
+  {type:'call',path:'game:IsA',sequence:6},
+  ...Array.from({length:30},(_,i)=>({type:'global_missing',name:`extra${i}`,sequence:i+7})),
+ ];
+ const r=renderObservation({diagnostics:{status:'runtime_error'},observationComplete:false,trace:{events},renderedTrace:'-- trace'});
+ assert.match(r.source,/Potential environment-check evidence \(not proof of anti-tamper/);
+ assert.match(r.source,/missing simulated global: bad print\("injected"\) \| count 2 \| first event 3/);
+ assert.match(r.source,/rawget simulated global: hookfunction \(nil\)/);
+ assert.match(r.source,/environment method: game:IsA/);
+ assert.doesNotMatch(r.source,/extra29/);
+ assert.equal(require('../src/luau-syntax').parseLuau(r.source).ok,true);
+});
+test('isolated logger indexes observed environment checks without changing their results', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:45000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.writeFile(input,'local e=getfenv() assert(rawget(e,"hookfunction")==nil) assert(game:IsA("DataModel")) print("guard finished")');
+  const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root}); const text=await fs.readFile(output,'utf8');
+  assert.equal(r.observationStatus,'completed');assert.match(text,/getfenv\(nil\) \| count/);
+  assert.match(text,/rawget simulated global: hookfunction \(nil\)/);assert.match(text,/environment method: game:IsA/);
+  assert.match(text,/guard finished/);assert.equal(require('../src/luau-syntax').parseLuau(text).ok,true);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});

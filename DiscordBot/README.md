@@ -1101,6 +1101,11 @@ decoders. Results can differ from Roblox. The optional
 [`curve-fidelity-probe.luau`](../Env/examples/curve-fidelity-probe.luau) prints a
 fixed, non-networked set of values for comparing a Roblox Studio LocalScript with
 the isolated logger; it is a diagnostic fixture, not a decompiler.
+The trace header also indexes a bounded selection of observed environment reads
+and checks (including `getfenv`, raw environment reads, missing globals, `IsA`,
+`IsClient` and `IsServer`). These are evidence to investigate, not proof of
+anti-tamper, extracted protection code, or a bypass. Only recorded paths appear;
+the simulation and optional synthetic exploration can change what is observed.
 `InstanceHandle:Wait` cannot simulate streaming and returns immediately. The
 isolated Luau logger does not have Roblox font metrics: a valid
 `TextService:GetTextSize` request raises an explicit error instead of guessing a

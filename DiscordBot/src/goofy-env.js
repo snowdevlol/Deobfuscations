@@ -7,6 +7,7 @@ const path = require('node:path');
 const {runPsuLogger} = require('./psu-logger');
 const {parseLuau} = require('./luau-syntax');
 const {cleanGoofyObservation} = require('./goofy-env-cleaner');
+const {summarizeProbes} = require('./goofy-env-probes');
 
 const BARRIER = 'error("Environment observation only; do not execute this trace.")\n';
 function comment(value) {
@@ -20,6 +21,7 @@ function renderObservation(trace) {
   const limits = ['outputLimit', 'snapshotLimit', 'callbackLimit', 'schedulerLimit', 'instanceLimit', 'explorationLimit', 'missingFontMetrics', 'curveLimited']
     .filter(key => diag[key] === true);
   const guard = diag.loopGuard;
+  const probes = summarizeProbes(trace.trace.events);
   const header = [
     '-- Goofyscator environment observation (partial, simulated; NOT deobfuscated source).',
     '-- Observed paths only; unexecuted branches and unmodeled behavior are missing.',
@@ -34,6 +36,9 @@ function renderObservation(trace) {
     `-- Pending simulated tasks: ${Number.isSafeInteger(diag.pendingTasks) && diag.pendingTasks >= 0 ? diag.pendingTasks : 'unknown'}`,
     `-- Reported limits: ${limits.length ? limits.join(', ') : 'none reported'}`,
     `-- Loop instrumentation: ${guard?.instrumented === true ? 'enabled' : guard?.instrumented === false ? 'not enabled' : 'unknown'}${guard?.reason ? ` (${comment(guard.reason)})` : ''}`,
+    '-- Potential environment-check evidence (not proof of anti-tamper; observed path only):',
+    ...(probes.length ? probes.map(p => `--   ${p.label} | count ${p.count} | first event ${p.sequence ?? 'unknown'}`) : ['--   none recorded']),
+    '-- Evidence list is capped; simulated or synthetic behavior is not a verified client result.',
     '-- A timeout stops execution; no complete trace is guaranteed.',
     '-- This is a reading aid, not an executable replacement for the input.',
     '', BARRIER,
