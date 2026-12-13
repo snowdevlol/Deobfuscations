@@ -1104,9 +1104,13 @@ worker-output overflow and timeouts produce status-only reports when possible;
 no observations are fabricated. Some scripts can still stop on unsupported APIs
 or sandbox limits. Bubblewrap is mandatory; without it the logger
 fails closed. `SAFE_MODE=1` and `DISABLE_ENV_LOGGER=1` disable the command.
-If Railway fails while pushing a build image with a registry `503`, retry the
-deployment after checking Railway's service status; verify that the deployment
-uses the latest intended commit.
+If Railway reports a `503` from its registry while pushing a build image, the
+registry request failed before deployment; the `exporting cache to Amazon S3`
+line alone does not identify the cause. Check Railway's service status and retry
+the intended commit. If it persists, contact Railway support with the deployment
+ID and build log. For troubleshooting only, Railway documents the service
+variable `NO_CACHE=1` to disable build-layer caching; this can increase build time
+and does not guarantee a fix for a registry outage. Remove it after testing.
 To repeat the optional sample regression, set `PSU_LOGGER_TEST_BWRAP` to the
 Bubblewrap executable and `GOOFY_SAMPLE_PATH` to the local sample file, then run
 `node --test DiscordBot/test/goofy-env*.test.js` from the repository root.
