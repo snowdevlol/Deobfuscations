@@ -116,7 +116,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
-  '.luac', '.lbc', '.psu', '.ib2', '.hec', '.irv', '.gof', '.gof14', '.exf', '.phs', '.azt', '.mnv', '.mnv2', '.eat', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
+  '.luac', '.lbc', '.psu', '.ib2', '.hec', '.irv', '.gof', '.gof14', '.gofenv', '.exf', '.phs', '.azt', '.mnv', '.mnv2', '.eat', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
   '.hook', '.dump', '.snv', '.exfenv', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier', '.xh', '.lph', '.flc',
   // .25ms and .wyn were both added to commands.js without being registered here,
   // so the router treated them as ordinary chat and never dispatched them.
@@ -2495,7 +2495,11 @@ async function handleMessage(message) {
         : 'Unverified LuaObfuscator candidate; simplification may omit decoder side effects or errors and assume standard libraries. Syntax checks do not prove equivalent behavior. Do not execute untrusted output.';
       result.reviewWarning = true;
     }
-    if (toolKey === 'goofyenv') { result.note = `Partial simulated environment observations only; not deobfuscated source. Run status: ${['completed','runtime_error','timeout','loop_budget'].includes(toolResult?.observationStatus) ? toolResult.observationStatus : 'unknown'}. Check the report for errors and limits.`; result.reviewWarning = true; }
+    if (toolKey === 'goofyenv') {
+      result.note = `Partial simulated environment observations only; not deobfuscated source. Run status: ${['completed','runtime_error','timeout','loop_budget'].includes(toolResult?.observationStatus) ? toolResult.observationStatus : 'unknown'}. Check the report for errors and limits.`;
+      if (toolResult?.limitation === 'font_metrics') result.note += ' Roblox font metrics were requested but are unavailable; no text size was guessed.';
+      result.reviewWarning = true;
+    }
     if (toolKey === 'goofy') { result.note = t(goofyFinalPartial ? 'status_goofy_final_partial_note' : goofyCandidate ? 'status_goofy_candidate' : 'status_goofy_note', lang); result.reviewWarning = true; }
     if (toolKey === 'luast') result.note = t(luastStaticData ? 'status_luast_constants_note' : 'status_luast_note', lang);
     if (toolKey === '25ms') {

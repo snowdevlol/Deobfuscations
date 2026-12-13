@@ -42,7 +42,166 @@ test('observation exposes unavailable loop instrumentation and scheduler limitat
  const {renderObservation}=require('../src/goofy-env');const data=renderObservation({diagnostics:{status:'runtime_error',taskYielded:true,taskErrors:1,pendingTasks:2,schedulerLimit:true,loopGuard:{instrumented:false,reason:'unavailable'}},observationComplete:false,trace:{events:[]},renderedTrace:'-- trace'}).source;
  assert.match(data,/Yielded simulated task not resumed: yes/);assert.match(data,/Simulated task errors: 1/);assert.match(data,/Pending simulated tasks: 2/);assert.match(data,/Reported limits: schedulerLimit/);assert.match(data,/Loop instrumentation: not enabled \(unavailable\)/);
 });
-test('real sandbox bounds an infinite loop and returns no invented trace', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:15000},async t=>{
+test('real sandbox keeps observations before stopping an infinite loop', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:20000},async t=>{
  const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
- try {await fs.writeFile(input,'while true do end');const r=await runGoofyEnv(input,output,{timeoutMs:1500},{toolsRoot:root});const data=await fs.readFile(output,'utf8');assert.equal(r.observationStatus,'timeout');assert.match(data,/no trace was returned/);assert.equal(require('../src/luau-syntax').parseLuau(data).ok,true);} finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+ try {await fs.writeFile(input,'print("before loop")\nwhile true do end');const r=await runGoofyEnv(input,output,{timeoutMs:10000},{toolsRoot:root});const data=await fs.readFile(output,'utf8');assert.equal(r.observationStatus,'loop_budget');assert.match(data,/Loop instrumentation: enabled/);assert.match(data,/before loop/);assert.equal(require('../src/luau-syntax').parseLuau(data).ok,true);} finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('Goofyscator logger command is an alias of the isolated observation backend',()=>{
+ const parsed=parseCommand('.gofenv https://example.org/sample.lua');
+ assert.equal(parsed.tool.key,'goofyenv');
+ assert.equal(parsed.tool.outputExtension,'.luau');
+ assert.equal(parseCommand('.gof14 https://example.org/sample.lua').tool.key,'goofyenv');
+});
+test('simulated client service probes return explicit booleans', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:45000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.writeFile(input,`local r=game:GetService("RunService")
+local f=game:GetService("ReplicatedFirst")
+assert(r:IsA("RunService") and not r:IsA("Folder"))
+assert(r:IsClient() == true and r:IsServer() == false)
+assert(f:IsA("ReplicatedFirst") and not f:IsA("Folder"))
+print("service probes passed")`);
+  const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});
+  assert.equal(r.observationStatus,'completed');
+  assert.match(await fs.readFile(output,'utf8'),/service probes passed/);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+
+test('Goofyscator logger explores callbacks as explicitly synthetic scenarios', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:45000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.writeFile(input, 'game:GetService("Players").PlayerAdded:Connect(function(player) print("callback reached",player) end)');
+  const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});
+  const source=await fs.readFile(output,'utf8');
+  assert.equal(r.observationStatus,'completed');
+  assert.equal(r.stats.explored,1);
+  assert.match(source,/synthetic exploration/);
+  assert.match(source,/not an observed event/);
+  assert.match(source,/callback reached/);
+  assert.equal(require('../src/luau-syntax').parseLuau(source).ok,true);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('isolated logger models service, curve and property guard probes', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:45000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.writeFile(input,`assert(getmetatable(game)=="The metatable is locked")
+assert(getmetatable(workspace)=="The metatable is locked")
+local rs=game:GetService("RunService")
+assert(type(rs.IsClient)=="function" and rs:IsClient() and not rs:IsServer())
+local storage=game:GetService("ReplicatedStorage")
+assert(storage:IsA("ReplicatedStorage") and storage:IsA("Instance") and not storage:IsA("Players"))
+local tw=game:GetService("TweenService")
+local p,v=tw:SmoothDamp(0,10,0,2,100,0.125)
+assert(p>0 and p<10 and v>0)
+local vp,vv=tw:SmoothDamp(Vector3.new(0,0,0),Vector3.new(10,20,30),Vector3.zero,2,100,0.125)
+assert(vp.X>0 and vp.Y>vp.X and vv.Z>vv.Y)
+local c=Instance.new("Vector3Curve")
+local x,y,z=c:X(),c:Y(),c:Z()
+assert(x==c:X() and x.Parent==c and x:IsA("FloatCurve"))
+local mode=Enum.KeyInterpolationMode.Linear
+for i,axis in ipairs({x,y,z}) do axis:InsertKey(FloatCurveKey.new(0,0,mode)); axis:InsertKey(FloatCurveKey.new(10,100*i,mode)) end
+local values=c:GetValueAtTime(5)
+assert(values[1]==50 and values[2]==100 and values[3]==150)
+assert(x:GetValueAtTime(5)==50)
+local ok=pcall(function() x:InsertKey(FloatCurveKey.new(2,3,Enum.KeyInterpolationMode.Cubic)) end)
+assert(not ok)
+c:Destroy()
+local part=Instance.new("Part")
+assert(not part:IsPropertyModified("Transparency"))
+part.Transparency=0.5
+assert(part:IsPropertyModified("Transparency"))
+part:ResetPropertyToDefault("Transparency")
+assert(part.Transparency==0 and not part:IsPropertyModified("Transparency"))
+print("mock guards passed")`);
+  const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});
+  assert.equal(r.observationStatus,'completed',r.stats?.diagnostics?.error);
+  assert.match(await fs.readFile(output,'utf8'),/mock guards passed/);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('provided Goofyscator hello-world sample reaches its observed print', {skip:!process.env.PSU_LOGGER_TEST_BWRAP||!process.env.GOOFY_SAMPLE_PATH,timeout:55000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.copyFile(process.env.GOOFY_SAMPLE_PATH,input);
+  const r=await runGoofyEnv(input,output,{timeoutMs:40000},{toolsRoot:root});
+  const text=await fs.readFile(output,'utf8');
+  assert.equal(r.observationStatus,'completed',r.stats?.diagnostics?.error);
+  assert.match(text,/print\("Hello,, world!"\)/);
+  assert.match(text,/simulated/);
+  assert.equal(require('../src/luau-syntax').parseLuau(text).ok,true);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('isolated logger models reference handles and material override state', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:45000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.writeFile(input,`local first, second, holder=Instance.new("Folder"),Instance.new("Folder"),Instance.new("Folder")
+local a,b,c=InstanceHandle.new(first),InstanceHandle.new(first),InstanceHandle.new(second)
+assert(typeof(a)=="InstanceHandle" and a==b and a~=c)
+assert(a:Get()==first and a:Wait(0)==first and tostring(a)=="Folder")
+assert(InstanceHandle.new(nil)==InstanceHandle.new(nil))
+assert(InstanceHandle.new(nil):Get()==nil)
+assert(not pcall(InstanceHandle.new,123))
+holder:SetAttribute("ref",a)
+assert(holder:GetAttribute("ref")==b)
+holder:SetAttribute("ref",second)
+assert(holder:GetAttribute("ref")==c)
+holder:SetAttribute("ref",nil)
+assert(holder:GetAttribute("ref")==nil)
+local mat=game:GetService("MaterialService")
+local kind=Enum.Material.SmoothPlastic
+mat:SetBaseMaterialOverride(kind,"MyMaterial")
+assert(mat:GetBaseMaterialOverride(kind)=="MyMaterial")
+mat:SetBaseMaterialOverride(kind,"")
+assert(mat:GetBaseMaterialOverride(kind)=="")
+assert(type(elapsedTime())=="number" and type(ElapsedTime())=="number")
+first:Destroy()
+assert(a:Get()==nil and a==b and a~=c)
+print("references and materials passed")`);
+  const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});
+  assert.equal(r.observationStatus,'completed',r.stats?.diagnostics?.error);
+  const text=await fs.readFile(output,'utf8');
+  assert.match(text,/references and materials passed/);
+  assert.match(text,/no streaming is simulated/);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('missing font metrics stop a trace rather than invent a text size', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:45000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.writeFile(input,'print("before measurement")\nlocal x=game:GetService("TextService"):GetTextSize("hi",67,Enum.Font.TitilliumWeb,Vector2.new(1,10000))\nprint("not reached",x.X)');
+  const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});
+  const text=await fs.readFile(output,'utf8');
+  assert.equal(r.observationStatus,'runtime_error');
+  assert.match(text,/font metrics/);assert.match(text,/before measurement/);
+  assert.doesNotMatch(text,/print\("not reached"/);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('caught unsupported font request still reports incomplete observation', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:45000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.writeFile(input,'pcall(function() game:GetService("TextService"):GetTextSize("hi",67,Enum.Font.TitilliumWeb,Vector2.new(1,10000)) end)\nprint("handled")');
+  const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});
+  const text=await fs.readFile(output,'utf8');
+  assert.equal(r.observationStatus,'completed');assert.equal(r.limitation,'font_metrics');
+  assert.match(text,/Observation complete: no/);assert.match(text,/print\("handled"\)/);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('untrusted error text cannot forge the font limitation flag', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:45000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.writeFile(input,'error("Arena Env: TextService:GetTextSize requires unavailable Roblox font metrics",0)');
+  const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});
+  assert.equal(r.observationStatus,'runtime_error');assert.equal(r.limitation,null);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('provided Goofyscator v14 sample identifies the actual font metric limit', {skip:!process.env.PSU_LOGGER_TEST_BWRAP||!process.env.GOOFY_V14_SAMPLE_PATH,timeout:55000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  const bytes=await fs.readFile(process.env.GOOFY_V14_SAMPLE_PATH);
+  assert.equal(require('node:crypto').createHash('sha256').update(bytes).digest('hex'),'33a3f1e51349655f5168dedf63151554483a39760a70c365702e30f2613aaf83');
+  await fs.writeFile(input,bytes);
+  const r=await runGoofyEnv(input,output,{timeoutMs:40000},{toolsRoot:root});
+  const text=await fs.readFile(output,'utf8');
+  assert.equal(r.observationStatus,'runtime_error');assert.equal(r.limitation,'font_metrics');
+  assert.match(text,/GetBaseMaterialOverride/);assert.match(text,/TextService:GetTextSize requires unavailable Roblox font metrics/);
+  assert.doesNotMatch(text,/runtime error-1010/);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
 });

@@ -20,7 +20,7 @@ function renderObservation(trace) {
     .filter(key => diag[key] === true);
   const guard = diag.loopGuard;
   const header = [
-    '-- Goofy v14 environment observation (partial, simulated; NOT deobfuscated source).',
+    '-- Goofyscator environment observation (partial, simulated; NOT deobfuscated source).',
     '-- Observed paths only; unexecuted branches and unmodeled behavior are missing.',
     '-- Simulated returns and scheduling may differ from the original environment.',
     `-- Run status: ${status}`,
@@ -53,7 +53,11 @@ async function runGoofyEnv(input, output, options = {}, locations = {}) {
     const raw = path.join(work, 'observation.json');
     let result, trace;
     try {
-      result = await runPsuLogger(input, raw, options, locations);
+      result = await runPsuLogger(input, raw, {
+        ...options,
+        instrumentLoops: options.instrumentLoops !== false,
+        exploreEvents: options.exploreEvents !== false,
+      }, locations);
       trace = JSON.parse(await fs.readFile(raw, 'utf8')).trace;
     } catch (error) {
       if (error.code !== 'ETIMEDOUT') throw error;
@@ -66,7 +70,10 @@ async function runGoofyEnv(input, output, options = {}, locations = {}) {
     const data = Buffer.from(rendered.source);
     if (data.length > Math.min(options.maxOutputBytes || 8*1024*1024, 8*1024*1024)) throw Object.assign(new Error('Output limit.'), {code:'OUTPUT_LIMIT'});
     await fs.writeFile(output, data, {mode:0o600, flag:'wx'});
-    return {outputPath:output, size:data.length, provider:'local', logger:'goofy-env', syntax:'luau', observationStatus:rendered.status, stats:result.stats, summaryLimit:result.summaryLimit};
+    // The recorder sets this flag even when target code catches the error.
+    // Never infer a simulator limitation from an attacker-controlled error.
+    const limitation = trace.diagnostics?.missingFontMetrics === true ? 'font_metrics' : null;
+    return {outputPath:output, size:data.length, provider:'local', logger:'goofy-env', syntax:'luau', observationStatus:rendered.status, limitation, stats:result.stats, summaryLimit:result.summaryLimit};
   } finally { await fs.rm(work,{recursive:true,force:true}); }
 }
 module.exports = {runGoofyEnv, renderObservation};

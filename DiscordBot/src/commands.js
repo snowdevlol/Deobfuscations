@@ -18,6 +18,7 @@ const TOOLS = Object.freeze({
   '.xh': { key: 'xhider', label: 'XHider (experimental)', outputExtension: '.txt', outputNote: 'Unverified candidate or unchanged input; behavior not guaranteed.' },
   '.exf': { key: 'exfuscator', label: 'ExFuscator (partial)', outputExtension: '.lua', outputNote: 'Experimental partial static ExVM lift; Lua 5.2, not Luau' },
   '.exfenv': { key: 'exfenv', label: 'ExFuscator Env', outputExtension: '.luau', outputNote: 'Executes input in an isolated simulated environment; partial behavioral trace, not original source' },
+  '.gofenv': { key: 'goofyenv', label: 'Goofyscator Environment Logger (experimental)', outputExtension: '.luau', outputNote: 'Partial simulated environment observation; protected inputs may stop before their payload' },
   '.gof14': { key: 'goofyenv', label: 'Goofy v14 Environment Logger', outputExtension: '.luau', outputNote: 'Partial simulated environment observation, not deobfuscated source' },
   '.gof': { key: 'goofy', label: 'Goofy', outputExtension: '.lua', outputNote: 'Reconstructs supported Goofy v11 formats' },
   '.lus': { key: 'luast', label: 'Luast Deobfuscation', outputExtension: '.luau', outputNote: 'Static Luast v1.0.x and selected v1.1.3 Level 1 shapes; partial results are rejected' },
@@ -104,7 +105,7 @@ function parseCommand(content) {
     return { kind: 'decor', action: text.replace(/^\.decor\s*/i, '').trim() };
   }
   if (/^\.emojis(?:\s|$)/i.test(text)) return { kind: 'emojis', argument: text.replace(/^\.emojis\s*/i, '') };
-  const match = /^(\.loader|\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof14|\.gof|\.azt|\.phs|\.mnv2|\.mnv|\.eat|\.lph|\.xh|\.exfenv|\.exf|\.lus|\.77|\.25ms|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.obs|\.obsc|\.hook|\.dump|\.snv|\.rbx|\.wyn|\.flc|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
+  const match = /^(\.loader|\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gofenv|\.gof14|\.gof|\.azt|\.phs|\.mnv2|\.mnv|\.eat|\.lph|\.xh|\.exfenv|\.exf|\.lus|\.77|\.25ms|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.obs|\.obsc|\.hook|\.dump|\.snv|\.rbx|\.wyn|\.flc|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();

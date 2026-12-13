@@ -129,7 +129,9 @@ async function dumpLuau(source, options = {}) {
       throw Object.assign(new Error('Invalid simulated identity.'), {code:'DUMPER_OPTION_INVALID'});
     simulationIdentity = {placeId:identity.placeId, jobId:identity.jobId, hwid:identity.hwid};
   }
-  const runOptions = {profile, simulationIdentity, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation};
+  const loopBudget = Number.isSafeInteger(options.loopBudget) && options.loopBudget >= 1 && options.loopBudget <= 10000000
+    ? options.loopBudget : 2000000;
+  const runOptions = {profile, simulationIdentity, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation, loopBudget};
   // One run per candidate identity, stopping at the first that captured source. The file
   // is retried only when it mentions a client check at all, so an ordinary file pays
   // nothing for this. The run kept is the one with evidence, and every attempt is
@@ -202,7 +204,7 @@ async function dumpLuau(source, options = {}) {
       let trace, status = 'completed';
       try {
         const scenario = await runWorker(source, runtimePath, Math.min(remaining, 8000), {
-          exploreIndex: i + 1, exploreFingerprint: candidates[i], profile, simulationIdentity, executor, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation,
+          ...runOptions, exploreIndex: i + 1, exploreFingerprint: candidates[i], executor,
         });
         trace = scenario.scenario || '-- Arena Env: no synthetic trace available';
         if (trace.includes('-- Arena Env: synthetic callback skipped: replay registration changed')) status = 'skipped';
