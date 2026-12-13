@@ -7,6 +7,7 @@ const path = require('node:path');
 const {runPsuLogger} = require('./psu-logger');
 const {parseLuau} = require('./luau-syntax');
 const {cleanGoofyObservation} = require('./goofy-env-cleaner');
+const {summarizeProbes} = require('./goofy-env-probes');
 
 const BARRIER = 'error("Environment observation only; do not execute this trace.")\n';
 function comment(value) {
@@ -17,9 +18,10 @@ function renderObservation(trace) {
     throw Object.assign(new Error('Invalid environment trace.'), {code:'GOOFY_ENV_FAILED'});
   const status = ['completed','runtime_error','timeout','loop_budget','syntax_error','output_limit'].includes(trace.diagnostics?.status) ? trace.diagnostics.status : 'unknown';
   const diag = trace.diagnostics || {};
-  const limits = ['outputLimit', 'snapshotLimit', 'callbackLimit', 'schedulerLimit', 'instanceLimit', 'explorationLimit']
+  const limits = ['outputLimit', 'snapshotLimit', 'callbackLimit', 'schedulerLimit', 'instanceLimit', 'explorationLimit', 'missingFontMetrics', 'curveLimited']
     .filter(key => diag[key] === true);
   const guard = diag.loopGuard;
+  const probes = summarizeProbes(trace.trace.events);
   const header = [
     '-- Goofyscator environment observation (partial, simulated; NOT deobfuscated source).',
     '-- Observed paths only; unexecuted branches and unmodeled behavior are missing.',
@@ -34,6 +36,9 @@ function renderObservation(trace) {
     `-- Pending simulated tasks: ${Number.isSafeInteger(diag.pendingTasks) && diag.pendingTasks >= 0 ? diag.pendingTasks : 'unknown'}`,
     `-- Reported limits: ${limits.length ? limits.join(', ') : 'none reported'}`,
     `-- Loop instrumentation: ${guard?.instrumented === true ? 'enabled' : guard?.instrumented === false ? 'not enabled' : 'unknown'}${guard?.reason ? ` (${comment(guard.reason)})` : ''}`,
+    '-- Potential environment-check evidence (not proof of anti-tamper; observed path only):',
+    ...(probes.length ? probes.map(p => `--   ${p.label} | count ${p.count} | first event ${p.sequence ?? 'unknown'}`) : ['--   none recorded']),
+    '-- Evidence list is capped; simulated or synthetic behavior is not a verified client result.',
     '-- A timeout stops execution; no complete trace is guaranteed.',
     '-- This is a reading aid, not an executable replacement for the input.',
     '', BARRIER,
@@ -74,17 +79,21 @@ async function runGoofyEnv(input, output, options = {}, locations = {}) {
     }
     const rendered = renderObservation(trace);
     if (typeof options.onStage === 'function') { try { options.onStage('Clean Result'); } catch {} }
-    const cleaned = cleanGoofyObservation(rendered.source);
-    const cleanNote = cleaned.status === 'completed'
-      ? `-- Clean Result: omitted ${cleaned.removed} simulated proxy-read comments; other observations remain.\n`
-      : '-- Clean Result: skipped; original observation retained.\n';
+    const cleaned = options.rawGoofyEnv === true
+      ? {source:rendered.source, status:'raw', removed:0}
+      : cleanGoofyObservation(rendered.source);
+    const cleanNote = cleaned.status === 'raw'
+      ? '-- Clean Result: disabled by --raw; proxy-read comments retained when present.\n'
+      : cleaned.status === 'completed'
+        ? `-- Clean Result: omitted ${cleaned.removed} simulated proxy-read comments; other observations remain.\n`
+        : '-- Clean Result: skipped; original observation retained.\n';
     const data = Buffer.from(cleanNote + cleaned.source);
     if (data.length > Math.min(options.maxOutputBytes || 8*1024*1024, 8*1024*1024)) throw Object.assign(new Error('Output limit.'), {code:'OUTPUT_LIMIT'});
     await fs.writeFile(output, data, {mode:0o600, flag:'wx'});
     // The recorder sets this flag even when target code catches the error.
     // Never infer a simulator limitation from an attacker-controlled error.
     const limitation = trace.diagnostics?.missingFontMetrics === true ? 'font_metrics' : null;
-    return {outputPath:output, size:data.length, provider:'local', logger:'goofy-env', syntax:'luau', observationStatus:rendered.status, limitation, stats:result.stats, summaryLimit:result.summaryLimit};
+    return {outputPath:output, size:data.length, provider:'local', logger:'goofy-env', syntax:'luau', observationStatus:rendered.status, limitation, curveLimited:trace.diagnostics?.curveLimited === true, stats:result.stats, summaryLimit:result.summaryLimit};
   } finally { await fs.rm(work,{recursive:true,force:true}); }
 }
 module.exports = {runGoofyEnv, renderObservation};

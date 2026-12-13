@@ -1083,11 +1083,29 @@ input inside the isolated Arena Env runtime. It returns a syntax-checked Luau
 trace with an execution barrier: a reading aid, not recovered source or a runnable
 replacement. The `Clean Result` step removes only standalone simulated proxy-read
 comments from the readable trace (and reports how many); calls, warnings and
-synthetic scenario labels are retained. Removed proxy reads are not available in
-the delivered file. Paths that did not run are not captured. Callback exploration is
+synthetic scenario labels are retained. Use `.gofenv --raw <attachment|URL>`
+(or `.gof14 --raw`) to retain proxy-read comments in the rendered trace instead.
+Raw mode is still a bounded simulated observation, not the original input or an
+exhaustive trace. Paths that did not run are not captured. Callback exploration is
 synthetic and explicitly labelled, not an observed event. The logger simulates
-only selected Roblox behavior; for example, SmoothDamp is a numerical approximation
-and FloatCurve support is limited to linear keys. Results can differ from Roblox.
+only selected Roblox behavior; for example, SmoothDamp is a numerical approximation.
+FloatCurve supports constant and linear segments, plus approximate Hermite
+interpolation for cubic segments. In accordance with Roblox documentation, unset
+tangents evaluate as zero and the default interpolation is cubic. EulerRotationCurve
+CFrame math is simulated. Curve axis methods find existing named `FloatCurve`
+children and follow their rename, removal and replacement; this is still a partial
+hierarchy simulation. Numeric curve samples and rotation matrices are recorded as
+labelled simulated observations for comparison, not as verified Roblox values.
+Approximate curve results mark the observation incomplete and may affect protected
+decoders. Results can differ from Roblox. The optional
+[`curve-fidelity-probe.luau`](../Env/examples/curve-fidelity-probe.luau) prints a
+fixed, non-networked set of values for comparing a Roblox Studio LocalScript with
+the isolated logger; it is a diagnostic fixture, not a decompiler.
+The trace header also indexes a bounded selection of observed environment reads
+and checks (including `getfenv`, raw environment reads, missing globals, `IsA`,
+`IsClient` and `IsServer`). These are evidence to investigate, not proof of
+anti-tamper, extracted protection code, or a bypass. Only recorded paths appear;
+the simulation and optional synthetic exploration can change what is observed.
 `InstanceHandle:Wait` cannot simulate streaming and returns immediately. The
 isolated Luau logger does not have Roblox font metrics: a valid
 `TextService:GetTextSize` request raises an explicit error instead of guessing a

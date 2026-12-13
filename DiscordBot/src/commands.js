@@ -122,7 +122,7 @@ function parseCommand(content) {
     };
   }
   if (LABELS[command]) remainder = remainder.replace(LABELS[command], '').trim();
-  let runtime, exploreEvents = false, trace = false, profile, scheduler, executor, explicitLegacy = false, rawGoofy = false, dumpCompat = false, snvClean = false, snvBehavior = false, wynReport = false, luraphStatic = false, flcDeep = false,
+  let runtime, exploreEvents = false, trace = false, profile, scheduler, executor, explicitLegacy = false, rawGoofy = false, rawGoofyEnv = false, dumpCompat = false, snvClean = false, snvBehavior = false, wynReport = false, luraphStatic = false, flcDeep = false,
     flcAll = false, hookPlain = false;
   let eatSeed, eatLayout, eatProfile, eatSeedScan;
   if (command === '.eat') {
@@ -164,6 +164,10 @@ function parseCommand(content) {
       exfFlags.push(flag);
       remainder = remainder.slice(token[0].length).trim();
     }
+  }
+  if (['.gofenv', '.gof14'].includes(command) && /^--raw(?:\s|$)/i.test(remainder)) {
+    rawGoofyEnv = true;
+    remainder = remainder.replace(/^--raw(?:\s+|$)/i, '').trim();
   }
   if (command === '.gof' && /^--raw(?:\s|$)/i.test(remainder)) {
     rawGoofy = true;
@@ -269,7 +273,7 @@ function parseCommand(content) {
     if ((trace || profile || scheduler || dumpCompat || executor) && explicitLegacy) return {kind: 'invalid', message: 'trace, profile, scheduler, compat and executor options require the Luau runtime; remove --legacy'};
     if (trace || profile || scheduler || dumpCompat || executor) runtime = 'luau';
   }
-  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(luraphStatic ? {luraphStatic:true} : {}), ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(eatProfile ? {eatProfile} : {}), ...(eatSeedScan ? {eatSeedScan} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(exfEnv ? {exfEnv:true} : {}), ...(exfEnvCompat ? {exfEnvCompat:true} : {}), ...(dumpCompat ? {dumpCompat:true} : {}), ...(snvClean ? {snvClean:true} : {}), ...(snvBehavior ? {snvBehavior:true} : {}), ...(wynReport ? {wynReport:true} : {}), ...(flcDeep ? {flcDeep:true} : {}), ...(flcAll ? {flcAll:true} : {}), ...(hookPlain ? {hookPlain:true} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}), ...(executor ? {executor} : {}) };
+  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(luraphStatic ? {luraphStatic:true} : {}), ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(eatProfile ? {eatProfile} : {}), ...(eatSeedScan ? {eatSeedScan} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(exfEnv ? {exfEnv:true} : {}), ...(exfEnvCompat ? {exfEnvCompat:true} : {}), ...(dumpCompat ? {dumpCompat:true} : {}), ...(snvClean ? {snvClean:true} : {}), ...(snvBehavior ? {snvBehavior:true} : {}), ...(wynReport ? {wynReport:true} : {}), ...(flcDeep ? {flcDeep:true} : {}), ...(flcAll ? {flcAll:true} : {}), ...(hookPlain ? {hookPlain:true} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(rawGoofyEnv ? {rawGoofyEnv: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}), ...(executor ? {executor} : {}) };
 }
 
 function extractHttpsUrls(text) {

@@ -103,8 +103,8 @@ for i,axis in ipairs({x,y,z}) do axis:InsertKey(FloatCurveKey.new(0,0,mode)); ax
 local values=c:GetValueAtTime(5)
 assert(values[1]==50 and values[2]==100 and values[3]==150)
 assert(x:GetValueAtTime(5)==50)
-local ok=pcall(function() x:InsertKey(FloatCurveKey.new(2,3,Enum.KeyInterpolationMode.Cubic)) end)
-assert(not ok)
+local inserted=x:InsertKey(FloatCurveKey.new(2,3,Enum.KeyInterpolationMode.Cubic))
+assert(inserted[1] and x:GetValueAtTime(3)>3)
 c:Destroy()
 local part=Instance.new("Part")
 assert(not part:IsPropertyModified("Transparency"))
@@ -261,5 +261,176 @@ test('different source samples produce distinct isolated traces without protecti
    const text=await fs.readFile(output,'utf8');assert.equal(r.observationStatus,'completed');assert.match(text,expected);
    assert.match(text,/NOT deobfuscated source/);assert.equal(require('../src/luau-syntax').parseLuau(text).ok,true);
   }
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('raw option is scoped to Goofyscator logger aliases and preserves input selection',()=>{
+ for(const cmd of ['.gofenv','.gof14']) {
+  const parsed=parseCommand(`${cmd} --raw https://example.org/file.lua`);
+  assert.equal(parsed.rawGoofyEnv,true);assert.equal(parsed.remainder,'https://example.org/file.lua');
+  assert.equal(parseCommand(`${cmd} --raw`).rawGoofyEnv,true);
+  assert.equal(parseCommand(`${cmd} https://example.org/file.lua`).rawGoofyEnv,undefined);
+  assert.equal(parseCommand(`${cmd} \`\`\`lua\n--raw\nprint(1)\n\`\`\``).rawGoofyEnv,undefined);
+ }
+ assert.equal(parseCommand('.gof --raw').rawGoofyEnv,undefined);
+});
+test('raw mode keeps proxy-read comments, warnings, and execution barrier',async t=>{
+ const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP='/bin/true';
+ try {
+  const report={kind:'psu-environment-observation',partial:true,trace:{kind:'arena-env-trace',trace:{events:[]},stats:{},diagnostics:{status:'completed'},observationComplete:false,renderedTrace:'-- PSU logger: simulated proxy read game["Name"]\n-- Arena Env: simulated return\nprint("hello")\n'}};
+  const runProcess=async()=>({stdout:JSON.stringify(report)});
+  const a=await makeFiles(t), b=await makeFiles(t);
+  await runGoofyEnv(a.input,a.output,{rawGoofyEnv:true,runProcess},{toolsRoot:root});
+  await runGoofyEnv(b.input,b.output,{runProcess},{toolsRoot:root});
+  const raw=await fs.readFile(a.output,'utf8'),clean=await fs.readFile(b.output,'utf8');
+  assert.match(raw,/disabled by --raw/);assert.match(raw,/Environment logger: simulated proxy read game/);
+  assert.doesNotMatch(clean,/Environment logger: simulated proxy read game/);assert.match(clean,/omitted 1/);
+  for(const text of [raw,clean]) {assert.match(text,/Arena Env: simulated return/);assert.match(text,/print\("hello"\)/);assert.match(text,/error\("Environment observation only/);assert.equal(require('../src/luau-syntax').parseLuau(text).ok,true);}
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('EulerRotationCurve axis methods, key snapshots and bounded interpolation', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:45000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.writeFile(input,`local c=Instance.new("EulerRotationCurve")
+assert(type(c.X)=="function" and c:X()==c:X())
+local x,y,z=c:X(),c:Y(),c:Z()
+assert(x.Parent==c and y.Parent==c and z.Parent==c)
+local a,b=FloatCurveKey.new(0,2,Enum.KeyInterpolationMode.Linear),FloatCurveKey.new(10,12,Enum.KeyInterpolationMode.Constant)
+assert(x:SetKeys({b,a})==2 and x.Length==2)
+assert(x:GetValueAtTime(5)==7 and x:GetKeys()[1].Time==0)
+local k=x:GetKeyIndicesAtTime(5) assert(k[1]==1 and k[2]==2)
+local flag=x:InsertKey(FloatCurveKey.new(0,3,Enum.KeyInterpolationMode.Constant))
+assert(flag[1]==false and flag[2]==1 and x:GetValueAtTime(5)==3)
+assert(x:RemoveKeyAtIndex(2)==1 and x.Length==1)
+local angles=c:GetAnglesAtTime(0) assert(angles[1]==3 and angles[2]==nil and angles[3]==nil)
+c.RotationOrder=Enum.RotationOrder.ZXY
+assert(typeof(c:GetRotationAtTime(0))=="CFrame")
+local cc=Instance.new("FloatCurve")
+local l,r=FloatCurveKey.new(0,0,Enum.KeyInterpolationMode.Cubic),FloatCurveKey.new(2,2,Enum.KeyInterpolationMode.Linear)
+l.RightTangent=1 r.LeftTangent=1 cc:SetKeys({l,r})
+assert(math.abs(cc:GetValueAtTime(1)-1)<0.00001)
+local fail=Instance.new("FloatCurve") local default=FloatCurveKey.new(0,0)
+assert(default.Interpolation==Enum.KeyInterpolationMode.Cubic and default.LeftTangent==nil and default.RightTangent==nil)
+fail:SetKeys({default,FloatCurveKey.new(1,1,Enum.KeyInterpolationMode.Linear)})
+assert(math.abs(fail:GetValueAtTime(0.5)-0.5)<0.00001)
+local lin=FloatCurveKey.new(0,0,Enum.KeyInterpolationMode.Linear)
+assert(not pcall(function() lin.RightTangent=1 end))
+default.RightTangent=1 default.Interpolation=Enum.KeyInterpolationMode.Linear assert(default.RightTangent==nil)
+print("curve simulation checks passed")`);
+  const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});const text=await fs.readFile(output,'utf8');
+  assert.equal(r.observationStatus,'completed');assert.equal(r.curveLimited,true);assert.match(text,/curve simulation checks passed/);assert.match(text,/cubic FloatCurve uses approximate Hermite interpolation/);assert.match(text,/Observation complete: no/);assert.match(text,/Reported limits: curveLimited/);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('provided EulerRotationCurve protected sample progresses beyond axis probes', {skip:!process.env.PSU_LOGGER_TEST_BWRAP||!process.env.GOOFY_EULER_SAMPLE_PATH,timeout:55000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  const bytes=await fs.readFile(process.env.GOOFY_EULER_SAMPLE_PATH);
+  assert.equal(require('node:crypto').createHash('sha256').update(bytes).digest('hex'),'8eba94bb7982905f16170a0acdda4cf0dcdb489cd5b073b36715540480693649');
+  await fs.writeFile(input,bytes);await runGoofyEnv(input,output,{timeoutMs:40000,rawGoofyEnv:true},{toolsRoot:root});
+  const text=await fs.readFile(output,'utf8');assert.match(text,/EulerRotationCurve/);assert.match(text,/:GetRotationAtTime\(18\)/);
+  assert.match(text,/simulated floating-point CFrame math/);assert.match(text,/NOT deobfuscated source/);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('curve axes follow named child hierarchy instead of a stale cached reference', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:45000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.writeFile(input,`for _,class in ipairs({"Vector3Curve","EulerRotationCurve"}) do
+ local c=Instance.new(class)
+ if class=="EulerRotationCurve" then
+  assert(c.RotationOrder==Enum.RotationOrder.XYZ)
+  assert(not pcall(function() c.RotationOrder=Enum.Material.Plastic end))
+ end
+ local part=Instance.new("Part") part.Name="X" part.Parent=c
+ local x=Instance.new("FloatCurve") x.Name="X" x.Parent=c
+ x:InsertKey(FloatCurveKey.new(0,7,Enum.KeyInterpolationMode.Linear))
+ assert(c:X()==x and x.Length==1)
+ assert(not pcall(function() x.Length=999 end))
+ local sample=class=="Vector3Curve" and c:GetValueAtTime(0) or c:GetAnglesAtTime(0)
+ assert(sample[1]==7 and sample[2]==nil)
+ x.Name="FormerX"
+ local fresh=c:X() assert(fresh~=x and fresh.Parent==c and fresh.Length==0)
+ fresh:InsertKey(FloatCurveKey.new(0,9,Enum.KeyInterpolationMode.Linear))
+ fresh.Parent=nil
+ local after=class=="Vector3Curve" and c:GetValueAtTime(0) or c:GetAnglesAtTime(0)
+ assert(after[1]==nil)
+ local another=c:X() assert(another~=fresh and another~=x)
+ another:Destroy() assert(c:X()~=another)
+ c:Destroy()
+end
+print("curve child lifecycle passed")`);
+  const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});const text=await fs.readFile(output,'utf8');
+  assert.equal(r.observationStatus,'completed',r.stats?.diagnostics?.error);assert.match(text,/curve child lifecycle passed/);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('curve trace records bounded simulated results, including missing axes', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:45000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.writeFile(input,`local c=Instance.new("EulerRotationCurve")
+local x=c:X() x:SetKeys({FloatCurveKey.new(0,2,Enum.KeyInterpolationMode.Linear),FloatCurveKey.new(10,12,Enum.KeyInterpolationMode.Linear)})
+assert(x:GetValueAtTime(5)==7) local angles=c:GetAnglesAtTime(5) assert(angles[1]==7 and angles[2]==nil)
+c:GetRotationAtTime(5)
+local v=Instance.new("Vector3Curve") v:X():InsertKey(FloatCurveKey.new(0,4,Enum.KeyInterpolationMode.Linear))
+v:GetValueAtTime(0) print("curve observations done")`);
+  const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});const text=await fs.readFile(output,'utf8');
+  assert.equal(r.observationStatus,'completed');assert.match(text,/simulated FloatCurve:GetValueAtTime at 5 => 7/);
+  assert.match(text,/simulated EulerRotationCurve:GetAnglesAtTime at 5 => 7, nil, nil/);
+  assert.match(text,/simulated EulerRotationCurve:GetRotationAtTime matrix at 5 =>/);
+  assert.match(text,/simulated Vector3Curve:GetValueAtTime at 0 => 4, nil, nil/);
+  assert.match(text,/curve observations done/);assert.equal(require('../src/luau-syntax').parseLuau(text).ok,true);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('simulated CFrame world and object transforms compose translation and rotation', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:45000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.writeFile(input,`local parent=CFrame.new(10,20,30)*CFrame.Angles(0,0,math.pi/2)
+local child=CFrame.new(2,3,4)*CFrame.Angles(math.pi/4,0,0)
+local result=parent:ToWorldSpace(child)
+local product=parent*child
+local a={result:GetComponents()} local b={product:GetComponents()}
+for i=1,12 do assert(math.abs(a[i]-b[i])<1e-9) end
+assert(math.abs(result.Position.X-7)<1e-9 and math.abs(result.Position.Y-22)<1e-9 and math.abs(result.Position.Z-34)<1e-9)
+local back=parent:ToObjectSpace(result) local d={back:GetComponents()} local e={child:GetComponents()}
+for i=1,12 do assert(math.abs(d[i]-e[i])<1e-9) end
+print("CFrame composition passed")`);
+  const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});
+  assert.equal(r.observationStatus,'completed',r.stats?.diagnostics?.error);assert.match(await fs.readFile(output,'utf8'),/CFrame composition passed/);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('curve fidelity probe runs in isolation and records all six rotation orders', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:45000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.copyFile(path.join(root,'Env/examples/curve-fidelity-probe.luau'),input);
+  const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});const text=await fs.readFile(output,'utf8');
+  assert.equal(r.observationStatus,'completed',r.stats?.diagnostics?.error);
+  for(const order of ['XYZ','XZY','YZX','YXZ','ZXY','ZYX']) assert.match(text,new RegExp(`ARENA_CURVE ${order} 0 `));
+  assert.match(text,/ARENA_CURVE complete/);assert.match(text,/Observation complete: no/);
+  assert.equal(require('../src/luau-syntax').parseLuau(text).ok,true);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('probe evidence is bounded, inert and does not claim anti-tamper extraction',()=>{
+ const {renderObservation}=require('../src/goofy-env');
+ const events=[
+  {type:'environment_call',name:'getfenv',args:'nil',sequence:2},
+  {type:'global_missing',name:'bad\nprint("injected")',sequence:3},
+  {type:'global_missing',name:'bad\nprint("injected")',sequence:4},
+  {type:'global_raw_read',name:'hookfunction',value:'nil',sequence:5},
+  {type:'call',path:'game:IsA',sequence:6},
+  ...Array.from({length:30},(_,i)=>({type:'global_missing',name:`extra${i}`,sequence:i+7})),
+ ];
+ const r=renderObservation({diagnostics:{status:'runtime_error'},observationComplete:false,trace:{events},renderedTrace:'-- trace'});
+ assert.match(r.source,/Potential environment-check evidence \(not proof of anti-tamper/);
+ assert.match(r.source,/missing simulated global: bad print\("injected"\) \| count 2 \| first event 3/);
+ assert.match(r.source,/rawget simulated global: hookfunction \(nil\)/);
+ assert.match(r.source,/environment method: game:IsA/);
+ assert.doesNotMatch(r.source,/extra29/);
+ assert.equal(require('../src/luau-syntax').parseLuau(r.source).ok,true);
+});
+test('isolated logger indexes observed environment checks without changing their results', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:45000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.writeFile(input,'local e=getfenv() assert(rawget(e,"hookfunction")==nil) assert(game:IsA("DataModel")) print("guard finished")');
+  const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root}); const text=await fs.readFile(output,'utf8');
+  assert.equal(r.observationStatus,'completed');assert.match(text,/getfenv\(nil\) \| count/);
+  assert.match(text,/rawget simulated global: hookfunction \(nil\)/);assert.match(text,/environment method: game:IsA/);
+  assert.match(text,/guard finished/);assert.equal(require('../src/luau-syntax').parseLuau(text).ok,true);
  } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
 });

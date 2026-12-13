@@ -2215,6 +2215,7 @@ async function handleMessage(message) {
       // One Lua file per request: optionally ask for the unmodified reconstruction.
       skipGoofyDecompiler: toolKey === 'goofy' && parsed.rawGoofy === true,
       skipGoofyCleaner: toolKey === 'goofy' && parsed.rawGoofy === true,
+      rawGoofyEnv: toolKey === 'goofyenv' && parsed.rawGoofyEnv === true,
       runtime: toolKey === 'dump' ? parsed.runtime : undefined,
       snowveilDump: parsed.command === '.snv' && parsed.trace !== true && parsed.snvBehavior !== true,
       snowveilClean: parsed.command === '.snv' && parsed.trace !== true && parsed.snvBehavior === true,
@@ -2498,6 +2499,7 @@ async function handleMessage(message) {
     if (toolKey === 'goofyenv') {
       result.note = `Partial simulated environment observations only; not deobfuscated source. Run status: ${['completed','runtime_error','timeout','loop_budget','syntax_error','output_limit'].includes(toolResult?.observationStatus) ? toolResult.observationStatus : 'unknown'}. Check the report for errors and limits.`;
       if (toolResult?.limitation === 'font_metrics') result.note += ' Roblox font metrics were requested but are unavailable; no text size was guessed.';
+      if (toolResult?.curveLimited === true) result.note += ' Curve or rotation results used approximate simulated math and may affect protected decoders.';
       result.reviewWarning = true;
     }
     if (toolKey === 'goofy') { result.note = t(goofyFinalPartial ? 'status_goofy_final_partial_note' : goofyCandidate ? 'status_goofy_candidate' : 'status_goofy_note', lang); result.reviewWarning = true; }
