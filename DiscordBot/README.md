@@ -1081,7 +1081,10 @@ an OS sandbox. The runtime Docker image includes the AZT scripts. See
 `.gofenv <attachment|URL>` (also `.gof14`) runs in the existing bot and observes
 input inside the isolated Arena Env runtime. It returns a syntax-checked Luau
 trace with an execution barrier: a reading aid, not recovered source or a runnable
-replacement. Paths that did not run are not captured. Callback exploration is
+replacement. The `Clean Result` step removes only standalone simulated proxy-read
+comments from the readable trace (and reports how many); calls, warnings and
+synthetic scenario labels are retained. Removed proxy reads are not available in
+the delivered file. Paths that did not run are not captured. Callback exploration is
 synthetic and explicitly labelled, not an observed event. The logger simulates
 only selected Roblox behavior; for example, SmoothDamp is a numerical approximation
 and FloatCurve support is limited to linear keys. Results can differ from Roblox.

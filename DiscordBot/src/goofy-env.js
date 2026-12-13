@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {runPsuLogger} = require('./psu-logger');
 const {parseLuau} = require('./luau-syntax');
+const {cleanGoofyObservation} = require('./goofy-env-cleaner');
 
 const BARRIER = 'error("Environment observation only; do not execute this trace.")\n';
 function comment(value) {
@@ -67,7 +68,12 @@ async function runGoofyEnv(input, output, options = {}, locations = {}) {
         trace:{events:[]}, renderedTrace:'-- Execution timed out; no trace was returned by the isolated worker.'};
     }
     const rendered = renderObservation(trace);
-    const data = Buffer.from(rendered.source);
+    if (typeof options.onStage === 'function') { try { options.onStage('Clean Result'); } catch {} }
+    const cleaned = cleanGoofyObservation(rendered.source);
+    const cleanNote = cleaned.status === 'completed'
+      ? `-- Clean Result: omitted ${cleaned.removed} simulated proxy-read comments; other observations remain.\n`
+      : '-- Clean Result: skipped; original observation retained.\n';
+    const data = Buffer.from(cleanNote + cleaned.source);
     if (data.length > Math.min(options.maxOutputBytes || 8*1024*1024, 8*1024*1024)) throw Object.assign(new Error('Output limit.'), {code:'OUTPUT_LIMIT'});
     await fs.writeFile(output, data, {mode:0o600, flag:'wx'});
     // The recorder sets this flag even when target code catches the error.

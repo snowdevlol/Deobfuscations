@@ -205,3 +205,27 @@ test('provided Goofyscator v14 sample identifies the actual font metric limit', 
   assert.doesNotMatch(text,/runtime error-1010/);
  } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
 });
+test('Clean Result removes only standalone proxy-read comments and preserves strings and warnings',()=>{
+ const {cleanGoofyObservation}=require('../src/goofy-env-cleaner');
+ const source='-- Goofyscator environment observation (partial, simulated; NOT deobfuscated source).\nerror("Environment observation only; do not execute this trace.")\n-- Environment logger: simulated proxy read game["Name"]\nlocal x = [=[\n-- Environment logger: simulated proxy read this is inside a string\n]=]\n-- Arena Env: yielded task was not resumed by the simulated scheduler\nprint("Hello,, world!")\n';
+ const r=cleanGoofyObservation(source);
+ assert.equal(r.status,'completed');assert.equal(r.removed,1);
+ assert.doesNotMatch(r.source,/proxy read game/);assert.match(r.source,/proxy read this is inside a string/);
+ assert.match(r.source,/yielded task was not resumed/);assert.match(r.source,/error\("Environment observation only/);
+ assert.match(r.source,/print\("Hello,, world!"\)/);assert.equal(require('../src/luau-syntax').parseLuau(r.source).ok,true);
+});
+test('Clean Result keeps an invalid trace unchanged',()=>{
+ const {cleanGoofyObservation}=require('../src/goofy-env-cleaner');const input='-- Environment logger: simulated proxy read x\nlocal =\n';
+ const r=cleanGoofyObservation(input);assert.equal(r.status,'skipped');assert.equal(r.source,input);
+});
+test('Goofy logger exposes the actual Clean Result pipeline stage',async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP='/bin/true';const stages=[];
+ try {
+  const report={kind:'psu-environment-observation',partial:true,trace:{kind:'arena-env-trace',trace:{events:[]},stats:{},diagnostics:{status:'completed'},observationComplete:false,renderedTrace:'-- PSU logger: simulated proxy read game["Name"]\nprint("hello")\n'}};
+  await runGoofyEnv(input,output,{onStage:s=>stages.push(s),runProcess:async()=>({stdout:JSON.stringify(report)})},{toolsRoot:root});
+  const text=await fs.readFile(output,'utf8');assert.ok(stages.includes('Clean Result'));assert.match(text,/Clean Result: omitted 1/);assert.match(text,/print\("hello"\)/);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('Goofyscator progress includes Clean Result in the correct sequence',()=>{
+ assert.deepEqual(require('../src/progress').stagesFor('goofyenv'),['Running the engine','Clean Result','Verifying the result','Preparing download']);
+});
