@@ -1097,6 +1097,9 @@ return only a status. The trace reports its status, limits and scheduler gaps. O
 provided Goofyscator hello-world sample reached its print in the simulated sandbox;
 that is not a general guarantee. Bubblewrap is mandatory; without it the logger
 fails closed. `SAFE_MODE=1` and `DISABLE_ENV_LOGGER=1` disable the command.
+If Railway fails while pushing a build image with a registry `503`, retry the
+deployment after checking Railway's service status; verify that the deployment
+uses the latest intended commit.
 To repeat the optional sample regression, set `PSU_LOGGER_TEST_BWRAP` to the
 Bubblewrap executable and `GOOFY_SAMPLE_PATH` to the local sample file, then run
 `node --test DiscordBot/test/goofy-env*.test.js` from the repository root.
