@@ -42,9 +42,9 @@ test('observation exposes unavailable loop instrumentation and scheduler limitat
  const {renderObservation}=require('../src/goofy-env');const data=renderObservation({diagnostics:{status:'runtime_error',taskYielded:true,taskErrors:1,pendingTasks:2,schedulerLimit:true,loopGuard:{instrumented:false,reason:'unavailable'}},observationComplete:false,trace:{events:[]},renderedTrace:'-- trace'}).source;
  assert.match(data,/Yielded simulated task not resumed: yes/);assert.match(data,/Simulated task errors: 1/);assert.match(data,/Pending simulated tasks: 2/);assert.match(data,/Reported limits: schedulerLimit/);assert.match(data,/Loop instrumentation: not enabled \(unavailable\)/);
 });
-test('real sandbox bounds an infinite loop and returns no invented trace', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:15000},async t=>{
+test('real sandbox keeps observations before stopping an infinite loop', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:20000},async t=>{
  const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
- try {await fs.writeFile(input,'while true do end');const r=await runGoofyEnv(input,output,{timeoutMs:1500},{toolsRoot:root});const data=await fs.readFile(output,'utf8');assert.equal(r.observationStatus,'timeout');assert.match(data,/no trace was returned/);assert.equal(require('../src/luau-syntax').parseLuau(data).ok,true);} finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+ try {await fs.writeFile(input,'print("before loop")\nwhile true do end');const r=await runGoofyEnv(input,output,{timeoutMs:10000},{toolsRoot:root});const data=await fs.readFile(output,'utf8');assert.equal(r.observationStatus,'loop_budget');assert.match(data,/Loop instrumentation: enabled/);assert.match(data,/before loop/);assert.equal(require('../src/luau-syntax').parseLuau(data).ok,true);} finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
 });
 test('Goofyscator logger command is an alias of the isolated observation backend',()=>{
  const parsed=parseCommand('.gofenv https://example.org/sample.lua');
@@ -64,5 +64,20 @@ print("service probes passed")`);
   const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});
   assert.equal(r.observationStatus,'completed');
   assert.match(await fs.readFile(output,'utf8'),/service probes passed/);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+
+test('Goofyscator logger explores callbacks as explicitly synthetic scenarios', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:45000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.writeFile(input, 'game:GetService("Players").PlayerAdded:Connect(function(player) print("callback reached",player) end)');
+  const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});
+  const source=await fs.readFile(output,'utf8');
+  assert.equal(r.observationStatus,'completed');
+  assert.equal(r.stats.explored,1);
+  assert.match(source,/synthetic exploration/);
+  assert.match(source,/not an observed event/);
+  assert.match(source,/callback reached/);
+  assert.equal(require('../src/luau-syntax').parseLuau(source).ok,true);
  } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
 });

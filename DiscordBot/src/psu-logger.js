@@ -35,6 +35,18 @@ async function runPsuLogger(input,output,options={},locations={}) {
     '--ro-bind',luau,'/app/node_modules/luau-web','--ro-bind',runner,'/app/runner.js',
     '--ro-bind',summary,'/app/psu-log-summary.cjs'];
   for(const file of runtime)args.push('--ro-bind',path.join(envRoot,file),'/app/Env/'+file);
+  // The parser and loop guard run inside the same OS sandbox as the input.
+  // They are optional: if a deployment is missing an asset the runner reports
+  // instrumentation unavailable and still has the existing wall-clock limit.
+  if(options.instrumentLoops===true) {
+    try {
+      const modules=['tree-sitter','tree-sitter-luau','node-gyp-build','luaparse']
+        .map(name=>({name,dir:path.dirname(require.resolve(name+'/package.json'))}));
+      await fs.access(path.join(envRoot,'loop-guard.js'));
+      args.push('--ro-bind',path.join(envRoot,'loop-guard.js'),'/app/Env/loop-guard.js');
+      for(const mod of modules)args.push('--ro-bind',mod.dir,'/app/node_modules/'+mod.name);
+    } catch { /* guard reports unavailable; never fall back outside the sandbox */ }
+  }
   args.push('--chdir','/app','--','/usr/local/bin/node','--max-old-space-size=192','--wasm-max-mem-pages=4096','/app/runner.js');
   if(options.exploreEvents===true)args.push('--explore');
   let processResult;

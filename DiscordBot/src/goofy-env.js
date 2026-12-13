@@ -53,7 +53,11 @@ async function runGoofyEnv(input, output, options = {}, locations = {}) {
     const raw = path.join(work, 'observation.json');
     let result, trace;
     try {
-      result = await runPsuLogger(input, raw, options, locations);
+      result = await runPsuLogger(input, raw, {
+        ...options,
+        instrumentLoops: options.instrumentLoops !== false,
+        exploreEvents: options.exploreEvents !== false,
+      }, locations);
       trace = JSON.parse(await fs.readFile(raw, 'utf8')).trace;
     } catch (error) {
       if (error.code !== 'ETIMEDOUT') throw error;
