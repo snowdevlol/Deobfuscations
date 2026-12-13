@@ -8,6 +8,7 @@ test('.gof14 delivers Luau observation and displays stopped status',async()=>{
  const sends=[],channel={send:async payload=>{sends.push({...payload,contents:fs.readFileSync(payload.files[0].attachment,'utf8')});return {};}};
  await handleMessage({content:'.gof14 https://example.org/sample.lua',attachments:{values:()=>[]},author:{id:'goofy-env-test',bot:false},guildId:'1562196937506295928',channelId:'c',channel,reply:async()=>({channel,delete:async()=>{}})});
  assert.equal(sends.length,1);assert.match(sends[0].files[0].name,/\.goofy\.environment\.luau$/);assert.match(sends[0].contents,/partial simulated trace/);assert.match(JSON.stringify(sends[0].components),/runtime_error/);assert.match(JSON.stringify(sends[0].components),/not deobfuscated source/);
+ assert.match(JSON.stringify(sends[0].components),/Partial simulated environment trace/);assert.doesNotMatch(JSON.stringify(sends[0].components),/Constants only/);
 });
 test('.gofenv is routed by the existing bot and returns a Luau observation',async()=>{
  const sends=[],channel={send:async payload=>{sends.push({...payload,contents:fs.readFileSync(payload.files[0].attachment,'utf8')});return {};}};

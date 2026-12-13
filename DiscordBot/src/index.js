@@ -2386,7 +2386,7 @@ async function handleMessage(message) {
       success: !partialAnalysis && toolResult?.inspectionOnly !== true,
       partialAnalysis,
       inspectionOnly: toolResult?.inspectionOnly === true,
-      partialKind: goofyFinalPartial || decomplierGoofyPartial ? 'goofy-final-candidate' : partialAnalysis ? toolResult.partialKind : undefined,
+      partialKind: goofyEnvObservation ? 'goofy-env-observation' : goofyFinalPartial || decomplierGoofyPartial ? 'goofy-final-candidate' : partialAnalysis ? toolResult.partialKind : undefined,
       analysisStatus: goofyEnvObservation ? toolResult.observationStatus : partialAnalysis ? toolResult.analysisStatus : undefined,
       engine: toolKey,
       originalFilename: input.name,
