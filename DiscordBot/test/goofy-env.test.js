@@ -103,8 +103,8 @@ for i,axis in ipairs({x,y,z}) do axis:InsertKey(FloatCurveKey.new(0,0,mode)); ax
 local values=c:GetValueAtTime(5)
 assert(values[1]==50 and values[2]==100 and values[3]==150)
 assert(x:GetValueAtTime(5)==50)
-local ok=pcall(function() x:InsertKey(FloatCurveKey.new(2,3,Enum.KeyInterpolationMode.Cubic)) end)
-assert(not ok)
+local inserted=x:InsertKey(FloatCurveKey.new(2,3,Enum.KeyInterpolationMode.Cubic))
+assert(inserted[1] and not pcall(function() return x:GetValueAtTime(3) end))
 c:Destroy()
 local part=Instance.new("Part")
 assert(not part:IsPropertyModified("Transparency"))
@@ -285,5 +285,43 @@ test('raw mode keeps proxy-read comments, warnings, and execution barrier',async
   assert.match(raw,/disabled by --raw/);assert.match(raw,/Environment logger: simulated proxy read game/);
   assert.doesNotMatch(clean,/Environment logger: simulated proxy read game/);assert.match(clean,/omitted 1/);
   for(const text of [raw,clean]) {assert.match(text,/Arena Env: simulated return/);assert.match(text,/print\("hello"\)/);assert.match(text,/error\("Environment observation only/);assert.equal(require('../src/luau-syntax').parseLuau(text).ok,true);}
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('EulerRotationCurve axis methods, key snapshots and bounded interpolation', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:45000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.writeFile(input,`local c=Instance.new("EulerRotationCurve")
+assert(type(c.X)=="function" and c:X()==c:X())
+local x,y,z=c:X(),c:Y(),c:Z()
+assert(x.Parent==c and y.Parent==c and z.Parent==c)
+local a,b=FloatCurveKey.new(0,2,Enum.KeyInterpolationMode.Linear),FloatCurveKey.new(10,12,Enum.KeyInterpolationMode.Constant)
+assert(x:SetKeys({b,a})==2 and x.Length==2)
+assert(x:GetValueAtTime(5)==7 and x:GetKeys()[1].Time==0)
+local k=x:GetKeyIndicesAtTime(5) assert(k[1]==1 and k[2]==2)
+local flag=x:InsertKey(FloatCurveKey.new(0,3,Enum.KeyInterpolationMode.Constant))
+assert(flag[1]==false and flag[2]==1 and x:GetValueAtTime(5)==3)
+assert(x:RemoveKeyAtIndex(2)==1 and x.Length==1)
+local angles=c:GetAnglesAtTime(0) assert(angles[1]==3 and angles[2]==nil and angles[3]==nil)
+c.RotationOrder=Enum.RotationOrder.ZXY
+assert(typeof(c:GetRotationAtTime(0))=="CFrame")
+local cc=Instance.new("FloatCurve")
+local l,r=FloatCurveKey.new(0,0,Enum.KeyInterpolationMode.Cubic),FloatCurveKey.new(2,2,Enum.KeyInterpolationMode.Linear)
+l.RightTangent=1 r.LeftTangent=1 cc:SetKeys({l,r})
+assert(math.abs(cc:GetValueAtTime(1)-1)<0.00001)
+local fail=Instance.new("FloatCurve") fail:SetKeys({FloatCurveKey.new(0,0,Enum.KeyInterpolationMode.Cubic),FloatCurveKey.new(1,1,Enum.KeyInterpolationMode.Linear)})
+assert(not pcall(function() return fail:GetValueAtTime(0.5) end))
+print("curve simulation checks passed")`);
+  const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});const text=await fs.readFile(output,'utf8');
+  assert.equal(r.observationStatus,'completed');assert.match(text,/curve simulation checks passed/);assert.match(text,/automatic FloatCurve cubic tangents are not simulated/);assert.match(text,/Observation complete: no/);assert.match(text,/Reported limits: curveLimited/);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('provided EulerRotationCurve protected sample progresses beyond axis probes', {skip:!process.env.PSU_LOGGER_TEST_BWRAP||!process.env.GOOFY_EULER_SAMPLE_PATH,timeout:55000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  const bytes=await fs.readFile(process.env.GOOFY_EULER_SAMPLE_PATH);
+  assert.equal(require('node:crypto').createHash('sha256').update(bytes).digest('hex'),'8eba94bb7982905f16170a0acdda4cf0dcdb489cd5b073b36715540480693649');
+  await fs.writeFile(input,bytes);await runGoofyEnv(input,output,{timeoutMs:40000,rawGoofyEnv:true},{toolsRoot:root});
+  const text=await fs.readFile(output,'utf8');assert.match(text,/EulerRotationCurve/);assert.match(text,/:GetRotationAtTime\(18\)/);
+  assert.match(text,/simulated floating-point CFrame math/);assert.match(text,/NOT deobfuscated source/);
  } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
 });

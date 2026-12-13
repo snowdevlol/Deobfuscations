@@ -17,7 +17,7 @@ function renderObservation(trace) {
     throw Object.assign(new Error('Invalid environment trace.'), {code:'GOOFY_ENV_FAILED'});
   const status = ['completed','runtime_error','timeout','loop_budget','syntax_error','output_limit'].includes(trace.diagnostics?.status) ? trace.diagnostics.status : 'unknown';
   const diag = trace.diagnostics || {};
-  const limits = ['outputLimit', 'snapshotLimit', 'callbackLimit', 'schedulerLimit', 'instanceLimit', 'explorationLimit']
+  const limits = ['outputLimit', 'snapshotLimit', 'callbackLimit', 'schedulerLimit', 'instanceLimit', 'explorationLimit', 'missingFontMetrics', 'curveLimited']
     .filter(key => diag[key] === true);
   const guard = diag.loopGuard;
   const header = [

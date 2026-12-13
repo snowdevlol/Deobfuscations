@@ -1088,8 +1088,11 @@ synthetic scenario labels are retained. Use `.gofenv --raw <attachment|URL>`
 Raw mode is still a bounded simulated observation, not the original input or an
 exhaustive trace. Paths that did not run are not captured. Callback exploration is
 synthetic and explicitly labelled, not an observed event. The logger simulates
-only selected Roblox behavior; for example, SmoothDamp is a numerical approximation
-and FloatCurve support is limited to linear keys. Results can differ from Roblox.
+only selected Roblox behavior; for example, SmoothDamp is a numerical approximation.
+FloatCurve supports constant and linear segments, plus approximate Hermite
+interpolation when both cubic tangents are explicitly supplied. Automatic cubic
+tangents are unavailable; EulerRotationCurve CFrame math is simulated. These
+curve limitations mark the observation incomplete. Results can differ from Roblox.
 `InstanceHandle:Wait` cannot simulate streaming and returns immediately. The
 isolated Luau logger does not have Roblox font metrics: a valid
 `TextService:GetTextSize` request raises an explicit error instead of guessing a

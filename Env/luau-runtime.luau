@@ -26,6 +26,7 @@ local schedulerLimited = false
 local taskErrors = 0
 local taskYielded = false
 local missingFontMetrics = false
+local curveLimited = false
 -- How many times the target passed source to a loader. A run whose count is zero and
 -- whose file asks about its client is the one worth retrying with another identity.
 local capturedSources = 0
@@ -265,6 +266,7 @@ local function access(key)
     end
     return "[" .. serialize(key) .. "]"
 end
+local env
 local makeProxy, makeVector3, makeInstanceHandle, path2dOperation, cframeInstance, nativeSyncCFrame
 local applyRotation, composeRotation, transposeRotation
 local game, workspace
@@ -342,7 +344,7 @@ local instanceMethods = {GetChildren=true, GetDescendants=true, FindFirstChild=t
     GetAttributes=true, Destroy=true}
 local classParents = {
     Instance = {}, Folder = {Instance=true}, Model = {PVInstance=true, Instance=true},
-    Vector3Curve = {Instance=true}, FloatCurve = {Instance=true},
+    Vector3Curve = {Instance=true}, EulerRotationCurve = {Instance=true}, FloatCurve = {Instance=true},
     Part = {BasePart=true, PVInstance=true, Instance=true},
     MeshPart = {BasePart=true, PVInstance=true, Instance=true},
     Frame = {GuiObject=true, GuiBase2d=true, GuiBase=true, Instance=true},
@@ -601,11 +603,45 @@ for _, name in ipairs({"HttpGet", "HttpGetAsync", "HttpPostAsync", "GetService",
     "IsLoaded", "IsClient", "IsServer", "IsStudio", "IsRunning", "SmoothDamp", "GetTextSize", "GetJobsInfo", "GetPlaySessionId", "SetPlaceId", "BindToClose", "GetPlayers",
     "GetNetworkPing", "GetLogHistory", "GetChildren", "GetDescendants", "FindFirstChild",
     "FindFirstChildOfClass", "FindFirstChildWhichIsA", "WaitForChild", "IsA", "IsDescendantOf",
-    "Destroy", "Clone", "GetAttribute", "SetAttribute", "GetAttributes", "IsPropertyModified", "ResetPropertyToDefault", "InsertKey", "GetValueAtTime", "SetBaseMaterialOverride", "GetBaseMaterialOverride", "Connect", "Once",
+    "Destroy", "Clone", "GetAttribute", "SetAttribute", "GetAttributes", "IsPropertyModified", "ResetPropertyToDefault", "InsertKey", "SetKeys", "GetKeys", "GetKeyAtIndex", "GetKeyIndicesAtTime", "RemoveKeyAtIndex", "GetValueAtTime", "GetAnglesAtTime", "GetRotationAtTime", "SetBaseMaterialOverride", "GetBaseMaterialOverride", "Connect", "Once",
     "Disconnect", "ConnectParallel", "Fire", "Invoke", "SendMessage", "GetPropertyChangedSignal"}) do
     functionMembers[name] = true
 end
 local functionWrappers = setmetatable({}, {__mode = "k"})
+local function curveValue(keys, t)
+    if #keys == 0 then return nil end
+    if t <= keys[1].time then return keys[1].value end
+    for i=2,#keys do
+        local a,b=keys[i-1],keys[i]
+        if t == b.time then return b.value end
+        if t < b.time then
+            local mode = a.interpolation and proxyInfo[a.interpolation]
+            mode = mode and mode.enumItem and mode.enumItem.name
+            if mode == "Constant" then return a.value end
+            if mode == "Linear" then return a.value+(b.value-a.value)*(t-a.time)/(b.time-a.time) end
+            if mode == "Cubic" and type(a.rightTangent) == "number" and type(b.leftTangent) == "number" then
+                curveLimited = true
+                local dt = b.time-a.time
+                local u = (t-a.time)/dt
+                local u2,u3=u*u,u*u*u
+                emit("-- Arena Env: explicit-tangent cubic FloatCurve uses approximate Hermite interpolation")
+                return (2*u3-3*u2+1)*a.value + (u3-2*u2+u)*dt*a.rightTangent
+                    + (-2*u3+3*u2)*b.value + (u3-u2)*dt*b.leftTangent
+            end
+            curveLimited = true
+            emit("-- Arena Env: automatic FloatCurve cubic tangents are not simulated")
+            error("Arena Env: automatic FloatCurve cubic tangents are not simulated", 3)
+        end
+    end
+    return keys[#keys].value
+end
+local function curveKeyCopy(key)
+    local value = env.FloatCurveKey.new(key.time, key.value, key.interpolation)
+    local info = proxyInfo[value]
+    if key.leftTangent ~= nil then info.properties.LeftTangent, info.present.LeftTangent = key.leftTangent, true end
+    if key.rightTangent ~= nil then info.properties.RightTangent, info.present.RightTangent = key.rightTangent, true end
+    return value
+end
 -- Luau requires the same __eq function on both metatables.
 local function proxyEquals(left, right)
     local a, b = proxyInfo[left], proxyInfo[right]
@@ -633,6 +669,7 @@ makeProxy = function(path, class, parent, key)
                     record({kind="note", text="-- PSU logger: non-string, binary or oversized proxy key omitted"})
                 end
             end
+            if info.class == "FloatCurve" and k == "Length" then return #(info.keys or {}) end
             if info.present[k] then return info.properties[k] end
             if info.class == "InstanceHandle" and info.valueObject and (k == "Get" or k == "Wait") then
                 return function(receiver, timeout)
@@ -732,7 +769,7 @@ makeProxy = function(path, class, parent, key)
             end
             local rootInfo = proxyInfo[canonical(object)]
             if rootInfo and rootInfo.treeTracked and type(k) == "string" and not instanceMethods[k] and
-                not (rootInfo.class == "Vector3Curve" and (k == "X" or k == "Y" or k == "Z")) then
+                not ((rootInfo.class == "Vector3Curve" or rootInfo.class == "EulerRotationCurve") and (k == "X" or k == "Y" or k == "Z")) then
                 local child = findChild(object, function(_, value) return nameOf(value) == k end, false)
                 if child then return child end
             end
@@ -773,7 +810,9 @@ makeProxy = function(path, class, parent, key)
             -- Functions an executor exposes are functions, not callable tables.
             -- A guard that reads `typeof(game.HttpGet)` must see "function", the
             -- same as in a real client.
-            if child ~= nil and functionMembers[k] then
+            local curveAxisMethod = (info.class == "Vector3Curve" or info.class == "EulerRotationCurve") and
+                (k == "X" or k == "Y" or k == "Z")
+            if child ~= nil and (functionMembers[k] or curveAxisMethod) then
                 local cached = functionWrappers[child]
                 if not cached then
                     cached = function(receiver, ...)
@@ -1091,38 +1130,123 @@ makeProxy = function(path, class, parent, key)
                 ownerInfo.properties[property], ownerInfo.present[property] = default, true
                 return nil
             end
+            if ownerInfo and ownerInfo.class == "FloatCurve" and info.key == "SetKeys" then
+                local input = args[start]
+                if type(input) ~= "table" or proxyInfo[input] or #input > 1024 then
+                    error("Arena Env: FloatCurve:SetKeys expects up to 1024 keys", 2)
+                end
+                local keys = {}
+                for i = 1, #input do
+                    local key = proxyInfo[canonical(input[i])]
+                    if not key or key.class ~= "FloatCurveKey" or not key.valueObject then error("Arena Env: FloatCurveKey expected", 2) end
+                    local mode = key.properties.Interpolation
+                    local modeInfo = mode and proxyInfo[mode]
+                    if mode ~= nil and (not modeInfo or not modeInfo.enumItem or modeInfo.enumItem.enumType ~= "KeyInterpolationMode" or not ({Linear=true, Constant=true, Cubic=true})[modeInfo.enumItem.name]) then
+                        error("Arena Env: invalid FloatCurve interpolation mode", 2)
+                    end
+                    keys[#keys + 1] = {time=key.properties.Time, value=key.properties.Value, interpolation=mode,
+                        leftTangent=key.properties.LeftTangent, rightTangent=key.properties.RightTangent, order=i}
+                end
+                table.sort(keys, function(a,b) return a.time == b.time and a.order < b.order or a.time < b.time end)
+                local unique = {}
+                for _, key in ipairs(keys) do
+                    if #unique == 0 or unique[#unique].time ~= key.time then unique[#unique + 1] = key end
+                end
+                ownerInfo.keys = unique
+                return #unique
+            end
+            if ownerInfo and ownerInfo.class == "FloatCurve" and info.key == "GetKeys" then
+                local result = {}
+                for i, key in ipairs(ownerInfo.keys or {}) do
+                    result[i] = curveKeyCopy(key)
+                end
+                return result
+            end
+            if ownerInfo and ownerInfo.class == "FloatCurve" and info.key == "GetKeyAtIndex" then
+                local index, keys = args[start], ownerInfo.keys or {}
+                if type(index) ~= "number" or index % 1 ~= 0 or index < 1 or index > #keys then
+                    error("Arena Env: FloatCurve key index out of range", 2)
+                end
+                local key = keys[index]
+                return curveKeyCopy(key)
+            end
+            if ownerInfo and ownerInfo.class == "FloatCurve" and info.key == "GetKeyIndicesAtTime" then
+                local t, keys = args[start], ownerInfo.keys or {}
+                if type(t) ~= "number" then error("Arena Env: FloatCurve time must be a number", 2) end
+                local left, right = math.min(1,#keys), #keys
+                for i,key in ipairs(keys) do if key.time <= t then left = i end end
+                for i,key in ipairs(keys) do if key.time >= t then right = i; break end end
+                return {left,right}
+            end
+            if ownerInfo and ownerInfo.class == "FloatCurve" and info.key == "RemoveKeyAtIndex" then
+                local index, count, keys = args[start], args[start+1] or 1, ownerInfo.keys or {}
+                if type(index) ~= "number" or index % 1 ~= 0 or index < 1 or type(count) ~= "number" or count % 1 ~= 0 or count < 0 then
+                    error("Arena Env: invalid FloatCurve key range", 2)
+                end
+                local removed = 0
+                while removed < count and index <= #keys do table.remove(keys, index); removed += 1 end
+                return removed
+            end
             if ownerInfo and ownerInfo.class == "FloatCurve" and info.key == "InsertKey" then
                 local key = proxyInfo[canonical(args[start])]
                 if not key or key.class ~= "FloatCurveKey" or not key.valueObject then error("Arena Env: FloatCurveKey expected", 2) end
                 local mode = key.properties.Interpolation
                 local modeInfo = mode and proxyInfo[mode]
-                if mode ~= nil and (not modeInfo or not modeInfo.enumItem or modeInfo.enumItem.enumType ~= "KeyInterpolationMode" or modeInfo.enumItem.name ~= "Linear") then
-                    error("Arena Env: only linear FloatCurve keys are simulated", 2)
+                if mode ~= nil and (not modeInfo or not modeInfo.enumItem or modeInfo.enumItem.enumType ~= "KeyInterpolationMode" or not ({Linear=true, Constant=true, Cubic=true})[modeInfo.enumItem.name]) then
+                    error("Arena Env: invalid FloatCurve interpolation mode", 2)
                 end
                 ownerInfo.keys = ownerInfo.keys or {}
                 local keys = ownerInfo.keys
                 local time, value = key.properties.Time, key.properties.Value
+                local snapshot = {time=time,value=value,interpolation=mode,leftTangent=key.properties.LeftTangent,rightTangent=key.properties.RightTangent}
                 for i, existing in ipairs(keys) do
-                    if existing.time == time then existing.value = value; return i end
+                    if existing.time == time then keys[i] = snapshot; return {false,i} end
                     if existing.time > time then
                         if #keys >= 1024 then instanceLimited = true; error("Arena Env: FloatCurve key limit", 2) end
-                        table.insert(keys,i,{time=time,value=value}); return i
+                        table.insert(keys,i,snapshot); return {true,i}
                     end
                 end
                 if #keys >= 1024 then instanceLimited = true; error("Arena Env: FloatCurve key limit", 2) end
-                table.insert(keys,{time=time,value=value})
-                return #keys
+                table.insert(keys,snapshot)
+                return {true,#keys}
             end
             if ownerInfo and ownerInfo.class == "FloatCurve" and info.key == "GetValueAtTime" then
                 local t, keys = args[start], ownerInfo.keys or {}
                 if type(t) ~= "number" then error("Arena Env: FloatCurve time must be a number", 2) end
-                if #keys == 0 then return nil end
-                if t <= keys[1].time then return keys[1].value end
-                for i=2,#keys do
-                    local a,b=keys[i-1],keys[i]
-                    if t <= b.time then return a.value+(b.value-a.value)*(t-a.time)/(b.time-a.time) end
+                return curveValue(keys, t)
+            end
+            if ownerInfo and ownerInfo.class == "EulerRotationCurve" and info.key == "GetAnglesAtTime" then
+                local t = args[start]
+                if type(t) ~= "number" then error("Arena Env: EulerRotationCurve time must be a number", 2) end
+                local result = {}
+                for i, axis in ipairs({"X", "Y", "Z"}) do
+                    local curve = ownerInfo.curves and ownerInfo.curves[axis]
+                    local keys = curve and proxyInfo[curve].keys or {}
+                    result[i] = curveValue(keys, t)
                 end
-                return keys[#keys].value
+                return result
+            end
+            if ownerInfo and ownerInfo.class == "EulerRotationCurve" and info.key == "GetRotationAtTime" then
+                local t = args[start]
+                if type(t) ~= "number" then error("Arena Env: EulerRotationCurve time must be a number", 2) end
+                local values = {}
+                for _, axis in ipairs({"X", "Y", "Z"}) do
+                    local curve = ownerInfo.curves and ownerInfo.curves[axis]
+                    values[axis] = curveValue(curve and proxyInfo[curve].keys or {}, t) or 0
+                end
+                local rotationOrder = ownerInfo.properties.RotationOrder
+                local orderInfo = rotationOrder and proxyInfo[rotationOrder]
+                local order = orderInfo and orderInfo.enumItem and orderInfo.enumItem.enumType == "RotationOrder" and orderInfo.enumItem.name or (rotationOrder == nil and "XYZ" or nil)
+                if not order or not ({XYZ=true,XZY=true,YZX=true,YXZ=true,ZXY=true,ZYX=true})[order] then
+                    error("Arena Env: invalid EulerRotationCurve rotation order", 2)
+                end
+                local x,y,z=values.X,values.Y,values.Z
+                local cx,sx,cy,sy,cz,sz=math.cos(x),math.sin(x),math.cos(y),math.sin(y),math.cos(z),math.sin(z)
+                local axes = {X={1,0,0,0,cx,-sx,0,sx,cx},Y={cy,0,sy,0,1,0,-sy,0,cy},Z={cz,-sz,0,sz,cz,0,0,0,1}}
+                local matrix=composeRotation(composeRotation(axes[string.sub(order,1,1)],axes[string.sub(order,2,2)]),axes[string.sub(order,3,3)])
+                curveLimited = true
+                emit("-- Arena Env: EulerRotationCurve rotation uses simulated floating-point CFrame math")
+                return cframeInstance(0,0,0,matrix,"CFrame.new(" .. arguments(0,0,0,table.unpack(matrix)) .. ")")
             end
             if ownerInfo and ownerInfo.class == "Vector3Curve" and info.key == "GetValueAtTime" then
                 local t = args[start]
@@ -1131,22 +1255,13 @@ makeProxy = function(path, class, parent, key)
                 for i, axis in ipairs({"X","Y","Z"}) do
                     local curve = ownerInfo.curves and ownerInfo.curves[axis]
                     local keys = curve and proxyInfo[curve].keys or {}
-                    if #keys == 0 then error("Arena Env: empty Vector3Curve axis is not simulated", 2) end
-                    local value = keys[#keys].value
-                    if t <= keys[1].time then value = keys[1].value
-                    else
-                        for j=2,#keys do
-                            local a,b = keys[j-1],keys[j]
-                            if t <= b.time then value=a.value+(b.value-a.value)*(t-a.time)/(b.time-a.time); break end
-                        end
-                    end
-                    result[i] = value
+                    result[i] = curveValue(keys, t)
                 end
                 return result
             end
-            if ownerInfo and ownerInfo.class == "Vector3Curve" and
+            if ownerInfo and (ownerInfo.class == "Vector3Curve" or ownerInfo.class == "EulerRotationCurve") and
                 (info.key == "X" or info.key == "Y" or info.key == "Z") then
-                if ownerInfo.destroyed then error("Arena Env: destroyed Vector3Curve", 2) end
+                if ownerInfo.destroyed then error("Arena Env: destroyed curve", 2) end
                 ownerInfo.curves = ownerInfo.curves or {}
                 if not ownerInfo.curves[info.key] then
                     if trackedCount >= 1024 then instanceLimited = true; error("Arena Env: mock instance limit reached", 2) end
@@ -1786,7 +1901,7 @@ brickColor.palette = function(index)
 end
 brickColor.Random = function() return brickColor.palette(1) end
 
-local env = {}
+env = {}
 for _, k in ipairs({"assert","error","ipairs","next","pairs","pcall","xpcall","select","tonumber","tostring","type","unpack","rawequal","rawget","rawset","getmetatable","setmetatable","getfenv","setfenv","math","string","table","coroutine","utf8","bit32","buffer","debug","os"}) do
     env[k] = base[k]
 end
@@ -2755,7 +2870,7 @@ if type(executorName) == "string" and executorName ~= "" then
 end
 local traceJson = "{\"schemaVersion\":1,\"runtime\":\"luau-web\",\"profile\":" .. jsonQuote(profileName)
     .. ",\"executor\":" .. executorField
-    .. ",\"scheduler\":" .. jsonQuote(schedulerMode) .. ",\"complete\":" .. ((truncated or snapshotLimited or callbackLimited or schedulerLimited or instanceLimited or missingFontMetrics or taskErrors > 0 or taskYielded or pendingTasks > 0 or runStatus ~= "completed") and "false" or "true")
+    .. ",\"scheduler\":" .. jsonQuote(schedulerMode) .. ",\"complete\":" .. ((truncated or snapshotLimited or callbackLimited or schedulerLimited or instanceLimited or missingFontMetrics or curveLimited or taskErrors > 0 or taskYielded or pendingTasks > 0 or runStatus ~= "completed") and "false" or "true")
     .. ",\"events\":[" .. table.concat(jsonEvents, ",") .. "]"
     .. ",\"counts\":{\"events\":" .. tostring(#events) .. ",\"callbacks\":" .. tostring(#callbacks)
     .. ",\"instances\":" .. tostring(trackedCount) .. ",\"loopGuardCalls\":" .. tostring(loopUsed) .. "}}"
@@ -2764,7 +2879,7 @@ local diagnostics = "{\"status\":" .. jsonQuote(runStatus) .. ",\"error\":" .. j
     .. ",\"callbackLimit\":" .. tostring(callbackLimited) .. ",\"schedulerLimit\":" .. tostring(schedulerLimited)
     .. ",\"instanceLimit\":" .. tostring(instanceLimited) .. ",\"taskErrors\":" .. tostring(taskErrors)
     .. ",\"taskYielded\":" .. tostring(taskYielded) .. ",\"pendingTasks\":" .. tostring(pendingTasks)
-    .. ",\"missingFontMetrics\":" .. tostring(missingFontMetrics)
+    .. ",\"missingFontMetrics\":" .. tostring(missingFontMetrics) .. ",\"curveLimited\":" .. tostring(curveLimited)
     .. ",\"loopCut\":" .. tostring(loopCut) .. ",\"loopBudget\":" .. tostring(loopBudget)
     .. ",\"loopUsed\":" .. tostring(loopUsed) .. ",\"captures\":" .. tostring(capturedSources)
     .. ",\"dynamicSourceCaptures\":" .. tostring(capturedDynamicSources)
