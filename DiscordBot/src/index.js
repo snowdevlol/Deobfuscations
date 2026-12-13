@@ -445,7 +445,7 @@ function userError(error, lang) {
   // connection that was refused are outcomes, and they clear on their own.
   const transportCodes = {
     GET_DNS: 'err_input_unreachable', GET_NETWORK: 'err_input_unreachable',
-    GET_FAILED: 'err_input_unreachable', GET_TIMEOUT: 'err_input_unreachable',
+    GET_FAILED: 'err_input_unreachable', GET_TIMEOUT: 'err_input_download_timeout',
     ENOTFOUND: 'err_input_unreachable', EAI_AGAIN: 'err_input_unreachable',
     ECONNREFUSED: 'err_input_unreachable', ECONNRESET: 'err_input_unreachable',
     EPIPE: 'err_input_unreachable', EHOSTUNREACH: 'err_input_unreachable', ENETUNREACH: 'err_input_unreachable',
@@ -2844,8 +2844,9 @@ async function handleMessage(message) {
     // cause is traceable without ever logging submitted content.
     const replyText = !diagnostic && text === t('err_internal_error', lang)
       ? internalFailureNotice(error, lang, stage) : text;
-    if (status) await sendError(status, replyText, lang, 'engine');
-    else await sendError(message, replyText, lang, 'engine');
+    const errorKind = stage === 'download' ? 'input' : 'engine';
+    if (status) await sendError(status, replyText, lang, errorKind);
+    else await sendError(message, replyText, lang, errorKind);
   } finally {
     if (tempDir) await fs.promises.rm(tempDir, { recursive: true, force: true }).catch(() => {});
     activeUsers.delete(message.author.id);
