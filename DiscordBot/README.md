@@ -1098,7 +1098,11 @@ Loop instrumentation and a bounded 10-million-step budget help preserve a trace
 when a loop is stopped; if instrumentation is unavailable, a wall-clock timeout may
 return only a status. The trace reports its status, limits and scheduler gaps. One
 provided Goofyscator hello-world sample reached its print in the simulated sandbox;
-that is not a general guarantee. Bubblewrap is mandatory; without it the logger
+that is not a general guarantee. Source is not restricted to identified Goofyscator
+samples, but must be nonempty UTF-8 Luau within the input limits. Invalid syntax,
+worker-output overflow and timeouts produce status-only reports when possible;
+no observations are fabricated. Some scripts can still stop on unsupported APIs
+or sandbox limits. Bubblewrap is mandatory; without it the logger
 fails closed. `SAFE_MODE=1` and `DISABLE_ENV_LOGGER=1` disable the command.
 If Railway fails while pushing a build image with a registry `503`, retry the
 deployment after checking Railway's service status; verify that the deployment

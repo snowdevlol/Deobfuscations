@@ -15,7 +15,7 @@ function comment(value) {
 function renderObservation(trace) {
   if (!trace || typeof trace.renderedTrace !== 'string' || !Array.isArray(trace.trace?.events))
     throw Object.assign(new Error('Invalid environment trace.'), {code:'GOOFY_ENV_FAILED'});
-  const status = ['completed','runtime_error','timeout','loop_budget'].includes(trace.diagnostics?.status) ? trace.diagnostics.status : 'unknown';
+  const status = ['completed','runtime_error','timeout','loop_budget','syntax_error','output_limit'].includes(trace.diagnostics?.status) ? trace.diagnostics.status : 'unknown';
   const diag = trace.diagnostics || {};
   const limits = ['outputLimit', 'snapshotLimit', 'callbackLimit', 'schedulerLimit', 'instanceLimit', 'explorationLimit']
     .filter(key => diag[key] === true);
@@ -61,11 +61,16 @@ async function runGoofyEnv(input, output, options = {}, locations = {}) {
       }, locations);
       trace = JSON.parse(await fs.readFile(raw, 'utf8')).trace;
     } catch (error) {
-      if (error.code !== 'ETIMEDOUT') throw error;
-      // A killed worker does not return its accumulated trace. Do not invent it.
+      const cutoff = {
+        ETIMEDOUT: ['timeout', 'Execution timed out'],
+        OUTPUT_LIMIT: ['output_limit', 'Worker output exceeded the configured limit'],
+        PSU_LOGGER_SYNTAX: ['syntax_error', 'The input could not be compiled as Luau'],
+      }[error.code];
+      if (!cutoff) throw error;
+      // The isolated worker returned no usable trace; never invent observations.
       result = {};
-      trace = {diagnostics:{status:'timeout'}, observationComplete:false, cutoffReason:'timeout',
-        trace:{events:[]}, renderedTrace:'-- Execution timed out; no trace was returned by the isolated worker.'};
+      trace = {diagnostics:{status:cutoff[0]}, observationComplete:false, cutoffReason:cutoff[0],
+        trace:{events:[]}, renderedTrace:`-- ${cutoff[1]}; no trace was returned by the isolated worker.`};
     }
     const rendered = renderObservation(trace);
     if (typeof options.onStage === 'function') { try { options.onStage('Clean Result'); } catch {} }

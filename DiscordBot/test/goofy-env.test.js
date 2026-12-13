@@ -229,3 +229,37 @@ test('Goofy logger exposes the actual Clean Result pipeline stage',async t=>{
 test('Goofyscator progress includes Clean Result in the correct sequence',()=>{
  assert.deepEqual(require('../src/progress').stagesFor('goofyenv'),['Running the engine','Clean Result','Verifying the result','Preparing download']);
 });
+test('syntax-invalid samples return a clear status-only observation without inventing events', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:45000},async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  await fs.writeFile(input,'local = invalid');
+  const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});
+  const text=await fs.readFile(output,'utf8');
+  assert.equal(r.observationStatus,'syntax_error');assert.match(text,/Run status: syntax_error/);
+  assert.match(text,/no trace was returned/);assert.match(text,/Recorded events: 0/);assert.match(text,/Observation complete: no/);
+  assert.equal(require('../src/luau-syntax').parseLuau(text).ok,true);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('worker output limit returns a truthful status-only report',async t=>{
+ const {input,output}=await makeFiles(t);const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP='/bin/true';
+ try {
+  const r=await runGoofyEnv(input,output,{runProcess:async()=>{throw Object.assign(new Error('too much output'),{code:'OUTPUT_LIMIT'});}},{toolsRoot:root});
+  const text=await fs.readFile(output,'utf8');assert.equal(r.observationStatus,'output_limit');assert.match(text,/Run status: output_limit/);
+  assert.match(text,/no trace was returned/);assert.match(text,/Recorded events: 0/);assert.match(text,/Observation complete: no/);
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
+test('different source samples produce distinct isolated traces without protection detection', {skip:!process.env.PSU_LOGGER_TEST_BWRAP,timeout:60000},async t=>{
+ const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=process.env.PSU_LOGGER_TEST_BWRAP;
+ try {
+  for(const [source,expected] of [
+   ['print("sample-alpha")',/print\("sample-alpha"\)/],
+   ['local p=Instance.new("Part") p.Name="sample-beta" print(p.Name)',/sample-beta/],
+   ['game:GetService("ReplicatedStorage") print("sample-gamma")',/sample-gamma/],
+  ]) {
+   const {input,output}=await makeFiles(t);await fs.writeFile(input,source);
+   const r=await runGoofyEnv(input,output,{timeoutMs:20000},{toolsRoot:root});
+   const text=await fs.readFile(output,'utf8');assert.equal(r.observationStatus,'completed');assert.match(text,expected);
+   assert.match(text,/NOT deobfuscated source/);assert.equal(require('../src/luau-syntax').parseLuau(text).ok,true);
+  }
+ } finally {if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+});
