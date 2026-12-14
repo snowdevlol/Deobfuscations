@@ -1,0 +1,11 @@
+# Partial static recovery: Axl Hub / Blox Fruits sample
+
+Input: `response-6.txt`, SHA-256 `e97bcfe6357b887639e97e44c6aada118686a3ba052b7384ac500c140f857f22`.
+
+The sample contains strings identifying Axl Hub and Blox Fruits. It uses a numeric-state dispatcher and a custom encoded constant pool; the exact obfuscator fork is not independently verified. The analysis was static: the submitted script was not executed.
+
+- `decoded-constants.partial.luau`: 5,928 decoded indexed string entries. All encoded length prefixes were checked.
+- `embedded-aim-hook.partial.luau`, `embedded-skill-hook.partial.luau`, `embedded-fast-gun.partial.luau`: three Lua/Luau source strings embedded in the pool, extracted after a non-execution barrier (terminal whitespace trimmed). Their presence does not prove that they execute on every path.
+- `vm-inlined.partial.luau`: the original VM-shaped program with 20,437 literal indexed pool reads replaced with decoded strings, plus whitespace formatting and a non-execution barrier. This is an analysis view, **not** a verified equivalent: substitutions remove lazy lookup side effects and the VM control flow is not lifted.
+
+The VM was not devirtualized, and the original full source was not recovered. These files are not runnable replacements. Syntax parsing passed for all five `.luau` artifacts; this is not a behavioral or safety test. The input contains external URL references; these were not fetched or executed during the analysis.
