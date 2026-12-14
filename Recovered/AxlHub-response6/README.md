@@ -9,5 +9,6 @@ The sample contains strings identifying Axl Hub and Blox Fruits. It uses a numer
 - `vm-inlined.partial.luau`: the original VM-shaped program with 20,437 literal indexed pool reads replaced with decoded strings, plus whitespace formatting and a non-execution barrier. This is an analysis view, **not** a verified equivalent: substitutions remove lazy lookup side effects and the VM control flow is not lifted.
 - `vm-basic-blocks.partial.luau`: 13,886 dispatcher leaves extracted as inert comments and indexed by state interval for manual analysis. The VM registers and branch logic remain; this is not a decompiler output.
 - `entry-analysis.partial.luau`: a manual reading of the initial entry path, including one possible environment/error-message check. It does not establish a bypass.
+- `ui-misc.manual.partial.luau`: a manually reconstructed subset of Misc UI configuration and callback entry effects, with VM state numbers. Unknown callback behavior remains explicitly unresolved.
 
 The VM was not devirtualized, and the original full source was not recovered. These files are not runnable replacements. Syntax parsing passed for the `.luau` artifacts; this is not a behavioral or safety test. The input contains external URL references; these were not fetched or executed during the analysis.
