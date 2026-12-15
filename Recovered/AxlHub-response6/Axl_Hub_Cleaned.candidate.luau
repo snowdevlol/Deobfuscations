@@ -9,8 +9,8 @@
 -- effects were removed. Dependencies are external and behavior is not verified.
 -- Removed 1,782 empty do/end blocks and 39 unused state-copy writes;
 -- line numbers and observable debug/upvalue state may differ from the input.
--- Manually renamed 87 state fields and localized a reconstructed guard counter;
--- Loader and four small helpers were manually rewritten from the candidate;
+-- Manually renamed 88 state fields and localized a reconstructed guard counter;
+-- Loader, four small helpers, and the timeout remote-call loop were rewritten;
 -- temporary names and unresolved behavior remain. These changes are unverified.
 -- Execution barrier is intentional; this artifact is a reading aid only.
 --
@@ -3047,7 +3047,7 @@ return (function(...)
         axlState.v1661:Connect(axlState.v1764)
       end
 
-      axlState.u1811 = {
+      axlState.gravityTravel = {
         config = {
           remoteName = "",
           skill = "F",
@@ -3084,88 +3084,67 @@ return (function(...)
         lastArrived = nil,
       }
 
-      axlState.u1811.invoke = function(a4194, a4195, ...)
-        local v4201, v4204, v4205, v4206, v4209, v4210, v4211, v4212, v4213, u4196, u4197,
-          u4198, u4199, u4200
-
-        v4206 = a4194
-        u4196 = a4195
-        u4197 = (table.pack(...))
-        u4198 = false
-        u4199 = false
-        u4200 = nil
+      -- VM states 9827902 -> 3001160: wait for the protected remote call
+      -- until it completes or the timeout expires. Original names are unknown.
+      axlState.gravityTravel.invoke = function(timeout, remote, ...)
+        local arguments = table.pack(...)
+        local finished = false
+        local succeeded = false
+        local result = nil
 
         axlState.taskSpawn(function()
-          local v4207
-
-          u4199, u4200 = axlState.protectedCall(function()
-            local v4208
-            v4208 = u4196
-            return v4208:InvokeServer(table.unpack(u4197, 1, u4197.n))
+          succeeded, result = axlState.protectedCall(function()
+            return remote:InvokeServer(table.unpack(arguments, 1, arguments.n))
           end)
-
-          u4198 = true
-          return
+          finished = true
         end)
 
-        v4204 = (axlState.clockTick()) + v4206
-
-        while true do
-          v4209 = not u4198
-
-          v4210 = v4209
-          v4210 = v4209 and (axlState.clockTick()) < v4204
-
-          if v4210 then
-            axlState.taskWait(0.05)
-          else
-            break
-          end
+        local deadline = axlState.clockTick() + timeout
+        while not finished and axlState.clockTick() < deadline do
+          axlState.taskWait(0.05)
         end
 
-        if not u4198 then
+        if not finished then
           error("InvokeServer timeout")
         end
-
-        if not u4199 then
-          error(u4200)
+        if not succeeded then
+          error(result)
         end
-
-        return u4200
+        return result
       end
 
       axlState.v1832 = axlState.playersService.LocalPlayer.CharacterAdded
 
       axlState.v1832:Connect(function()
-        axlState.u1811.busy = false
+        axlState.gravityTravel.busy = false
         _G.AxlGravityBusy = false
         return
       end)
 
-      axlState.u1811.recent = function()
+      axlState.gravityTravel.recent = function()
         local v4214, v4215
-        v4214 = axlState.u1811.lastArrived ~= nil
+        v4214 = axlState.gravityTravel.lastArrived ~= nil
 
         v4215 = v4214
-        v4215 = v4214 and (axlState.clockTick()) - axlState.u1811.lastArrived <= axlState.u1811.config.recentWindow
+        v4215 = v4214 and (axlState.clockTick()) - axlState.gravityTravel.lastArrived <= axlState.gravityTravel.config.recentWindow
 
         return v4215
       end
 
-      axlState.u1811.reset = function()
-        axlState.u1811.blockedUntil = 0
-        axlState.u1811.retryAt = 0
-        axlState.u1811.retries = 0
-        axlState.u1811.shortRetries = 0
-        axlState.u1811.coolingSince = nil
-        axlState.u1811.coolingMax = nil
+      axlState.gravityTravel.reset = function()
+        axlState.gravityTravel.blockedUntil = 0
+        axlState.gravityTravel.retryAt = 0
+        axlState.gravityTravel.retries = 0
+        axlState.gravityTravel.shortRetries = 0
+        axlState.gravityTravel.coolingSince = nil
+        axlState.gravityTravel.coolingMax = nil
 
         return
       end
 
-      ;(getgenv()).AxlGravityReset = axlState.u1811.reset
+      ;(getgenv()).AxlGravityReset = axlState.gravityTravel.reset
 
-      axlState.u1811.tool = function()
+      axlState.gravityTravel.tool = function()
         local v4216, v4217, v4221, v4222, v4223, v4224, v4225, v4226, v4227, v4228, v4229,
           v4230, v4231, v4232
 
@@ -3218,20 +3197,20 @@ return (function(...)
         end
       end
 
-      ;(getgenv()).AxlGravityTool = axlState.u1811.tool
+      ;(getgenv()).AxlGravityTool = axlState.gravityTravel.tool
 
       ;(getgenv()).AxlGravityPending = function()
         local v4233, v4234, v4235, v4236, v4237, v4238
-        v4233 = axlState.u1811.busy
+        v4233 = axlState.gravityTravel.busy
 
         v4234 = v4233
 
         if not v4233 then
           v4235 = v4236
-          v4237 = (axlState.clockTick()) < axlState.u1811.retryAt
+          v4237 = (axlState.clockTick()) < axlState.gravityTravel.retryAt
 
           v4238 = v4237
-          v4238 = v4237 or axlState.u1811.coolingSince ~= nil
+          v4238 = v4237 or axlState.gravityTravel.coolingSince ~= nil
 
           v4234 = v4238
         end
@@ -3239,9 +3218,9 @@ return (function(...)
         return v4234
       end
 
-      axlState.u1811.config.minMastery = 50
+      axlState.gravityTravel.config.minMastery = 50
 
-      axlState.u1811.mastery = function(a4239)
+      axlState.gravityTravel.mastery = function(a4239)
         local v4240, v4241, v4242, v4243
         v4240 = a4239
 
@@ -3271,10 +3250,10 @@ return (function(...)
         end
       end
 
-      ;(getgenv()).AxlGravityMastery = axlState.u1811.mastery
-      ;(getgenv()).AxlGravityMinMastery = axlState.u1811.config.minMastery
+      ;(getgenv()).AxlGravityMastery = axlState.gravityTravel.mastery
+      ;(getgenv()).AxlGravityMinMastery = axlState.gravityTravel.config.minMastery
 
-      axlState.u1811.remote = function(a4244)
+      axlState.gravityTravel.remote = function(a4244)
         local v4245, v4246, v4247, v4248, v4249, v4250, v4251, v4252, v4253, v4254, v4255,
           v4256, v4257, v4258, v4259, v4260, v4261, v4262, v4263, v4264
 
@@ -3291,7 +3270,7 @@ return (function(...)
           end
         end
 
-        v4251 = axlState.u1811.config.remoteName
+        v4251 = axlState.gravityTravel.config.remoteName
 
         if (string.len(v4251)) > 0 then
           v4252 = v4245:FindFirstChild(v4251)
@@ -3334,7 +3313,7 @@ return (function(...)
         end
       end
 
-      axlState.u1811.cooldown = function(a4265)
+      axlState.gravityTravel.cooldown = function(a4265)
         local v4266, v4267, v4268, v4269, v4270, v4271, v4272, v4273, v4274, v4275, v4276,
           v4277, v4278, v4279, v4280, v4281, v4283, v4284, v4285, v4286, u4282
 
@@ -3370,7 +3349,7 @@ return (function(...)
         v4278 = v4274
 
         v4279 = v4278
-        v4279 = v4278 and v4278:FindFirstChild(axlState.u1811.config.skill)
+        v4279 = v4278 and v4278:FindFirstChild(axlState.gravityTravel.config.skill)
 
         v4280 = v4279
 
@@ -3401,7 +3380,7 @@ return (function(...)
         end
       end
 
-      axlState.u1811.release = function(a4287, a4288, a4289)
+      axlState.gravityTravel.release = function(a4287, a4288, a4289)
         local v4293, u4290, u4291, u4292
         u4290 = a4287
         u4291 = a4288
@@ -3465,7 +3444,7 @@ return (function(...)
         return
       end
 
-      axlState.u1811.teleport = function(a4315, a4316, a4317)
+      axlState.gravityTravel.teleport = function(a4315, a4316, a4317)
         local v4318, v4322, v4323, v4324, v4325, v4326, v4327, v4328, v4329, v4330, v4331,
           v4332, v4333, v4334, v4335, v4337, v4340, v4341, v4342, v4343, v4344, v4345, v4356,
           v4449, v4450, v4451, v4452, v4453, v4454, v4455, v4456, v4457, v4458, v4459, v4460,
@@ -3479,14 +3458,14 @@ return (function(...)
 
         u4319 = a4315
         u4320 = a4317
-        u4321 = axlState.u1811.config
+        u4321 = axlState.gravityTravel.config
 
         if not _G.AxlGravityTp then
           return false
         else
-          if axlState.u1811.busy then
-            if (axlState.clockTick()) - (axlState.u1811.busySince or 0) > 45 then
-              axlState.u1811.busy = false
+          if axlState.gravityTravel.busy then
+            if (axlState.clockTick()) - (axlState.gravityTravel.busySince or 0) > 45 then
+              axlState.gravityTravel.busy = false
               _G.AxlGravityBusy = false
             else
               return true
@@ -3495,7 +3474,7 @@ return (function(...)
           end
 
           v4322 = v4323
-          v4324 = (axlState.clockTick()) < axlState.u1811.blockedUntil
+          v4324 = (axlState.clockTick()) < axlState.gravityTravel.blockedUntil
 
           v4325 = v4324
           v4325 = v4324 or v4318 < u4321.minDistance
@@ -3509,7 +3488,7 @@ return (function(...)
               end
             end
 
-            if (axlState.clockTick()) < axlState.u1811.retryAt then
+            if (axlState.clockTick()) < axlState.gravityTravel.retryAt then
               axlState.u748.CancelTweenOnly()
               return true
             else
@@ -3527,14 +3506,14 @@ return (function(...)
               if not u4336 then
                 return false
               else
-                u4338, v4340 = axlState.u1811.tool()
+                u4338, v4340 = axlState.gravityTravel.tool()
 
                 u4339 = v4340
 
                 if not u4338 then
                   return false
                 else
-                  v4341 = axlState.u1811.mastery(u4338)
+                  v4341 = axlState.gravityTravel.mastery(u4338)
                   v4342 = v4343
                   v4344 = v4341 ~= nil
 
@@ -3544,22 +3523,22 @@ return (function(...)
                   if v4345 then
                     return false
                   else
-                    if (axlState.u1811.cooldown(u4338)) == "cooling" then
+                    if (axlState.gravityTravel.cooldown(u4338)) == "cooling" then
                       v4513 = v4452
                       v4514 = axlState.clockTick()
-                      v4515 = axlState.u1811.coolingSince
+                      v4515 = axlState.gravityTravel.coolingSince
 
                       v4516 = v4515
-                      v4516 = v4515 and v4514 - axlState.u1811.coolingSeen > 3
+                      v4516 = v4515 and v4514 - axlState.gravityTravel.coolingSeen > 3
 
                       if v4516 then
-                        axlState.u1811.coolingSince = nil
+                        axlState.gravityTravel.coolingSince = nil
                       end
 
-                      if not axlState.u1811.coolingSince then
-                        axlState.u1811.coolingSince = v4514
+                      if not axlState.gravityTravel.coolingSince then
+                        axlState.gravityTravel.coolingSince = v4514
                         v4517 = "coolingMax"
-                        v4518 = axlState.u1811
+                        v4518 = axlState.gravityTravel
                         v4519 = v4520
                         v4521 = _G.AxlPriorityHolder and 60
                         v4522 = v4521
@@ -3567,7 +3546,7 @@ return (function(...)
                         if not v4521 then
                           v4523 = v4524
                           v4525 = v4524
-                          v4526 = axlState.u1811.recent()
+                          v4526 = axlState.gravityTravel.recent()
 
                           v4527 = v4526
                           v4527 = v4526 and u4321.returnWait
@@ -3581,19 +3560,19 @@ return (function(...)
                         v4518[v4517] = v4522
                       end
 
-                      axlState.u1811.coolingSeen = v4514
+                      axlState.gravityTravel.coolingSeen = v4514
                       v4529 = v4520
-                      v4530 = axlState.u1811.coolingMax
+                      v4530 = axlState.gravityTravel.coolingMax
 
                       v4531 = v4530
                       v4531 = v4530 or u4321.cooldownMaxWait
 
                       v4532 = v4531
 
-                      if v4514 - axlState.u1811.coolingSince > v4532 then
-                        axlState.u1811.coolingSince = nil
-                        axlState.u1811.coolingMax = nil
-                        axlState.u1811.blockedUntil = v4514 + u4321.failCooldown
+                      if v4514 - axlState.gravityTravel.coolingSince > v4532 then
+                        axlState.gravityTravel.coolingSince = nil
+                        axlState.gravityTravel.coolingMax = nil
+                        axlState.gravityTravel.blockedUntil = v4514 + u4321.failCooldown
 
                         return false
                       else
@@ -3601,9 +3580,9 @@ return (function(...)
                         return true
                       end
                     else
-                      axlState.u1811.coolingSince = nil
-                      axlState.u1811.busy = true
-                      axlState.u1811.busySince = axlState.clockTick()
+                      axlState.gravityTravel.coolingSince = nil
+                      axlState.gravityTravel.busy = true
+                      axlState.gravityTravel.busySince = axlState.clockTick()
 
                       _G.AxlGravityBusy = true
                       u4346 = false
@@ -3638,11 +3617,11 @@ return (function(...)
                           axlState.taskWait(0.15)
                         end
 
-                        if (axlState.u1811.cooldown(u4338)) == "cooling" then
+                        if (axlState.gravityTravel.cooldown(u4338)) == "cooling" then
                           u4348 = true
                           return
                         else
-                          u4352 = (axlState.u1811.remote(u4336))
+                          u4352 = (axlState.gravityTravel.remote(u4336))
                           v4361 = (axlState.clockTick()) + u4321.remoteWait
 
                           while true do
@@ -3654,7 +3633,7 @@ return (function(...)
 
                             if v4365 then
                               axlState.taskWait(0.1)
-                              u4352 = (axlState.u1811.remote(u4336))
+                              u4352 = (axlState.gravityTravel.remote(u4336))
                             else
                               break
                             end
@@ -3677,7 +3656,7 @@ return (function(...)
                           else
                             axlState.u748.CancelCurrent()
                             v4367 = v4368
-                            axlState.u1811.release(u4320, u4336, u4338)
+                            axlState.gravityTravel.release(u4320, u4336, u4338)
                             v4370 = vector
                             v4371 = v4370
                             v4372 = v4368
@@ -3694,7 +3673,7 @@ return (function(...)
 
                             v4377 = {
                               axlState.protectedCall(function()
-                                return axlState.u1811.invoke(
+                                return axlState.gravityTravel.invoke(
                                   30, u4352, u4321.skill, true, u4319, u4376, true
                                 )
                               end),
@@ -3709,7 +3688,7 @@ return (function(...)
                               v4379 = (axlState.clockTick()) + u4321.holdWait
 
                               repeat
-                                axlState.u1811.release(u4320, u4336, u4338)
+                                axlState.gravityTravel.release(u4320, u4336, u4338)
 
                                 u4346 = (u4320.Position - u4319.Position).Magnitude
                                   <= u4321.arriveTolerance
@@ -3752,7 +3731,7 @@ return (function(...)
                                 v4393 = (axlState.clockTick()) + u4321.arriveWait
 
                                 repeat
-                                  axlState.u1811.release(u4320, u4336, u4338)
+                                  axlState.gravityTravel.release(u4320, u4336, u4338)
 
                                   u4346 = (u4320.Position - u4319.Position).Magnitude
                                     <= u4321.arriveTolerance
@@ -3779,7 +3758,7 @@ return (function(...)
                                 v4404 = (axlState.clockTick()) + u4321.endDelay
 
                                 while (axlState.clockTick()) < v4404 do
-                                  axlState.u1811.release(u4320, u4336, u4338)
+                                  axlState.gravityTravel.release(u4320, u4336, u4338)
                                   axlState.taskWait(0.05)
                                 end
 
@@ -3818,7 +3797,7 @@ return (function(...)
 
                                 if not v4414 then
                                   v4416 = v4417
-                                  v4418 = axlState.u1811.remote(u4336)
+                                  v4418 = axlState.gravityTravel.remote(u4336)
 
                                   v4419 = v4418
                                   v4419 = v4418 or u4352
@@ -3831,7 +3810,7 @@ return (function(...)
                                 axlState.protectedCall(function()
                                   local v4422
 
-                                  axlState.u1811.invoke(
+                                  axlState.gravityTravel.invoke(
                                     8, u4420, u4321.skill, u4321.endFlag, u4319, u4376, true
                                   )
 
@@ -3932,12 +3911,12 @@ return (function(...)
                           end
 
                           v4478 = v4473
-                          v4478 = v4473 or axlState.u1811.remote(u4336)
+                          v4478 = v4473 or axlState.gravityTravel.remote(u4336)
 
                           v4479 = v4478
 
                           if v4479 then
-                            v4480 = axlState.u1811.invoke
+                            v4480 = axlState.gravityTravel.invoke
                             v4481 = v4480
                             v4482 = 8
                             v4483 = u4321.skill
@@ -3994,7 +3973,7 @@ return (function(...)
                         end)
                       end
 
-                      axlState.u1811.busy = false
+                      axlState.gravityTravel.busy = false
                       _G.AxlGravityBusy = false
 
                       if not v4449 then
@@ -4002,10 +3981,10 @@ return (function(...)
                       end
 
                       if u4346 then
-                        axlState.u1811.retries = 0
-                        axlState.u1811.shortRetries = 0
-                        axlState.u1811.coolingSince = nil
-                        axlState.u1811.lastArrived = axlState.clockTick()
+                        axlState.gravityTravel.retries = 0
+                        axlState.gravityTravel.shortRetries = 0
+                        axlState.gravityTravel.coolingSince = nil
+                        axlState.gravityTravel.lastArrived = axlState.clockTick()
 
                         return true
                       else
@@ -4020,44 +3999,44 @@ return (function(...)
                             return
                           end)
 
-                          axlState.u1811.shortRetries = axlState.u1811.shortRetries + 1
+                          axlState.gravityTravel.shortRetries = axlState.gravityTravel.shortRetries + 1
 
-                          if axlState.u1811.shortRetries <= u4321.maxRetries then
-                            axlState.u1811.retryAt = (axlState.clockTick()) + u4321.stopDelay
+                          if axlState.gravityTravel.shortRetries <= u4321.maxRetries then
+                            axlState.gravityTravel.retryAt = (axlState.clockTick()) + u4321.stopDelay
                             return true
                           else
-                            axlState.u1811.shortRetries = 0
-                            axlState.u1811.blockedUntil = (axlState.clockTick()) + u4321.failCooldown
+                            axlState.gravityTravel.shortRetries = 0
+                            axlState.gravityTravel.blockedUntil = (axlState.clockTick()) + u4321.failCooldown
                             return false
                           end
                         else
                           if u4348 then
-                            axlState.u1811.retryAt = (axlState.clockTick()) + u4321.retryDelay
+                            axlState.gravityTravel.retryAt = (axlState.clockTick()) + u4321.retryDelay
                             return true
                           else
                             v4507 = v4508
                             v4509 = u4349
 
                             v4510 = v4509
-                            v4510 = v4509 and axlState.u1811.recent()
+                            v4510 = v4509 and axlState.gravityTravel.recent()
 
                             if v4510 then
-                              axlState.u1811.retryAt = (axlState.clockTick()) + u4321.retryDelay
+                              axlState.gravityTravel.retryAt = (axlState.clockTick()) + u4321.retryDelay
                               return true
                             else
                               if u4349 then
-                                axlState.u1811.retries = axlState.u1811.retries + 1
+                                axlState.gravityTravel.retries = axlState.gravityTravel.retries + 1
 
-                                if axlState.u1811.retries <= u4321.maxRetries then
-                                  axlState.u1811.retryAt = (axlState.clockTick()) + u4321.retryDelay
+                                if axlState.gravityTravel.retries <= u4321.maxRetries then
+                                  axlState.gravityTravel.retryAt = (axlState.clockTick()) + u4321.retryDelay
                                   return true
                                 else
-                                  axlState.u1811.retries = 0
+                                  axlState.gravityTravel.retries = 0
                                 end
                               else
                               end
 
-                              axlState.u1811.blockedUntil = (axlState.clockTick()) + u4321.failCooldown
+                              axlState.gravityTravel.blockedUntil = (axlState.clockTick()) + u4321.failCooldown
                               return false
                             end
                           end
@@ -4072,21 +4051,21 @@ return (function(...)
         end
       end
 
-      axlState.u1811.portal = {}
-      axlState.u1811.portal.minDistance = 3000
-      axlState.u1811.portal.spotRadius = 3000
-      axlState.u1811.portal.minLevel = 200
-      axlState.u1811.portal.failCooldown = 8
-      axlState.u1811.portal.blockedUntil = 0
-      axlState.u1811.portal.maxWait = 90
-      axlState.u1811.portal.startup = 3
-      axlState.u1811.portal.lifetime = 12
-      axlState.u1811.portal.avoidTime = 30
-      axlState.u1811.portal.avoidRadius = 35
-      axlState.u1811.portal.holdTime = 1.5
-      axlState.u1811.portal.touchDelay = 3
-      axlState.u1811.portal.avoidHeight = 60
-      axlState.u1811.portal.maxFails = 3
+      axlState.gravityTravel.portal = {}
+      axlState.gravityTravel.portal.minDistance = 3000
+      axlState.gravityTravel.portal.spotRadius = 3000
+      axlState.gravityTravel.portal.minLevel = 200
+      axlState.gravityTravel.portal.failCooldown = 8
+      axlState.gravityTravel.portal.blockedUntil = 0
+      axlState.gravityTravel.portal.maxWait = 90
+      axlState.gravityTravel.portal.startup = 3
+      axlState.gravityTravel.portal.lifetime = 12
+      axlState.gravityTravel.portal.avoidTime = 30
+      axlState.gravityTravel.portal.avoidRadius = 35
+      axlState.gravityTravel.portal.holdTime = 1.5
+      axlState.gravityTravel.portal.touchDelay = 3
+      axlState.gravityTravel.portal.avoidHeight = 60
+      axlState.gravityTravel.portal.maxFails = 3
 
       axlState.v3354 = function()
         local v4535, v4536, v4537, v4538, v4539, v4540, v4541, v4542, v4543, v4544, v4545,
@@ -4266,10 +4245,10 @@ return (function(...)
         end
       end
 
-      axlState.u1811.portal.longBlock = 60
-      axlState.u1811.portal.fails = 0
-      axlState.u1811.portal.zones = {}
-      axlState.u1811.portal.spots = {}
+      axlState.gravityTravel.portal.longBlock = 60
+      axlState.gravityTravel.portal.fails = 0
+      axlState.gravityTravel.portal.zones = {}
+      axlState.gravityTravel.portal.spots = {}
 
       axlState.v4603 = axlState.vector3New(-2143.4133, 152.07433, -3025.5461)
       axlState.v4604 = axlState.vector3New(1330.683, 103.55368, 4489.306)
@@ -4456,7 +4435,7 @@ return (function(...)
         end
       end
 
-      axlState.u1811.portal.spots = {
+      axlState.gravityTravel.portal.spots = {
         Sea1 = {
           Colosseum = axlState.v4603,
           Desert = axlState.v4604,
@@ -4513,7 +4492,7 @@ return (function(...)
         },
       }
 
-      axlState.u1811.portal.tool = function()
+      axlState.gravityTravel.portal.tool = function()
         local v4691, v4692, v4693, v4694, v4695, v4696, v4697, v4698, v4699, v4700
         v4691 = axlState.playersService.LocalPlayer
 
@@ -4537,9 +4516,9 @@ return (function(...)
         return v4697
       end
 
-      ;(getgenv()).AxlPortalTool = axlState.u1811.portal.tool
+      ;(getgenv()).AxlPortalTool = axlState.gravityTravel.portal.tool
 
-      axlState.u1811.portal.state = function(a4701, a4702)
+      axlState.gravityTravel.portal.state = function(a4701, a4702)
         local v4703, v4704, v4706, v4707, v4708, v4709, v4710, v4711, v4712, v4724, v4725,
           v4726, v4727, v4728, v4729, v4730, v4731, v4732, v4733, v4734, v4735, v4736, v4737,
           v4738, v4739, v4740, u4705
@@ -4645,7 +4624,7 @@ return (function(...)
         end
       end
 
-      axlState.u1811.portal.open = function(a4741, a4742, a4743)
+      axlState.gravityTravel.portal.open = function(a4741, a4742, a4743)
         local v4744, v4745, v4746, v4747, v4748, v4749, v4750, v4751, v4752, v4753, v4754,
           v4756, v4759, v4762, v4763, v4764, v4765, v4766, v4767, v4768, v4769, v4770, v4771,
           v4772, v4773, v4774, v4775, v4776, u4755
@@ -4740,7 +4719,7 @@ return (function(...)
         end
       end
 
-      axlState.u1811.portal.active = function(a4779, a4780)
+      axlState.gravityTravel.portal.active = function(a4779, a4780)
         local v4781, v4782, v4783, v4784, v4785, v4786, v4787, v4788, v4789, v4790, v4791, v4792
         v4781 = a4780
 
@@ -4769,9 +4748,9 @@ return (function(...)
         return v4784
       end
 
-      axlState.u1811.portal.fail = function()
+      axlState.gravityTravel.portal.fail = function()
         local v4793
-        v4793 = axlState.u1811.portal
+        v4793 = axlState.gravityTravel.portal
         v4793.fails = v4793.fails + 1
 
         if v4793.fails >= v4793.maxFails then
@@ -4783,12 +4762,12 @@ return (function(...)
         end
       end
 
-      axlState.u1811.portal.guard = function(a4794, a4795, a4796)
+      axlState.gravityTravel.portal.guard = function(a4794, a4795, a4796)
         local v4807, v4808, u4797, u4798, u4799, u4800, u4801, u4802, u4809
         u4797 = a4794
         u4798 = a4795
         u4799 = a4796
-        u4800 = axlState.u1811.portal
+        u4800 = axlState.gravityTravel.portal
 
         u4797.exit = nil
         u4797.safe = nil
@@ -4924,7 +4903,7 @@ return (function(...)
         end
       end
 
-      axlState.u1811.portal.enter = function(a4838, a4839, a4840)
+      axlState.gravityTravel.portal.enter = function(a4838, a4839, a4840)
         local v4841, v4843, v4844, v4846, v4847, v4848, v4849, v4850, v4851, v4852, v4853,
           v4854, v4855, v4856, v4857, v4858, v4859, v4860, v4861, v4862, v4864, v4865, v4866,
           v4867, v4868, v4871, v4872, v4873, v4874, v4875, v4876, v4877, v4878, v4879, u4842,
@@ -4934,7 +4913,7 @@ return (function(...)
 
         u4842 = a4840
         v4843 = a4839
-        v4844 = axlState.u1811.portal
+        v4844 = axlState.gravityTravel.portal
         u4845 = v4844.pending
 
         if not u4845 then
@@ -4989,7 +4968,7 @@ return (function(...)
 
                 v4864 = v4849 + 1
                 v4849 = v4864
-                axlState.u1811.busySince = axlState.clockTick()
+                axlState.gravityTravel.busySince = axlState.clockTick()
 
                 u4842.AssemblyLinearVelocity = Vector3.zero
                 u4842.CFrame = axlState.cframeNew(u4863.position)
@@ -5043,7 +5022,7 @@ return (function(...)
         v4883 = a4882
 
         v4884 = a4881
-        v4885 = axlState.u1811.portal
+        v4885 = axlState.gravityTravel.portal
         v4886 = #v4885.zones
 
         while v4886 >= 1 do
@@ -5192,9 +5171,9 @@ return (function(...)
         return
       end
 
-      axlState.u1811.portal.avoid = axlState.v4880
+      axlState.gravityTravel.portal.avoid = axlState.v4880
 
-      axlState.u1811.portal.teleport = function(a4928, a4929)
+      axlState.gravityTravel.portal.teleport = function(a4928, a4929)
         local v4930, v4933, v4934, v4936, v4937, v4938, v4940, v4941, v4942, v4943, v4944,
           v4945, v4946, v4947, v4948, v4949, v4950, v4951, v4952, v4953, v4954, v4955, v4956,
           v4957, v4959, v4960, v4961, v4962, v4963, v4964, v4965, v4967, v4968, v4969, v4970,
@@ -5205,7 +5184,7 @@ return (function(...)
         v4930 = a4928
 
         u4931 = a4929
-        u4932 = axlState.u1811.portal
+        u4932 = axlState.gravityTravel.portal
         v4933 = not _G.AxlPortalTp
 
         v4934 = v4933
@@ -5263,7 +5242,7 @@ return (function(...)
               if v4952 then
                 return false
               else
-                for v4956, v4957 in axlState.arrayIterator(axlState.u1811.config.tweenOnlyFlags) do
+                for v4956, v4957 in axlState.arrayIterator(axlState.gravityTravel.config.tweenOnlyFlags) do
                   if _G[v4957] then
                     return false
                   end
@@ -5274,7 +5253,7 @@ return (function(...)
                 if not u4958 then
                   return false
                 else
-                  v4959 = axlState.u1811.mastery(u4958)
+                  v4959 = axlState.gravityTravel.mastery(u4958)
                   v4960 = v4961
                   v4962 = not v4959
 
@@ -5321,8 +5300,8 @@ return (function(...)
                       if v4977 then
                         return false
                       else
-                        axlState.u1811.busy = true
-                        axlState.u1811.busySince = axlState.clockTick()
+                        axlState.gravityTravel.busy = true
+                        axlState.gravityTravel.busySince = axlState.clockTick()
 
                         _G.AxlGravityBusy = true
                         v4982 = u4935
@@ -5362,7 +5341,7 @@ return (function(...)
                                 end
 
                                 u4931.AssemblyLinearVelocity = Vector3.zero
-                                axlState.u1811.busySince = axlState.clockTick()
+                                axlState.gravityTravel.busySince = axlState.clockTick()
                                 axlState.taskWait(0.2)
                                 v5040 = u4932.state(u4939, u4958)
                               else
@@ -5477,7 +5456,7 @@ return (function(...)
                               v5078 = v5077 and (axlState.clockTick()) - v5074.since < u4932.holdTime
 
                               if v5078 then
-                                axlState.u1811.busySince = axlState.clockTick()
+                                axlState.gravityTravel.busySince = axlState.clockTick()
                                 axlState.taskWait()
                               else
                                 break
@@ -5545,7 +5524,7 @@ return (function(...)
                           return
                         end)
 
-                        axlState.u1811.busy = false
+                        axlState.gravityTravel.busy = false
                         _G.AxlGravityBusy = false
 
                         if not v4987 then
@@ -5565,19 +5544,19 @@ return (function(...)
         end
       end
 
-      axlState.u1811.mirrorSpot = axlState.vector3New(-1990.67, 4532.97, -14973.67)
-      axlState.u1811.mirrorRadius = 2000
+      axlState.gravityTravel.mirrorSpot = axlState.vector3New(-1990.67, 4532.97, -14973.67)
+      axlState.gravityTravel.mirrorRadius = 2000
 
-      _G.AxlMirrorSpot = axlState.u1811.mirrorSpot
+      _G.AxlMirrorSpot = axlState.gravityTravel.mirrorSpot
 
-      axlState.u1811.inMirror = function(a5099)
+      axlState.gravityTravel.inMirror = function(a5099)
         local v5100, v5101, v5102
         v5100 = a5099
 
         v5101 = axlState.u642
 
         v5102 = v5101
-        v5102 = v5101 and (v5100 - axlState.u1811.mirrorSpot).Magnitude <= axlState.u1811.mirrorRadius
+        v5102 = v5101 and (v5100 - axlState.gravityTravel.mirrorSpot).Magnitude <= axlState.gravityTravel.mirrorRadius
 
         return v5102
       end
@@ -5648,8 +5627,8 @@ return (function(...)
         if not axlState.u642 then
           return false
         else
-          v5146 = axlState.u1811.inMirror(u5143.Position)
-          v5145 = axlState.u1811.inMirror(v5144)
+          v5146 = axlState.gravityTravel.inMirror(u5143.Position)
+          v5145 = axlState.gravityTravel.inMirror(v5144)
 
           if v5146 then
             v5164 = not v5145
@@ -5739,13 +5718,13 @@ return (function(...)
               if v5156 then
                 return false
               else
-                if (axlState.u1811.portal.teleport(u5154.Position, u5143)) then
+                if (axlState.gravityTravel.portal.teleport(u5154.Position, u5143)) then
                   return true
                 else
                   v5158 = (u5154.Position - u5143.Position).Magnitude
 
                   if v5158 > 8 then
-                    if (axlState.u1811.teleport(u5154.CFrame, v5158, u5143)) then
+                    if (axlState.gravityTravel.teleport(u5154.CFrame, v5158, u5143)) then
                       return true
                     else
                       axlState.u748.PlayTween(
@@ -5803,7 +5782,7 @@ return (function(...)
         end
       end
 
-      axlState.u1811.mirrorRoute = axlState.v5140
+      axlState.gravityTravel.mirrorRoute = axlState.v5140
 
       _tp = function(a5190)
         local v5191, v5192, v5193, v5194, v5195, v5196, v5197, v5198, v5199, v5200, v5201,
@@ -5878,13 +5857,13 @@ return (function(...)
                   v5212.Parent = v5195
                 end
 
-                if (axlState.u1811.mirrorRoute(v5206, v5195)) then
+                if (axlState.gravityTravel.mirrorRoute(v5206, v5195)) then
                   return
                 else
-                  if (axlState.u1811.portal.teleport(v5206, v5195)) then
+                  if (axlState.gravityTravel.portal.teleport(v5206, v5195)) then
                     return
                   else
-                    v5213 = axlState.u1811.portal.avoid(v5206, v5195)
+                    v5213 = axlState.gravityTravel.portal.avoid(v5206, v5195)
 
                     if v5213 == true then
                       axlState.u748.CancelTweenOnly()
@@ -6011,7 +5990,7 @@ return (function(...)
                               v5195.CFrame = v5211
                               return
                             else
-                              if (axlState.u1811.teleport(v5211, v5235, v5195)) then
+                              if (axlState.gravityTravel.teleport(v5211, v5235, v5195)) then
                                 return
                               else
                                 axlState.u748.PlayTween(v5195, (TweenInfo.new(
