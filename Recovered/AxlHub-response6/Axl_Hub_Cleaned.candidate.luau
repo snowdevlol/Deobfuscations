@@ -10,6 +10,7 @@
 -- Removed 1,782 empty do/end blocks and 39 unused state-copy writes;
 -- line numbers and observable debug/upvalue state may differ from the input.
 -- Manually renamed 87 state fields and localized a reconstructed guard counter;
+-- Loader and four small helpers were manually rewritten from the candidate;
 -- temporary names and unresolved behavior remain. These changes are unverified.
 -- Execution barrier is intentional; this artifact is a reading aid only.
 error("Unverified reconstruction; do not execute")
@@ -1033,47 +1034,19 @@ return (function(...)
       axlState.httpService = (axlState.v546:GetService("HttpService"))
 
       axlState.hideFishNotifications = function()
-        local v571, v572, v573, v574, v575
-        v571 = axlState.initialLocalPlayer
-
-        v572 = v571:WaitForChild("PlayerGui")
-        v573 = v572:WaitForChild("Notifications", 30)
-
-        if not v573 then
-          return
-        else
-          v574 = v573.ChildAdded
-
-          v574:Connect(function(a576)
-            local v578, u577
-            u577 = a576
-
-            task.defer(function()
-              local v579, v580, v581, v582, v583, v584, v585
-              v579 = u577
-
-              v580 = v579:IsA("TextLabel")
-              v581 = v580
-
-              if v580 then
-                v582 = u577.Text
-                v583 = v582:lower()
-                v581 = v583:find("fish", 1, true)
-              end
-
-              if v581 then
-                v584 = u577
-                v584:Destroy()
-              end
-
-              return
-            end)
-
-            return
-          end)
-
+        local playerGui = axlState.initialLocalPlayer:WaitForChild("PlayerGui")
+        local notifications = playerGui:WaitForChild("Notifications", 30)
+        if not notifications then
           return
         end
+
+        notifications.ChildAdded:Connect(function(child)
+          task.defer(function()
+            if child:IsA("TextLabel") and child.Text:lower():find("fish", 1, true) then
+              child:Destroy()
+            end
+          end)
+        end)
       end
 
       axlState.initialLocalPlayer = axlState.playersService.LocalPlayer
@@ -1092,19 +1065,10 @@ return (function(...)
       axlState.sharedEnvironment = axlState.v569 or _G
 
       axlState.detectExecutorName = function()
-        local v595, v596, v597
-        v595 = identifyexecutor
-
-        v596 = v595
-        v596 = v595 or getexecutorname
-
-        v597 = v596
-
-        if v597 then
-          axlState.executorName = (tostring(v597()))
+        local identify = identifyexecutor or getexecutorname
+        if identify then
+          axlState.executorName = tostring(identify())
         end
-
-        return
       end
 
       axlState.executorName = ""
@@ -1954,25 +1918,15 @@ return (function(...)
         Torso = true,
       }
 
-      axlState.enableBodyCollision = function(a1359)
-        local v1360, v1361, v1362, v1363, v1364, v1365, v1366, v1367
-        v1360 = a1359
-
-        if not v1360 then
+      axlState.enableBodyCollision = function(character)
+        if not character then
           return
-        else
-          for v1362, v1365 in axlState.arrayIterator(v1360:GetChildren()) do
-            v1366 = v1365:IsA("BasePart")
+        end
 
-            v1367 = v1366
-            v1367 = v1366 and axlState.bodyCollisionParts[v1365.Name]
-
-            if v1367 then
-              v1365.CanCollide = true
-            end
+        for _, part in axlState.arrayIterator(character:GetChildren()) do
+          if part:IsA("BasePart") and axlState.bodyCollisionParts[part.Name] then
+            part.CanCollide = true
           end
-
-          return
         end
       end
 
@@ -6033,20 +5987,13 @@ return (function(...)
       axlState.combatHelpers = {}
       axlState.combatHelpers.__index = axlState.combatHelpers
 
-      axlState.combatHelpers.Alive = function(a5263)
-        local v5264, v5265, v5266
-        v5264 = a5263
-
-        if not v5264 then
+      axlState.combatHelpers.Alive = function(character)
+        if not character then
           return false
-        else
-          v5265 = v5264:FindFirstChild("Humanoid")
-
-          v5266 = v5265
-          v5266 = v5265 and v5265.Health > 0
-
-          return v5266
         end
+
+        local humanoid = character:FindFirstChild("Humanoid")
+        return humanoid and humanoid.Health > 0
       end
 
       axlState.v5267 = function(a5268)
