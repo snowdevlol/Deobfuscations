@@ -33743,107 +33743,46 @@ local v33196, v33194, v33375, v33367, v33323, v33413, v33412, v33445, v33443
             })
           end
 
+          -- VM function 14454693: PlayerGui/Main/Quest, only when visible.
           axlState.protectedCall(function()
-            local v33508, v33509, v33510, v33511, v33512, v33513
-            v33508 = playerGui
-
-            v33509 = v33508:FindFirstChild("Main")
-
-            v33510 = v33509
-            v33510 = v33509 and v33509:FindFirstChild("Quest")
-
-            v33511 = v33510
-
-            v33512 = v33511
-            v33512 = v33511 and v33511.Visible
-
-            if v33512 then
-              appendQuestText(v33511.Container.QuestTitle.Title.Text, "legacy")
+            local mainGui = playerGui:FindFirstChild("Main")
+            local questGui = mainGui and mainGui:FindFirstChild("Quest")
+            if questGui and questGui.Visible then
+              appendQuestText(questGui.Container.QuestTitle.Title.Text, "legacy")
             end
-
-            return
           end)
 
+          -- VM function 11572965: TrackedQuestFrame counts as shown when it is
+          -- not a disabled ScreenGui and its Frame is not explicitly hidden.
           axlState.protectedCall(function()
-            local v33515, v33516, v33517, v33518, v33519, v33520, v33521, v33522, v33523, v33524
-            v33515 = playerGui
-
-            v33516 = v33515:FindFirstChild("TrackedQuestFrame")
-            v33517 = v33516
-
-            if v33516 then
-              v33518 = v33519
-              v33520 = v33519
-              v33521 = not (v33516:IsA("ScreenGui"))
-
-              v33522 = v33521
-              v33522 = v33521 or v33516.Enabled
-
-              v33523 = v33522
-              v33523 = v33522 and v33516.Frame.Visible ~= false
-
-              v33517 = v33523
+            local trackedFrame = playerGui:FindFirstChild("TrackedQuestFrame")
+            if trackedFrame then
+              local shown = not trackedFrame:IsA("ScreenGui") or trackedFrame.Enabled
+              shown = shown and trackedFrame.Frame.Visible ~= false
+              if shown then
+                appendQuestText(trackedFrame.Frame.header.textLabel.textLabel.Text, "tracked")
+              end
             end
-
-            if v33517 then
-              appendQuestText(v33516.Frame.header.textLabel.textLabel.Text, "tracked")
-            end
-
-            return
           end)
 
+          -- VM function 11073868: scan HUDRoot/Root/QuestWindow descendants for
+          -- Title_<number> TextLabels visible up to PlayerGui.
           axlState.protectedCall(function()
-            local v33526, v33527, v33528, v33529, v33530, v33531, v33532, v33533, v33534,
-              v33535, v33536, v33537, v33538, v33539, v33540, v33541, v33542, v33543, v33544,
-              v33545, v33546, v33547, v33548
-
-            v33526 = playerGui
-
-            v33527 = v33526:FindFirstChild("HUDRoot")
-
-            v33528 = v33527
-            v33528 = v33527 and v33527:FindFirstChild("Root", true)
-
-            v33529 = v33528
-
-            v33530 = v33529
-            v33530 = v33529 and v33529:FindFirstChild("QuestWindow", true)
-
-            v33531 = v33530
-
-            if not v33531 then
+            local hudRoot = playerGui:FindFirstChild("HUDRoot")
+            local root = hudRoot and hudRoot:FindFirstChild("Root", true)
+            local questWindow = root and root:FindFirstChild("QuestWindow", true)
+            if not questWindow then
               return
-            else
-              for v33534, v33536 in axlState.arrayIterator(v33531:GetDescendants()) do
-                v33537 = v33536:IsA("TextLabel")
-                v33538 = v33537
-
-                if v33537 then
-                  v33539 = v33540
-                  v33541 = v33536.Name
-                  v33542 = v33541:match("^Title_%d+$")
-                  v33543 = v33542
-
-                  if v33542 then
-                    v33544 = v33536.Text ~= ""
-                    v33545 = v33544
-                    v33546 = v33547
-                    v33545 = v33544 and isVisibleToPlayerGui(v33536)
-                    v33543 = v33545
-                  end
-
-                  v33538 = v33543
-                end
-
-                if v33538 then
-                  appendQuestText(v33536.Text, "modern")
+            end
+            for _, descendant in axlState.arrayIterator(questWindow:GetDescendants()) do
+              if descendant:IsA("TextLabel") then
+                local matchesTitle = descendant.Name:match("^Title_%d+$")
+                if matchesTitle and descendant.Text ~= "" and isVisibleToPlayerGui(descendant) then
+                  appendQuestText(descendant.Text, "modern")
                 end
               end
-
-              return
             end
           end)
-
           return questTexts
         end
       end
