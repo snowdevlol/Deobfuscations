@@ -7,7 +7,7 @@
 -- The VM lifter reported 27 unstructured-loop and 6 multiple-loop-exit warnings.
 -- Two error-line checks were weakened due to reformatting, and preamble side
 -- effects were removed. Dependencies are external and behavior is not verified.
--- Manually renamed 47 state fields and localized a reconstructed guard counter;
+-- Manually renamed 66 state fields and localized a reconstructed guard counter;
 -- temporary names and unresolved behavior remain. These changes are unverified.
 -- Execution barrier is intentional; this artifact is a reading aid only.
 error("Unverified reconstruction; do not execute")
@@ -928,19 +928,19 @@ return (function(...)
       axlState.v470 = math
       axlState.v471 = axlState.v470.max
       axlState.v472 = typeof
-      axlState.v405 = Color3.fromRGB
+      axlState.colorFromRGB = Color3.fromRGB
       axlState.v473 = math
       axlState.v474 = axlState.v473.min
       axlState.v475 = math
       axlState.v476 = axlState.v475.floor
-      axlState.v406 = warn
+      axlState.warnFunction = warn
       axlState.v477 = table
       axlState.v478 = axlState.v477.clear
       axlState.protectedCall = pcall
       axlState.taskWait = axlState.v447
       axlState.cframeNew = axlState.v449
 
-      axlState.v479 = function()
+      axlState.exposeDebugHelpers = function()
         local v480, v481, v482, v483, v484, v485, v486, v487, v488, v489, v490
         v480 = v481
 
@@ -1008,12 +1008,12 @@ return (function(...)
       axlState.mathMin = axlState.v474
       axlState.mathFloor = axlState.v476
       axlState.tableClear = axlState.v478
-      pcall(axlState.v479)
+      pcall(axlState.exposeDebugHelpers)
       axlState.v440 = game
       axlState.playersService = (axlState.v440:GetService("Players"))
       axlState.v442 = game
       axlState.replicatedStorage = (axlState.v442:GetService("ReplicatedStorage"))
-      axlState.v444 = axlState.playersService.LocalPlayer
+      axlState.initialTeamPlayer = axlState.playersService.LocalPlayer
       axlState.v445 = game
 
       if not (axlState.v445:IsLoaded()) then
@@ -1021,7 +1021,7 @@ return (function(...)
         axlState.v491:Wait()
       end
 
-      if axlState.v444.Team == nil then
+      if axlState.initialTeamPlayer.Team == nil then
         axlState.protectedCall(function()
           local v494, v495
           v494 = axlState.replicatedStorage.Remotes.CommF_
@@ -1108,9 +1108,9 @@ return (function(...)
         end
       end
 
-      axlState.v523 = { "https://pastefy.app/a0t2OJup/raw" }
-      axlState.u524 = {}
-      axlState.u525 = #axlState.v523
+      axlState.requiredUiUrls = { "https://pastefy.app/a0t2OJup/raw" }
+      axlState.uiLoadResults = {}
+      axlState.pendingUiLoads = #axlState.requiredUiUrls
 
       do
       end
@@ -1124,7 +1124,7 @@ return (function(...)
       do
       end
 
-      for v527, v530 in axlState.arrayIterator(axlState.v523) do
+      for v527, v530 in axlState.arrayIterator(axlState.requiredUiUrls) do
         local u58701
 
         local u58700
@@ -1136,13 +1136,13 @@ return (function(...)
           local v58703
           v58703 = { axlState.protectedCall(axlState.fetchAndCompile, u58701, true) }
 
-          axlState.u524[u58700] = { ok = v58703[1], compiled = v58703[2] }
-          axlState.u525 = axlState.u525 - 1
+          axlState.uiLoadResults[u58700] = { ok = v58703[1], compiled = v58703[2] }
+          axlState.pendingUiLoads = axlState.pendingUiLoads - 1
           return
         end)
       end
 
-      while axlState.u525 > 0 do
+      while axlState.pendingUiLoads > 0 do
         axlState.taskWait()
       end
 
@@ -1158,7 +1158,7 @@ return (function(...)
       do
       end
 
-      for v58690, v535 in axlState.arrayIterator(axlState.u524) do
+      for v58690, v535 in axlState.arrayIterator(axlState.uiLoadResults) do
         axlState.v58691 = axlState.v549
         axlState.v58692 = not v535
         axlState.v58693 = axlState.v58692
@@ -1178,8 +1178,8 @@ return (function(...)
         end
       end
 
-      axlState.uiLibrary = (axlState.u524[1].compiled())
-      axlState.u537 = {}
+      axlState.uiLibrary = (axlState.uiLoadResults[1].compiled())
+      axlState.settingsStore = {}
       axlState.v538 = game
       axlState.workspaceService = (axlState.v538:GetService("Workspace"))
       axlState.v540 = game
@@ -1192,7 +1192,7 @@ return (function(...)
       axlState.httpService = (axlState.v546:GetService("HttpService"))
       axlState.v548 = axlState.v549
 
-      axlState.v570 = function()
+      axlState.hideFishNotifications = function()
         local v571, v572, v573, v574, v575
         v571 = axlState.initialLocalPlayer
 
@@ -1237,7 +1237,7 @@ return (function(...)
       end
 
       axlState.initialLocalPlayer = axlState.playersService.LocalPlayer
-      axlState.taskSpawn(axlState.v570)
+      axlState.taskSpawn(axlState.hideFishNotifications)
 
       _G.AxlAimProviders = {}
       _G.AxlAimAlways = {}
@@ -1249,10 +1249,10 @@ return (function(...)
       axlState.v569 = axlState.v568
       axlState.v569 = axlState.v568 and getgenv()
 
-      axlState.v586 = axlState.v569
-      axlState.v586 = axlState.v569 or _G
+      axlState.sharedEnvironment = axlState.v569
+      axlState.sharedEnvironment = axlState.v569 or _G
 
-      axlState.v594 = function()
+      axlState.detectExecutorName = function()
         local v595, v596, v597
         v595 = identifyexecutor
 
@@ -1262,22 +1262,22 @@ return (function(...)
         v597 = v596
 
         if v597 then
-          axlState.u587 = (tostring(v597()))
+          axlState.executorName = (tostring(v597()))
         end
 
         return
       end
 
-      axlState.u587 = ""
-      pcall(axlState.v594)
-      axlState.v592 = tostring(axlState.v586.AxlSkillMode or "auto")
+      axlState.executorName = ""
+      pcall(axlState.detectExecutorName)
+      axlState.v592 = tostring(axlState.sharedEnvironment.AxlSkillMode or "auto")
       axlState.v593 = axlState.v592:lower()
 
       if axlState.v593 == "new" then
         axlState.v598 = true
       else
         if axlState.v593 == "auto" then
-          axlState.v599 = axlState.u587
+          axlState.v599 = axlState.executorName
           axlState.v600 = axlState.v599:lower()
           axlState.v598 = (axlState.v600:find("delta", 1, true)) ~= nil
         else
@@ -1285,8 +1285,8 @@ return (function(...)
         end
       end
 
-      axlState.v586.AxlSkillNew = axlState.v598
-      axlState.v586.AxlMoveGuard = not axlState.v598
+      axlState.sharedEnvironment.AxlSkillNew = axlState.v598
+      axlState.sharedEnvironment.AxlMoveGuard = not axlState.v598
 
       axlState.u601 = [[
         local lp = game:GetService("Players").LocalPlayer
@@ -7320,7 +7320,7 @@ return (function(...)
       axlState.u5488.Name = "Toggle"
       axlState.u5488.Size = UDim2.fromOffset(axlState.u5470, axlState.u5470)
       axlState.u5488.Position = UDim2.new(0, 20, 0.5, -axlState.u5470 / 2)
-      axlState.u5488.BackgroundColor3 = axlState.v405(255, 255, 255)
+      axlState.u5488.BackgroundColor3 = axlState.colorFromRGB(255, 255, 255)
       axlState.u5488.AutoButtonColor = false
       axlState.u5488.Image = ""
       axlState.u5488.BorderSizePixel = 0
@@ -7337,11 +7337,11 @@ return (function(...)
       axlState.v5490.Rotation = 50
 
       axlState.v5490.Color = ColorSequence.new({
-        (ColorSequenceKeypoint.new(0, axlState.v405(0, 0, 0))),
-        (ColorSequenceKeypoint.new(0.35, axlState.v405(6, 0, 0))),
-        (ColorSequenceKeypoint.new(0.62, axlState.v405(170, 12, 12))),
-        (ColorSequenceKeypoint.new(0.82, axlState.v405(35, 2, 2))),
-        ColorSequenceKeypoint.new(1, axlState.v405(0, 0, 0)),
+        (ColorSequenceKeypoint.new(0, axlState.colorFromRGB(0, 0, 0))),
+        (ColorSequenceKeypoint.new(0.35, axlState.colorFromRGB(6, 0, 0))),
+        (ColorSequenceKeypoint.new(0.62, axlState.colorFromRGB(170, 12, 12))),
+        (ColorSequenceKeypoint.new(0.82, axlState.colorFromRGB(35, 2, 2))),
+        ColorSequenceKeypoint.new(1, axlState.colorFromRGB(0, 0, 0)),
       })
 
       axlState.v5490.Parent = axlState.u5488
@@ -7351,7 +7351,7 @@ return (function(...)
       axlState.v5491.AnchorPoint = Vector2.new(0.5, 0.5)
       axlState.v5491.Position = UDim2.fromScale(0.6, 0.62)
       axlState.v5491.Size = UDim2.fromScale(0.6, 0.6)
-      axlState.v5491.BackgroundColor3 = axlState.v405(220, 20, 20)
+      axlState.v5491.BackgroundColor3 = axlState.colorFromRGB(220, 20, 20)
       axlState.v5491.BorderSizePixel = 0
       axlState.v5491.Active = false
       axlState.v5491.Parent = axlState.u5488
@@ -7375,7 +7375,7 @@ return (function(...)
       axlState.v5494.AnchorPoint = Vector2.new(0.5, 0)
       axlState.v5494.Position = UDim2.fromScale(0.5, 0.1)
       axlState.v5494.Size = UDim2.fromScale(0.55, 0.28)
-      axlState.v5494.BackgroundColor3 = axlState.v405(255, 255, 255)
+      axlState.v5494.BackgroundColor3 = axlState.colorFromRGB(255, 255, 255)
       axlState.v5494.BorderSizePixel = 0
       axlState.v5494.Active = false
       axlState.v5494.Parent = axlState.u5488
@@ -19400,7 +19400,7 @@ return (function(...)
 
                 axlState.protectedCall(function()
                   local v17617
-                  axlState.u537.Save()
+                  axlState.settingsStore.Save()
                   return
                 end)
 
@@ -32616,7 +32616,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
             axlState.protectedCall(function()
               local v32079
-              axlState.u537.Save()
+              axlState.settingsStore.Save()
               return
             end)
 
@@ -32695,7 +32695,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
             axlState.protectedCall(function()
               local v32096
-              axlState.u537.Save()
+              axlState.settingsStore.Save()
               return
             end)
 
@@ -33708,7 +33708,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
               if not axlState.u26836 then
                 v32405 = function()
                   local v32406
-                  axlState.u537.Save()
+                  axlState.settingsStore.Save()
                   return
                 end
 
@@ -35161,7 +35161,7 @@ local v32672
 
             axlState.protectedCall(function()
               local v32835
-              axlState.u537.Save()
+              axlState.settingsStore.Save()
               return
             end)
 
@@ -35586,7 +35586,7 @@ local v32672
 
             axlState.protectedCall(function()
               local v32947
-              axlState.u537.Save()
+              axlState.settingsStore.Save()
               return
             end)
 
@@ -51784,14 +51784,14 @@ end
       axlState.taskSpawn(axlState.v52744)
       axlState.protectedCall(axlState.v46361)
       axlState.v43482 = game
-      axlState.u43483 = (axlState.v43482:GetService("HttpService"))
-      axlState.u43484 = "Axl Hub"
-      axlState.u43485 = axlState.u43484 .. "/" .. (axlState.toString(axlState.playersService.LocalPlayer.UserId))
-      axlState.u43486 = axlState.u43485 .. "/AutoSave.json"
-      axlState.u43487 = "FarmHub/" .. (axlState.toString(axlState.playersService.LocalPlayer.UserId)) .. "/AutoSave.json"
-      axlState.u43488 = false
+      axlState.settingsHttpService = (axlState.v43482:GetService("HttpService"))
+      axlState.settingsRootFolder = "Axl Hub"
+      axlState.playerSettingsFolder = axlState.settingsRootFolder .. "/" .. (axlState.toString(axlState.playersService.LocalPlayer.UserId))
+      axlState.settingsFilePath = axlState.playerSettingsFolder .. "/AutoSave.json"
+      axlState.legacySettingsFilePath = "FarmHub/" .. (axlState.toString(axlState.playersService.LocalPlayer.UserId)) .. "/AutoSave.json"
+      axlState.settingsReady = false
 
-      axlState.u43489 = {
+      axlState.excludedSettingKeys = {
         ServerJobId = true,
         InterfaceTheme = true,
         AcrylicToggle = true,
@@ -51801,12 +51801,12 @@ end
         SaveManager_ConfigList = true,
       }
 
-      axlState.u537.Save = function()
+      axlState.settingsStore.Save = function()
         local v56340, v56341, v56342, v56343, v56344, v56345, v56346, v56347, v56348, v56349,
           v56350, v56351, v56352, v56353, v56354, v56355, v56356, v56357, v56358, v56359,
           v56360, v56361, v56362, v56363, v56364, v56365, v56366, v56367, v56368, v56369
 
-        v56340 = not axlState.u43488
+        v56340 = not axlState.settingsReady
 
         v56341 = v56340
         v56341 = v56340 or not writefile
@@ -51832,7 +51832,7 @@ end
             do
             end
 
-            for v56346, v56348 in axlState.arrayIterator({ axlState.u43484, axlState.u43485 }) do
+            for v56346, v56348 in axlState.arrayIterator({ axlState.settingsRootFolder, axlState.playerSettingsFolder }) do
               if not (isfolder(v56348)) then
                 makefolder(v56348)
               end
@@ -51854,7 +51854,7 @@ end
           end
 
           for v56357, v56354 in axlState.tablePairs(axlState.uiLibrary.Options) do
-            if not axlState.u43489[v56357] then
+            if not axlState.excludedSettingKeys[v56357] then
               v56358 = v56354.Type == "Toggle"
               v56359 = v56358
 
@@ -51895,8 +51895,8 @@ end
             end
           end
 
-          v56355 = axlState.u43483
-          writefile(axlState.u43486, v56355:JSONEncode(v56349))
+          v56355 = axlState.settingsHttpService
+          writefile(axlState.settingsFilePath, v56355:JSONEncode(v56349))
           return
         end
       end
@@ -51922,7 +51922,7 @@ end
         return
       end
 
-      axlState.u537.Load = function()
+      axlState.settingsStore.Load = function()
         local v56377, v56378, v56379, v56380, v56381, v56382, v56383, v56384, v56385, v56386,
           v56387, v56388, v56389, v56390, v56391, v56401, v56402, v56403, v56404, v56405,
           v56406, v56407, v56409, v56410, v56411, v56412, v56413, v56414, v56415, v56416,
@@ -51944,10 +51944,10 @@ end
 
             if v56385 then
               v56387 = v56388
-              v56389 = not (isfile(axlState.u43486))
+              v56389 = not (isfile(axlState.settingsFilePath))
 
               v56390 = v56389
-              v56390 = v56389 and isfile(axlState.u43487)
+              v56390 = v56389 and isfile(axlState.legacySettingsFilePath)
 
               v56386 = v56390
             end
@@ -51979,14 +51979,14 @@ end
               do
               end
 
-              for v56396, v56398 in axlState.arrayIterator({ axlState.u43484, axlState.u43485 }) do
+              for v56396, v56398 in axlState.arrayIterator({ axlState.settingsRootFolder, axlState.playerSettingsFolder }) do
                 if not (isfolder(v56398)) then
                   makefolder(v56398)
                 end
               end
             end
 
-            writefile(axlState.u43486, readfile(axlState.u43487))
+            writefile(axlState.settingsFilePath, readfile(axlState.legacySettingsFilePath))
             return
           end)
         end
@@ -51999,7 +51999,7 @@ end
           v56405 = isfile
 
           v56406 = v56405
-          v56406 = v56405 and isfile(axlState.u43486)
+          v56406 = v56405 and isfile(axlState.settingsFilePath)
 
           v56402 = v56406
         end
@@ -52007,8 +52007,8 @@ end
         if v56402 then
           v56410, v56409 = axlState.protectedCall(function()
             local v56408
-            v56408 = axlState.u43483
-            return v56408:JSONDecode(readfile(axlState.u43486))
+            v56408 = axlState.settingsHttpService
+            return v56408:JSONDecode(readfile(axlState.settingsFilePath))
           end)
 
           do
@@ -52042,7 +52042,7 @@ end
               v56420 = u56419
 
               v56421 = v56420
-              v56421 = v56420 and not axlState.u43489[v56417]
+              v56421 = v56420 and not axlState.excludedSettingKeys[v56417]
 
               if v56421 then
                 axlState.taskSpawn(function()
@@ -52055,7 +52055,7 @@ end
           end
         end
 
-        axlState.u43488 = true
+        axlState.settingsReady = true
         return
       end
 
@@ -52068,7 +52068,7 @@ end
 
           axlState.protectedCall(function()
             local v56427
-            axlState.u537.Save()
+            axlState.settingsStore.Save()
             return
           end)
 
@@ -52083,7 +52083,7 @@ end
         u56428 = nil
 
         while (axlState.taskWait(1)) do
-          if axlState.u43488 then
+          if axlState.settingsReady then
             axlState.protectedCall(function()
               local v56430, v56431, v56432, v56433, v56434, v56435, v56436, v56437, v56438,
                 v56439, v56440, v56441, v56442, v56443, v56444, v56445
@@ -52106,7 +52106,7 @@ end
                 v56444 = v56435.Type == "Toggle"
 
                 v56445 = v56444
-                v56445 = v56444 and not axlState.u43489[v56443]
+                v56445 = v56444 and not axlState.excludedSettingKeys[v56443]
 
                 if v56445 then
                   v56430[#v56430 + 1] = v56443 .. (v56435.Value and "1" or "0")
@@ -52122,7 +52122,7 @@ end
               v56441 = v56440 and v56437 ~= u56428
 
               if v56441 then
-                axlState.u537.Save()
+                axlState.settingsStore.Save()
               end
 
               u56428 = v56437
@@ -52511,8 +52511,8 @@ end
       axlState.u43710 = (axlState.v43709:GetService("CollectionService"))
       axlState.v43711 = game
       axlState.u43712 = (axlState.v43711:GetService("ReplicatedStorage"))
-      axlState.u43713 = (axlState.v405(255, 0, 0))
-      axlState.u43714 = (axlState.v405(0, 0, 0))
+      axlState.u43713 = (axlState.colorFromRGB(255, 0, 0))
+      axlState.u43714 = (axlState.colorFromRGB(0, 0, 0))
       axlState.u43715 = {}
       axlState.u43716 = {}
       axlState.u43717 = {}
@@ -54983,7 +54983,7 @@ Gear
 
         axlState.protectedCall(function()
           local v58652
-          axlState.u537.Load()
+          axlState.settingsStore.Load()
           return
         end)
 
@@ -55020,7 +55020,7 @@ Gear
         while (axlState.taskWait(60)) do
           axlState.protectedCall(function()
             local v58662
-            axlState.u537.Save()
+            axlState.settingsStore.Save()
             return
           end)
         end
