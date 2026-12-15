@@ -7,7 +7,8 @@
 -- The VM lifter reported 27 unstructured-loop and 6 multiple-loop-exit warnings.
 -- Two error-line checks were weakened due to reformatting, and preamble side
 -- effects were removed. Dependencies are external and behavior is not verified.
--- Removed 1,782 empty do/end blocks; source line numbers changed again.
+-- Removed 1,782 empty do/end blocks and 39 unused state-copy writes;
+-- line numbers and observable debug/upvalue state may differ from the input.
 -- Manually renamed 66 state fields and localized a reconstructed guard counter;
 -- temporary names and unresolved behavior remain. These changes are unverified.
 -- Execution barrier is intentional; this artifact is a reading aid only.
@@ -123,7 +124,6 @@ return (function(...)
       axlState.v58793 = axlState.v58792
 
       if axlState.v58792 then
-        axlState.v58794 = axlState.v58795
         axlState.v58796 = axlState.v58752[1] == false
 
         axlState.v58797 = axlState.v58796
@@ -151,7 +151,6 @@ return (function(...)
   axlState.v24 = axlState.v23 and axlState.v15 == axlState.v16
 
   axlState.firstGuardPassed = axlState.v24
-  axlState.v27 = axlState.v28
 
   axlState.v78 = function()
     local v79, v80, v106, v108, v109, v110, v111, v112
@@ -482,72 +481,58 @@ return (function(...)
     })
   end
 
-  axlState.v277 = axlState.v278
   axlState.v279 = error ~= axlState.v65
   axlState.v280 = axlState.v279
 
   if not axlState.v279 then
-    axlState.v281 = axlState.v282
     axlState.v283 = pairs ~= axlState.u66
     axlState.v284 = axlState.v283
 
     if not axlState.v283 then
-      axlState.v285 = axlState.v286
       axlState.v287 = setmetatable ~= axlState.u67
       axlState.v288 = axlState.v287
 
       if not axlState.v287 then
-        axlState.v289 = axlState.v290
         axlState.v291 = getmetatable ~= axlState.v68
         axlState.v292 = axlState.v291
 
         if not axlState.v291 then
-          axlState.v293 = axlState.v294
           axlState.v295 = type ~= axlState.u69
           axlState.v296 = axlState.v295
 
           if not axlState.v295 then
-            axlState.v297 = axlState.v298
             axlState.v299 = load ~= axlState.v70
             axlState.v300 = axlState.v299
 
             if not axlState.v299 then
-              axlState.v301 = axlState.v302
               axlState.v303 = loadstring ~= axlState.v71
               axlState.v304 = axlState.v303
 
               if not axlState.v303 then
                 axlState.v305 = pcall ~= axlState.v72
                 axlState.v306 = axlState.v305
-                axlState.v307 = axlState.v308
 
                 if not axlState.v305 then
-                  axlState.v309 = axlState.v310
                   axlState.v311 = xpcall ~= axlState.v74
                   axlState.v312 = axlState.v311
 
                   if not axlState.v311 then
-                    axlState.v313 = axlState.v314
                     axlState.v315 = debug ~= axlState.v75
                     axlState.v316 = axlState.v315
 
                     if not axlState.v315 then
-                      axlState.v317 = axlState.v318
                       axlState.v319 = package ~= axlState.v114
                       axlState.v320 = axlState.v319
 
                       if not axlState.v319 then
-                        axlState.v321 = axlState.v322
                         axlState.v323 = coroutine ~= axlState.v115
                         axlState.v324 = axlState.v323
 
                         if not axlState.v323 then
-                          axlState.v325 = axlState.v326
                           axlState.v327 = string ~= axlState.v116
                           axlState.v328 = axlState.v327
 
                           if not axlState.v327 then
-                            axlState.v329 = axlState.v330
                             axlState.v331 = math ~= axlState.v117
 
                             axlState.v332 = axlState.v331
@@ -596,7 +581,6 @@ return (function(...)
     axlState.guardFailure()
   end
 
-  axlState.v334 = axlState.v335
   axlState.v336 = pcall ~= axlState.v72
 
   axlState.v337 = axlState.v336
@@ -632,14 +616,12 @@ return (function(...)
     end
   end
 
-  axlState.v357 = axlState.v358
 
   axlState.v359 = axlState.v75
   axlState.v359 = axlState.v75 and axlState.v113
 
   if axlState.v359 then
     axlState.v360 = axlState.u66
-    axlState.v361 = axlState.v362
     axlState.v363 = axlState.v119.clock
 
     axlState.v364 = axlState.v363
@@ -650,7 +632,6 @@ return (function(...)
     for v368, v370 in axlState.u66(axlState.v365) do
       if v370 then
         axlState.v58739 = axlState.v113(v370, "S")
-        axlState.v58740 = axlState.v58741
 
         axlState.v58742 = axlState.v58739
         axlState.v58742 = axlState.v58739 and axlState.v58739.what ~= "C"
@@ -680,11 +661,9 @@ return (function(...)
   axlState.u374 = false
 
   if (axlState.v72(axlState.v375)) then
-    axlState.v376 = axlState.u374
   end
 
   axlState.v377 = axlState.v373
-  axlState.v378 = axlState.v377
   axlState.guardRandomAgain = math.random
   axlState.v380 = table.concat
   axlState.v381 = table
@@ -697,7 +676,6 @@ return (function(...)
   axlState.v384 = axlState.v383 or unpack
 
   axlState.guardUnpackAgain = axlState.v384
-  axlState.v386 = axlState.v382
   local secondGuardIterations = axlState.v73(3, 65)
   axlState.v387 = secondGuardIterations < 3
 
@@ -797,11 +775,9 @@ return (function(...)
 
       if u58708 then
         axlState.v58729 = axlState.secondGuardPassed
-        axlState.v58730 = axlState.v58726
         axlState.v58731 = axlState.v58729
 
         if axlState.v58729 then
-          axlState.v58732 = axlState.v58733
           axlState.v58734 = axlState.v58710[1] == false
 
           axlState.v58735 = axlState.v58734
@@ -812,7 +788,6 @@ return (function(...)
 
         axlState.secondGuardPassed = axlState.v58731
       else
-        axlState.v58725 = axlState.v58726
         axlState.v58727 = axlState.secondGuardPassed
 
         axlState.v58728 = axlState.v58727
@@ -824,7 +799,6 @@ return (function(...)
       end
     end
 
-    axlState.v400 = axlState.v401
     axlState.v402 = axlState.secondGuardPassed
 
     axlState.v403 = axlState.v402
@@ -1055,12 +1029,10 @@ return (function(...)
       end
 
       for v58690, v535 in axlState.arrayIterator(axlState.uiLoadResults) do
-        axlState.v58691 = axlState.v549
         axlState.v58692 = not v535
         axlState.v58693 = axlState.v58692
 
         if not axlState.v58692 then
-          axlState.v58694 = axlState.v58695
           axlState.v58696 = not v535.ok
 
           axlState.v58697 = axlState.v58696
@@ -1086,7 +1058,6 @@ return (function(...)
       axlState.teleportService = (axlState.v544:GetService("TeleportService"))
       axlState.v546 = game
       axlState.httpService = (axlState.v546:GetService("HttpService"))
-      axlState.v548 = axlState.v549
 
       axlState.hideFishNotifications = function()
         local v571, v572, v573, v574, v575
@@ -1139,7 +1110,6 @@ return (function(...)
       _G.AxlAimAlways = {}
       _G.AxlPressAt = 0
 
-      axlState.v567 = axlState.v549
       axlState.v568 = getgenv
 
       axlState.v569 = axlState.v568
@@ -2802,7 +2772,6 @@ return (function(...)
       axlState.u923 = 0
       axlState.u924 = axlState.v1244
       axlState.u973 = (getgenv()).TweenManager
-      axlState.v974 = axlState.v638
       axlState.v975 = axlState.u973
 
       axlState.v976 = axlState.v975
@@ -10518,7 +10487,6 @@ return (function(...)
 
       axlState.v7831 = axlState.u2692
       axlState.v7832 = axlState.u639
-      axlState.v7833 = axlState.v7834
       axlState.v7835 = "TpBarista"
 
       axlState.v7836 = axlState.v7832
@@ -20544,7 +20512,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         axlState.v19088:Connect(axlState.v18959)
       end
 
-      axlState.v19090 = axlState.v19091
       axlState.v19092 = (getgenv()).AxlMoveGuard
 
       axlState.v19093 = axlState.v19092
@@ -22320,7 +22287,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         return
       end
 
-      axlState.v20396 = axlState.v20397
 
       axlState.u19761.disable = function()
         local v20665
@@ -22407,12 +22373,10 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       ;(getgenv()).AutoExecute = false
       axlState.v20426 = syn
       axlState.v20427 = axlState.v20426
-      axlState.v20428 = axlState.v20397
       axlState.v20427 = axlState.v20426 and syn.queue_on_teleport
       axlState.v20686 = axlState.v20427
 
       if not axlState.v20427 then
-        axlState.v20687 = axlState.v20688
         axlState.v20689 = queue_on_teleport
 
         axlState.v20690 = axlState.v20689
@@ -22654,7 +22618,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
       axlState.v20809 = axlState.u635 and 1
       axlState.v20810 = axlState.v20809
-      axlState.v20811 = axlState.v20812
       axlState.v20810 = axlState.v20809 or axlState.u639 and 2 or 3
       axlState.u20909 = axlState.v20810
 
@@ -48386,7 +48349,6 @@ Gear
       axlState.v44002 = "Shows the dealers"
       axlState.v44003 = "Esp Aura Colour Dealer"
       axlState.v44004 = "AuraDealer"
-      axlState.v44005 = axlState.v44006
       axlState.v44007 = "EspAuraColourDealers"
       axlState.v44001 = axlState.v44000 or axlState.u642
 
