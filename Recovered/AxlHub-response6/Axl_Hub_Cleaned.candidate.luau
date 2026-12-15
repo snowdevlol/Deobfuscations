@@ -42517,6 +42517,7 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
         u50497 = (v50496:GetService("ReplicatedStorage"))
         u50498 = workspace
         u50499 = u50495.LocalPlayer
+        -- Game-provided modules: unavailable to the isolated simulator.
         u50500 = (require(u50497.Modules.CombatUtil))
         v50501 = require(u50497.Modules.Net)
         v50502 = u50497.Modules.Net
