@@ -9,8 +9,8 @@
 -- effects were removed. Dependencies are external and behavior is not verified.
 -- Removed 1,782 empty do/end blocks and 39 unused state-copy writes;
 -- line numbers and observable debug/upvalue state may differ from the input.
--- Manually renamed 88 state fields and localized a reconstructed guard counter;
--- Loader, four small helpers, and the timeout remote-call loop were rewritten;
+-- Manually renamed 89 state fields and localized a reconstructed guard counter;
+-- Loader, utility helpers, the remote-call loop, and quest helpers were rewritten;
 -- temporary names and unresolved behavior remain. These changes are unverified.
 -- Execution barrier is intentional; this artifact is a reading aid only.
 --
@@ -33706,80 +33706,46 @@ local v33196, v33194, v33375, v33367, v33323, v33413, v33412, v33445, v33443
         return
       end)
 
-      axlState.v33486 = function()
-        local v33488, v33507, v33514, v33525, u33487, u33489, u33490, u33498
-        u33487 = {}
+      axlState.collectQuestTexts = function()
+        local v33488, v33507, v33514, v33525, questTexts, playerGui, isVisibleToPlayerGui, appendQuestText
+        questTexts = {}
         v33488 = axlState.playersService.LocalPlayer
-        u33489 = (v33488:FindFirstChild("PlayerGui"))
+        playerGui = (v33488:FindFirstChild("PlayerGui"))
 
-        if not u33489 then
-          return u33487
+        if not playerGui then
+          return questTexts
         else
-          u33490 = function(a33491)
-            local v33492, v33493, v33494, v33495, v33496, v33497
-            v33492 = a33491
-
-            while true do
-              v33493 = v33492
-              v33493 = v33492 and v33492 ~= u33489
-
-              if v33493 then
-                v33494 = v33492:IsA("GuiObject")
-
-                v33495 = v33494
-                v33495 = v33494 and not v33492.Visible
-
-                if v33495 then
-                  return false
-                else
-                  v33496 = v33492:IsA("ScreenGui")
-
-                  v33497 = v33496
-                  v33497 = v33496 and not v33492.Enabled
-
-                  if v33497 then
-                    return false
-                  else
-                    v33492 = v33492.Parent
-                  end
-                end
-              else
-                break
+          -- VM function 4999547: inspect each ancestor up to, but not including,
+          -- PlayerGui; hidden GuiObjects and disabled ScreenGuis reject the item.
+          isVisibleToPlayerGui = function(item)
+            while item and item ~= playerGui do
+              if item:IsA("GuiObject") and not item.Visible then
+                return false
               end
+              if item:IsA("ScreenGui") and not item.Enabled then
+                return false
+              end
+              item = item.Parent
             end
-
             return true
           end
 
-          u33498 = function(a33499, a33500)
-            local v33501, v33502, v33503, v33504, v33505, v33506
-            v33501 = a33499
-
-            v33502 = a33500
-            v33503 = (axlState.luaType(v33501)) ~= "string"
-
-            v33504 = v33503
-            v33504 = v33503 or v33501 == ""
-
-            if v33504 then
-              return
-            else
-              v33505 = { v33501:match("(%d+)%s*/%s*(%d+)") }
-
-              axlState.tableInsert(u33487, {
-                text = v33501,
-                cur = (axlState.toNumber(v33505[1])),
-                max = (axlState.toNumber(v33505[2])),
-                source = v33502,
-              })
-
+          appendQuestText = function(text, source)
+            if axlState.luaType(text) ~= "string" or text == "" then
               return
             end
+            local current, maximum = text:match("(%d+)%s*/%s*(%d+)")
+            axlState.tableInsert(questTexts, {
+              text = text,
+              cur = axlState.toNumber(current),
+              max = axlState.toNumber(maximum),
+              source = source,
+            })
           end
 
           axlState.protectedCall(function()
             local v33508, v33509, v33510, v33511, v33512, v33513
-            v33508 = u33489
+            v33508 = playerGui
 
             v33509 = v33508:FindFirstChild("Main")
 
@@ -33792,7 +33758,7 @@ local v33196, v33194, v33375, v33367, v33323, v33413, v33412, v33445, v33443
             v33512 = v33511 and v33511.Visible
 
             if v33512 then
-              u33498(v33511.Container.QuestTitle.Title.Text, "legacy")
+              appendQuestText(v33511.Container.QuestTitle.Title.Text, "legacy")
             end
 
             return
@@ -33800,7 +33766,7 @@ local v33196, v33194, v33375, v33367, v33323, v33413, v33412, v33445, v33443
 
           axlState.protectedCall(function()
             local v33515, v33516, v33517, v33518, v33519, v33520, v33521, v33522, v33523, v33524
-            v33515 = u33489
+            v33515 = playerGui
 
             v33516 = v33515:FindFirstChild("TrackedQuestFrame")
             v33517 = v33516
@@ -33820,7 +33786,7 @@ local v33196, v33194, v33375, v33367, v33323, v33413, v33412, v33445, v33443
             end
 
             if v33517 then
-              u33498(v33516.Frame.header.textLabel.textLabel.Text, "tracked")
+              appendQuestText(v33516.Frame.header.textLabel.textLabel.Text, "tracked")
             end
 
             return
@@ -33831,7 +33797,7 @@ local v33196, v33194, v33375, v33367, v33323, v33413, v33412, v33445, v33443
               v33535, v33536, v33537, v33538, v33539, v33540, v33541, v33542, v33543, v33544,
               v33545, v33546, v33547, v33548
 
-            v33526 = u33489
+            v33526 = playerGui
 
             v33527 = v33526:FindFirstChild("HUDRoot")
 
@@ -33862,7 +33828,7 @@ local v33196, v33194, v33375, v33367, v33323, v33413, v33412, v33445, v33443
                     v33544 = v33536.Text ~= ""
                     v33545 = v33544
                     v33546 = v33547
-                    v33545 = v33544 and u33490(v33536)
+                    v33545 = v33544 and isVisibleToPlayerGui(v33536)
                     v33543 = v33545
                   end
 
@@ -33870,7 +33836,7 @@ local v33196, v33194, v33375, v33367, v33323, v33413, v33412, v33445, v33443
                 end
 
                 if v33538 then
-                  u33498(v33536.Text, "modern")
+                  appendQuestText(v33536.Text, "modern")
                 end
               end
 
@@ -33878,7 +33844,7 @@ local v33196, v33194, v33375, v33367, v33323, v33413, v33412, v33445, v33443
             end
           end)
 
-          return u33487
+          return questTexts
         end
       end
 
@@ -33890,7 +33856,7 @@ local v33196, v33194, v33375, v33367, v33323, v33413, v33412, v33445, v33443
         return (v33551:gsub("%s+$", ""))
       end
 
-      _G.AxlQuestTexts = axlState.v33486
+      _G.AxlQuestTexts = axlState.collectQuestTexts
 
       _G.AxlHandleQuest = function(a33552, a33553, a33554, a33555, a33556)
         local v33557, v33558, v33559, v33560, v33561, v33562, v33563, v33564, v33565, v33566,
