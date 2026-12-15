@@ -1724,7 +1724,7 @@ return (function(...)
       axlState.v641 = axlState.v640
       axlState.v641 = axlState.v640 or axlState.u622 == "100117331123089"
 
-      axlState.u642 = axlState.v641
+      axlState.isThirdSea = axlState.v641
 
       _G.AxlGravityBusy = false
       _G.RaceClickAutov3 = false
@@ -5109,7 +5109,7 @@ return (function(...)
           end
 
           v4920 = v4915
-          v4920 = v4915 and not axlState.u642
+          v4920 = v4915 and not axlState.isThirdSea
 
           v4910 = v4920
         end
@@ -5553,7 +5553,7 @@ return (function(...)
         local v5100, v5101, v5102
         v5100 = a5099
 
-        v5101 = axlState.u642
+        v5101 = axlState.isThirdSea
 
         v5102 = v5101
         v5102 = v5101 and (v5100 - axlState.gravityTravel.mirrorSpot).Magnitude <= axlState.gravityTravel.mirrorRadius
@@ -5624,7 +5624,7 @@ return (function(...)
         u5143 = a5142
         v5144 = a5141
 
-        if not axlState.u642 then
+        if not axlState.isThirdSea then
           return false
         else
           v5146 = axlState.gravityTravel.inMirror(u5143.Position)
@@ -5888,7 +5888,7 @@ return (function(...)
 
                         v5218 = axlState.vector3New(11538.599609375, -2154.7021484375, 9827.3125)
                         v5219 = v5220
-                        v5221 = axlState.u642
+                        v5221 = axlState.isThirdSea
                         v5222 = v5221
 
                         if v5221 then
@@ -5934,7 +5934,7 @@ return (function(...)
 
                           return
                         else
-                          v5227 = axlState.u642
+                          v5227 = axlState.isThirdSea
                           v5228 = v5227
                           v5229 = v5230
 
@@ -7063,7 +7063,7 @@ return (function(...)
         end
 
         v5827 = v5822
-        v5827 = v5822 and not axlState.u642
+        v5827 = v5822 and not axlState.isThirdSea
 
         if v5827 then
           return v5818 .. " only works in Sea 3"
@@ -7381,7 +7381,7 @@ return (function(...)
         Default = false,
       })
 
-      axlState.v5923:OnChanged(axlState.u2692("AcceptQuest", axlState.u642, "Accept Quest only works in Sea 3", function(a6467)
+      axlState.v5923:OnChanged(axlState.u2692("AcceptQuest", axlState.isThirdSea, "Accept Quest only works in Sea 3", function(a6467)
         _G.AcceptQuest = a6467
         return
       end))
@@ -7400,7 +7400,7 @@ return (function(...)
       })
 
       axlState.v5927:OnChanged(axlState.u2692(
-        "IgnoreBoss", axlState.u642, "Ignore Boss Katakuri/Tyrant only works in Sea 3", axlState.v6468
+        "IgnoreBoss", axlState.isThirdSea, "Ignore Boss Katakuri/Tyrant only works in Sea 3", axlState.v6468
       ))
 
       axlState.v5930 = axlState.uiTabs.Main
@@ -7439,7 +7439,7 @@ return (function(...)
         Default = false,
       })
 
-      axlState.v5941:OnChanged(axlState.u2692("AutoRaidPirate", axlState.u642, "Auto Raid Pirate only works in Sea 3", function(a6475)
+      axlState.v5941:OnChanged(axlState.u2692("AutoRaidPirate", axlState.isThirdSea, "Auto Raid Pirate only works in Sea 3", function(a6475)
         local v6476, v6477, v6478, v6479
         v6476 = a6475
 
@@ -8255,7 +8255,7 @@ return (function(...)
           "Radioactive Material", "Vampire Fang",
         }
       else
-        if axlState.u642 then
+        if axlState.isThirdSea then
           axlState.v6462 = {
             "Scrap Metal", "Fish Tail", "Conjured Cocoa", "Dragon Scale", "Gunpowder",
             "Mini Tusk", "Demonic Wisp",
@@ -8321,7 +8321,7 @@ return (function(...)
           "Darkbeard", "Order", "Awakened Ice Admiral", "Tide Keeper",
         }
       else
-        if axlState.u642 then
+        if axlState.isThirdSea then
           axlState.v6992 = {
             "Stone", "Island Empress", "Kilo Admiral", "Captain Elephant", "Beautiful Pirate",
             "Longma", "Cake Queen", "Soul Reaper", "rip_indra", "Cake Prince", "Dough King",
@@ -8375,7 +8375,7 @@ return (function(...)
         local v8587, v8588, v8589, v8590, v8591, v8592, v8593, v8594, v8595
         v8587 = a8586
 
-        v8588 = not axlState.u642
+        v8588 = not axlState.isThirdSea
 
         v8589 = v8588
         v8589 = v8588 and string.find(v8587.Name, "rip_indra", 1, true)
@@ -8790,7 +8790,7 @@ return (function(...)
 
                       if v8714 then
                         v8716 = v8717
-                        v8718 = axlState.u642
+                        v8718 = axlState.isThirdSea
 
                         v8719 = v8718
                         v8719 = v8718 or v8711.Name ~= "rip_indra"
@@ -9678,7 +9678,7 @@ return (function(...)
         Default = false,
       })
 
-      axlState.v7512:OnChanged(axlState.u2692("AutoFarmMasteryFruit", axlState.u642, "Auto Farm Mastery only works in Sea 3", function(a9037)
+      axlState.v7512:OnChanged(axlState.u2692("AutoFarmMasteryFruit", axlState.isThirdSea, "Auto Farm Mastery only works in Sea 3", function(a9037)
         local v9038, v9039, v9040, v9043, v9046, v9047
         v9038 = a9037
 
@@ -9725,7 +9725,7 @@ return (function(...)
         Default = false,
       })
 
-      axlState.v7526:OnChanged(axlState.u2692("AutoFarmMasteryGun", axlState.u642, "Auto Farm Mastery only works in Sea 3", function(a9048)
+      axlState.v7526:OnChanged(axlState.u2692("AutoFarmMasteryGun", axlState.isThirdSea, "Auto Farm Mastery only works in Sea 3", function(a9048)
         local v9049, v9050, v9051, v9054, v9057, v9058
         v9049 = a9048
 
@@ -9866,7 +9866,7 @@ return (function(...)
           end
         end
 
-        if axlState.u642 then
+        if axlState.isThirdSea then
           for v9081, v9084 in axlState.arrayIterator(axlState.u7553) do
             v9068(v9084)
           end
@@ -10230,7 +10230,7 @@ return (function(...)
                 return
               else
                 v9241 = _G.AxlSubmerged
-                v9242 = axlState.u642
+                v9242 = axlState.isThirdSea
                 v9243 = v9242
                 v9244 = v9241
                 v9245 = v9241
@@ -10400,7 +10400,7 @@ return (function(...)
         v9306 = axlState.u639
 
         v9307 = v9306
-        v9307 = v9306 or axlState.u642
+        v9307 = v9306 or axlState.isThirdSea
 
         if not v9307 then
           v9310 = axlState.uiLibrary
@@ -10419,7 +10419,7 @@ return (function(...)
         end
       end
 
-      axlState.v7810:OnChanged(axlState.u2692("FarmEliteHunt", axlState.u642, "Elite Hunter only works in Sea 3", axlState.v8566))
+      axlState.v7810:OnChanged(axlState.u2692("FarmEliteHunt", axlState.isThirdSea, "Elite Hunter only works in Sea 3", axlState.v8566))
 
       axlState.v7817 = axlState.uiTabs.Stack
       axlState.v7817:AddSection("Haki")
@@ -10445,7 +10445,7 @@ return (function(...)
       axlState.v7835 = "TpBarista"
 
       axlState.v7836 = axlState.v7832
-      axlState.v7836 = axlState.v7832 or axlState.u642
+      axlState.v7836 = axlState.v7832 or axlState.isThirdSea
 
       axlState.v7830:OnChanged(axlState.v7831(axlState.v7835, axlState.v7836, "Teleport Barista Haki only works in Sea 2 and Sea 3", function(a9771)
         local v9772, v9773, v9774, v9775
@@ -10547,7 +10547,7 @@ return (function(...)
       })
 
       axlState.v9344:OnChanged(axlState.u2692(
-        "AutoRipIndra", axlState.u642, "Auto Farm Rip Indra only works in Sea 3", axlState.v9586
+        "AutoRipIndra", axlState.isThirdSea, "Auto Farm Rip Indra only works in Sea 3", axlState.v9586
       ))
 
       axlState.v9351 = axlState.uiTabs.Stack
@@ -10921,7 +10921,7 @@ return (function(...)
       })
 
       axlState.v9472:OnChanged(axlState.u2692(
-        "AutoRandomBone", axlState.u642, "Auto Random Bones only works in Sea 3", axlState.v9703
+        "AutoRandomBone", axlState.isThirdSea, "Auto Random Bones only works in Sea 3", axlState.v9703
       ))
 
       axlState.v9475 = axlState.uiTabs.Stack
@@ -10968,7 +10968,7 @@ return (function(...)
       end
 
       axlState.v9476:OnChanged(axlState.u2692(
-        "AutoSoulReaper", axlState.u642, "Auto Farm Soul Reaper only works in Sea 3", axlState.v9913
+        "AutoSoulReaper", axlState.isThirdSea, "Auto Farm Soul Reaper only works in Sea 3", axlState.v9913
       ))
 
       axlState.taskSpawn(axlState.v9705)
@@ -11092,7 +11092,7 @@ return (function(...)
         Default = false,
       })
 
-      axlState.v9529:OnChanged(axlState.u2692("AutoMasterySwords", axlState.u642, "Auto 600 Mastery All Swords only works in Sea 3", function(a9961)
+      axlState.v9529:OnChanged(axlState.u2692("AutoMasterySwords", axlState.isThirdSea, "Auto 600 Mastery All Swords only works in Sea 3", function(a9961)
         local v9962, v9963, v9964, v9967, v9968, v9969
         v9962 = a9961
 
@@ -11167,7 +11167,7 @@ return (function(...)
       })
 
       axlState.v9541:OnChanged(axlState.u2692(
-        "AutoMasteryStyles", axlState.u642,
+        "AutoMasteryStyles", axlState.isThirdSea,
         "Auto Farm All Fighting Styles To 600 Mastery only works in Sea 3", axlState.v9761
       ))
 
@@ -12516,7 +12516,7 @@ return (function(...)
         Default = false,
       })
 
-      axlState.v10926:OnChanged(axlState.u2692("AutoTushita", axlState.u642, "Auto Tushita Fully only works in Sea 3", function(a12652)
+      axlState.v10926:OnChanged(axlState.u2692("AutoTushita", axlState.isThirdSea, "Auto Tushita Fully only works in Sea 3", function(a12652)
         local v12653, v12654, v12655, v12656
         v12653 = a12652
 
@@ -12541,7 +12541,7 @@ return (function(...)
         Default = false,
       })
 
-      axlState.v10934:OnChanged(axlState.u2692("AutoYama", axlState.u642, "Auto Yama only works in Sea 3", function(a12657)
+      axlState.v10934:OnChanged(axlState.u2692("AutoYama", axlState.isThirdSea, "Auto Yama only works in Sea 3", function(a12657)
         local v12658, v12659, v12660, v12661, v12662, v12663, v12664
         v12658 = a12657
 
@@ -16561,7 +16561,7 @@ return (function(...)
             Minisky = (axlState.cframeNew(-260.358917, 49325.7031, -35259.3008)),
           }
         else
-          if axlState.u642 then
+          if axlState.isThirdSea then
             axlState.u14082 = {
               ["Port Town"] = (axlState.cframeNew(-287, 30, 5388)),
               ["Hydar Island"] = (axlState.cframeNew(
@@ -17056,7 +17056,7 @@ return (function(...)
 
       axlState.v15761 = { "Greybeard", "Darkbeard" }
 
-      if axlState.u642 then
+      if axlState.isThirdSea then
         axlState.v15761 = {
           "Greybeard", "Darkbeard", "Cursed Captain", "rip_indra True Form", "Soul Reaper",
           "Cake Prince", "Dough King", "Tyrant of the Skies",
@@ -17553,7 +17553,7 @@ return (function(...)
         v17549 = u17548
 
         v17550 = v17549
-        v17550 = v17549 and not axlState.u642
+        v17550 = v17549 and not axlState.isThirdSea
 
         if v17550 then
           if not u17545 then
@@ -17715,12 +17715,12 @@ return (function(...)
       axlState.v16207:AddSection("Moon")
 
       axlState.v16208(
-        "Join Full Moon Server", "Joins a Full Moon server", axlState.u642,
+        "Join Full Moon Server", "Joins a Full Moon server", axlState.isThirdSea,
         "Moon hop only works in Sea 3", "fullmoon"
       )
 
       axlState.v16208(
-        "Join Near Full Moon Server", "Joins a Near Full Moon server", axlState.u642,
+        "Join Near Full Moon Server", "Joins a Near Full Moon server", axlState.isThirdSea,
         "Moon hop only works in Sea 3", "nearfullmoon"
       )
 
@@ -17728,22 +17728,22 @@ return (function(...)
       axlState.v16232:AddSection("Events")
 
       axlState.v16208(
-        "Join Mirage Island Server", "Joins a Mirage Island server", axlState.u642,
+        "Join Mirage Island Server", "Joins a Mirage Island server", axlState.isThirdSea,
         "Mirage Island only works in Sea 3", "mirage"
       )
 
       axlState.v16208(
-        "Join Kitsune Island Server", "Joins a Kitsune Island server", axlState.u642,
+        "Join Kitsune Island Server", "Joins a Kitsune Island server", axlState.isThirdSea,
         "Kitsune Island only works in Sea 3", "kitsune"
       )
 
       axlState.v16208(
-        "Join Prehistoric Island Server", "Joins a Prehistoric Island server", axlState.u642,
+        "Join Prehistoric Island Server", "Joins a Prehistoric Island server", axlState.isThirdSea,
         "Prehistoric Island only works in Sea 3", "prehistoric"
       )
 
       axlState.v16208(
-        "Join Elite Hunter Server", "Joins an Elite Hunter server", axlState.u642,
+        "Join Elite Hunter Server", "Joins an Elite Hunter server", axlState.isThirdSea,
         "Elite Hunter only works in Sea 3", "elites"
       )
 
@@ -17758,7 +17758,7 @@ return (function(...)
       )
 
       axlState.v16208(
-        "Join Castle Raid Server", "Joins a Castle Raid server", axlState.u642,
+        "Join Castle Raid Server", "Joins a Castle Raid server", axlState.isThirdSea,
         "Castle Raid only works in Sea 3", "pirate"
       )
 
@@ -17849,7 +17849,7 @@ return (function(...)
       })
 
       axlState.v16265:OnChanged(axlState.u2692(
-        "AutoAfkJoinCastleRaid", axlState.u642, "Auto Afk Join Castle Raid only works in Sea 3", axlState.v16984
+        "AutoAfkJoinCastleRaid", axlState.isThirdSea, "Auto Afk Join Castle Raid only works in Sea 3", axlState.v16984
       ))
 
       axlState.v16268 = axlState.uiTabs.Hop
@@ -17888,7 +17888,7 @@ return (function(...)
         Default = false,
       })
 
-      axlState.v16277:OnChanged(axlState.u2692("AutoAfkJoinEliteHunter", axlState.u642, "Auto Afk Join Elite Hunter only works in Sea 3", function(a17667)
+      axlState.v16277:OnChanged(axlState.u2692("AutoAfkJoinEliteHunter", axlState.isThirdSea, "Auto Afk Join Elite Hunter only works in Sea 3", function(a17667)
         _G.AutoAfkJoinEliteHunter = a17667
         axlState.u15759.elite = axlState.clockTick()
         return
@@ -23645,7 +23645,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
               end
             end
           else
-            if not axlState.u642 then
+            if not axlState.isThirdSea then
               axlState.u21106("TravelZou")
               return
             else
@@ -24368,7 +24368,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           v24874 = _G.PrehisFully
 
           v24875 = v24874
-          v24875 = v24874 and axlState.u642
+          v24875 = v24874 and axlState.isThirdSea
 
           if v24875 then
             if not axlState.u750 then
@@ -24854,7 +24854,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
             v24992 = _G.PrehisFully
 
             v24993 = v24992
-            v24993 = v24992 and axlState.u642
+            v24993 = v24992 and axlState.isThirdSea
 
             if v24993 then
               pcall(axlState.u22227)
@@ -24901,7 +24901,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       })
 
       axlState.v22249:OnChanged(axlState.u2692(
-        "AutoCraftVM", axlState.u642, "Auto Craft Volcanic Magnet only works in Sea 3", axlState.v23668
+        "AutoCraftVM", axlState.isThirdSea, "Auto Craft Volcanic Magnet only works in Sea 3", axlState.v23668
       ))
 
       axlState.v22255 = axlState.uiTabs.Islands
@@ -24924,7 +24924,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         Default = false,
       })
 
-      axlState.v22260:OnChanged(axlState.u2692("PrehisFind", axlState.u642, "Auto Find Prehistoric Island only works in Sea 3", function(a25001)
+      axlState.v22260:OnChanged(axlState.u2692("PrehisFind", axlState.isThirdSea, "Auto Find Prehistoric Island only works in Sea 3", function(a25001)
         local v25002, v25003, v25004, v25005, v25006, v25007, v25008, v25009, v25010, v25011,
           v25016, v25017, v25018, v25019, v25022, v25023
 
@@ -25029,7 +25029,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       })
 
       axlState.v22288:OnChanged(axlState.u2692(
-        "PrehisEvent", axlState.u642, "Auto Event Prehistoric Island only works in Sea 3", axlState.v23698
+        "PrehisEvent", axlState.isThirdSea, "Auto Event Prehistoric Island only works in Sea 3", axlState.v23698
       ))
 
       axlState.v22295 = axlState.uiTabs.Islands
@@ -25058,7 +25058,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       })
 
       axlState.v22296:OnChanged(axlState.u2692(
-        "PrehisBones", axlState.u642, "Auto Collect Dino Bones only works in Sea 3", axlState.v23704
+        "PrehisBones", axlState.isThirdSea, "Auto Collect Dino Bones only works in Sea 3", axlState.v23704
       ))
 
       axlState.v22303 = axlState.uiTabs.Islands
@@ -25087,7 +25087,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       })
 
       axlState.v22304:OnChanged(axlState.u2692(
-        "PrehisEggs", axlState.u642, "Auto Collect Dragon Eggs only works in Sea 3", axlState.v23710
+        "PrehisEggs", axlState.isThirdSea, "Auto Collect Dragon Eggs only works in Sea 3", axlState.v23710
       ))
 
       axlState.v22311 = axlState.uiTabs.Islands
@@ -25098,7 +25098,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         Default = false,
       })
 
-      axlState.v22312:OnChanged(axlState.u2692("PrehisReset", axlState.u642, "Auto Reset When Complete Volcano only works in Sea 3", function(a25041)
+      axlState.v22312:OnChanged(axlState.u2692("PrehisReset", axlState.isThirdSea, "Auto Reset When Complete Volcano only works in Sea 3", function(a25041)
         _G.ResetPH = a25041
         return
       end))
@@ -25128,7 +25128,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       })
 
       axlState.v22318:OnChanged(axlState.u2692(
-        "PrehisFully", axlState.u642, "Auto Fully Event Prehistoric Island only works in Sea 3", axlState.v23717
+        "PrehisFully", axlState.isThirdSea, "Auto Fully Event Prehistoric Island only works in Sea 3", axlState.v23717
       ))
 
       axlState.v22323 = axlState.uiTabs.Islands
@@ -25272,7 +25272,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       })
 
       axlState.v22342:OnChanged(axlState.u2692(
-        "KitsuneFind", axlState.u642, "Auto Find Kitsune Island only works in Sea 3", axlState.v23721
+        "KitsuneFind", axlState.isThirdSea, "Auto Find Kitsune Island only works in Sea 3", axlState.v23721
       ))
 
       axlState.v22369 = axlState.uiTabs.Islands
@@ -25301,7 +25301,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       })
 
       axlState.v22370:OnChanged(axlState.u2692(
-        "KitsuneTp", axlState.u642, "Teleport To Kitsune Island only works in Sea 3", axlState.v23747
+        "KitsuneTp", axlState.isThirdSea, "Teleport To Kitsune Island only works in Sea 3", axlState.v23747
       ))
 
       axlState.v22377 = axlState.uiTabs.Islands
@@ -25317,7 +25317,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         Default = false,
       })
 
-      axlState.v22378:OnChanged(axlState.u2692("KitsuneCollect", axlState.u642, "Auto Collect Azure Ember only works in Sea 3", function(a25076)
+      axlState.v22378:OnChanged(axlState.u2692("KitsuneCollect", axlState.isThirdSea, "Auto Collect Azure Ember only works in Sea 3", function(a25076)
         local v25077, v25078, v25079, v25080
         v25077 = a25076
 
@@ -25780,7 +25780,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
             v25223 = not axlState.u750
 
             v25224 = v25223
-            v25224 = v25223 and axlState.u642
+            v25224 = v25223 and axlState.isThirdSea
 
             v25220 = v25224
           end
@@ -25810,7 +25810,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
             v25232 = not axlState.u750
 
             v25233 = v25232
-            v25233 = v25232 and axlState.u642
+            v25233 = v25232 and axlState.isThirdSea
 
             v25229 = v25233
           end
@@ -25847,7 +25847,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
             v25243 = v25244
 
             v25245 = v25242
-            v25245 = v25242 and axlState.u642
+            v25245 = v25242 and axlState.isThirdSea
 
             v25241 = v25245
           end
@@ -25895,7 +25895,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
             v25257 = not axlState.u750
 
             v25258 = v25257
-            v25258 = v25257 and axlState.u642
+            v25258 = v25257 and axlState.isThirdSea
 
             v25254 = v25258
           end
@@ -26242,7 +26242,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
             v25377 = v25378
 
             v25379 = v25376
-            v25379 = v25376 and axlState.u642
+            v25379 = v25376 and axlState.isThirdSea
 
             v25375 = v25379
           end
@@ -26266,7 +26266,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           v25382 = axlState.u21507()
 
           v25383 = v25382
-          v25383 = v25382 and axlState.u642
+          v25383 = v25382 and axlState.isThirdSea
 
           if v25383 then
             pcall(function()
@@ -26405,7 +26405,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           v25433 = axlState.u21507()
 
           v25434 = v25433
-          v25434 = v25433 and axlState.u642
+          v25434 = v25433 and axlState.isThirdSea
 
           if v25434 then
             pcall(function()
@@ -26605,7 +26605,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
             v25508 = not axlState.u750
 
             v25509 = v25508
-            v25509 = v25508 and axlState.u642
+            v25509 = v25508 and axlState.isThirdSea
 
             v25505 = v25509
           end
@@ -26722,7 +26722,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
             v25548 = not axlState.u750
 
             v25549 = v25548
-            v25549 = v25548 and axlState.u642
+            v25549 = v25548 and axlState.isThirdSea
 
             v25545 = v25549
           end
@@ -26846,7 +26846,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
             v25582 = not axlState.u750
 
             v25583 = v25582
-            v25583 = v25582 and axlState.u642
+            v25583 = v25582 and axlState.isThirdSea
 
             v25579 = v25583
           end
@@ -27899,7 +27899,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
           if v25876 then
             v25878 = v25879
-            v25880 = axlState.u642
+            v25880 = axlState.isThirdSea
             v25881 = v25880
 
             if v25880 then
@@ -29441,7 +29441,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       })
 
       axlState.v26425:OnChanged(axlState.u2692(
-        "AutoDragonHunter", axlState.u642, "Auto Dragon Hunter only works in Sea 3", axlState.v29274
+        "AutoDragonHunter", axlState.isThirdSea, "Auto Dragon Hunter only works in Sea 3", axlState.v29274
       ))
 
       task.spawn(function()
@@ -33797,115 +33797,71 @@ local v33196, v33194, v33375, v33367, v33323, v33413, v33412, v33445, v33443
 
       _G.AxlQuestTexts = axlState.collectQuestTexts
 
-      _G.AxlHandleQuest = function(a33552, a33553, a33554, a33555, a33556)
-        local v33557, v33558, v33559, v33560, v33561, v33562, v33563, v33564, v33565, v33566,
-          v33567, v33568, v33569, v33570, v33571, v33572, v33573, v33574, v33575, v33576,
-          v33577, v33578, v33579, v33580, v33581, v33582, v33583, v33584, v33585, v33586,
-          v33587, v33588, v33589, v33590, v33591, v33592, v33593, v33594, v33595, v33596,
-          v33597, v33598, v33599, v33600
-
-        v33557 = a33555
-
-        v33558 = a33556
-        v33559 = a33554
-        v33560 = a33552
-        v33561 = a33553
-        v33562 = not _G.AcceptQuest
-
-        v33563 = v33562
-        v33563 = v33562 or not axlState.u642
-
-        if v33563 then
+      -- VM function 13811037: guard, detect an active quest, then teleport or start one.
+      _G.AxlHandleQuest = function(rootPart, questTarget, questOptions, distanceThreshold, enemyNameSubstrings)
+        if not _G.AcceptQuest or not axlState.isThirdSea then
           return false
-        else
-          v33564 = false
-          v33565 = _G.AxlQuestTexts()
+        end
 
-          for v33567, v33570 in axlState.arrayIterator(v33565) do
-            v33581 = v33570.cur
-            v33582 = v33581
+        local questInProgress = false
+        local questEntries = _G.AxlQuestTexts()
 
-            if v33581 then
-              v33583 = v33584
-              v33585 = v33570.max
-              v33586 = v33585
-
-              if v33585 then
-                v33587 = v33588
-                v33589 = v33570.max > 0
-
-                v33590 = v33589
-                v33590 = v33589 and v33570.cur >= v33570.max
-
-                v33586 = v33590
-              end
-
-              v33582 = v33586
-            end
-
-            if not v33582 then
-              v33591 = string.lower(v33570.text)
-
-              for v33595, v33596 in axlState.arrayIterator(v33558) do
-                if (string.find(v33591, v33596, 1, true)) then
-                  v33564 = true
-                  break
-                end
-              end
-
-              v33597 = v33598
-              v33599 = _G.AxlQuestTakenAt
-
-              v33600 = v33599
-              v33600 = v33599 and (axlState.clockTick()) - _G.AxlQuestTakenAt < 600
-
-              if v33600 then
-                v33564 = true
-              end
+        for _, questEntry in axlState.arrayIterator(questEntries) do
+          local progressComplete = questEntry.cur
+          if progressComplete then
+            progressComplete = questEntry.max
+            if progressComplete then
+              progressComplete = questEntry.max > 0 and questEntry.cur >= questEntry.max
             end
           end
 
-          if #v33565 > 0 then
-            _G.AxlQuestSeen = true
-          else
-            if _G.AxlQuestSeen then
-              _G.AxlQuestSeen = false
-              _G.AxlQuestGrace = 0
-              _G.AxlQuestTakenAt = nil
+          if not progressComplete then
+            local questTextLower = string.lower(questEntry.text)
+            for _, enemyName in axlState.arrayIterator(enemyNameSubstrings) do
+              if string.find(questTextLower, enemyName, 1, true) then
+                questInProgress = true
+                break
+              end
             end
-          end
 
-          v33571 = v33572
-          v33573 = not v33564
-
-          v33574 = v33573
-          v33574 = v33573 and (axlState.clockTick()) < (_G.AxlQuestGrace or 0)
-
-          if v33574 then
-            v33564 = true
-          end
-
-          if v33564 then
-            return false
-          else
-            if (v33560.Position - v33561.Position).Magnitude > v33557 then
-              _tp(v33561)
-              return true
-            else
-              axlState.taskWait(1.5)
-              v33576 = v33559[(math.random(1, #v33559))]
-
-              v33577 = axlState.replicatedStorageAlias.Remotes.CommF_
-              v33577:InvokeServer("StartQuest", v33576[1], v33576[2])
-
-              _G.AxlQuestGrace = (axlState.clockTick()) + 4
-              _G.AxlQuestTakenAt = axlState.clockTick()
-
-              axlState.taskWait(0.5)
-              return true
+            if _G.AxlQuestTakenAt and axlState.clockTick() - _G.AxlQuestTakenAt < 600 then
+              questInProgress = true
             end
           end
         end
+
+        if #questEntries > 0 then
+          _G.AxlQuestSeen = true
+        elseif _G.AxlQuestSeen then
+          _G.AxlQuestSeen = false
+          _G.AxlQuestGrace = 0
+          _G.AxlQuestTakenAt = nil
+        end
+
+        if not questInProgress and axlState.clockTick() < (_G.AxlQuestGrace or 0) then
+          questInProgress = true
+        end
+
+        if questInProgress then
+          return false
+        end
+
+        if (rootPart.Position - questTarget.Position).Magnitude > distanceThreshold then
+          _tp(questTarget)
+          return true
+        end
+
+        axlState.taskWait(1.5)
+        local selectedQuest = questOptions[math.random(1, #questOptions)]
+        axlState.replicatedStorageAlias.Remotes.CommF_:InvokeServer(
+          "StartQuest",
+          selectedQuest[1],
+          selectedQuest[2]
+        )
+        _G.AxlQuestGrace = axlState.clockTick() + 4
+        _G.AxlQuestTakenAt = axlState.clockTick()
+        axlState.taskWait(0.5)
+        return true
       end
 
       axlState.taskSpawn(function()
@@ -34790,7 +34746,7 @@ local v33695, v33693
 
       ;(getgenv()).World1 = axlState.u635
       ;(getgenv()).World2 = axlState.u639
-      ;(getgenv()).World3 = axlState.u642
+      ;(getgenv()).World3 = axlState.isThirdSea
 
       axlState.v31356 = function(a34045, a34046, a34047)
         local v34051, v34053, v34054, v34055, v34056, u34048, u34049, u34050
@@ -35797,7 +35753,7 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
             end
 
             __axl_scope4.v36506 = __axl_scope4.v36507
-            __axl_scope4.v36508 = axlState.u642
+            __axl_scope4.v36508 = axlState.isThirdSea
             __axl_scope4.v36509 = __axl_scope4.v36507
 
             __axl_scope4.v36510 = __axl_scope4.v36508
@@ -43718,7 +43674,7 @@ end
         __axl_scope1.v53184 = axlState.u639
 
         __axl_scope1.v53185 = __axl_scope1.v53184
-        __axl_scope1.v53185 = __axl_scope1.v53184 or axlState.u642
+        __axl_scope1.v53185 = __axl_scope1.v53184 or axlState.isThirdSea
 
         __axl_scope1.u53186 = __axl_scope1.v53185
         __axl_scope1.u53187 = "skills"
@@ -44231,7 +44187,7 @@ end
 
                     if v55484 then
                       v55486 = v55487
-                      v55488 = not axlState.u642
+                      v55488 = not axlState.isThirdSea
 
                       v55489 = v55488
                       v55489 = v55488 or v55474.Name == "SeaBeast1"
@@ -45749,7 +45705,7 @@ end
         __axl_scope1.v53927:Connect(function()
           local v55950, v55951, v55952, v55953, v55954, v55955, v55956, v55957, v55958
 
-          if not axlState.u642 then
+          if not axlState.isThirdSea then
             return
           else
             v55950 = _G.SeaFarm3
@@ -46666,7 +46622,7 @@ end
               v56273 = _G
               v56274 = "SeaFarm3"
               v56275 = v56272
-              v56276 = axlState.u642
+              v56276 = axlState.isThirdSea
 
               v56277 = v56276
               v56277 = v56276 and v56264
@@ -46753,7 +46709,7 @@ end
           __axl_scope1.v54293()
         else
           __axl_scope1.v56301 = axlState.uiTabs.Sea
-          __axl_scope1.v56301:AddSection(axlState.u642 and "Sea 3 Events" or "Only Sea 2 And 3")
+          __axl_scope1.v56301:AddSection(axlState.isThirdSea and "Sea 3 Events" or "Only Sea 2 And 3")
 
           __axl_scope1.v56303 = axlState.uiTabs.Sea
 
@@ -46809,7 +46765,7 @@ end
           })
 
           __axl_scope1.v56314:OnChanged(axlState.u2692(
-            "SeaRoughSea", axlState.u642, "Teleport Boat Other CFrame if Rough Sea only works in Sea 3",
+            "SeaRoughSea", axlState.isThirdSea, "Teleport Boat Other CFrame if Rough Sea only works in Sea 3",
             __axl_scope1.v56326
           ))
 
@@ -48192,7 +48148,7 @@ Gear
       )
 
       axlState.v43967(
-        "EspGears", "Gears", "Esp Gears", "Shows gears (Sea 3)", axlState.u642,
+        "EspGears", "Gears", "Esp Gears", "Shows gears (Sea 3)", axlState.isThirdSea,
         "Esp Gears only works in Sea 3"
       )
 
@@ -48210,7 +48166,7 @@ Gear
       axlState.v44003 = "Esp Aura Colour Dealer"
       axlState.v44004 = "AuraDealer"
       axlState.v44007 = "EspAuraColourDealers"
-      axlState.v44001 = axlState.v44000 or axlState.u642
+      axlState.v44001 = axlState.v44000 or axlState.isThirdSea
 
       axlState.v43967(
         axlState.v44007, axlState.v44004, axlState.v44003, axlState.v44002, axlState.v44001,
@@ -48282,7 +48238,7 @@ Gear
 
       axlState.v43967(
         "EspAdvancedFruitsDealer", "FruitDealer", "Esp Advanced Fruit Dealer",
-        "Shows the dealer (Sea 3)", axlState.u642, "Esp Advanced Fruit Dealer only works in Sea 3"
+        "Shows the dealer (Sea 3)", axlState.isThirdSea, "Esp Advanced Fruit Dealer only works in Sea 3"
       )
 
       axlState.v56778 = function(a58078, a58079, a58080)
@@ -48509,11 +48465,11 @@ Gear
       axlState.v56886 = axlState.uiTabs.Status
       axlState.v56886:AddSection("Boss")
 
-      axlState.v56800("Cake Prince", axlState.v56778(axlState.u642, "Sea 3", axlState.v57466))
-      axlState.v56800("Dough King", axlState.v56778(axlState.u642, "Sea 3", axlState.v56815({ "Dough King" })))
-      axlState.v56800("Tyrant of the Skies", axlState.v56778(axlState.u642, "Sea 3", axlState.v56815({ "Tyrant of the Skies" })))
-      axlState.v56800("Rip Indra", axlState.v56778(axlState.u642, "Sea 3", axlState.v56815({ "rip_indra True Form", "rip_indra" })))
-      axlState.v56800("Soul Reaper", axlState.v56778(axlState.u642, "Sea 3", axlState.v56815({ "Soul Reaper" })))
+      axlState.v56800("Cake Prince", axlState.v56778(axlState.isThirdSea, "Sea 3", axlState.v57466))
+      axlState.v56800("Dough King", axlState.v56778(axlState.isThirdSea, "Sea 3", axlState.v56815({ "Dough King" })))
+      axlState.v56800("Tyrant of the Skies", axlState.v56778(axlState.isThirdSea, "Sea 3", axlState.v56815({ "Tyrant of the Skies" })))
+      axlState.v56800("Rip Indra", axlState.v56778(axlState.isThirdSea, "Sea 3", axlState.v56815({ "rip_indra True Form", "rip_indra" })))
+      axlState.v56800("Soul Reaper", axlState.v56778(axlState.isThirdSea, "Sea 3", axlState.v56815({ "Soul Reaper" })))
       axlState.v56800("Darkbeard", axlState.v56778(axlState.u639, "Sea 2", axlState.v56815({ "Darkbeard" })))
 
       axlState.v57531 = function()
@@ -48547,9 +48503,9 @@ Gear
       axlState.v56894 = axlState.uiTabs.Status
       axlState.v56894:AddSection("Boss Farm")
 
-      axlState.v56800("Cake Prince Spawn", axlState.v56778(axlState.u642, "Sea 3", axlState.v57531))
+      axlState.v56800("Cake Prince Spawn", axlState.v56778(axlState.isThirdSea, "Sea 3", axlState.v57531))
 
-      axlState.v56800("Tyrant of the Skies Eyes", axlState.v56778(axlState.u642, "Sea 3", function()
+      axlState.v56800("Tyrant of the Skies Eyes", axlState.v56778(axlState.isThirdSea, "Sea 3", function()
         local v58147
 
         if (axlState.u2774("Tyrant of the Skies")) then
@@ -48575,7 +48531,7 @@ Gear
 
       axlState.v56902:AddSection("Others")
 
-      axlState.v56800("Elite Hunter", axlState.v56778(axlState.u642, "Sea 3", axlState.v57536))
+      axlState.v56800("Elite Hunter", axlState.v56778(axlState.isThirdSea, "Sea 3", axlState.v57536))
 
       axlState.v56800("Fruit", function()
         local v58149
@@ -48656,9 +48612,9 @@ Gear
 
       axlState.u56923 = axlState.v58162
 
-      axlState.v56800("Prehistoric Island", axlState.v56778(axlState.u642, "Sea 3", axlState.v57551))
+      axlState.v56800("Prehistoric Island", axlState.v56778(axlState.isThirdSea, "Sea 3", axlState.v57551))
 
-      axlState.v56800("Kitsune Island", axlState.v56778(axlState.u642, "Sea 3", function()
+      axlState.v56800("Kitsune Island", axlState.v56778(axlState.isThirdSea, "Sea 3", function()
         local v58172, v58173, v58174, v58175, v58176, v58177, v58178, v58179, v58180, v58181,
           v58182
 
