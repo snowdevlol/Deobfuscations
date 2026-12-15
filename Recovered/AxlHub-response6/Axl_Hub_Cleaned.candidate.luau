@@ -13,6 +13,62 @@
 -- Loader and four small helpers were manually rewritten from the candidate;
 -- temporary names and unresolved behavior remain. These changes are unverified.
 -- Execution barrier is intentional; this artifact is a reading aid only.
+--
+-- Dispatcher fragments omitted by the static lift (inert, unverified):
+-- Original VM register names are retained. The analyzer found no known function
+-- entry reaching these intervals; this does not prove they can never execute.
+-- Do not splice them into a reachable branch without recovering control flow.
+-- unassigned interval, interval [4055004, 4057112]:
+--   X=H["K5ySlv4ANddd3R"]
+--   c={}
+--   i=nil
+-- unassigned interval, interval [5208004, 5208371]:
+--   X=H["So722MMEhT5V"]
+--   d=nil
+--   c={}
+--   N=nil
+--   i=nil
+-- unassigned interval, interval [6123270, 6124083]:
+--   X=899857
+-- unassigned interval, interval [6454852, 6456518]:
+--   X=H["yaRdCJE2AupjPB"]
+--   c={}
+-- orphan state 899857, interval [899425, 901189]:
+--   X=true
+--   X=X and 8983771 or 11837348
+-- orphan state 1363686, interval [1363497, 1364599]:
+--   a="tostring"
+--   O="l1"
+--   X=H[a]
+--   E=H[O]
+--   a=X(E)
+--   X="l2"
+--   H[X]=a
+--   X=11243311
+-- orphan state 8983771, interval [8982982, 8983899]:
+--   E=6
+--   a=1
+--   X=n[s]
+--   u=X(a,E)
+--   X="l2"
+--   E="l2"
+--   H[X]=u
+--   a=H[E]
+--   E=2
+--   X=a>E
+--   X=X and 1363686 or 14998900
+-- orphan state 11243311, interval [11243047, 11243465]:
+--   X=899857
+-- orphan state 11837348, interval [11836594, 11838058]:
+--   c={}
+--   X=H["bUF83V2Vv5WIi0"]
+-- orphan state 14998900, interval [14998841, 14999042]:
+--   E="l2"
+--   X=H[E]
+--   E="l1"
+--   H[E]=X
+--   X=11243311
+-- End omitted dispatcher fragments.
 error("Unverified reconstruction; do not execute")
 
 return (function(...)
