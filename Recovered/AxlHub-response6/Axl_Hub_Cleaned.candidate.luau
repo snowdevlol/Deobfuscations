@@ -7,6 +7,7 @@
 -- The VM lifter reported 27 unstructured-loop and 6 multiple-loop-exit warnings.
 -- Two error-line checks were weakened due to reformatting, and preamble side
 -- effects were removed. Dependencies are external and behavior is not verified.
+-- Removed 1,782 empty do/end blocks; source line numbers changed again.
 -- Manually renamed 66 state fields and localized a reconstructed guard counter;
 -- temporary names and unresolved behavior remain. These changes are unverified.
 -- Execution barrier is intentional; this artifact is a reading aid only.
@@ -70,9 +71,6 @@ return (function(...)
     u58748 = (axlState.guardRandom(0, 255))
     u58749 = (axlState.guardRandom(1, u58747))
     u58750 = (axlState.guardRandom(1, 2)) == 1
-
-    do
-    end
 
     axlState.v58777 = tostring(axlState.guardRandom(0, 10000))
     axlState.v58778 = axlState.v17:gsub(":(%d*):", ":" .. axlState.v58777 .. ":")
@@ -234,18 +232,6 @@ return (function(...)
   axlState.v122 = {}
   axlState.u123 = {}
 
-  do
-  end
-
-  do
-  end
-
-  do
-  end
-
-  do
-  end
-
   for v127, v128 in axlState.u66(_G) do
     axlState.u123[v127] = v128
   end
@@ -402,18 +388,6 @@ return (function(...)
 
   axlState.v122.protectGlobals = function()
     local v223, v224, v225, v226, v227, v228, v229
-
-    do
-    end
-
-    do
-    end
-
-    do
-    end
-
-    do
-    end
 
     for v229, v227 in axlState.u66(_G) do
       if (axlState.u69(v227)) == "function" then
@@ -634,18 +608,6 @@ return (function(...)
 
   axlState.v339 = { "os", "io", "file", "debug" }
 
-  do
-  end
-
-  do
-  end
-
-  do
-  end
-
-  do
-  end
-
   for v342, v344 in ipairs(axlState.v339) do
     if _G[v344] ~= axlState.u123[v344] then
       axlState.guardFailure()
@@ -663,24 +625,6 @@ return (function(...)
 
   axlState.guardGmatchAgain = string.gmatch
   pcall(main)
-
-  do
-  end
-
-  do
-  end
-
-  do
-  end
-
-  do
-  end
-
-  do
-  end
-
-  do
-  end
 
   for v354, v356 in ipairs(axlState.v339) do
     if (getmetatable(_G[v356])) ~= (getmetatable(axlState.u123[v356])) then
@@ -702,18 +646,6 @@ return (function(...)
     axlState.v364 = axlState.v363 or axlState.v119.time
 
     axlState.v365 = { axlState.v360, axlState.v364, axlState.v118.insert }
-
-    do
-    end
-
-    do
-    end
-
-    do
-    end
-
-    do
-    end
 
     for v368, v370 in axlState.u66(axlState.v365) do
       if v370 then
@@ -1055,12 +987,6 @@ return (function(...)
             return v509:HttpGet(u502)
           end)
 
-          do
-          end
-
-          do
-          end
-
           v512 = v511
 
           if v511 then
@@ -1090,12 +1016,6 @@ return (function(...)
         else
           v520, v519 = loadstring(v503)
 
-          do
-          end
-
-          do
-          end
-
           if not v520 then
             if v501 then
               error("Axl Hub: could not load " .. u502 .. " (" .. (axlState.toString(v519)) .. ")")
@@ -1111,18 +1031,6 @@ return (function(...)
       axlState.requiredUiUrls = { "https://pastefy.app/a0t2OJup/raw" }
       axlState.uiLoadResults = {}
       axlState.pendingUiLoads = #axlState.requiredUiUrls
-
-      do
-      end
-
-      do
-      end
-
-      do
-      end
-
-      do
-      end
 
       for v527, v530 in axlState.arrayIterator(axlState.requiredUiUrls) do
         local u58701
@@ -1144,18 +1052,6 @@ return (function(...)
 
       while axlState.pendingUiLoads > 0 do
         axlState.taskWait()
-      end
-
-      do
-      end
-
-      do
-      end
-
-      do
-      end
-
-      do
       end
 
       for v58690, v535 in axlState.arrayIterator(axlState.uiLoadResults) do
@@ -2122,18 +2018,6 @@ return (function(...)
         if not v1360 then
           return
         else
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v1362, v1365 in axlState.arrayIterator(v1360:GetChildren()) do
             v1366 = v1365:IsA("BasePart")
 
@@ -2259,18 +2143,6 @@ return (function(...)
           v1399 = v1397:FindFirstChildOfClass("Humanoid")
 
           if v1398 then
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v1403, v1404 in axlState.arrayIterator(v1398:GetChildren()) do
               if v1404.Name == "FloatForce" then
                 v1404:Destroy()
@@ -2761,18 +2633,6 @@ return (function(...)
 
         v1536 = a1533
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v1538, v1541 in axlState.arrayIterator(axlState.u868) do
           v1542 = axlState.u885(v1541)
 
@@ -3178,18 +3038,6 @@ return (function(...)
                 v1790 = tick()
                 v1791 = {}
 
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
                 for v1794, v1796 in ipairs(axlState.u1660) do
                   if v1790 - v1796 < 1.5 then
                     v1791[#v1791 + 1] = v1796
@@ -3288,9 +3136,6 @@ return (function(...)
         local v4201, v4204, v4205, v4206, v4209, v4210, v4211, v4212, v4213, u4196, u4197,
           u4198, u4199, u4200
 
-        do
-        end
-
         v4206 = a4194
         u4196 = a4195
         u4197 = (table.pack(...))
@@ -3306,12 +3151,6 @@ return (function(...)
             v4208 = u4196
             return v4208:InvokeServer(table.unpack(u4197, 1, u4197.n))
           end)
-
-          do
-          end
-
-          do
-          end
 
           u4198 = true
           return
@@ -3404,18 +3243,6 @@ return (function(...)
         v4221 = v4216.Character
 
         if v4221 then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v4223, v4226 in axlState.arrayIterator(v4221:GetChildren()) do
             if (v4217(v4226)) then
               return v4226, true
@@ -3427,18 +3254,6 @@ return (function(...)
         v4227 = v4216:FindFirstChild("Backpack")
 
         if v4227 then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v4231, v4232 in axlState.arrayIterator(v4227:GetChildren()) do
             if (v4217(v4232)) then
               return v4232, false
@@ -3513,18 +3328,6 @@ return (function(...)
 
         v4245 = a4244
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v4248, v4250 in axlState.arrayIterator(v4245:GetChildren()) do
           v4263 = v4250:IsA("RemoteFunction")
 
@@ -3555,18 +3358,6 @@ return (function(...)
         v4255 = 0
         v4256 = nil
         v4257 = 0
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
 
         for v4261, v4262 in axlState.arrayIterator(v4245:GetChildren()) do
           if (v4262:IsA("RemoteFunction")) then
@@ -3697,18 +3488,6 @@ return (function(...)
 
           v4306 = u4290
 
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v4308, v4311 in axlState.arrayIterator(v4306:GetChildren()) do
             if v4311.Name == "FloatForce" then
               v4311:Destroy()
@@ -3772,18 +3551,6 @@ return (function(...)
           if v4325 then
             return false
           else
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v4329, v4330 in axlState.arrayIterator(u4321.tweenOnlyFlags) do
               if _G[v4330] then
                 return false
@@ -3809,12 +3576,6 @@ return (function(...)
                 return false
               else
                 u4338, v4340 = axlState.u1811.tool()
-
-                do
-                end
-
-                do
-                end
 
                 u4339 = v4340
 
@@ -3950,18 +3711,6 @@ return (function(...)
                           if not u4352 then
                             v4441 = u4336
                             v4442 = 0
-
-                            do
-                            end
-
-                            do
-                            end
-
-                            do
-                            end
-
-                            do
-                            end
 
                             for v4444, v4447 in axlState.arrayIterator(v4441:GetChildren()) do
                               if (v4447:IsA("RemoteFunction")) then
@@ -4174,12 +3923,6 @@ return (function(...)
                           end
                         end
                       end)
-
-                      do
-                      end
-
-                      do
-                      end
 
                       v4451 = v4452
                       v4453 = u4353
@@ -4694,18 +4437,6 @@ return (function(...)
               else
                 v4665 = axlState.localPlayer.Backpack
 
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
                 for v4667, v4670 in axlState.arrayIterator(v4665:GetChildren()) do
                   v4671 = v4670:IsA("Tool")
 
@@ -5038,18 +4769,6 @@ return (function(...)
             else
               v4771 = false
 
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v4773, v4776 in axlState.tablePairs(getconnections(v4770.MouseButton1Click)) do
                 local u4777
                 u4777 = v4776
@@ -5170,18 +4889,6 @@ return (function(...)
                   local v4814, v4815, v4816, v4817, v4818, v4819, v4820
                   v4814 = u4798
 
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
                   for v4816, v4819 in axlState.arrayIterator(v4814:GetDescendants()) do
                     if (v4819:IsA("BasePart")) then
                       u4802(v4819)
@@ -5195,18 +4902,6 @@ return (function(...)
 
                 axlState.protectedCall(function()
                   local v4822, v4823, v4824, v4825, v4826, v4827
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
 
                   for v4823, v4826 in axlState.arrayIterator(u4797.parts) do
                     if (v4826.Position - u4797.origin).Magnitude > 500 then
@@ -5232,18 +4927,6 @@ return (function(...)
                 else
                   axlState.protectedCall(function()
                     local v4822, v4823, v4824, v4825, v4826, v4827
-
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
 
                     for v4823, v4826 in axlState.arrayIterator(u4797.parts) do
                       if (v4826.Position - u4797.origin).Magnitude > 500 then
@@ -5271,18 +4954,6 @@ return (function(...)
 
           axlState.taskDelay(u4800.touchDelay, function()
             local v4831, v4832, v4833, v4834, v4835, v4837
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
 
             for v4832, v4835 in axlState.arrayIterator(u4801) do
               local u4836
@@ -5346,18 +5017,6 @@ return (function(...)
               else
                 v4852 = {}
 
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
                 for v4855, v4857 in axlState.arrayIterator(u4845.parts) do
                   v4877 = v4857.Parent
 
@@ -5367,18 +5026,6 @@ return (function(...)
                   if v4878 then
                     v4852[#v4852 + 1] = { position = v4857.Position, part = v4857 }
                   end
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
                 end
 
                 for v4861, v4862 in axlState.arrayIterator({ 0, 4, 8, 12, -4 }) do
@@ -5461,18 +5108,6 @@ return (function(...)
           v4887 = v4883.Position
           v4888 = v4884 - v4887
           v4889 = v4888:Dot(v4888)
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
 
           for v4893, v4894 in axlState.arrayIterator(v4885.zones) do
             v4895 = v4896
@@ -5676,18 +5311,6 @@ return (function(...)
               if v4952 then
                 return false
               else
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
                 for v4956, v4957 in axlState.arrayIterator(axlState.u1811.config.tweenOnlyFlags) do
                   if _G[v4957] then
                     return false
@@ -5718,18 +5341,6 @@ return (function(...)
                       u4966 = nil
                       v4967 = nil
                       v4968 = u4932.spotRadius
-
-                      do
-                      end
-
-                      do
-                      end
-
-                      do
-                      end
-
-                      do
-                      end
 
                       for v5097, v4973 in axlState.tablePairs(v4965) do
                         v5098 = (v4930 - v4973).Magnitude
@@ -6335,15 +5946,6 @@ return (function(...)
                       else
                         v5217, v5215, v5216 = axlState.u897(v5206, v5195.Position)
 
-                        do
-                        end
-
-                        do
-                        end
-
-                        do
-                        end
-
                         if v5217 then
                           if (axlState.u924(v5217, v5215, v5216, v5195)) then
                             return
@@ -6513,31 +6115,7 @@ return (function(...)
 
         v5270 = axlState.workspaceService
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v5273, v5275 in axlState.arrayIterator({ axlState.replicatedStorageAlias, v5270:FindFirstChild("Enemies") }) do
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v5277, v5280 in axlState.arrayIterator(v5275:GetChildren()) do
             v5281 = v5280:IsA("Model")
             v5282 = v5281
@@ -6743,12 +6321,6 @@ return (function(...)
           v5349, v5348 = axlState.protectedCall(v5351)
           v5347 = v5345
 
-          do
-          end
-
-          do
-          end
-
           v5350 = v5349
           v5350 = v5349 and v5348 == true
 
@@ -6847,12 +6419,6 @@ return (function(...)
           return false
         else
           v5369, v5368 = axlState.protectedCall(v5366)
-
-          do
-          end
-
-          do
-          end
 
           v5370 = v5369
           v5370 = v5369 and v5368 == false
@@ -7007,9 +6573,6 @@ return (function(...)
           local v5406, v5407
           v5406 = a5405
 
-          do
-          end
-
           if (_G.AxlKeyGuard or 0) > 0 then
             return
           else
@@ -7055,18 +6618,6 @@ return (function(...)
         local v5413, v5414, v5415, v5416, v5417, v5419, v5421, v5422, v5423, v5424, v5425,
           v5426, v5428, v5429, v5430, v5431, v5432, v5433, v5434, v5435, v5447, v5448, v5449
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v5414, v5417 in axlState.arrayIterator(axlState.u3005) do
           local u5418
           u5418 = v5417
@@ -7082,18 +6633,6 @@ return (function(...)
           v5421 = v5419[2]
 
           if v5419[1] then
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v5424, v5426 in axlState.arrayIterator(v5421) do
               local u5427
               u5427 = v5426
@@ -7121,18 +6660,6 @@ return (function(...)
 
                   v5437 = u5427
 
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
                   for v5439, v5442 in axlState.arrayIterator(v5437:GetDescendants()) do
                     v5436 = v5436 + 1
 
@@ -7153,12 +6680,6 @@ return (function(...)
 
                   return false
                 end)
-
-                do
-                end
-
-                do
-                end
 
                 v5449 = v5448
                 v5449 = v5448 and v5447
@@ -7190,12 +6711,6 @@ return (function(...)
 
         for v5456 = 1, v5453, v5454 do
           u5451, v5458 = axlState.u5412()
-
-          do
-          end
-
-          do
-          end
 
           u5452 = v5458
 
@@ -7558,13 +7073,7 @@ return (function(...)
 
         v5814, v5812 = v5810(function() return axlState.localPlayer.Data.Level.Value end)
 
-        do
-        end
-
         v5813 = v5810
-
-        do
-        end
 
         v5815 = v5814
         v5815 = v5814 and axlState.toNumber(v5812)
@@ -7796,12 +7305,6 @@ return (function(...)
             if v5875 then
               v5878, v5877 = axlState.protectedCall(v5875)
 
-              do
-              end
-
-              do
-              end
-
               v5879 = v5878
               v5879 = v5878 and (axlState.luaType(v5877)) == "string"
 
@@ -7829,18 +7332,6 @@ return (function(...)
             end
 
             if v5883 then
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v5892, v5891 in axlState.tablePairs(axlState.u5552) do
                 v5893 = v5892 ~= u5869
                 v5894 = v5893
@@ -7883,18 +7374,6 @@ return (function(...)
 
       axlState.u5607 = axlState.v5861
       axlState.u5613 = axlState.v5737
-
-      do
-      end
-
-      do
-      end
-
-      do
-      end
-
-      do
-      end
 
       for v5656, v5907 in axlState.tablePairs(axlState.u5550) do
         local u58678
@@ -8160,18 +7639,6 @@ return (function(...)
                   v6513 = false
                   v6514 = axlState.workspaceService.Enemies
 
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
                   for v6516, v6519 in axlState.arrayIterator(v6514:GetChildren()) do
                     if not _G.AutoRaidCastle then
                       break
@@ -8243,18 +7710,6 @@ return (function(...)
                 else
                   v6506 = axlState.replicatedStorageAlias
 
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
                   for v6509, v6511 in axlState.arrayIterator(v6506:GetChildren()) do
                     if (axlState.tableFind(u6500, v6511.Name)) then
                       _tp(u6498)
@@ -8325,18 +7780,6 @@ return (function(...)
                 v6560 = nil
                 v6561 = u6555
                 v6562 = math.huge
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
 
                 for v6564, v6567 in axlState.arrayIterator(v6561:GetTagged("_ChestTagged")) do
                   if not (v6567:GetAttribute("IsDisabled")) then
@@ -8440,18 +7883,6 @@ return (function(...)
         _G.AutoBerry = v6586
 
         if v6586 then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v6589 in axlState.tablePairs(axlState.u6048) do
             axlState.u6048[v6589] = nil
           end
@@ -8533,18 +7964,6 @@ return (function(...)
         v6740 = function()
           local v6859, v6860, v6861, v6862, v6863, v6864
           v6859 = u6595
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
 
           for v6862, v6864 in axlState.arrayIterator(v6859:GetTagged("BerryBush")) do
             if (axlState.u6054(v6864)) then
@@ -8734,18 +8153,6 @@ return (function(...)
           else
             v6915 = u6595
 
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v6918, v6920 in axlState.arrayIterator(v6915:GetTagged("BerryBush")) do
               local u6924
               u6924 = v6920
@@ -8762,18 +8169,6 @@ return (function(...)
                 else
                   v6927 = 0
                   v6928 = u6924
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
 
                   for v6931, v6933 in axlState.arrayIterator(v6928:GetChildren()) do
                     v6949 = v6933:IsA("PVInstance")
@@ -8857,12 +8252,6 @@ return (function(...)
           if (axlState.clockTick()) - u6718 > 0.5 then
             u6718 = (axlState.clockTick())
             v6957, v6956 = axlState.protectedCall(u6665)
-
-            do
-            end
-
-            do
-            end
 
             v6958 = v6957
             v6958 = v6957 and #v6956 > 0
@@ -9019,18 +8408,6 @@ return (function(...)
 
       axlState.u6993 = {}
 
-      do
-      end
-
-      do
-      end
-
-      do
-      end
-
-      do
-      end
-
       for v6997, v6998 in axlState.arrayIterator({
         "Gorilla King", "Bobby", "Yeti", "Mob Leader", "Vice Admiral", "Warden", "Chief Warden",
         "Swan", "Magma Admiral", "Fishman Lord", "Wysper", "Thunder God", "Cyborg",
@@ -9152,18 +8529,6 @@ return (function(...)
           if not v8607 then
             return
           else
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v8609, v8612 in axlState.arrayIterator(v8607:GetChildren()) do
               v8613 = not u8603[v8612.Name]
               v8614 = v8613
@@ -9356,19 +8721,7 @@ return (function(...)
 
         v8675 = nil
 
-        do
-        end
-
-        do
-        end
-
         v8678 = math.huge
-
-        do
-        end
-
-        do
-        end
 
         for v8677, v8681 in axlState.arrayIterator(a8672) do
           v8682 = (v8681.root.Position - v8674).Magnitude
@@ -9479,18 +8832,6 @@ return (function(...)
                   end
                 else
                   if v8696 then
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
-
                     for v8703, v8705 in axlState.arrayIterator(v8696:GetChildren()) do
                       v8722 = v8723
                       v8724 = axlState.u7007(v8705)
@@ -9517,18 +8858,6 @@ return (function(...)
 
                   if not v8697 then
                     v8706 = axlState.replicatedStorageAlias
-
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
 
                     for v8708, v8711 in axlState.arrayIterator(v8706:GetChildren()) do
                       v8712 = v8713
@@ -9705,18 +9034,6 @@ return (function(...)
         v8778 = a8776
 
         if (axlState.luaType(v8778)) == "table" then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v8791, v8783 in axlState.tablePairs(v8778) do
             if (axlState.luaType(v8791)) == "number" then
               v8777[v8783] = true
@@ -9729,18 +9046,6 @@ return (function(...)
         end
 
         v8784 = {}
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
 
         for v8788, v8789 in axlState.arrayIterator({ "Z", "X", "C", "V", "F" }) do
           if v8777["Fruit Skill " .. v8789] then
@@ -9786,18 +9091,6 @@ return (function(...)
             else
               v8801 = axlState.localPlayer.Backpack
 
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v8804, v8806 in axlState.arrayIterator(v8801:GetChildren()) do
                 v8807 = v8806:IsA("Tool")
 
@@ -9835,18 +9128,6 @@ return (function(...)
         if not v8815 then
           return v8813
         else
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v8818, v8820 in axlState.arrayIterator(v8815:GetChildren()) do
             v8821 = v8820:FindFirstChild("Humanoid")
             v8822 = v8820:FindFirstChild("HumanoidRootPart")
@@ -9915,18 +9196,6 @@ return (function(...)
         else
           v8839 = nil
           v8840 = axlState.u7245
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
 
           for v8842, v8845 in axlState.arrayIterator(v8837) do
             if not (axlState.u7272(v8845)) then
@@ -10007,18 +9276,6 @@ return (function(...)
             v8853 = nil
 
             if axlState.u7194 then
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v8855, v8858 in axlState.arrayIterator(v8849) do
                 if v8858.mob == axlState.u7194 then
                   v8853 = v8858
@@ -10031,12 +9288,6 @@ return (function(...)
             v8860 = v8861
             v8859 = v8853 or axlState.u7275(v8849, v8852.Position)
             v8863, v8864 = axlState.u7287(v8849, v8859)
-
-            do
-            end
-
-            do
-            end
 
             axlState.u7194 = v8863
             return v8863, v8864
@@ -10123,18 +9374,6 @@ return (function(...)
               else
                 axlState.u7193 = 0
 
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
                 for v8926, v8929 in axlState.arrayIterator(axlState.u7191) do
                   v8930 = v8931
                   v8932 = not _G.FarmMastery_Dev
@@ -10176,18 +9415,6 @@ return (function(...)
                 return
               else
                 axlState.u7193 = 0
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
 
                 for v8896, v8898 in axlState.arrayIterator({ "Z", "X" }) do
                   v8899 = v8900
@@ -10328,12 +9555,6 @@ return (function(...)
 
         v8974, v8973 = axlState.u7300(v8965)
 
-        do
-        end
-
-        do
-        end
-
         if not v8974 then
           axlState.u7318()
           _tp(axlState.u7326())
@@ -10388,18 +9609,6 @@ return (function(...)
             v8998 = axlState.u7250({ u8981.Name })
 
             v8999 = nil
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
 
             for v9001, v9004 in axlState.arrayIterator(v8998) do
               if v9004.mob == u8981 then
@@ -10721,18 +9930,6 @@ return (function(...)
         v9074 = axlState.u7558()
 
         if v9074 then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v9077, v9079 in axlState.arrayIterator(v9074:GetChildren()) do
             v9087 = v9079:IsA("BasePart")
 
@@ -10746,18 +9943,6 @@ return (function(...)
         end
 
         if axlState.u642 then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v9081, v9084 in axlState.arrayIterator(axlState.u7553) do
             v9068(v9084)
           end
@@ -10938,18 +10123,6 @@ return (function(...)
           v9136 = math.huge
           v9137 = nil
 
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v9139, v9142 in axlState.arrayIterator(v9133:GetChildren()) do
             v9143 = (axlState.u7554(v9142.Name)) == axlState.u7548
 
@@ -10985,18 +10158,6 @@ return (function(...)
         v9150 = axlState.u7558()
 
         if v9150 then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v9152, v9155 in axlState.arrayIterator(v9150:GetChildren()) do
             v9201 = v9155:IsA("BasePart")
 
@@ -11027,18 +10188,6 @@ return (function(...)
             v9169 = function()
               local v9179, v9180, v9181, v9182, v9183, v9184, v9185, v9186
 
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v9181, v9183 in axlState.arrayIterator(getnilinstances()) do
                 v9184 = (axlState.robloxTypeof(v9183)) == "Instance"
 
@@ -11055,18 +10204,6 @@ return (function(...)
 
             axlState.u7552 = v9178
             axlState.protectedCall(v9169)
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
           end
 
           for v9188, v9191 in axlState.arrayIterator(axlState.u7551) do
@@ -11108,18 +10245,6 @@ return (function(...)
 
           v9227 = nil
           v9228 = math.huge
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
 
           for v9232, v9233 in axlState.arrayIterator(u9207) do
             v9234 = not v9226
@@ -11344,9 +10469,6 @@ return (function(...)
         Default = false,
       })
 
-      do
-      end
-
       axlState.v8572 = function()
         local v9304, v9305, v9306, v9307, v9308, v9309, v9310, v9311
         v9304 = v9305
@@ -11427,18 +10549,6 @@ return (function(...)
             axlState.protectedCall(function()
               local v9777, v9778, v9779, v9780, v9781, v9782, v9783, v9784, v9785
               v9777 = axlState.replicatedStorageAlias.NPCs
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
 
               for v9779, v9782 in axlState.tablePairs(v9777:GetChildren()) do
                 v9783 = string.find(v9782.Name, "Barista")
@@ -11574,9 +10684,6 @@ return (function(...)
         return
       end
 
-      do
-      end
-
       axlState.v9596 = function()
         local v9811
 
@@ -11606,18 +10713,6 @@ return (function(...)
                 v9818 = v9817:FindFirstChild("Enemies")
 
                 if v9818 then
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
                   for v9820, v9823 in axlState.arrayIterator(v9818:GetChildren()) do
                     v9824 = v9823.Name == "rip_indra True Form"
                     v9825 = v9824
@@ -11779,18 +10874,6 @@ return (function(...)
                 v9865 = v9864:FindFirstChild("Enemies")
 
                 if v9865 then
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
                   for v9868, v9870 in axlState.arrayIterator(v9865:GetChildren()) do
                     v9871 = v9870.Name == "Cursed Captain"
                     v9872 = v9871
@@ -11941,9 +11024,6 @@ return (function(...)
         end
 
         return
-      end
-
-      do
       end
 
       axlState.v9705 = function()
@@ -12173,18 +11253,6 @@ return (function(...)
       axlState.u9554 = { "Reborn Skeleton", "Posessed Mummy", "Demonic Soul", "Living Zombie" }
       axlState.u9555 = {}
 
-      do
-      end
-
-      do
-      end
-
-      do
-      end
-
-      do
-      end
-
       for v9559, v9979 in axlState.arrayIterator({
         "Katana", "Cutlass", "Dual-Headed Blade", "Iron Mace", "Triple Katana", "Pipe",
         "Dual Katana", "Soul Cane", "Bisento", "Saber", "Rengoku", "Midnight Blade",
@@ -12232,18 +11300,6 @@ return (function(...)
           v10437 = v10436 and getloadedmodules
 
           if v10437 then
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v10440, v10442 in axlState.arrayIterator(getloadedmodules()) do
               if v10442.Name == "ItemConfig" then
                 v10433 = v10442
@@ -12259,12 +11315,6 @@ return (function(...)
 
           if v10445 then
             v10447, v10448 = axlState.protectedCall(require, v10433)
-
-            do
-            end
-
-            do
-            end
 
             v10449 = v10450
 
@@ -12375,9 +11425,6 @@ return (function(...)
             v10479 = v10473
             v10480 = nil
 
-            do
-            end
-
             for v10480, v10482 in next, v10479, v10480 do
               v10533 = (axlState.toString(v10482.ItemId)) .. "_" .. (axlState.toString(v10482.NetworkedUID))
               v10534 = v10478[v10533]
@@ -12410,12 +11457,6 @@ return (function(...)
               if v10516 then
                 v10520, v10521 = axlState.protectedCall(function() return u10465.match(u10511.ItemId) end)
                 v10518 = v10519
-
-                do
-                end
-
-                do
-                end
 
                 v10522 = v10520
 
@@ -12590,18 +11631,6 @@ return (function(...)
                   v10561 = math.huge
 
                   if v10559 then
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
-
                     for v10563, v10566 in axlState.arrayIterator(v10559:GetChildren()) do
                       v10592 = v10566:FindFirstChild("Humanoid")
                       v10593 = v10566:FindFirstChild("HumanoidRootPart")
@@ -12763,32 +11792,8 @@ return (function(...)
 
         v10616 = axlState.u10165[v10615]
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v10619, v10621 in axlState.arrayIterator({ axlState.localPlayer.Character, axlState.localPlayer.Backpack }) do
           if v10621 then
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v10623, v10626 in axlState.arrayIterator(v10621:GetChildren()) do
               v10627 = v10626:IsA("Tool")
               v10628 = v10627
@@ -12827,18 +11832,6 @@ return (function(...)
       axlState.u10196 = {}
       axlState.u10197 = axlState.v10391
       axlState.u10209 = {}
-
-      do
-      end
-
-      do
-      end
-
-      do
-      end
-
-      do
-      end
 
       for v58677, v10637 in axlState.tablePairs(axlState.u10165) do
         axlState.u10209[v58677] = v58677
@@ -12891,12 +11884,6 @@ return (function(...)
             v12392 = axlState.replicatedStorageAlias
             return require(v12392:WaitForChild("ItemReplicationService", 5))
           end)
-
-          do
-          end
-
-          do
-          end
 
           v12395 = v12393
           v12395 = v12393 and v12394
@@ -12971,18 +11958,6 @@ return (function(...)
             u12418 = u12414.KEYS
             v12419 = u12414
 
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v12421, v12424 in v12419:GetItems(u12418.QUANTITY) do
               local u12425
               u12425 = v12424
@@ -12998,12 +11973,6 @@ return (function(...)
                   v12429 = u12415.match(u12425.ItemId)
                   return v12429:unwrap()
                 end)
-
-                do
-                end
-
-                do
-                end
 
                 v12432 = v12431
 
@@ -13031,12 +12000,6 @@ return (function(...)
                       v12441 = u12414
                       return v12441:ReadItem(u12418.MASTERY, u12425.ItemId, u12425.NetworkedUID)
                     end)
-
-                    do
-                    end
-
-                    do
-                    end
 
                     v12444 = v12439
 
@@ -13070,28 +12033,10 @@ return (function(...)
             return v12455:InvokeServer("getInventory")
           end)
 
-          do
-          end
-
-          do
-          end
-
           v12458 = v12456
           v12458 = v12456 and (axlState.luaType(v12457)) == "table"
 
           if v12458 then
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v12461, v12463 in axlState.tablePairs(v12457) do
               v12464 = (axlState.luaType(v12463)) == "table"
               v12465 = v12464
@@ -13189,18 +12134,6 @@ return (function(...)
 
         v12491 = a12490
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v12493, v12496 in axlState.arrayIterator(axlState.u10166) do
           v12497 = v12496 ~= "Dragon Breath"
           v12498 = v12497
@@ -13248,18 +12181,6 @@ return (function(...)
         axlState.u10196 = v12508
         v12509 = 0
         v12510 = nil
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
 
         for v12514, v12515 in axlState.arrayIterator(axlState.u10166) do
           v12535 = axlState.u10172(v12515)
@@ -13539,18 +12460,6 @@ return (function(...)
                     v12590 = math.huge
 
                     if v12588 then
-                      do
-                      end
-
-                      do
-                      end
-
-                      do
-                      end
-
-                      do
-                      end
-
                       for v12594, v12595 in axlState.arrayIterator(v12588:GetChildren()) do
                         v12638 = v12639
                         v12640 = v12595:FindFirstChild("Humanoid")
@@ -13742,12 +12651,6 @@ return (function(...)
           return v12666:InvokeServer("TushitaProgress")
         end)
 
-        do
-        end
-
-        do
-        end
-
         v12669 = v12668
         v12669 = v12668 and (axlState.luaType(v12667)) == "table"
 
@@ -13834,12 +12737,6 @@ return (function(...)
 
                 if u12691.Attributes.IsOwned == true then
                   v12694, v12693 = axlState.protectedCall(function() return u12670.match(u12691.ItemId) end)
-
-                  do
-                  end
-
-                  do
-                  end
 
                   v12695 = v12696
                   v12697 = v12694
@@ -14043,18 +12940,6 @@ return (function(...)
                             v12770 = v12769 and (axlState.luaType(v12766.Torches)) == "table"
 
                             if v12770 then
-                              do
-                              end
-
-                              do
-                              end
-
-                              do
-                              end
-
-                              do
-                              end
-
                               for v12776, v12775 in axlState.arrayIterator(v12766.Torches) do
                                 if not v12775 then
                                   v12765:InvokeServer("TushitaProgress", "Torch", v12776)
@@ -14186,9 +13071,6 @@ return (function(...)
               v12805 = {}
               v12806 = nil
 
-              do
-              end
-
               for v12806, v12808 in next, v12804, v12806 do
                 v12829 = (axlState.toString(v12808.ItemId)) .. "_" .. (axlState.toString(v12808.NetworkedUID))
                 v12830 = v12831
@@ -14208,21 +13090,12 @@ return (function(...)
               v12810 = next
               v12811 = nil
 
-              do
-              end
-
               for v12811, v12813 in v12810, v12805, v12811 do
                 local u12814
                 u12814 = v12813
 
                 if u12814.Attributes.IsOwned == true then
                   v12816, v12817 = axlState.protectedCall(function() return u12791.match(u12814.ItemId) end)
-
-                  do
-                  end
-
-                  do
-                  end
 
                   v12818 = v12816
                   v12819 = v12820
@@ -14412,18 +13285,6 @@ return (function(...)
                     v12850 = v12849:FindFirstChild("Enemies")
                     v12851 = false
 
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
-
                     for v12855, v12856 in axlState.arrayIterator({ "Diablo", "Deandre", "Urban" }) do
                       v12857 = v12858
                       v12859 = axlState.replicatedStorageAlias
@@ -14532,18 +13393,6 @@ return (function(...)
           v12912 = v12911:InvokeServer("GetFruits", false)
 
           if (axlState.luaType(v12912)) == "table" then
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v12914, v12917 in axlState.tablePairs(v12912) do
               v12918 = (axlState.luaType(v12917)) == "table"
               v12919 = v12918
@@ -14668,9 +13517,6 @@ return (function(...)
         return
       end
 
-      do
-      end
-
       axlState.v12118 = function()
         local v12943
 
@@ -14738,40 +13584,16 @@ return (function(...)
           return v12959:InvokeServer("GetFruits", false)
         end)
 
-        do
-        end
-
-        do
-        end
-
         v12965, v12964 = axlState.protectedCall(function()
           local v12963
           v12963 = axlState.u11281
           return v12963:InvokeServer("GetFruits", true)
         end)
 
-        do
-        end
-
-        do
-        end
-
         v12966 = v12961
         v12966 = v12961 and (axlState.luaType(v12960)) == "table"
 
         if v12966 then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v12969, v12971 in axlState.tablePairs(v12960) do
             v12987 = (axlState.luaType(v12971)) == "table"
 
@@ -14788,18 +13610,6 @@ return (function(...)
         v12972 = v12965 and (axlState.luaType(v12964)) == "table"
 
         if v12972 then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v12974, v12977 in axlState.tablePairs(v12964) do
             v12985 = (axlState.luaType(v12977)) == "table"
 
@@ -14813,18 +13623,6 @@ return (function(...)
         end
 
         v12978 = {}
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
 
         for v12980 in axlState.tablePairs(v12957) do
           axlState.tableInsert(v12978, v12980)
@@ -14903,35 +13701,11 @@ return (function(...)
               v12997 = axlState.u11281
               v12998 = false
 
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v13000, v13003 in axlState.arrayIterator({
                 (v12996:InvokeServer("GetFruits", false)),
                 (v12997:InvokeServer("GetFruits", true)),
               }) do
                 if (axlState.luaType(v13003)) == "table" then
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
                   for v13006, v13008 in axlState.tablePairs(v13003) do
                     v13009 = (axlState.luaType(v13008)) == "table"
                     v13010 = v13009
@@ -15117,12 +13891,6 @@ return (function(...)
                     return v13065:InvokeServer({ Context = "Purchase", BoxName = "ZiolesGacha" })
                   end)
 
-                  do
-                  end
-
-                  do
-                  end
-
                   v13068 = v13067 == false
                   v13069 = v13068
 
@@ -15185,18 +13953,6 @@ return (function(...)
           if not v13086 then
             return
           else
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v13089, v13091 in axlState.arrayIterator(v13086:GetChildren()) do
               local u13092
               u13092 = v13091
@@ -15269,18 +14025,6 @@ return (function(...)
         v13084(u13082)
         v13084(axlState.localPlayer.Backpack)
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v13123 in axlState.tablePairs(_G.AttemptedFruits) do
           if not u13083[v13123] then
             _G.AttemptedFruits[v13123] = nil
@@ -15341,18 +14085,6 @@ return (function(...)
                 v13160, v13161, v13162, v13163, v13164, v13165
 
               v13151 = axlState.workspaceService
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
 
               for v13153, v13156 in axlState.arrayIterator(v13151:GetChildren()) do
                 v13157 = v13156:IsA("Tool")
@@ -15512,18 +14244,6 @@ return (function(...)
       axlState.u11549 = {}
       axlState.v11550 = {}
 
-      do
-      end
-
-      do
-      end
-
-      do
-      end
-
-      do
-      end
-
       for v11554, v13196 in axlState.arrayIterator({
         { key = "AllCooldown", display = "All Cooldowns", rarity = 5 },
         { key = "AttackSpeedMultiplier", display = "HYPER! (Attack Speed)", rarity = 5 },
@@ -15586,18 +14306,6 @@ return (function(...)
         if not v14860 then
           return nil
         else
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v14862, v14865 in axlState.arrayIterator(v14860:GetChildren()) do
             v14866 = not axlState.u13198[v14865]
             v14867 = v14866
@@ -15797,18 +14505,6 @@ return (function(...)
         end
 
         if v14916 then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v14921, v14923 in axlState.arrayIterator({ "Head", "UpperTorso", "LowerTorso", "Torso" }) do
             v14925 = v14916:FindFirstChild(v14923)
 
@@ -15961,35 +14657,11 @@ return (function(...)
               axlState.u13305 = v14966
               axlState.u13304 = {}
 
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v14962, v14968 in axlState.arrayIterator(v14967(v14958)) do
                 if (v14968:IsA("BasePart")) then
                   axlState.u13304[#axlState.u13304 + 1] = v14968
                 end
               end
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
             end
 
             for v14972, v14973 in axlState.arrayIterator(axlState.u13304) do
@@ -16014,31 +14686,7 @@ return (function(...)
         v14977 = -1
 
         if #axlState.u13197 > 0 then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v14980, v14982 in axlState.arrayIterator(v14975) do
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v14993, v14996 in axlState.arrayIterator(axlState.u13197) do
               if v14982.buffName == v14996 then
                 v14997 = axlState.u11548[v14982.buffName]
@@ -16059,18 +14707,6 @@ return (function(...)
           else
           end
         else
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
         end
 
         for v14986, v14987 in axlState.arrayIterator(v14975) do
@@ -16133,18 +14769,6 @@ return (function(...)
         v15009 = a15006
         v15010 = nil
         v15011 = math.huge
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
 
         for v15015, v15016 in axlState.arrayIterator(v15009:GetChildren()) do
           v15017 = v15016:FindFirstChild("Root")
@@ -16214,18 +14838,6 @@ return (function(...)
         if not v15030 then
           return nil
         else
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v15032, v15035 in axlState.arrayIterator(v15030:GetChildren()) do
             v15036 = v15035.Name == "Shrine"
 
@@ -16294,18 +14906,6 @@ return (function(...)
           v15057 = math.huge
           v15058 = nil
 
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v15062, v15063 in axlState.arrayIterator(v15056:GetChildren()) do
             if (axlState.u13350(v15063)) then
               v15064 = v15063.Name == "Shrine"
@@ -16371,35 +14971,11 @@ return (function(...)
         if v15074 then
           return axlState.u13208, axlState.u13209
         else
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v15077, v15079 in axlState.arrayIterator({ "Util", "Common", "Remotes", "Assets", "FX" }) do
             v15080 = axlState.replicatedStorageAlias
             v15081 = v15080:FindFirstChild(v15079)
 
             if v15081 then
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v15083, v15086 in axlState.arrayIterator(v15081:GetChildren()) do
                 v15087 = v15086:IsA("RemoteEvent")
 
@@ -16448,18 +15024,6 @@ return (function(...)
               return
             end)
 
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v15102, v15104 in axlState.arrayIterator(v15096:GetChildren()) do
               v15105 = v15104 ~= v15091
               v15106 = v15105
@@ -16505,18 +15069,6 @@ return (function(...)
                     v15123.MaxForce = axlState.vector3New(math.huge, math.huge, math.huge)
                     v15123.Velocity = Vector3.zero
                     v15123.Parent = v15119
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
                   end
 
                   for v15126, v15128 in axlState.arrayIterator(v15104:GetDescendants()) do
@@ -16618,14 +15170,8 @@ return (function(...)
 
               v15162, v15159 = axlState.u13476()
 
-              do
-              end
-
               v15160 = not v15157
               v15161 = u15142
-
-              do
-              end
 
               v15163 = v15161:FindFirstChild("seed")
               v15164 = v15160
@@ -16717,18 +15263,6 @@ return (function(...)
         v15195 = {}
 
         if (axlState.luaType(v15194)) == "table" then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v15208, v15200 in axlState.tablePairs(v15194) do
             if (axlState.luaType(v15208)) == "number" then
               v15195[v15200] = true
@@ -16741,18 +15275,6 @@ return (function(...)
         end
 
         v15201 = {}
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
 
         for v15205, v15206 in axlState.arrayIterator({ "Z", "X", "C", "V", "F" }) do
           if v15195[v15206] then
@@ -16805,18 +15327,6 @@ return (function(...)
         u15218 = (v15217:GetService("VirtualInputManager"))
         axlState.u13584 = v15225
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v15221, v15226 in axlState.arrayIterator({ "Blox Fruit", "Melee", "Sword", "Gun" }) do
           v15227 = v15228
           v15229 = _G.AutoDungeonShrine
@@ -16867,18 +15377,6 @@ return (function(...)
               if v15251 then
                 v15252 = axlState.localPlayer.Backpack
 
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
                 for v15255, v15257 in axlState.arrayIterator(v15252:GetChildren()) do
                   v15258 = v15259
                   v15260 = v15257:IsA("Tool")
@@ -16901,18 +15399,6 @@ return (function(...)
               v15267 = v15266 and v15266.ToolTip == v15226
 
               if v15267 then
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
                 for v15271, v15272 in axlState.arrayIterator(axlState.u13576[v15226]) do
                   local u15273
                   u15273 = v15272
@@ -17014,18 +15500,6 @@ return (function(...)
             if not v15308 then
               return
             else
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v15311, v15313 in axlState.arrayIterator(v15308:GetChildren()) do
                 v15368 = v15313:FindFirstChild("HumanoidRootPart")
                 v15369 = v15368
@@ -17045,18 +15519,6 @@ return (function(...)
                     if v15374 < v15306 then
                       v15305 = v15313
                       v15306 = v15374
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
                     end
 
                     for v15376, v15379 in axlState.arrayIterator(v15313:GetChildren()) do
@@ -17163,18 +15625,6 @@ return (function(...)
                       else
                         v15341 = {}
 
-                        do
-                        end
-
-                        do
-                        end
-
-                        do
-                        end
-
-                        do
-                        end
-
                         for v15344, v15346 in axlState.arrayIterator(v15304) do
                           v15350 = v15346[1]
                           v15351 = v15350:FindFirstChild("Head")
@@ -17241,18 +15691,6 @@ return (function(...)
           u15393 = (v15392:FindFirstChild("RF/DungeonNPCNetworkFunction"))
 
           if u15393 then
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v15396, v15398 in axlState.arrayIterator({ "UnlockDifficulty", "UnlockNext", "Unlock" }) do
               local u15399
               u15399 = v15398
@@ -17287,12 +15725,6 @@ return (function(...)
           v15406 = v15405:RemoteFunction("GetAllItemValues")
           return v15406:InvokeServer()
         end)
-
-        do
-        end
-
-        do
-        end
 
         v15409 = v15407
         v15409 = v15407 and (axlState.luaType(v15408)) == "table"
@@ -17482,18 +15914,6 @@ return (function(...)
         axlState.u13575 = {}
 
         if (axlState.luaType(v15476)) == "table" then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v15482, v15481 in axlState.tablePairs(v15476) do
             if (axlState.luaType(v15482)) == "number" then
               axlState.u13575[v15481] = true
@@ -17604,18 +16024,6 @@ return (function(...)
         v15489 = a15488
 
         if (axlState.luaType(v15489)) == "table" then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v15495, v15494 in axlState.tablePairs(v15489) do
             if v15494 then
               v15496 = axlState.u11549[v15495]
@@ -18255,18 +16663,6 @@ return (function(...)
 
       axlState.v15608 = {}
 
-      do
-      end
-
-      do
-      end
-
-      do
-      end
-
-      do
-      end
-
       for v15612 in axlState.tablePairs(axlState.u14082) do
         axlState.tableInsert(axlState.v15608, v15612)
       end
@@ -18376,18 +16772,6 @@ return (function(...)
         local v15645, v15646, v15647, v15648, v15649, v15650, v15651
         v15645 = axlState.replicatedStorageAlias.NPCs
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v15647, v15650 in axlState.tablePairs(v15645:GetChildren()) do
           axlState.tableInsert(axlState.u15643, v15650.Name)
         end
@@ -18450,18 +16834,6 @@ return (function(...)
             axlState.protectedCall(function()
               local v15848, v15849, v15850, v15851, v15852, v15853, v15854, v15855, v15856
               v15848 = axlState.replicatedStorageAlias.NPCs
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
 
               for v15850, v15853 in axlState.tablePairs(v15848:GetChildren()) do
                 v15854 = v15853.Name == axlState.u15653
@@ -18602,28 +16974,10 @@ return (function(...)
                         return v15880:InvokeServer(u15877)
                       end)
 
-                      do
-                      end
-
-                      do
-                      end
-
                       v15883 = v15882
                       v15883 = v15882 and (axlState.luaType(v15881)) == "table"
 
                       if v15883 then
-                        do
-                        end
-
-                        do
-                        end
-
-                        do
-                        end
-
-                        do
-                        end
-
                         for v15885, v15888 in axlState.tablePairs(v15881) do
                           local u15889
                           u15889 = v15885
@@ -18879,18 +17233,6 @@ return (function(...)
             if #v17391 > 0 then
               return v17391
             else
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v17394, v17397 in axlState.tablePairs(v17391) do
                 v17398 = (axlState.luaType(v17397)) == "table"
 
@@ -18961,12 +17303,6 @@ return (function(...)
           v17418 = game
           return v17418:HttpGet(u17402)
         end)
-
-        do
-        end
-
-        do
-        end
 
         v17421 = v17420
         v17421 = v17420 and (axlState.luaType(v17419)) == "string"
@@ -19123,12 +17459,6 @@ return (function(...)
         v17474 = a17471
         v17476, u17477 = axlState.u15962(axlState.u15752 .. "/api/logs/" .. v17474)
 
-        do
-        end
-
-        do
-        end
-
         v17478 = not u17477
 
         v17479 = v17478
@@ -19190,13 +17520,7 @@ return (function(...)
                       v17501 = axlState.protectedCall
                       v17503, v17505 = v17501(axlState.u15937, v17497)
 
-                      do
-                      end
-
                       v17504 = v17501
-
-                      do
-                      end
 
                       v17506 = v17503
                       v17506 = v17503 and v17505
@@ -19260,12 +17584,6 @@ return (function(...)
                           v17533 = v17532:JSONEncode(u17494)
                           return v17533:lower()
                         end)
-
-                        do
-                        end
-
-                        do
-                        end
 
                         v17536 = v17537
 
@@ -19338,18 +17656,6 @@ return (function(...)
               v17596 = axlState.u16012(u17543, u17544)
               v17597 = {}
 
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v17599, v17602 in axlState.arrayIterator(v17596) do
                 v17632 = axlState.u15757[v17602.jobId]
                 v17633 = not v17632
@@ -19377,18 +17683,6 @@ return (function(...)
 
               if v17604 then
                 axlState.tableInsert(v17597, v17596[1])
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
               end
 
               for v17613, v17614 in axlState.arrayIterator(v17597) do
@@ -19686,32 +17980,8 @@ return (function(...)
 
         u17669 = a17668
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v17671, v17674 in axlState.arrayIterator({ axlState.localPlayer.Backpack, axlState.localPlayer.Character }) do
           if v17674 then
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v17696, v17698 in axlState.arrayIterator(v17674:GetChildren()) do
               v17699 = v17698:IsA("Tool")
               v17700 = v17699
@@ -19766,35 +18036,11 @@ return (function(...)
           if not v17681 then
             return
           else
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v17683, v17686 in axlState.tablePairs({
               (v17681:InvokeServer("GetFruits", false)),
               (v17681:InvokeServer("GetFruits", true)),
             }) do
               if (axlState.luaType(v17686)) == "table" then
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
                 for v17688, v17691 in axlState.tablePairs(v17686) do
                   v17692 = (axlState.luaType(v17691)) == "table"
 
@@ -19865,31 +18111,7 @@ return (function(...)
         v17726 = axlState.workspaceService
         v17727 = v17726:FindFirstChild("Enemies")
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v17730, v17732 in axlState.arrayIterator(v17725) do
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v17736, v17737 in axlState.arrayIterator({ v17727, axlState.replicatedStorageAlias }) do
             if v17737 then
               v17738 = v17737:FindFirstChild(v17732)
@@ -19924,19 +18146,7 @@ return (function(...)
 
         v17750 = v17744:FindFirstChild("Enemies")
 
-        do
-        end
-
-        do
-        end
-
         v17747 = v17750
-
-        do
-        end
-
-        do
-        end
 
         for v17748, v17751 in axlState.arrayIterator({ "Diablo", "Deandre", "Urban" }) do
           v17752 = axlState.replicatedStorageAlias
@@ -20017,18 +18227,6 @@ return (function(...)
 
         v17775 = axlState.replicatedStorageAlias
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v17778, v17780 in axlState.arrayIterator(v17775:GetChildren()) do
           if (axlState.tableFind(axlState.u15926, v17780.Name)) then
             return true
@@ -20039,18 +18237,6 @@ return (function(...)
         v17782 = v17781:FindFirstChild("Enemies")
 
         if v17782 then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v17786, v17787 in axlState.arrayIterator(v17782:GetChildren()) do
             if (axlState.tableFind(axlState.u15926, v17787.Name)) then
               v17788 = v17787:FindFirstChild("HumanoidRootPart")
@@ -20077,18 +18263,6 @@ return (function(...)
           v17800, v17801, v17802, v17803, v17804, v17805, v17806
 
         v17790 = axlState.workspaceService
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
 
         for v17793, v17795 in axlState.arrayIterator(v17790:GetChildren()) do
           v17796 = v17795:IsA("Tool")
@@ -20293,12 +18467,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
               if _G.AutoAfkJoinFruit then
                 __axl_scope8.v17852, __axl_scope8.u17853 = axlState.u16402()
 
-                do
-                end
-
-                do
-                end
-
                 __axl_scope8.v17854 = __axl_scope8.v17852
                 __axl_scope8.v17854 = __axl_scope8.v17852 and __axl_scope8.u17853
 
@@ -20309,32 +18477,8 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
                     axlState.u15759.fruit = axlState.clockTick()
                     __axl_scope8.v17860 = {}
 
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
-
                     for v17864, v17865 in axlState.arrayIterator({ axlState.localPlayer.Backpack, axlState.localPlayer.Character }) do
                       if v17865 then
-                        do
-                        end
-
-                        do
-                        end
-
-                        do
-                        end
-
-                        do
-                        end
-
                         for v17929, v17930 in axlState.arrayIterator(v17865:GetChildren()) do
                           __axl_scope8.v17860[v17930] = true
                         end
@@ -20402,32 +18546,8 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
                     repeat
                       axlState.taskWait(0.2)
 
-                      do
-                      end
-
-                      do
-                      end
-
-                      do
-                      end
-
-                      do
-                      end
-
                       for v17889, v17892 in axlState.arrayIterator({ axlState.localPlayer.Backpack, axlState.localPlayer.Character }) do
                         if v17892 then
-                          do
-                          end
-
-                          do
-                          end
-
-                          do
-                          end
-
-                          do
-                          end
-
                           for v17895, v17897 in axlState.arrayIterator(v17892:GetChildren()) do
                             __axl_scope8.v17898 = v17897:IsA("Tool")
                             __axl_scope8.v17899 = __axl_scope8.v17898
@@ -20538,18 +18658,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
         v17933 = axlState.playersService
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v17935, v17938 in axlState.arrayIterator(v17933:GetPlayers()) do
           v17940 = v17938 ~= axlState.u16547
 
@@ -20608,18 +18716,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           if not v17955 then
             return false
           else
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v17958, v17960 in axlState.arrayIterator({ "Z", "X", "C", "V" }) do
               v17961 = v17955:FindFirstChild(v17960)
               v17962 = v17961
@@ -20656,18 +18752,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         v17969 = math.huge
         v17970 = axlState.playersService
         v17971 = a17967
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
 
         for v17973, v17976 in axlState.arrayIterator(v17970:GetPlayers()) do
           v17977 = v17976 ~= axlState.u16547
@@ -20765,18 +18849,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         if not v18001 then
           return nil
         else
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v18003, v18006 in axlState.arrayIterator(v18001:GetChildren()) do
             v18007 = v18006:FindFirstChildWhichIsA("Humanoid")
             v18008 = v18007
@@ -21698,12 +19770,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
                     if v18722 == "Hit" then
                       v18726, v18725 = axlState.protectedCall(u18668, v18723)
 
-                      do
-                      end
-
-                      do
-                      end
-
                       v18727 = v18726
                       v18727 = v18726 and v18725
 
@@ -21868,18 +19934,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
             else
               v18747 = false
 
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v18750, v18752 in axlState.arrayIterator({ "Z", "X", "C", "V", "F" }) do
                 v18763 = v18746:FindFirstChild(v18752)
 
@@ -21999,12 +20053,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
               if v18853[v18860] then
                 v18863, v18862 = pcall(v18860)
-
-                do
-                end
-
-                do
-                end
 
                 v18864 = v18863
                 v18864 = v18863 and (typeof(v18862)) == "Vector3"
@@ -22141,18 +20189,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           if not v18898 then
             return
           else
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v18902, v18903 in ipairs(v18898:GetDescendants()) do
               pcall(axlState.u18814, v18903)
             end
@@ -22380,18 +20416,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
               return
             else
               v19050 = tick()
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
 
               for v19053, v19055 in pairs(axlState.u18916) do
                 local u19057
@@ -22757,12 +20781,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
             if v19393 then
               v19406, v19405 = pcall(axlState.u19136, v19391, v19394, v19395)
 
-              do
-              end
-
-              do
-              end
-
               v19407 = v19406
               v19407 = v19406 and v19405 ~= nil
 
@@ -22800,18 +20818,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           if not v19411 then
             return
           else
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v19414, v19416 in ipairs(v19411:GetDescendants()) do
               if v19416.ClassName == "BodyVelocity" then
                 axlState.u19171(v19416)
@@ -22848,18 +20854,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           else
             u19424 = (axlState.u19103())
             v19425 = tick()
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
 
             for v19427, v19430 in pairs(axlState.u19097) do
               local u19433
@@ -23094,18 +21088,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         if not v20060 then
           return false
         else
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v20063, v20065 in axlState.arrayIterator(v20060:GetChildren()) do
             v20066 = v20065:IsA("Accessory")
 
@@ -23144,18 +21126,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           v20073 = v20072 and getloadedmodules
 
           if v20073 then
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v20075, v20078 in axlState.arrayIterator(getloadedmodules()) do
               if v20078.Name == "ItemConfig" then
                 v20069 = v20078
@@ -23215,12 +21185,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
               end
             end)
 
-            do
-            end
-
-            do
-            end
-
             v20098 = v20097
             v20098 = v20097 and v20096
 
@@ -23254,18 +21218,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
             return
           else
             u20101 = true
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
 
             for v20107, v20110 in axlState.tablePairs(v20105) do
               v20111 = v20112
@@ -23326,18 +21278,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           v20133 = v20132 and v20130 < 3
 
           if v20133 then
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v20135, v20138 in axlState.tablePairs(v20131) do
               if (axlState.u19532(v20138, v20130 + 1)) then
                 return true
@@ -23379,12 +21319,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           else
             v20145, v20144 = axlState.u19544()
 
-            do
-            end
-
-            do
-            end
-
             v20146 = v20144
             v20146 = v20144 and #v20145 == 0
 
@@ -23393,18 +21327,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
             else
               if not v20144 then
                 axlState.tableInsert(v20145, axlState.u19475)
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
               end
 
               for v20150, v20152 in axlState.arrayIterator(v20145) do
@@ -23997,31 +21919,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         Relevant = {},
       }
 
-      do
-      end
-
-      do
-      end
-
-      do
-      end
-
-      do
-      end
-
       for v19772, v20282 in ipairs({ axlState.u19768.Kill, axlState.u19768.Part, axlState.u19768.Effect, axlState.u19768.Other }) do
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v58672 in pairs(v20282) do
           axlState.u19768.Relevant[v58672] = true
         end
@@ -24042,18 +21940,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         if v20563 then
           return false
         else
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v20565, v20568 in ipairs(v20561) do
             v20569 = v20560 == v20568
 
@@ -24118,18 +22004,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
             v20579 = Enum.Material
 
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v20581, v20584 in ipairs(v20579:GetEnumItems()) do
               local u20587
               u20587 = v20584
@@ -24189,18 +22063,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         pcall(function()
           local v20598, v20599, v20600, v20601, v20602, v20603, v20604
           v20598 = axlState.u19765
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
 
           for v20601, v20603 in ipairs(v20598:GetChildren()) do
             v20603:Destroy()
@@ -24446,18 +22308,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         v20656 = v20655:GetDescendants()
         v20657 = axlState.u19764
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v20660, v20662 in ipairs(v20657:GetDescendants()) do
           v20656[#v20656 + 1] = v20662
         end
@@ -24630,18 +22480,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         v20820 = {}
         u20821 = {}
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v20823, v20827 in axlState.arrayIterator(v20826) do
           axlState.tableInsert(v20820, v20827[1])
           u20821[v20827[1]] = v20827[2]
@@ -24702,28 +22540,10 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           return v20854:InvokeServer("getInventory")
         end)
 
-        do
-        end
-
-        do
-        end
-
         v20857 = v20856
         v20857 = v20856 and (axlState.luaType(v20855)) == "table"
 
         if v20857 then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v20860, v20862 in axlState.tablePairs(v20855) do
             if v20862.Name == v20852 then
               return true
@@ -24779,12 +22599,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
               return v20892:InvokeServer(unpack(u20877))
             end)
 
-            do
-            end
-
-            do
-            end
-
             v20895 = v20894
             v20895 = v20894 and v20893 ~= false
 
@@ -24818,12 +22632,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
               v20903 = axlState.u20742
               return v20903:InvokeServer(unpack(u20901))
             end)
-
-            do
-            end
-
-            do
-            end
 
             v20906 = v20905
             v20906 = v20905 and v20904 ~= false
@@ -24919,18 +22727,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       }
 
       axlState.v20911 = {}
-
-      do
-      end
-
-      do
-      end
-
-      do
-      end
-
-      do
-      end
 
       for v20915, v20916 in axlState.arrayIterator({
         "Dark Step", "Electric", "Water Kung Fu", "Dragon Breath", "Superhuman", "Death Step",
@@ -25063,12 +22859,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
                       return v20953:InvokeServer(unpack(u20941.Args))
                     end)
 
-                    do
-                    end
-
-                    do
-                    end
-
                     if v20938 then
                       _G.AutoBuyStyle = false
 
@@ -25123,18 +22913,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
       axlState.v20967 = {}
 
-      do
-      end
-
-      do
-      end
-
-      do
-      end
-
-      do
-      end
-
       for v20969, v20972 in axlState.arrayIterator({
         "Dragonheart", "Dragonstorm", "DinoHood", "SharkTooth", "TerrorJaw", "SharkAnchor",
         "LeviathanCrown", "LeviathanShield", "LeviathanBoat", "LegendaryScroll",
@@ -25163,19 +22941,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
       axlState.v20708("Accessory SeaEvent (Craft)", "ShopCraft", axlState.v20967)
 
-      do
-      end
-
       axlState.v20975 = {}
-
-      do
-      end
-
-      do
-      end
-
-      do
-      end
 
       for v20978, v20979 in axlState.arrayIterator({
         "Cutlass", "Katana", "Iron Mace", "Duel Katana", "Triple Katana", "Pipe",
@@ -25201,13 +22967,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
       axlState.v20708("Weapon", "ShopWeapon", axlState.v20975)
 
-      do
-      end
-
       axlState.v21526 = { "Refund Stats", axlState.v20770("Refund Stats", { "BlackbeardReward", "Refund", "2" }) }
-
-      do
-      end
 
       axlState.v20708("Fragments Shop", "ShopFragments", {
         axlState.v21526, { "Reroll Race", axlState.v20770("Reroll Race", { "BlackbeardReward", "Reroll", "2" }) },
@@ -25235,18 +22995,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           v21533 = v21532 and getloadedmodules
 
           if v21533 then
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v21536, v21538 in ipairs(getloadedmodules()) do
               if v21538.Name == "ItemConfig" then
                 v21529 = v21538
@@ -25261,12 +23009,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
           if v21539 then
             v21544, v21543 = pcall(require, v21529)
-
-            do
-            end
-
-            do
-            end
 
             v21545 = v21544
             v21546 = v21547
@@ -25358,18 +23100,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           v21570 = v21569 and getloadedmodules
 
           if v21570 then
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v21572, v21575 in axlState.arrayIterator(getloadedmodules()) do
               if v21575.Name == "ItemConfig" then
                 v21566 = v21575
@@ -25386,13 +23116,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           if v21578 then
             v21583, v21580 = axlState.protectedCall(require, v21566)
 
-            do
-            end
-
             v21581 = v21582
-
-            do
-            end
 
             v21584 = v21583
             v21584 = v21583 and (axlState.luaType(v21580)) == "table"
@@ -25420,18 +23144,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       axlState.v21589 = function()
         local v21590, v21591, v21592, v21593, v21594, v21595, v21596, v21597
         v21590 = axlState.workspaceService
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
 
         for v21592, v21595 in axlState.arrayIterator({ v21590:FindFirstChild("NPCs") }) do
           if v21595 then
@@ -25467,50 +23179,14 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         local v21605, v21606, v21607, v21608, v21609, v21610, v21611, v21612, v21613, v21614,
           v21615, v21616, v21617, v21618, v21619, v21620
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v21607 in axlState.tablePairs(a21604) do
           if (axlState.u20991(v21607)) == "truetriplekatana" then
             return true
           end
         end
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v21611, v21613 in axlState.arrayIterator({ axlState.localPlayer.Backpack, axlState.localPlayer.Character }) do
           if v21613 then
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v21616, v21618 in axlState.arrayIterator(v21613:GetChildren()) do
               v21619 = v21618:IsA("Tool")
 
@@ -25641,12 +23317,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
                 if u21655.Attr.IsOwned == true then
                   v21658, v21657 = axlState.protectedCall(function() return u21633.match(u21655.ItemId) end)
 
-                  do
-                  end
-
-                  do
-                  end
-
                   v21659 = v21660
                   v21661 = v21658
 
@@ -25701,12 +23371,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       axlState.u21092 = function()
         local v21678, v21679, v21680, v21681
         v21680, v21679 = axlState.protectedCall(function() return axlState.localPlayer.Data.Beli.Value end)
-
-        do
-        end
-
-        do
-        end
 
         v21681 = v21680
         v21681 = v21680 and axlState.toNumber(v21679)
@@ -25788,18 +23452,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           v21702 = v21701:FindFirstChild("Enemies")
 
           if v21702 then
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v21706, v21707 in axlState.arrayIterator(v21702:GetChildren()) do
               v21725 = axlState.u20987[v21707.Name]
               v21726 = v21725
@@ -25867,12 +23519,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
         v21734, v21733 = axlState.u21028()
 
-        do
-        end
-
-        do
-        end
-
         v21735 = v21733
         v21735 = v21733 and axlState.u21074(v21734)
 
@@ -25881,12 +23527,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         else
           if axlState.u635 then
             v21738, v21737 = axlState.protectedCall(function() return axlState.localPlayer.Data.Level.Value end)
-
-            do
-            end
-
-            do
-            end
 
             v21739 = v21738
 
@@ -25960,12 +23600,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
             v21750, v21751 = axlState.protectedCall(function() return axlState.localPlayer.Data.Level.Value end)
             v21748 = v21749
 
-            do
-            end
-
-            do
-            end
-
             v21752 = v21750
 
             if v21750 then
@@ -26003,32 +23637,8 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           v21757 = {}
           v21758 = {}
 
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v21760, v21763 in axlState.arrayIterator(axlState.u20986) do
             v21803 = nil
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
 
             for v21807, v21808 in axlState.arrayIterator(v21763) do
               if v21745[(v21808:lower())] then
@@ -26122,18 +23732,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
               return
             else
               v21764 = nil
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
 
               for v21766, v21769 in axlState.arrayIterator(v21757) do
                 if v21769.Mastery < 300 then
@@ -26255,18 +23853,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           if v21844 - axlState.u21281 > 10 then
             axlState.u21281 = v21844
 
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v21869 in pairs(axlState.u21280) do
               if not v21869.Parent then
                 axlState.u21280[v21869] = nil
@@ -26277,29 +23863,11 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           v21849 = math.huge
           v21850 = nil
 
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v21854, v21855 in ipairs(v21843:GetChildren()) do
             v21856 = v21855:FindFirstChild("Owner")
 
             if v21856 ~= nil then
               v21859, v21858 = pcall(axlState.u21282, v21856)
-
-              do
-              end
-
-              do
-              end
 
               v21860 = v21861
 
@@ -26355,18 +23923,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           if not v21873 then
             return false
           else
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v21877, v21878 in ipairs(v21873:GetChildren()) do
               if (table.find(axlState.u21278, v21878.Name)) then
                 axlState.u21331 = true
@@ -26457,12 +24013,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         u21895 = (axlState.u21361())
         v21903, v21904 = pcall(v21907)
 
-        do
-        end
-
-        do
-        end
-
         v21905 = u21895
         v21906 = v21905
 
@@ -26497,27 +24047,12 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           v21922 = next
           v21923 = nil
 
-          do
-          end
-
           for v21923, v21925 in v21922, v21917, v21923 do
             local u21956
             u21956 = v21925
 
             v21957 = u21956.Attributes
             v21958 = 0
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
 
             for v21960, v21963 in pairs(v21957) do
               v21985 = v21965
@@ -26573,13 +24108,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
               v21894[v21969] = (v21894[v21969] or 0) + v21958
               v21971, v21974 = pcall(function() return u21895.match(u21956.ItemId) end)
 
-              do
-              end
-
               v21972 = v21973
-
-              do
-              end
 
               v21975 = v21971
 
@@ -26624,18 +24153,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         if v21929 then
           v21933 = {}
 
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v21935, v21938 in pairs(v21930) do
             v21945 = v21946
             v21947 = (type(v21938)) == "table"
@@ -26657,18 +24174,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
             end
           end
 
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v21944, v21943 in pairs(v21933) do
             if not v21894[v21944] then
               v21894[v21944] = v21943
@@ -26686,12 +24191,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         if (tick()) - axlState.u21360 > (a22008 or 10) then
           axlState.u21360 = (tick())
           v22011, v22012 = pcall(axlState.u21382)
-
-          do
-          end
-
-          do
-          end
 
           v22013 = v22014
 
@@ -26815,18 +24314,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
             v24822 = nil
             v24823 = math.huge
 
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v24827, v24828 in ipairs(v24803) do
               v24829 = (v24828.HumanoidRootPart.Position - v24804).Magnitude
 
@@ -26888,18 +24375,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         if not v24846 then
           return v24844
         else
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v24849, v24851 in ipairs(v24846:GetChildren()) do
             v24852 = v24851.Name == "Lava Golem"
             v24853 = v24852
@@ -26980,12 +24455,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           if v24875 then
             if not axlState.u750 then
               v24878, v24877 = pcall(v24872)
-
-              do
-              end
-
-              do
-              end
 
               v24879 = v24878
               v24879 = v24878 and v24877
@@ -27980,29 +25449,11 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           v25087 = nil
           v25088 = nil
 
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v25091, v25093 in ipairs(v25085:GetChildren()) do
             v25094 = v25093:FindFirstChild("Owner")
 
             if v25094 then
               v25097, v25096 = pcall(axlState.u21282, v25094)
-
-              do
-              end
-
-              do
-              end
 
               v25098 = v25097
               v25098 = v25097 and v25096
@@ -28197,18 +25648,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         local v25148, v25149, v25150, v25151, v25152, v25153, v25154, v25155
         v25148 = axlState.workspaceService
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v25151, v25153 in ipairs(v25148:GetChildren()) do
           v25154 = v25153.Name == "EmberTemplate"
 
@@ -28261,12 +25700,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           return
         else
           v25171, v25170 = axlState.u22420(v25160)
-
-          do
-          end
-
-          do
-          end
 
           if (axlState.u22401()) then
             if not axlState.u22338 then
@@ -28400,12 +25833,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         v25212, v25211 = pcall(function()
           return axlState.localPlayer.PlayerGui.Main.TopHUDList.RaidTimer.Visible
         end)
-
-        do
-        end
-
-        do
-        end
 
         v25213 = v25212
         v25213 = v25212 and v25211 == true
@@ -28946,18 +26373,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
                   v25389:Destroy()
                 end
 
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
                 for v25392, v25395 in pairs(v25386:GetDescendants()) do
                   if v25392 % 250 == 0 then
                     task.wait()
@@ -29044,18 +26459,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           if not v25421 then
             return nil
           else
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v25423, v25426 in pairs(v25421:GetChildren()) do
               v25427 = v25426:FindFirstChild("VFXLayer")
 
@@ -29148,15 +26551,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
                   return
                 else
                   v25441, v25439, v25440 = u25413()
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
 
                   if not v25441 then
                     u25432 = true
@@ -30047,18 +27441,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
                 v25756, v25757, v25758, v25759, v25760, v25761, v25762, v25763, v25764, v25765,
                 v25766, v25767, v25768, v25769, v25770
 
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v25708, v25711 in utf8.codes(u25635) do
                 v25712 = axlState.u22966.FOLD[v25711]
 
@@ -30252,18 +27634,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         local v25774, v25775, v25776, v25777, v25778, v25779, v25780
         v25774 = {}
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v25777, v25779 in ipairs(a25773) do
           v25780 = axlState.u22966.fold(v25779)
 
@@ -30278,18 +27648,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       axlState.u22966.has = function(a25781, a25782)
         local v25783, v25784, v25785, v25786, v25787, v25788
         v25783 = a25781
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
 
         for v25785, v25788 in ipairs(a25782) do
           if (string.find(v25783, v25788, 1, true)) then
@@ -30313,12 +27671,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         else
           if v25793 then
             v25797, v25796 = pcall(function() return u25792.ContentText end)
-
-            do
-            end
-
-            do
-            end
 
             v25798 = v25797
 
@@ -30518,18 +27870,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           v25837 = nil
           v25838 = nil
 
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v25841, v25843 in ipairs(v25833:GetChildren()) do
             v25844 = v25843.Name == v25831
             v25845 = v25844
@@ -30588,18 +27928,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         if not v25861 then
           return v25854
         else
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v25864, v25866 in ipairs(v25861:GetDescendants()) do
             v25867 = v25866:IsA("TextLabel")
 
@@ -30680,32 +28008,8 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       axlState.v24571 = function()
         local v25886, v25887, v25888, v25889, v25890, v25891, v25892, v25893, v25894, v25895
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v25888, v25890 in ipairs(axlState.u23149(true)) do
           axlState.u23145.old[v25890] = true
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
         end
 
         for v25894, v25895 in ipairs(axlState.u23149(false)) do
@@ -30759,18 +28063,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         if axlState.u23145.done then
           return true
         else
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v25904, v25907 in ipairs(axlState.u23149(false)) do
             if not axlState.u23145.old[v25907] then
               axlState.u23145.old[v25907] = true
@@ -30781,18 +28073,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
           if (tick()) - axlState.u23145.lastScan >= 0.5 then
             axlState.u23145.lastScan = tick()
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
 
             for v25910, v25912 in ipairs(axlState.u23149(true)) do
               if not axlState.u23145.old[v25912] then
@@ -30944,18 +28224,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
                   v25973, v25974, v25975, v25976, v25977
 
                 v25964 = axlState.workspaceService
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
 
                 for v25970, v25969 in ipairs(v25964:GetDescendants()) do
                   v25971 = v25969.Name == "Dragon Hunter"
@@ -31173,18 +28441,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           u26044 = function(a26045)
             local v26046, v26047, v26048, v26049, v26050, v26051, v26052
 
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v26048, v26050 in ipairs(a26045) do
               v26051 = v26050:IsA("BasePart")
 
@@ -31357,12 +28613,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         else
           v26095, v26094 = pcall(v26092)
 
-          do
-          end
-
-          do
-          end
-
           v26096 = v26095
           v26096 = v26095 and v26094 == false
 
@@ -31469,18 +28719,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           if not v31703 then
             return
           else
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v31706, v31708 in ipairs(v31703:GetChildren()) do
               if (v31708:IsA("Tool")) then
                 if v31708.ToolTip == "Gun" then
@@ -31653,18 +28891,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         local v31748, v31749, v31750, v31751, v31752, v31753, v31754, v31755, v31756, v31757
         v31748 = axlState.u26130()
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v31750, v31753 in ipairs(axlState.u22965) do
           v31754 = not (axlState.u23409())
 
@@ -31711,18 +28937,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         v31765 = v31764
         v31766 = nil
         v31767 = nil
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
 
         for v31769, v31772 in ipairs(v31759:GetDescendants()) do
           local u31773
@@ -32011,18 +29225,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         local v31891, v31892, v31893, v31894, v31895, v31896, v31897, v31898, v31899, v31900
         v31891 = a31890
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v31893, v31896 in ipairs(v31891:GetChildren()) do
           v31897 = v31896:FindFirstChild("Ignored")
 
@@ -32189,18 +29391,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
               if (v31950.Position - v31954.Position).Magnitude <= 150 then
                 v31957 = {}
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
 
                 for v31959, v31962 in ipairs(axlState.u26376) do
                   v31957[#v31957 + 1] = v31954.Position + v31962
@@ -32462,15 +29652,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
                             if v32060 then
                               v32063, v32062, v32064 = axlState.u23231(v32060)
-
-                              do
-                              end
-
-                              do
-                              end
-
-                              do
-                              end
 
                               if v32063 ~= 0 then
                                 v32068 = axlState.u23145
@@ -32735,34 +29916,10 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           v32105 = nil
           v32106 = axlState.replicatedStorageAlias
 
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v32109, v32111 in axlState.arrayIterator({
             (v32104:FindFirstChild("NPCs")), v32106:FindFirstChild("NPCs"),
           }) do
             if v32111 then
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v32113, v32116 in axlState.arrayIterator(v32111:GetChildren()) do
                 v32117 = v32116.Name == v32099
 
@@ -32832,18 +29989,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         if not v32131 then
           return nil
         else
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v32133, v32136 in axlState.arrayIterator(v32131:GetChildren()) do
             v32137 = v32136:IsA("Model")
             v32138 = v32137
@@ -32886,18 +30031,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         v32148 = a32147
 
         v32149 = {}
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
 
         for v32153, v32154 in axlState.arrayIterator(v32148:GetChildren()) do
           if #v32149 < 25 then
@@ -32966,18 +30099,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         if v32165 then
           return v32165
         else
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v32167, v32170 in axlState.arrayIterator(v32164:GetChildren()) do
             if (axlState.u26603(v32170.Name)) then
               return v32170
@@ -32988,18 +30109,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
             v32175 = v32164.GetDescendants
             axlState.u26616 = (axlState.clockTick())
             axlState.u26617 = nil
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
 
             for v32173, v32176 in axlState.arrayIterator(v32175(v32164)) do
               v32177 = v32178
@@ -33049,18 +30158,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         v32187 = {}
 
         if v32186 then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v32189, v32192 in axlState.arrayIterator(v32186:GetChildren()) do
             if (v32192:IsA("Tool")) then
               axlState.tableInsert(v32187, v32192)
@@ -33069,18 +30166,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         end
 
         v32193 = axlState.localPlayer.Backpack
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
 
         for v32196, v32198 in axlState.arrayIterator(v32193:GetChildren()) do
           if (v32198:IsA("Tool")) then
@@ -33156,18 +30241,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         else
           v32214 = string.lower(v32213)
 
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v32218, v32219 in axlState.arrayIterator(axlState.u26650) do
             if not (string.find(v32219, "[\128-\255]")) then
               if (string.find(v32214, "%f[%a]" .. v32219 .. "%f[%A]")) then
@@ -33194,18 +30267,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
         v32221 = {}
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v32224, v32226 in axlState.arrayIterator(axlState.u26665(a32220)) do
           if #v32221 < 30 then
             axlState.tableInsert(v32221, v32226.Name)
@@ -33230,18 +30291,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         else
           axlState.u26652 = {}
 
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v32236, v32238 in axlState.arrayIterator(axlState.u26665(v32233)) do
             axlState.u26652[v32238.Name] = true
           end
@@ -33257,18 +30306,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         v32240 = axlState.u26665(a32239)
 
         if axlState.u26651 then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v32242, v32245 in axlState.arrayIterator(v32240) do
             if v32245.Name == axlState.u26651 then
               return v32245, "cached name"
@@ -33279,18 +30316,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         else
         end
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v32248, v32250 in axlState.arrayIterator(v32240) do
           if (axlState.u26654(v32250.Name)) then
             axlState.u26651 = v32250.Name
@@ -33299,18 +30324,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         end
 
         if axlState.u26652 then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v32254, v32255 in axlState.arrayIterator(v32240) do
             if not axlState.u26652[v32255.Name] then
               axlState.u26651 = v32255.Name
@@ -33416,18 +30429,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           v32278 = {}
           v32279 = axlState.workspaceService
 
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v32283, v32284 in axlState.arrayIterator(v32279:GetDescendants()) do
             v32277 = v32277 + 1
 
@@ -33487,18 +30488,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           else
             v32285 = {}
 
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v32288, v32290 in axlState.arrayIterator(v32278) do
               if v32288 <= 8 then
                 axlState.tableInsert(v32285, (v32290:GetFullName()) .. " @ " .. (axlState.toString(axlState.u26735(v32290))))
@@ -33538,12 +30527,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
         v32325, v32326 = axlState.u26743()
 
-        do
-        end
-
-        do
-        end
-
         if v32325 then
           axlState.tableInsert(v32319, { v32325, "scan " .. (axlState.toString(v32326)) })
         end
@@ -33555,18 +30538,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         end
 
         axlState.tableInsert(v32319, { axlState.u26565, "ICE_REGION_HINT (assumption)" })
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
 
         for v32333, v32335 in axlState.arrayIterator(v32319) do
           if not axlState.u26566[v32335[2]] then
@@ -33588,12 +30559,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
         v32339 = a32337
         u32342, v32341 = axlState.u26790()
-
-        do
-        end
-
-        do
-        end
 
         if not u32342 then
           axlState.u26571("door not loaded and every anchor failed. Set ICE_DOOR_POSITION in secondSeaStep's block.")
@@ -33721,12 +30686,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
             else
               v32365, v32364 = axlState.u26641()
 
-              do
-              end
-
-              do
-              end
-
               if v32365 then
                 axlState.u26564 = v32365.Position
               end
@@ -33739,12 +30698,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
               if v32369 then
                 v32391, v32392 = axlState.u26695(v32353)
-
-                do
-                end
-
-                do
-                end
 
                 v32393 = v32394
 
@@ -33957,18 +30910,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
               v32439 = v32438 and (axlState.luaType(v32440)) == "table"
 
               if v32439 then
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
                 for v32444, v32445 in axlState.tablePairs(v32440) do
                   v32446 = v32447
                   v32448 = (axlState.luaType(v32445)) == "table"
@@ -34011,12 +30952,6 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           return "You already have this item (Saber)"
         else
           v32454, v32455 = axlState.protectedCall(function() return axlState.localPlayer.Data.Level.Value end)
-
-          do
-          end
-
-          do
-          end
 
           v32456 = v32454
 
@@ -34160,43 +31095,13 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           return v32499:InvokeServer("ProQuestProgress")
         end)
 
-        do
-        end
-
-        do
-        end
-
         v32502 = v32501
         v32502 = v32501 and (axlState.luaType(v32500)) == "table"
 
         if v32502 then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v32508, v32507 in axlState.tablePairs(v32500) do
             if (axlState.luaType(v32507)) == "table" then
               axlState.u26998 = 0
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
 
               for v32510, v32513 in axlState.tablePairs(v32507) do
                 if v32513 == true then
@@ -34840,18 +31745,6 @@ local v32672
         if not v32749 then
           return nil
         else
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v32752, v32754 in axlState.arrayIterator(v32749:GetChildren()) do
             v32755 = v32754.Name == v32747
             v32756 = v32755
@@ -34976,12 +31869,6 @@ local v32672
         if _G.AxlQuestActive then
           v32779, v32780 = axlState.protectedCall(_G.AxlQuestActive, "Swan Pirate")
 
-          do
-          end
-
-          do
-          end
-
           v32781 = v32779
           v32781 = v32779 and v32780
 
@@ -34995,28 +31882,10 @@ local v32672
         if _G.AxlQuestTexts then
           v32784, v32783 = axlState.protectedCall(_G.AxlQuestTexts)
 
-          do
-          end
-
-          do
-          end
-
           v32785 = v32784
           v32785 = v32784 and (axlState.luaType(v32783)) == "table"
 
           if v32785 then
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v32787, v32790 in axlState.arrayIterator(v32783) do
               if (string.find((string.lower(v32790.text)), "swan pirate", 1, true)) then
                 v32791 = v32792
@@ -35190,13 +32059,7 @@ local v32672
             return v32840:InvokeServer("BartiloQuestProgress", "Bartilo")
           end)
 
-          do
-          end
-
           v32842 = v32838
-
-          do
-          end
 
           v32844 = v32843
           v32844 = v32843 and v32841
@@ -35675,12 +32538,6 @@ local v32672
         u32964 = v32970.LocalPlayer
         v32967, v32966 = axlState.protectedCall(v32969)
 
-        do
-        end
-
-        do
-        end
-
         v32968 = v32967
         v32968 = v32967 and v32966 == true
 
@@ -35733,18 +32590,6 @@ local v32672
             v32984 = nil
             v32985 = math.huge
 
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v32987, v32990 in axlState.arrayIterator(v32975:GetChildren()) do
               v33016 = string.match(v32990.Name, "^Island (%d+)$")
               v33017 = nil
@@ -35787,18 +32632,6 @@ local v32672
               v32995 = nil
               v32996 = 0
               v32997 = math.huge
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
 
               for v32999, v33002 in axlState.arrayIterator(v32983) do
                 v33003 = (v33002.part.Position - v32984.Position).Magnitude
@@ -35917,18 +32750,6 @@ local v32672
           v33039 = v33038:FindFirstChild("Enemies")
 
           if v33039 then
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v33041, v33044 in axlState.arrayIterator(v33039:GetChildren()) do
               axlState.u27577.nuke(v33044)
             end
@@ -36076,18 +32897,6 @@ local v32672
           v33085 = v33084
           v33086 = nil
           v33087 = math.huge
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
 
           for v33089, v33092 in axlState.arrayIterator(v33076:GetChildren()) do
             v33093 = v33092:FindFirstChildOfClass("Humanoid")
@@ -36317,12 +33126,6 @@ local v33196, v33194, v33375, v33367, v33323, v33413, v33412, v33445, v33443
                     if __axl_scope6.v33158 == "IN_RAID" then
                       __axl_scope6.v33431, __axl_scope6.v33430 = axlState.u27521()
 
-                      do
-                      end
-
-                      do
-                      end
-
                       if not __axl_scope6.v33431 then
                         return
                       else
@@ -36345,18 +33148,6 @@ local v33196, v33194, v33375, v33367, v33323, v33413, v33412, v33445, v33443
                           __axl_scope6.v33438 = nil
                           __axl_scope6.v33439 = math.huge
                           __axl_scope6.v33440 = workspace.Enemies
-
-                          do
-                          end
-
-                          do
-                          end
-
-                          do
-                          end
-
-                          do
-                          end
 
                           for v33443, v33445 in axlState.tablePairs(__axl_scope6.v33440:GetChildren()) do
                             __axl_scope6.v33469 = v33445:FindFirstChild("Humanoid")
@@ -36494,18 +33285,6 @@ local v33196, v33194, v33375, v33367, v33323, v33413, v33412, v33445, v33443
                           end
 
                           if __axl_scope6.v33403 then
-                            do
-                            end
-
-                            do
-                            end
-
-                            do
-                            end
-
-                            do
-                            end
-
                             for v33412, v33413 in axlState.arrayIterator(__axl_scope6.v33403:GetDescendants()) do
                               __axl_scope6.v33414 = __axl_scope6.v33415
                               __axl_scope6.v33416 = v33413:IsA("ClickDetector")
@@ -36560,31 +33339,7 @@ local v33196, v33194, v33375, v33367, v33323, v33413, v33412, v33445, v33443
                                 v33247, v33248, v33249, v33250, v33251, v33252, v33253, v33254,
                                 v33255, v33256, v33257, v33258, v33259, v33260, v33261, v33262
 
-                              do
-                              end
-
-                              do
-                              end
-
-                              do
-                              end
-
-                              do
-                              end
-
                               for v33241, v33244 in axlState.arrayIterator({ __axl_scope6.u33151.Backpack, __axl_scope6.u33155 }) do
-                                do
-                                end
-
-                                do
-                                end
-
-                                do
-                                end
-
-                                do
-                                end
-
                                 for v33248, v33249 in axlState.arrayIterator(v33244:GetChildren()) do
                                   v33250 = v33249:IsA("Tool")
                                   v33251 = v33250
@@ -36682,18 +33437,6 @@ local v33196, v33194, v33375, v33367, v33323, v33413, v33412, v33445, v33443
                                 else
                                   __axl_scope6.u33274 = true
 
-                                  do
-                                  end
-
-                                  do
-                                  end
-
-                                  do
-                                  end
-
-                                  do
-                                  end
-
                                   for v33336, v33338 in axlState.tablePairs(v33332) do
                                     v33339 = (axlState.luaType(v33338)) == "table"
                                     v33340 = v33341
@@ -36776,18 +33519,6 @@ local v33196, v33194, v33375, v33367, v33323, v33413, v33412, v33445, v33443
                               end)
 
                               axlState.tableSort(__axl_scope6.u33272, __axl_scope6.v33324)
-
-                              do
-                              end
-
-                              do
-                              end
-
-                              do
-                              end
-
-                              do
-                              end
 
                               for v33323, v33367 in axlState.arrayIterator(__axl_scope6.u33272) do
                                 local u33368
@@ -36920,18 +33651,6 @@ local v33196, v33194, v33375, v33367, v33323, v33413, v33412, v33445, v33443
 
                               if __axl_scope6.v33189 then
                                 __axl_scope6.v33185 = {}
-                              end
-
-                              do
-                              end
-
-                              do
-                              end
-
-                              do
-                              end
-
-                              do
                               end
 
                               for v33194, v33196 in axlState.tablePairs(__axl_scope6.v33185) do
@@ -37211,18 +33930,6 @@ local v33196, v33194, v33375, v33367, v33323, v33413, v33412, v33445, v33443
             if not v33531 then
               return
             else
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v33534, v33536 in axlState.arrayIterator(v33531:GetDescendants()) do
                 v33537 = v33536:IsA("TextLabel")
                 v33538 = v33537
@@ -37291,18 +33998,6 @@ local v33196, v33194, v33375, v33367, v33323, v33413, v33412, v33445, v33443
           v33564 = false
           v33565 = _G.AxlQuestTexts()
 
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v33567, v33570 in axlState.arrayIterator(v33565) do
             v33581 = v33570.cur
             v33582 = v33581
@@ -37327,18 +34022,6 @@ local v33196, v33194, v33375, v33367, v33323, v33413, v33412, v33445, v33443
 
             if not v33582 then
               v33591 = string.lower(v33570.text)
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
 
               for v33595, v33596 in axlState.arrayIterator(v33558) do
                 if (string.find(v33591, v33596, 1, true)) then
@@ -37441,36 +34124,12 @@ local v33196, v33194, v33375, v33367, v33323, v33413, v33412, v33445, v33443
                 else
                   v33609 = nil
 
-                  do
-                  end
-
                   v33611 = math.huge
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
 
                   for v33613, v33615 in axlState.tablePairs({
                     "Reborn Skeleton", "Living Zombie", "Demonic Soul", "Posessed Mummy",
                   }) do
                     v33618 = axlState.workspaceService.Enemies
-
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
 
                     for v33620, v33623 in axlState.tablePairs(v33618:GetChildren()) do
                       v33624 = v33623.Name == v33615
@@ -37768,18 +34427,6 @@ local v33695, v33693
                         __axl_scope5.v33689 = nil
                         __axl_scope5.v33690 = math.huge
 
-                        do
-                        end
-
-                        do
-                        end
-
-                        do
-                        end
-
-                        do
-                        end
-
                         for v33693, v33695 in axlState.arrayIterator(__axl_scope5.v33641:GetChildren()) do
                           __axl_scope5.v33747 = __axl_scope5.v33748
                           __axl_scope5.v33749 = axlState.tableFind(__axl_scope5.v33688, v33695.Name)
@@ -37968,18 +34615,6 @@ local v33695, v33693
           if (axlState.luaType(v33915)) ~= "string" then
             return false
           else
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v33917, v33920 in axlState.arrayIterator(u33809) do
               if (string.find(v33915, v33920, 1, true)) then
                 return true
@@ -38023,18 +34658,6 @@ local v33695, v33693
           if not v33927 then
             return nil
           else
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v33929, v33932 in axlState.arrayIterator(v33927:GetChildren()) do
               v33933 = u33812(v33932.Name)
               v33934 = v33933
@@ -38064,18 +34687,6 @@ local v33695, v33693
           local v33941, v33942, v33943, v33944, v33945, v33946, v33947
           v33941 = axlState.replicatedStorageAlias
 
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v33944, v33946 in axlState.arrayIterator(v33941:GetChildren()) do
             if (u33812(v33946.Name)) then
               v33947 = u33820(v33946)
@@ -38099,19 +34710,7 @@ local v33695, v33693
 
           v33949 = nil
 
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           v33953 = a33948
-
-          do
-          end
 
           for v33951, v33955 in axlState.arrayIterator(u33809) do
             v33979 = v33953
@@ -38133,18 +34732,6 @@ local v33695, v33693
           if v33961 then
             return false
           else
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v33963, v33966 in axlState.arrayIterator(v33957) do
               v33967 = v33968
               v33969 = v33966.cur
@@ -38199,34 +34786,10 @@ local v33695, v33693
 
           v33981 = axlState.replicatedStorageAlias
 
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v33984, v33986 in axlState.arrayIterator({
             (v33980:FindFirstChild("NPCs")), v33981:FindFirstChild("NPCs"),
           }) do
             if v33986 then
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v33988, v33991 in axlState.arrayIterator(v33986:GetChildren()) do
                 if (string.find((string.lower(v33991.Name)), "elite hunter", 1, true)) then
                   v33992 = v33991:FindFirstChild("HumanoidRootPart")
@@ -38312,12 +34875,6 @@ local v33695, v33693
               else
                 v34010 = u33826()
                 v34013, v34012 = u33840()
-
-                do
-                end
-
-                do
-                end
 
                 v34014 = v34010
                 v34015 = v34016
@@ -38426,12 +34983,6 @@ local v33695, v33693
         u34050 = a34047
         v34054, v34053 = axlState.protectedCall(v34056)
 
-        do
-        end
-
-        do
-        end
-
         v34055 = v34054
         v34055 = v34054 and (axlState.luaType(v34053)) == "number"
 
@@ -38476,18 +35027,6 @@ local v33695, v33693
               v34132, v34133, v34134, v34135, v34136, v34137, v34138, v34139
 
             v34103 = axlState.localPlayer.PlayerGui
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
 
             for v34105, v34108 in axlState.arrayIterator(v34103:GetDescendants()) do
               v34109 = v34108:IsA("TextLabel")
@@ -38545,12 +35084,6 @@ local v33695, v33693
                     v34128, v34129 = v34124:match("(%d+)%s*/%s*(%d+)")
                     v34126 = v34127
 
-                    do
-                    end
-
-                    do
-                    end
-
                     v34130 = not v34128
 
                     v34131 = v34130
@@ -38559,28 +35092,10 @@ local v33695, v33693
                     if v34131 then
                       v34132 = v34108.Parent
 
-                      do
-                      end
-
-                      do
-                      end
-
-                      do
-                      end
-
-                      do
-                      end
-
                       for v34134, v34137 in axlState.arrayIterator(v34132:GetDescendants()) do
                         if (v34137:IsA("TextLabel")) then
                           v34138 = v34137.Text
                           v34128, v34129 = v34138:match("(%d+)%s*/%s*(%d+)")
-
-                          do
-                          end
-
-                          do
-                          end
 
                           if v34128 then
                             break
@@ -38647,18 +35162,6 @@ local v33695, v33693
             return
           else
             v34152 = {}
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
 
             for v34156, v34157 in axlState.arrayIterator(v34151:GetDescendants()) do
               v34158 = v34157:IsA("TextLabel")
@@ -38754,9 +35257,6 @@ local v33695, v33693
         if not v34178 then
           return false, false
         else
-          do
-          end
-
           v34200 = function()
             local v34216, v34217, v34218, v34219, v34220, v34221, v34222, v34223, v34224,
               v34225, v34226, v34227, v34228, v34229
@@ -38784,18 +35284,6 @@ local v33695, v33693
                 v34222 = v34221 and (axlState.luaType(v34220.Task)) == "table"
 
                 if v34222 then
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
                   for v34224 in axlState.tablePairs(v34220.Task) do
                     v34227 = string.lower(axlState.toString(v34224))
                     v34228 = v34227 == u34180
@@ -38819,15 +35307,6 @@ local v33695, v33693
           v34179 = false
           u34180 = (string.lower(axlState.toString(v34178)))
           v34198, v34196, v34197 = axlState.protectedCall(v34200)
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
 
           v34199 = v34198
           v34199 = v34198 and v34197
@@ -38865,16 +35344,7 @@ local v33695, v33693
             end
           end)
 
-          do
-          end
-
-          do
-          end
-
           v34237 = v34238
-
-          do
-          end
 
           v34240 = v34239
           v34240 = v34239 and v34236
@@ -38907,16 +35377,7 @@ local v33695, v33693
             end
           end)
 
-          do
-          end
-
-          do
-          end
-
           v34247 = v34248
-
-          do
-          end
 
           v34250 = v34246
           v34250 = v34246 and v34249
@@ -38935,18 +35396,6 @@ local v33695, v33693
 
           if v34251 then
             v34296 = false
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
 
             for v34300, v34301 in axlState.arrayIterator(v34251) do
               if (string.find((string.lower(v34301.text)), u34180, 1, true)) then
@@ -38975,18 +35424,6 @@ local v33695, v33693
             if v34296 then
               v34310 = true
               axlState.u28605 = true
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
 
               for v34313, v34315 in axlState.arrayIterator(v34251) do
                 v34316 = v34317
@@ -39042,18 +35479,6 @@ local v33695, v33693
                   v34283 = true
                   v34284 = false
                   axlState.u28605 = true
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
 
                   for v34288, v34289 in axlState.arrayIterator(v34260) do
                     v34293 = v34292
@@ -39189,18 +35614,6 @@ local v33695, v33693
         v34335 = v34334
 
         if v34335 then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v34337, v34340 in axlState.arrayIterator(v34335:GetChildren()) do
             v34365 = v34340:IsA("BasePart")
 
@@ -39210,18 +35623,6 @@ local v33695, v33693
             if v34366 then
               return v34340.CFrame
             end
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
           end
 
           for v34342, v34345 in axlState.arrayIterator(v34335:GetChildren()) do
@@ -39243,28 +35644,10 @@ local v33695, v33693
 
         v34347, v34348 = axlState.protectedCall(function() return getnilinstances() end)
 
-        do
-        end
-
-        do
-        end
-
         v34349 = v34347
         v34349 = v34347 and (axlState.luaType(v34348)) == "table"
 
         if v34349 then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v34351, v34354 in axlState.arrayIterator(v34348) do
             v34355 = (axlState.robloxTypeof(v34354)) == "Instance"
             v34356 = v34355
@@ -39449,18 +35832,6 @@ local v33695, v33693
 
       _G.AxlSubmerged = { travel = axlState.u28948, quests = {} }
 
-      do
-      end
-
-      do
-      end
-
-      do
-      end
-
-      do
-      end
-
       for v28972, v34390 in axlState.arrayIterator({ 2600, 2625, 2650, 2675, 2700, 2725 }) do
         axlState.v58663 = axlState.u28952(v34390)
 
@@ -39620,18 +35991,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
               if __axl_scope4.v36490 then
                 __axl_scope4.v36567 = nil
 
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
                 for v36571, v36572 in axlState.tablePairs(__axl_scope4.v36474) do
                   if v36572.InternalQuestName == __axl_scope4.v36493 then
                     __axl_scope4.v36567 = v36572.Position
@@ -39641,18 +36000,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
 
                 __axl_scope4.v36484 = { __axl_scope4.v36490, __axl_scope4.v36486, __axl_scope4.v36493, (axlState.u28941(__axl_scope4.v36490)), __axl_scope4.v36490, __axl_scope4.v36567 }
               else
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
                 for v36514, v36517 in axlState.tablePairs(__axl_scope4.v36474) do
                   __axl_scope4.v36518 = __axl_scope4.v36519
                   __axl_scope4.v36520 = v36517.InternalQuestName
@@ -39675,18 +36022,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
                   end
 
                   if __axl_scope4.v36523 then
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
-
                     for v36534, v36533 in axlState.tablePairs(v36517.Levels) do
                       __axl_scope4.v36535 = __axl_scope4.v36536
                       __axl_scope4.v36537 = __axl_scope4.v36521[v36534]
@@ -39728,18 +36063,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
 
                       if __axl_scope4.v36538 then
                         __axl_scope4.v36555 = nil
-
-                        do
-                        end
-
-                        do
-                        end
-
-                        do
-                        end
-
-                        do
-                        end
 
                         for v36558, v36560 in axlState.tablePairs(__axl_scope4.v36537.Task) do
                           __axl_scope4.v36561 = __axl_scope4.v36562
@@ -39794,18 +36117,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
               __axl_scope4.v36584 = 0
 
               if (axlState.luaType(__axl_scope4.v36583)) == "table" then
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
                 for v36587, v36589 in axlState.tablePairs(__axl_scope4.v36583) do
                   __axl_scope4.v36626 = __axl_scope4.v36627
                   __axl_scope4.v36628 = (axlState.luaType(v36589)) == "number"
@@ -39843,18 +36154,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
 
               if __axl_scope4.v36593 then
                 if (next(__axl_scope4.v36466.Data.QuestData.Task)) == __axl_scope4.v36578 then
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
                   for v36604, v36606 in axlState.tablePairs(__axl_scope4.v36583) do
                     __axl_scope4.v36607 = __axl_scope4.v36608
                     __axl_scope4.v36609 = v36604
@@ -39940,18 +36239,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
           v36655 = v36650
 
           if (axlState.luaType(v36655)) == "table" then
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v36658, v36660 in axlState.tablePairs(v36655) do
               v36661 = (axlState.luaType(v36660)) == "table"
 
@@ -40014,18 +36301,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
             v36677 = v36676 or {}
 
             v36678 = v36677
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
 
             for v36680, v36683 in axlState.arrayIterator(v36672:GetChildren()) do
               v36684 = v36683:FindFirstChildOfClass("Humanoid")
@@ -40115,12 +36390,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
         v36720, v36719 = axlState.u28745(a36716)
         v36718 = false
 
-        do
-        end
-
-        do
-        end
-
         v36721 = not v36720
 
         v36722 = v36721
@@ -40132,12 +36401,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
             v36724 = axlState.replicatedStorageAlias
             return (require(v36724:WaitForChild("GuideModule", 2))).Data.QuestData
           end)
-
-          do
-          end
-
-          do
-          end
 
           v36727 = v36726
           v36727 = v36726 and v36725 ~= nil
@@ -40198,12 +36461,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
         __axl_scope3.v36749 = __axl_scope3.v36748 or __axl_scope3.v36736
 
         __axl_scope3.v36752, __axl_scope3.v36751 = __axl_scope3.v36747(__axl_scope3.v36749)
-
-        do
-        end
-
-        do
-        end
 
         __axl_scope3.v36753 = __axl_scope3.v36751
         __axl_scope3.v36753 = __axl_scope3.v36751 and not __axl_scope3.v36752
@@ -40452,18 +36709,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
           v36857 = v36854
 
           if v36857 then
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v36860, v36862 in axlState.arrayIterator(v36857:GetChildren()) do
               v36867 = v36868
               v36869 = v36862:IsA("BasePart")
@@ -40543,18 +36788,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
           v36889 = v36885.Position
           v36890 = math.huge
           v36891 = nil
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
 
           for v36893, v36896 in axlState.arrayIterator(v36886) do
             v36905 = ((axlState.vector3New(v36896.X, 0, v36896.Z)) - (axlState.vector3New(v36889.X, 0, v36889.Z))).Magnitude
@@ -40661,18 +36894,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
             for v36928 = 1, v36925, v36926 do
               v36929 = math.huge
 
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v36938, v36934 in axlState.arrayIterator(v36912) do
                 if not axlState.u34791[v36938] then
                   v36939 = (v36934 - v36913).Magnitude
@@ -40720,12 +36941,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
       axlState.v35943 = function(a36945)
         local v36946, v36947, v36948, v36949, v36950
         v36948, v36947 = axlState.protectedCall(a36945)
-
-        do
-        end
-
-        do
-        end
 
         v36949 = not v36948
 
@@ -41148,31 +37363,7 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
         if v37098 then
           return
         else
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v37105, v37107 in axlState.tablePairs(v37096:GetChildren()) do
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v37111, v37112 in axlState.arrayIterator(MMon) do
               if (string.find(v37107.Name, v37112)) then
                 if (v37093.Position - v37107.Position).Magnitude >= 10 then
@@ -41334,32 +37525,8 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
                   v37163 = nil
                   v37164 = math.huge
 
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
                   for v37168, v37169 in axlState.arrayIterator(MMon) do
                     v37183 = axlState.workspaceService.Enemies
-
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
 
                     for v37185, v37188 in axlState.tablePairs(v37183:GetChildren()) do
                       v37189 = v37190
@@ -41612,18 +37779,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
           v37256 = v37255 and getloadedmodules
 
           if v37256 then
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v37259, v37261 in axlState.arrayIterator(getloadedmodules()) do
               if v37261.Name == "ItemConfig" then
                 v37253 = v37261
@@ -41638,12 +37793,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
 
           if v37262 then
             v37267, v37266 = axlState.protectedCall(require, v37253)
-
-            do
-            end
-
-            do
-            end
 
             v37268 = v37269
 
@@ -41826,18 +37975,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
           else
             v37311 = {}
 
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v37313, v37316 in axlState.tablePairs(v37308) do
               if (axlState.luaType(v37316)) == "table" then
                 v37334 = (axlState.toString(v37316.ItemId)) .. "_" .. (axlState.toString(v37316.NetworkedUID))
@@ -41856,30 +37993,12 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
               end
             end
 
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v37318, v37321 in axlState.tablePairs(v37311) do
               local u37322
               u37322 = v37321
 
               if u37322.Attributes.IsOwned == true then
                 v37325, v37324 = axlState.protectedCall(function() return u37302.match(u37322.ItemId) end)
-
-                do
-                end
-
-                do
-                end
 
                 v37326 = v37325
 
@@ -41939,28 +38058,10 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
                   return v37341:InvokeServer("getInventory")
                 end)
 
-                do
-                end
-
-                do
-                end
-
                 v37344 = v37343
                 v37344 = v37343 and (axlState.luaType(v37342)) == "table"
 
                 if v37344 then
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
                   for v37346, v37349 in axlState.tablePairs(v37342) do
                     axlState.u35185(v37346)
                     axlState.u35185(v37349)
@@ -42002,18 +38103,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
         if (axlState.clockTick()) < axlState.u35147 then
           return nil, false
         else
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v37359, v37360 in axlState.arrayIterator(axlState.u35268) do
             v37382 = axlState.u35148(v37360)
 
@@ -42021,18 +38110,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
               axlState.u35145 = v37360
               return v37382
             end
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
           end
 
           for v37362, v37365 in axlState.arrayIterator(axlState.u35268) do
@@ -42102,12 +38179,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
 
         if v37389 then
           v37392, v37391 = axlState.protectedCall(v37389, u37387, v37386)
-
-          do
-          end
-
-          do
-          end
 
           v37393 = v37392
           v37393 = v37392 and v37391
@@ -42282,18 +38353,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
             if not v50410 then
               return nil
             else
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v50412, v50415 in axlState.arrayIterator(v50410:GetChildren()) do
                 v50416 = v50415:IsA("Tool")
 
@@ -42354,11 +38413,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
         if (axlState.u35249()) then
           v50429, v50431 = axlState.u35269()
 
-          do
-          end
-
-          do
-          end
         end
 
         if v50429 then
@@ -42382,18 +38436,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
               v50434 = { (axlState.u35298(v50435)), v50435, v50435 - (axlState.vector3New(0, 3, 0)) }
             end
 
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v50439, v50440 in axlState.arrayIterator(axlState.u37475) do
               v50441 = v50442
               v50443 = _G.StartFarm
@@ -42406,18 +38448,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
                 return
               else
                 if (axlState.u37450(v50440)) then
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
                   for v50448, v50449 in axlState.arrayIterator(axlState.u37476) do
                     local u50451
                     v50450 = v50448
@@ -42572,12 +38602,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
               return getupvalue((require(u50497.Controllers.CombatController)).Attack, 9)
             end)
 
-            do
-            end
-
-            do
-            end
-
             v51067 = v51065
             v51067 = v51065 and v51066
 
@@ -42680,32 +38704,8 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
             axlState.tableInsert(v51111, v51112:FindFirstChild("Characters"))
           end
 
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v51115, v51118 in axlState.arrayIterator(v51111) do
             if v51118 then
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v51122, v51123 in axlState.arrayIterator(v51118:GetChildren()) do
                 v51124 = v51123 ~= v51107
 
@@ -42729,32 +38729,8 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
                     v51129 = v51108 / 1.5
                   end
 
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
                   for v51133, v51135 in axlState.arrayIterator(v51127) do
                     if (v51135 - v51110).Magnitude < 10 + v51129 + v51126.Size.X / 2 then
-                      do
-                      end
-
-                      do
-                      end
-
-                      do
-                      end
-
-                      do
-                      end
-
                       for v51137, v51140 in axlState.arrayIterator(v51123:GetChildren()) do
                         v51141 = v51142
                         v51143 = v51140:IsA("BasePart")
@@ -42805,12 +38781,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
           if v51157 then
             v51160, v51159 = pcall(v51157)
 
-            do
-            end
-
-            do
-            end
-
             v51161 = v51160
             v51161 = v51160 and v51159 == false
 
@@ -42833,18 +38803,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
               end
             end
           else
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
           end
 
           for v51168, v51170 in axlState.arrayIterator(u50549(v51152, v51154, v51153, v51149)) do
@@ -43020,13 +38978,7 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
           v51240 = axlState.protectedCall
           v51245, v51243 = v51240(v51247)
 
-          do
-          end
-
           v51244 = v51240
-
-          do
-          end
 
           v51246 = v51245
           v51246 = v51245 and v51243
@@ -43067,12 +39019,6 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
                   v51266 = u50500
                   return v51266:GetWeaponName(u51255)
                 end)
-
-                do
-                end
-
-                do
-                end
 
                 v51264 = not v51267
 
@@ -43807,18 +39753,6 @@ local v51473, v51470
                     __axl_scope2.v51468 = math.huge
 
                     if __axl_scope2.v51443 then
-                      do
-                      end
-
-                      do
-                      end
-
-                      do
-                      end
-
-                      do
-                      end
-
                       for v51470, v51473 in axlState.arrayIterator(__axl_scope2.v51443:GetChildren()) do
                         __axl_scope2.v51501 = __axl_scope2.v51502
                         __axl_scope2.v51503 = axlState.tableFind(axlState.u37547, v51473.Name)
@@ -43934,9 +39868,6 @@ local v51473, v51470
 
         v51560 = v51558
         v51561 = game
-
-        do
-        end
 
         v51568 = v51560(v51561:GetService("Players"))
         v51562 = game
@@ -44078,29 +40009,8 @@ local v51473, v51470
               else
                 v51611 = u51580
 
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
                 for v51613, v51616 in axlState.arrayIterator(v51611:GetChildren()) do
                   v51619, v51620, v51618 = u51584(v51616)
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
 
                   v51621 = v51619
                   v51622 = v51623
@@ -44161,29 +40071,8 @@ local v51473, v51470
                 v51640 = {}
                 v51641 = u51580
 
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
                 for v51645, v51646 in axlState.arrayIterator(v51641:GetChildren()) do
                   v51657, v51656, v51658 = u51584(v51646)
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
 
                   v51659 = v51657
                   v51659 = v51657 and (getgenv()).AxlGateMatch(v51646, v51638)
@@ -44318,18 +40207,6 @@ local v51473, v51470
               if _G.OtherDoubleAttack then
                 v51694 = u51564.Backpack
 
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
                 for v51698, v51699 in axlState.arrayIterator(v51694:GetChildren()) do
                   v51700 = v51701
                   v51702 = v51699:IsA("Tool")
@@ -44370,18 +40247,6 @@ local v51473, v51470
                     if u51579.DoubleAttack then
                       v51709 = u51564.Backpack
 
-                      do
-                      end
-
-                      do
-                      end
-
-                      do
-                      end
-
-                      do
-                      end
-
                       for v51711, v51714 in axlState.arrayIterator(v51709:GetChildren()) do
                         v51715 = v51716
                         v51717 = v51714:IsA("Tool")
@@ -44414,29 +40279,8 @@ local v51473, v51470
                               u51728 = (v51714:FindFirstChild("LeftClickRemote"))
                               v51729 = u51580
 
-                              do
-                              end
-
-                              do
-                              end
-
-                              do
-                              end
-
-                              do
-                              end
-
                               for v51733, v51734 in axlState.arrayIterator(v51729:GetChildren()) do
                                 v51736, v51737, v51738 = u51584(v51734)
-
-                                do
-                                end
-
-                                do
-                                end
-
-                                do
-                                end
 
                                 v51739 = v51740
                                 v51741 = v51736
@@ -44798,9 +40642,6 @@ end
         v51767 = v51765
         v51768 = game
 
-        do
-        end
-
         v51777 = v51767(v51768:GetService("Players"))
         v51769 = game
         v51770 = game
@@ -44998,29 +40839,8 @@ end
             else
               v51938 = u51783
 
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v51942, v51943 in axlState.arrayIterator(v51938:GetChildren()) do
                 v51950, v51948, v51949 = u51785(v51943)
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
 
                 v51951 = v51952
 
@@ -45663,18 +41483,6 @@ end
           else
             v52185 = workspace.Enemies
 
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v52188, v52190 in axlState.tablePairs(v52185:GetChildren()) do
               if (u52142(v52190)) then
                 v52183[#v52183 + 1] = v52190
@@ -45682,18 +41490,6 @@ end
             end
 
             v52191 = workspace.Characters
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
 
             for v52195, v52196 in axlState.tablePairs(v52191:GetChildren()) do
               v52197 = v52196 ~= v52184
@@ -45736,18 +41532,6 @@ end
                 if v52203 == true then
                   v52205 = {}
 
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
                   for v52208, v52210 in axlState.tablePairs(v52204) do
                     if (_G.AxlGateAllows(v52210)) then
                       v52205[#v52205 + 1] = v52210
@@ -45760,18 +41544,6 @@ end
                   if #v52204 == 0 then
                   else
                     v52211 = { nil, {} }
-
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
 
                     for v52214, v52216 in axlState.tablePairs(v52204) do
                       v52220 = v52168(v52216)
@@ -45808,18 +41580,6 @@ end
                       else
                         v52211 = { nil, {} }
 
-                        do
-                        end
-
-                        do
-                        end
-
-                        do
-                        end
-
-                        do
-                        end
-
                         for v52214, v52216 in axlState.tablePairs(v52204) do
                           v52220 = v52168(v52216)
 
@@ -45851,18 +41611,6 @@ end
                     if #v52204 == 0 then
                     else
                       v52211 = { nil, {} }
-
-                      do
-                      end
-
-                      do
-                      end
-
-                      do
-                      end
-
-                      do
-                      end
 
                       for v52214, v52216 in axlState.tablePairs(v52204) do
                         v52220 = v52168(v52216)
@@ -45906,18 +41654,6 @@ end
         u52226 = function(a52227)
           local v52228, v52229, v52230, v52231, v52232, v52233, v52234, v52235
           v52228 = a52227
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
 
           for v52231, v52233 in axlState.tablePairs(v52228:GetDescendants()) do
             if (v52233:IsA("BasePart")) then
@@ -46002,31 +41738,7 @@ end
           local v52258, v52259, v52260, v52261, v52262, v52263, v52264, v52265, v52266, v52267,
             v52268, v52269
 
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v52261, v52262 in axlState.arrayIterator({ axlState.localPlayer.Backpack, a52257 }) do
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v52266, v52267 in axlState.arrayIterator(v52262:GetChildren()) do
               v52268 = v52267:IsA("Tool")
 
@@ -46430,18 +42142,6 @@ end
         if not axlState.u39541 then
           return false
         else
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v52474, v52476 in axlState.arrayIterator(axlState.u39541) do
             if v52471.Name == v52476 then
               return true
@@ -46554,18 +42254,6 @@ end
 
                       v52501 = {}
 
-                      do
-                      end
-
-                      do
-                      end
-
-                      do
-                      end
-
-                      do
-                      end
-
                       for v52505, v52506 in axlState.arrayIterator(v52495:GetChildren()) do
                         if (axlState.u39542(v52506)) then
                         else
@@ -46635,18 +42323,6 @@ end
                           v52517.Velocity = Vector3.zero
 
                           v52518 = v52514.item
-
-                          do
-                          end
-
-                          do
-                          end
-
-                          do
-                          end
-
-                          do
-                          end
 
                           for v52520, v52523 in axlState.arrayIterator(v52518:GetDescendants()) do
                             if (v52523:IsA("BasePart")) then
@@ -46752,35 +42428,11 @@ end
                 axlState.u39619 = v52557
                 axlState.u39618 = {}
 
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
                 for v52553, v52558 in axlState.arrayIterator(v52543:GetDescendants()) do
                   if (v52558:IsA("BasePart")) then
                     axlState.u39618[#axlState.u39618 + 1] = v52558
                   end
                 end
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
               end
 
               for v52561, v52563 in axlState.arrayIterator(axlState.u39618) do
@@ -47380,18 +43032,6 @@ end
         if v52677 then
           return false
         else
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v52679, v52682 in axlState.tablePairs(v52675) do
             v52683 = (axlState.robloxTypeof(v52682)) == "table"
 
@@ -47555,18 +43195,6 @@ end
         if v52721 then
           return 0
         else
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v52724, v52726 in axlState.tablePairs(v52719) do
             v52727 = (axlState.luaType(v52726)) == "table"
 
@@ -47840,18 +43468,6 @@ end
                       v53025 = nil
                       v53028 = axlState.localPlayer.Backpack
 
-                      do
-                      end
-
-                      do
-                      end
-
-                      do
-                      end
-
-                      do
-                      end
-
                       for v53032, v53033 in axlState.arrayIterator(v53028:GetChildren()) do
                         v53034 = v53035
                         v53036 = v53033:IsA("Tool")
@@ -47905,12 +43521,6 @@ end
                         (Ray.new(v53042, v53043)), v53045
                       )
 
-                      do
-                      end
-
-                      do
-                      end
-
                       v53055 = v53056
 
                       v53057 = v53054
@@ -47958,12 +43568,6 @@ end
                             v53073 = u52753
                             return v53073:InvokeServer("Catch", 1, 1, 1)
                           end)
-
-                          do
-                          end
-
-                          do
-                          end
 
                           axlState.taskWait(0.1)
 
@@ -48090,12 +43694,6 @@ end
                   v53118 = axlState.u39666.Jobs
                   return v53118:InvokeServer("FishingNPC", "Angler", "CheckQuest")
                 end)
-
-                do
-                end
-
-                do
-                end
 
                 v53121 = v53120
 
@@ -48440,18 +44038,6 @@ end
           v55311 = a55309
 
           if (axlState.luaType(v55311)) == "table" then
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v55317, v55316 in axlState.tablePairs(v55311) do
               if (axlState.luaType(v55317)) == "number" then
                 v55310[v55316] = true
@@ -48548,18 +44134,6 @@ end
                 return v55347
               else
                 v55349 = axlState.localPlayer.Backpack
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
 
                 for v55352, v55354 in axlState.arrayIterator(v55349:GetChildren()) do
                   v55355 = v55354:IsA("Tool")
@@ -48688,18 +44262,6 @@ end
             v55391 = { "Z", "X", "C", "V", "F" }
             v55392 = false
 
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v55394, v55397 in axlState.arrayIterator(v55391) do
               if v55390[v55397] then
                 v55392 = true
@@ -48713,18 +44275,6 @@ end
               if not (__axl_scope1.u53271(v55388)) then
                 return
               else
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
                 for v55400, v55402 in axlState.arrayIterator(v55391) do
                   if v55390[v55402] then
                     _G.SeaAim = v55389
@@ -48841,18 +44391,6 @@ end
             v55469 = v55468:FindFirstChild("SeaBeasts")
 
             if v55469 then
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v55472, v55474 in axlState.arrayIterator(v55469:GetChildren()) do
                 v55478 = v55474:FindFirstChild("Health")
                 v55475 = v55474:FindFirstChild("HumanoidRootPart")
@@ -48898,18 +44436,6 @@ end
             if not v55444 then
               return v55442
             else
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v55446, v55449 in axlState.arrayIterator(v55444:GetChildren()) do
                 if (axlState.tableFind(v55441.names, v55449.Name)) then
                   if v55441.kind == "ship" then
@@ -49038,33 +44564,9 @@ end
           else
             v55522 = axlState.clockTick()
 
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             v55520 = v55522
 
-            do
-            end
-
             for v55519 in axlState.tablePairs(__axl_scope1.u53192) do
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v55526, v55527 in axlState.arrayIterator(__axl_scope1.u53431(__axl_scope1.u53228[v55519])) do
                 if (__axl_scope1.u53445(v55527, v55516, v55520)) then
                   return true
@@ -49197,31 +44699,7 @@ end
             v55574 = nil
             v55575 = nil
 
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v55580 in axlState.tablePairs(__axl_scope1.u53192) do
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v55583, v55585 in axlState.arrayIterator(__axl_scope1.u53431(__axl_scope1.u53228[v55580])) do
                 v55586 = __axl_scope1.u53440(v55585)
 
@@ -49598,12 +45076,6 @@ end
                 if not __axl_scope1.u53197 then
                   __axl_scope1.u53197, __axl_scope1.u53198 = __axl_scope1.u53515()
 
-                  do
-                  end
-
-                  do
-                  end
-
                   v55701 = axlState.clockTick
                   v55702 = v55701()
                   __axl_scope1.u53215 = nil
@@ -49842,18 +45314,6 @@ end
           v55743 = v55742:FindFirstChild("Boats")
 
           if v55743 then
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v55745, v55748 in axlState.arrayIterator(v55743:GetChildren()) do
               v55741[v55748] = true
             end
@@ -49872,18 +45332,6 @@ end
           if not v55752 then
             return nil
           else
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v55755, v55757 in axlState.arrayIterator(v55752:GetChildren()) do
               v55758 = not v55750[v55757]
 
@@ -49968,18 +45416,6 @@ end
           v55784 = nil
 
           if v55779 then
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v55787, v55789 in axlState.arrayIterator(v55779:GetChildren()) do
               v55794 = v55789:FindFirstChild("Owner")
 
@@ -50222,18 +45658,6 @@ end
             if (axlState.vector3New(0.001, 0.001, 0.001)) == v55861.Size then
               return nil
             else
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v55864, v55867 in axlState.arrayIterator(v55858:GetChildren()) do
                 v55868 = v55867.Name == "Rough Sea"
                 v55869 = v55868
@@ -50549,18 +45973,6 @@ end
                     if not v55965 then
                       return
                     else
-                      do
-                      end
-
-                      do
-                      end
-
-                      do
-                      end
-
-                      do
-                      end
-
                       for v55967, v55970 in axlState.arrayIterator(v55965:GetChildren()) do
                         v55971 = v55972
                         v55973 = v55970:FindFirstChildWhichIsA("VehicleSeat")
@@ -50673,18 +46085,6 @@ end
                     v56005 = {}
                     v56006 = 0
 
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
-
                     for v56008, v56011 in axlState.arrayIterator(v56003:GetChildren()) do
                       v56005[v56011] = true
                       v56017 = __axl_scope1.u53960[v56011]
@@ -50695,18 +46095,6 @@ end
 
                       if v56019 then
                         v56020 = {}
-
-                        do
-                        end
-
-                        do
-                        end
-
-                        do
-                        end
-
-                        do
-                        end
 
                         for v56022, v56025 in axlState.arrayIterator(v56011:GetDescendants()) do
                           if (v56025:IsA("BasePart")) then
@@ -50726,18 +46114,6 @@ end
                         v56017.state = u55998
                         v56029 = not u55998
 
-                        do
-                        end
-
-                        do
-                        end
-
-                        do
-                        end
-
-                        do
-                        end
-
                         for v56031, v56034 in axlState.arrayIterator(v56017.parts) do
                           v56035 = v56036
                           v56037 = v56034.Parent
@@ -50756,18 +46132,6 @@ end
                           end
                         end
                       end
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
-                    end
-
-                    do
                     end
 
                     for v56016 in axlState.tablePairs(__axl_scope1.u53960) do
@@ -50838,18 +46202,6 @@ end
                 v56052 = v56051:FindFirstChild("Boats")
 
                 if v56052 then
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
                   for v56055, v56057 in axlState.arrayIterator(v56052:GetChildren()) do
                     v56088 = v56057:FindFirstChild("Owner")
                     v56089 = v56088
@@ -50886,18 +46238,6 @@ end
                     end
 
                     if v56089 then
-                      do
-                      end
-
-                      do
-                      end
-
-                      do
-                      end
-
-                      do
-                      end
-
                       for v56102, v56105 in axlState.arrayIterator(v56057:GetDescendants()) do
                         if (v56105:IsA("BasePart")) then
                           axlState.tableInsert(__axl_scope1.u54022, v56105)
@@ -50906,18 +46246,6 @@ end
                     end
                   end
                 end
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
               end
 
               for v56059, v56062 in axlState.arrayIterator(__axl_scope1.u54022) do
@@ -50955,35 +46283,11 @@ end
                   __axl_scope1.u54026 = v56075
                   axlState.tableClear(__axl_scope1.u54024)
 
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
                   for v56072, v56076 in axlState.arrayIterator(v56047:GetDescendants()) do
                     if (v56076:IsA("BasePart")) then
                       __axl_scope1.u54024[#__axl_scope1.u54024 + 1] = v56076
                     end
                   end
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
                 end
 
                 for v56079, v56081 in axlState.arrayIterator(__axl_scope1.u54024) do
@@ -51040,18 +46344,6 @@ end
                   v56118 = v56112.GetDescendants
                   __axl_scope1.u54098 = (v56117(v56112))
 
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
                   for v56115, v56119 in axlState.arrayIterator(v56118(v56112)) do
                     if (v56119:IsA("BasePart")) then
                       __axl_scope1.u54097[v56119] = {
@@ -51064,18 +46356,6 @@ end
                   __axl_scope1.u54099 = __axl_scope1.u54098.Position
                   __axl_scope1.u54101 = __axl_scope1.u54099.Y
                   __axl_scope1.u54102 = __axl_scope1.u54099.Y + 450
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
 
                   for v56152 in axlState.tablePairs(__axl_scope1.u54097) do
                     v56152.Anchored = true
@@ -51198,18 +46478,6 @@ end
             v56160 = nil
             v56161 = math.huge
 
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v56164, v56166 in axlState.arrayIterator(v56154:GetChildren()) do
               v56167 = v56166.PrimaryPart
 
@@ -51250,18 +46518,6 @@ end
             axlState.protectedCall(function()
               local v56177, v56178, v56179, v56180, v56181, v56182, v56183, v56184, v56185,
                 v56186, v56187, v56188, v56189, v56190
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
 
               for v56189, v56181 in axlState.tablePairs(__axl_scope1.u54097) do
                 v56190 = v56189
@@ -51357,18 +46613,6 @@ end
 
               __axl_scope1.u53187 = v56195
               __axl_scope1.u53188 = true
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
 
               for v56200 in axlState.tablePairs(__axl_scope1.u54192) do
                 local u56202
@@ -51531,18 +46775,6 @@ end
             v56258 = a56253
             __axl_scope1.u53192 = {}
 
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v56256 in axlState.tablePairs(__axl_scope1.u53237(v56258)) do
               v56259 = __axl_scope1.u53227[v56256]
 
@@ -51651,9 +46883,6 @@ end
           v56297 = function(a56298)
             _G.SpinBoatState = a56298
             return
-          end
-
-          do
           end
 
           v56294 = function(a56300)
@@ -51821,18 +47050,6 @@ end
           v56343 = v56342 and isfolder
 
           if v56343 then
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v56346, v56348 in axlState.arrayIterator({ axlState.settingsRootFolder, axlState.playerSettingsFolder }) do
               if not (isfolder(v56348)) then
                 makefolder(v56348)
@@ -51841,18 +47058,6 @@ end
           end
 
           v56349 = {}
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
 
           for v56357, v56354 in axlState.tablePairs(axlState.uiLibrary.Options) do
             if not axlState.excludedSettingKeys[v56357] then
@@ -51968,18 +47173,6 @@ end
             v56393 = v56392 and isfolder
 
             if v56393 then
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
               for v56396, v56398 in axlState.arrayIterator({ axlState.settingsRootFolder, axlState.playerSettingsFolder }) do
                 if not (isfolder(v56398)) then
                   makefolder(v56398)
@@ -52012,28 +47205,10 @@ end
             return v56408:JSONDecode(readfile(axlState.settingsFilePath))
           end)
 
-          do
-          end
-
-          do
-          end
-
           v56411 = v56410
           v56411 = v56410 and (axlState.luaType(v56409)) == "table"
 
           if v56411 then
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v56413, v56416 in axlState.tablePairs(v56409) do
               local u56419
               local u56418
@@ -52090,18 +47265,6 @@ end
                 v56439, v56440, v56441, v56442, v56443, v56444, v56445
 
               v56430 = {}
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
-
-              do
-              end
 
               for v56443, v56435 in axlState.tablePairs(axlState.uiLibrary.Options) do
                 v56444 = v56435.Type == "Toggle"
@@ -52226,18 +47389,6 @@ end
 
       axlState.v50074 = function()
         local v56456, v56457, v56458, v56459, v56460, v56462
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
 
         for v56458, v56460 in axlState.arrayIterator({
           "KITT_RESET", "Sub2UncleKizaru", "SUB2GAMERROBOT_RESET1", "Sub2Fer999", "Enyu_is_Pro",
@@ -52673,18 +47824,6 @@ end
         if not v56562 then
           return
         else
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v56568, v56567 in axlState.tablePairs(v56562) do
             if not v56567.gui.Parent then
               v56562[v56568] = nil
@@ -52707,18 +47846,6 @@ end
         v56571 = axlState.u43716[v56570]
 
         if v56571 then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v56574, v56576 in axlState.tablePairs(v56571) do
             local u56587
             u56587 = v56576
@@ -52738,18 +47865,6 @@ end
         v56577 = axlState.u43717[v56570]
 
         if v56577 then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v56579, v56582 in axlState.tablePairs(v56577) do
             local u56583
             u56583 = v56582
@@ -52818,18 +47933,6 @@ end
         axlState.u43777("Players")
         v56604 = axlState.playersService
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v56606, v56609 in axlState.arrayIterator(v56604:GetPlayers()) do
           local u56610
           u56610 = v56609
@@ -52871,18 +47974,6 @@ end
         axlState.u43777("Fruits")
         v56618 = axlState.workspaceService
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v56621, v56623 in axlState.arrayIterator(v56618:GetChildren()) do
           if (string.find(v56623.Name, "Fruit", 1, true)) then
             v56624 = v56623:FindFirstChild("Handle")
@@ -52903,18 +47994,6 @@ end
         local v56627, v56628, v56629, v56630, v56631, v56632, v56633, v56634, v56635
         axlState.u43777("Chests")
         v56628 = axlState.u43710
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
 
         for v56630, v56633 in axlState.arrayIterator(v56628:GetTagged("_ChestTagged")) do
           v56634 = axlState.u43727(v56633)
@@ -52995,18 +48074,6 @@ end
         u56658 = {}
         v56659 = axlState.u43710
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v56662, v56664 in axlState.arrayIterator(v56659:GetTagged("BerryBush")) do
           local u56687
           u56687 = v56664
@@ -53039,18 +48106,6 @@ end
         v56665 = axlState.u43716.Berries
 
         if v56665 then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v56667, v56670 in axlState.tablePairs(v56665) do
             local u56683
             v56682 = v56667
@@ -53073,18 +48128,6 @@ end
         v56671 = axlState.u43717.Berries
 
         if v56671 then
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v56675, v56676 in axlState.tablePairs(v56671) do
             local u56678
             v56677 = v56675
@@ -53127,18 +48170,6 @@ end
         if not v56699 then
           return
         else
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v56702, v56704 in axlState.arrayIterator(v56699:GetChildren()) do
             if v56704.Name ~= "Sea" then
               v56705 = axlState.u43727(v56704)
@@ -53162,18 +48193,6 @@ end
 
         axlState.u43777("Flowers")
         v56708 = axlState.workspaceService
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
 
         for v56710, v56713 in axlState.arrayIterator(v56708:GetChildren()) do
           v56714 = v56713.Name == "Flower1"
@@ -53210,18 +48229,6 @@ end
         if not v56722 then
           return
         else
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v56726, v56727 in axlState.arrayIterator(v56722:GetDescendants()) do
             v56728 = v56727:IsA("BasePart")
             v56729 = v56728
@@ -53268,18 +48275,6 @@ Gear
           if not v56740 then
             return
           else
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v56742, v56745 in axlState.arrayIterator(v56740:GetChildren()) do
               if (string.find((string.lower(v56745.Name)), u56737.stem, 1, true)) then
                 v56746 = v56745:FindFirstChild("HumanoidRootPart")
@@ -53307,18 +48302,6 @@ Gear
 
         while (axlState.taskWait(0.25)) do
           v56748 = axlState.clockTick()
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
 
           for v56754, v56753 in axlState.tablePairs(axlState.u43718) do
             v56755 = axlState.u43715[v56754]
@@ -53543,18 +48526,6 @@ Gear
 
         v58094 = axlState.workspaceService
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v58097, v58099 in axlState.arrayIterator(v58094:GetChildren()) do
           v58100 = v58099:IsA("Tool")
           v58101 = v58100
@@ -53595,19 +48566,7 @@ Gear
         local v58111, v58112, v58113, v58114, v58115, v58116, v58117
         v58111 = a58109
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         v58115 = a58110
-
-        do
-        end
 
         for v58113, v58117 in axlState.arrayIterator({ "SetDesc", "SetContent", "SetValue" }) do
           if (axlState.luaType(v58111[v58117])) == "function" then
@@ -53627,18 +48586,6 @@ Gear
 
       axlState.v57504 = function(a58118)
         local v58119, v58120, v58121, v58122, v58123
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
 
         for v58121, v58123 in axlState.arrayIterator(a58118) do
           if (axlState.u2774(v58123)) then
@@ -53720,12 +48667,6 @@ Gear
             v58139 = axlState.replicatedStorage.Remotes.CommF_
             return v58139:InvokeServer("CakePrinceSpawner", true)
           end)
-
-          do
-          end
-
-          do
-          end
 
           v58142 = v58140
           v58142 = v58140 and v58141 ~= nil
@@ -53836,18 +48777,6 @@ Gear
           else
             v58151 = axlState.u56788
 
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v58153, v58156 in axlState.arrayIterator(v58151:GetTagged("BerryBush")) do
               v58157 = v58156.Parent
 
@@ -53862,12 +48791,6 @@ Gear
             return false
           end
         end)
-
-        do
-        end
-
-        do
-        end
 
         v58161 = v58159
         v58161 = v58159 and v58160
@@ -53956,18 +48879,6 @@ Gear
         local v58183, v58184, v58185, v58186, v58187, v58189
 
         while (axlState.taskWait(1)) do
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v58184, v58187 in axlState.arrayIterator(axlState.u56789) do
             local u58188
             u58188 = v58187
@@ -54090,9 +49001,6 @@ Gear
           "Arctic Warrior", "Snow Lurker", "Sea Soldier", "Water Fighter",
         }
 
-        do
-        end
-
         v58318 = function()
           local v58404, v58405
           v58404 = _G.AxlBerryHasWork ~= nil
@@ -54105,25 +49013,10 @@ Gear
 
         v58406 = { v58207(v58205, "AutoBerry") }
 
-        do
-        end
-
         v58408 = { v58207(v58205, "FarmEliteHunt") }
 
         v58409 = function()
           local v58410, v58411, v58412, v58413, v58414, v58415, v58416, v58417
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
 
           for v58411, v58414 in axlState.arrayIterator({ "Diablo", "Deandre", "Urban" }) do
             if (u58230(v58414)) then
@@ -54149,26 +49042,11 @@ Gear
           return false
         end
 
-        do
-        end
-
         v58321 = function()
           local v58419, v58420, v58421, v58422, v58423, v58424, v58425, v58426, v58427, v58428,
             v58429, v58430, v58431, v58432, v58433
 
           v58419 = axlState.workspaceService
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
 
           for v58421, v58424 in axlState.arrayIterator(v58419:GetChildren()) do
             v58425 = v58424:IsA("Tool")
@@ -54206,13 +49084,7 @@ Gear
 
         v58434 = { v58207(v58205, "AutoCollectFruit") }
 
-        do
-        end
-
         v58436 = { v58207(v58205, "AutoFactory") }
-
-        do
-        end
 
         v58437 = function() return u58230("Core") end
         v58438 = { v58207(v58205, "AutoRaidCastle") }
@@ -54223,18 +49095,6 @@ Gear
             v58460, v58461, v58462, v58463, v58464, v58465, v58466
 
           v58440 = axlState.replicatedStorageAlias
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
 
           for v58443, v58445 in axlState.arrayIterator(v58440:GetChildren()) do
             if (axlState.tableFind(u58232, v58445.Name)) then
@@ -54267,18 +49127,6 @@ Gear
           if v58451 then
             v58455 = axlState.vector3New(-5539.31, 313.8, -2972.37)
 
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v58457, v58460 in axlState.arrayIterator(v58450:GetChildren()) do
               v58461 = v58460:FindFirstChild("HumanoidRootPart")
               v58462 = v58461
@@ -54304,9 +49152,6 @@ Gear
           end
         end
 
-        do
-        end
-
         v58338 = function()
           local v58468, v58469
           v58468 = u58230("rip_indra True Form")
@@ -54318,9 +49163,6 @@ Gear
         end
 
         v58470 = { v58207(v58205, "AutoRipIndra") }
-
-        do
-        end
 
         v58472 = { v58207(v58205, "AutoDarkbeard") }
 
@@ -54334,14 +49176,8 @@ Gear
           return v58475
         end
 
-        do
-        end
-
         v58341 = function() return u58230("Cursed Captain") end
         v58477 = { v58207(v58205, "AutoCursedCaptain") }
-
-        do
-        end
 
         v58342 = function()
           local v58479, v58480
@@ -54418,18 +49254,6 @@ Gear
 
         u58292 = {}
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v58295, v58481 in axlState.arrayIterator({
           "Rip Indra", "Soul Reaper", "Darkbeard", "Cursed Captain", "Raid Pirate", "Factory",
           "Elite Hunter", "Fruit", "Berry",
@@ -54459,47 +49283,11 @@ Gear
 
         u58487 = {}
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v58490, v58492 in axlState.arrayIterator(u58486) do
           u58487[#u58487 + 1] = v58492
         end
 
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
         for v58494, v58497 in axlState.arrayIterator(u58233) do
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v58648, v58650 in axlState.arrayIterator(v58497.flags) do
             u58487[#u58487 + 1] = v58650
           end
@@ -54528,18 +49316,6 @@ Gear
         u58507 = function(a58508)
           local v58509, v58510, v58511, v58512, v58513, v58514
           v58509 = false
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
 
           for v58511, v58514 in axlState.arrayIterator(a58508.flags) do
             if (u58503(v58514)) then
@@ -54585,18 +49361,6 @@ Gear
           local v58525, v58526, v58527, v58528, v58529, v58530, v58531, v58532, v58533, v58534
           v58525 = a58524
 
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
-          do
-          end
-
           for v58528, v58530 in axlState.arrayIterator(u58487) do
             v58531 = v58525 == true
 
@@ -54620,12 +49384,6 @@ Gear
           v58538 = v58537
           v58541, v58540 = v58537(a58536.busy)
 
-          do
-          end
-
-          do
-          end
-
           v58542 = v58541
           v58542 = v58541 and v58540 and true
 
@@ -54634,18 +49392,6 @@ Gear
 
         _G.AxlTriggerBusy = {}
         u58543 = {}
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
-
-        do
-        end
 
         for v58546, v58548 in axlState.arrayIterator(u58233) do
           if v58548.name == "Fruit" then
@@ -54682,27 +49428,9 @@ Gear
             v58564, v58565
 
           while (axlState.taskWait(0.25)) do
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
-            do
-            end
-
             for v58559, v58558 in axlState.tablePairs(u58543) do
               if _G[v58559] then
                 v58561, v58562 = axlState.protectedCall(v58558)
-
-                do
-                end
-
-                do
-                end
 
                 v58563 = v58561
                 v58564 = _G.AxlTriggerBusy
@@ -54776,18 +49504,6 @@ Gear
               else
                 v58576 = nil
 
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
-                do
-                end
-
                 for v58578, v58581 in axlState.arrayIterator(u58233) do
                   v58582 = v58583
                   v58584 = u58499[v58581.name]
@@ -54844,18 +49560,6 @@ Gear
                     u58500 = nil
                   end
 
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
                   for v58639, v58642 in axlState.arrayIterator(v58576.flags) do
                     v58594[v58642.key] = true
                   end
@@ -54873,18 +49577,6 @@ Gear
                   u58500 = nil
                   v58600 = false
 
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
                   for v58602, v58605 in axlState.arrayIterator(u58486) do
                     v58594[v58605.key] = true
 
@@ -54895,18 +49587,6 @@ Gear
 
                   v58606 = false
 
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
-                  do
-                  end
-
                   for v58610, v58611 in axlState.arrayIterator(u58233) do
                     v58612 = v58613
                     v58614 = u58499[v58611.name]
@@ -54916,18 +49596,6 @@ Gear
 
                     if not v58615 then
                       if v58611.kind == "trigger" then
-                        do
-                        end
-
-                        do
-                        end
-
-                        do
-                        end
-
-                        do
-                        end
-
                         for v58630, v58633 in axlState.arrayIterator(v58611.flags) do
                           v58594[v58633.key] = true
                         end
@@ -54948,18 +49616,6 @@ Gear
 
                         if v58617 then
                           v58606 = true
-
-                          do
-                          end
-
-                          do
-                          end
-
-                          do
-                          end
-
-                          do
-                          end
 
                           for v58626, v58628 in axlState.arrayIterator(v58611.flags) do
                             v58594[v58628.key] = true
