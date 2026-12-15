@@ -9,7 +9,7 @@
 -- effects were removed. Dependencies are external and behavior is not verified.
 -- Removed 1,782 empty do/end blocks and 39 unused state-copy writes;
 -- line numbers and observable debug/upvalue state may differ from the input.
--- Manually renamed 66 state fields and localized a reconstructed guard counter;
+-- Manually renamed 87 state fields and localized a reconstructed guard counter;
 -- temporary names and unresolved behavior remain. These changes are unverified.
 -- Execution barrier is intentional; this artifact is a reading aid only.
 error("Unverified reconstruction; do not execute")
@@ -941,65 +941,38 @@ return (function(...)
 
       axlState.utilitiesBaseUrl = "https://raw.githubusercontent.com/Axlkz/scripts/refs/heads/main/Utilities/"
 
-      axlState.fetchAndCompile = function(a499, a500)
-        local v501, v503, v504, v505, v506, v507, v508, v510, v511, v512, v513, v514, v515,
-          v516, v517, v518, v519, v520, v521, v522, u502
+      axlState.fetchAndCompile = function(url, required)
+        local source
 
-        v501 = a500
-
-        u502 = a499
-        v503 = nil
-        v504 = 3
-        v505 = 1
-        v506 = v505 < 0
-        v507 = 1 - v505
-
-        for v507 = 1, v504, v505 do
-          v511, v510 = axlState.protectedCall(function()
-            local v509
-            v509 = game
-            return v509:HttpGet(u502)
+        for attempt = 1, 3 do
+          local ok, response = axlState.protectedCall(function()
+            return game:HttpGet(url)
           end)
 
-          v512 = v511
-
-          if v511 then
-            v513 = v514
-            v515 = (axlState.luaType(v510)) == "string"
-
-            v516 = v515
-            v516 = v515 and #v510 > 0
-
-            v512 = v516
-          end
-
-          if v512 then
-            v503 = v510
+          if ok and axlState.luaType(response) == "string" and #response > 0 then
+            source = response
             break
-          else
-            axlState.taskWait(1)
           end
+
+          axlState.taskWait(1)
         end
 
-        if not v503 then
-          if v501 then
-            error("Axl Hub: could not download " .. u502)
+        if not source then
+          if required then
+            error("Axl Hub: could not download " .. url)
           end
-
           return function() return end
-        else
-          v520, v519 = loadstring(v503)
-
-          if not v520 then
-            if v501 then
-              error("Axl Hub: could not load " .. u502 .. " (" .. (axlState.toString(v519)) .. ")")
-            end
-
-            return function() return end
-          else
-            return v520
-          end
         end
+
+        local compiled, compileError = loadstring(source)
+        if not compiled then
+          if required then
+            error("Axl Hub: could not load " .. url .. " (" .. axlState.toString(compileError) .. ")")
+          end
+          return function() return end
+        end
+
+        return compiled
       end
 
       axlState.requiredUiUrls = { "https://pastefy.app/a0t2OJup/raw" }
@@ -1974,14 +1947,14 @@ return (function(...)
 
       axlState.u656 = axlState.v1311
 
-      axlState.u659 = {
+      axlState.bodyCollisionParts = {
         Head = true,
         UpperTorso = true,
         LowerTorso = true,
         Torso = true,
       }
 
-      axlState.u660 = function(a1359)
+      axlState.enableBodyCollision = function(a1359)
         local v1360, v1361, v1362, v1363, v1364, v1365, v1366, v1367
         v1360 = a1359
 
@@ -1992,7 +1965,7 @@ return (function(...)
             v1366 = v1365:IsA("BasePart")
 
             v1367 = v1366
-            v1367 = v1366 and axlState.u659[v1365.Name]
+            v1367 = v1366 and axlState.bodyCollisionParts[v1365.Name]
 
             if v1367 then
               v1365.CanCollide = true
@@ -2057,7 +2030,7 @@ return (function(...)
               if not u1368 then
                 return
               else
-                axlState.u660(u1368)
+                axlState.enableBodyCollision(u1368)
                 v1387 = u1368
                 v1388 = v1387:FindFirstChildOfClass("Humanoid")
 
@@ -2126,7 +2099,7 @@ return (function(...)
             axlState.u656(v1398)
           end
 
-          axlState.u660(v1397)
+          axlState.enableBodyCollision(v1397)
 
           if v1399 then
             v1399.AutoRotate = true
@@ -6057,10 +6030,10 @@ return (function(...)
       axlState.u2730 = axlState.v3658
       _G.AxlFarmLevelOn = axlState.v3423
 
-      axlState.u2769 = {}
-      axlState.u2769.__index = axlState.u2769
+      axlState.combatHelpers = {}
+      axlState.combatHelpers.__index = axlState.combatHelpers
 
-      axlState.u2769.Alive = function(a5263)
+      axlState.combatHelpers.Alive = function(a5263)
         local v5264, v5265, v5266
         v5264 = a5263
 
@@ -6096,7 +6069,7 @@ return (function(...)
 
               if v5285 then
                 v5287 = v5288
-                v5289 = axlState.u2769.Alive(v5280)
+                v5289 = axlState.combatHelpers.Alive(v5280)
 
                 v5290 = v5289
                 v5290 = v5289 and v5280:FindFirstChild("HumanoidRootPart")
@@ -6134,7 +6107,7 @@ return (function(...)
       axlState.u2798 = axlState.v4046
       axlState.u2804 = axlState.v3919
 
-      axlState.u2769.Kill = function(a5296, a5297, a5298)
+      axlState.combatHelpers.Kill = function(a5296, a5297, a5298)
         local v5299, v5300, v5301, v5302, v5303, v5304, v5305, v5306, v5307, v5308, v5309,
           v5310, v5311, v5312, v5313, v5314, v5315, v5316, v5317, v5318, v5319, v5320, v5321,
           v5322, v5323, v5324, v5325
@@ -6190,9 +6163,9 @@ return (function(...)
 
             axlState.u2804(v5315)
             v5317 = v5318
-            axlState.u2769.KillAt = axlState.clockTick()
+            axlState.combatHelpers.KillAt = axlState.clockTick()
             v5319 = v5318
-            v5320 = axlState.u2769
+            v5320 = axlState.combatHelpers
             v5321 = "KillDest"
             v5322 = (axlState.robloxTypeof(v5315)) == "CFrame"
 
@@ -6203,7 +6176,7 @@ return (function(...)
             v5324 = v5323 or v5315
 
             v5320[v5321] = v5324
-            axlState.u2769.Names[v5299.Name] = axlState.clockTick()
+            axlState.combatHelpers.Names[v5299.Name] = axlState.clockTick()
 
             if _tp then
               _tp(v5315)
@@ -6230,7 +6203,7 @@ return (function(...)
           v5331 = not v5326.Parent
 
           v5332 = v5331
-          v5332 = v5331 or not (axlState.u2769.Alive(v5326))
+          v5332 = v5331 or not (axlState.combatHelpers.Alive(v5326))
 
           v5328 = v5332
         end
@@ -6246,7 +6219,7 @@ return (function(...)
           v5335 = v5334
           v5336 = not v5335
           v5337 = v5336
-          v5338 = axlState.u2769.KillDest
+          v5338 = axlState.combatHelpers.KillDest
           v5337 = v5336 or not v5338
 
           if v5337 then
@@ -6268,7 +6241,7 @@ return (function(...)
         end
       end
 
-      axlState.u2769.Names = {}
+      axlState.combatHelpers.Names = {}
       axlState.u2839 = 1.2
       axlState.u2840 = 8
       axlState.u2841 = 20
@@ -6311,10 +6284,10 @@ return (function(...)
         if v5353 then
           return nil
         else
-          v5354 = axlState.u2769.KillAt ~= nil
+          v5354 = axlState.combatHelpers.KillAt ~= nil
 
           v5355 = v5354
-          v5355 = v5354 and (axlState.clockTick()) - axlState.u2769.KillAt <= axlState.u2839
+          v5355 = v5354 and (axlState.clockTick()) - axlState.combatHelpers.KillAt <= axlState.u2839
 
           if not v5355 then
             if (axlState.u2842()) then
@@ -6348,7 +6321,7 @@ return (function(...)
           if v5358 == axlState.u749 then
             return true
           else
-            v5359 = axlState.u2769.Names[v5358.Name]
+            v5359 = axlState.combatHelpers.Names[v5358.Name]
             v5360 = v5359 ~= nil
 
             v5361 = v5360
@@ -7012,7 +6985,7 @@ return (function(...)
       axlState.v5548 = axlState.u2994
       axlState.v5549 = axlState.u2994
 
-      axlState.u5550 = {
+      axlState.uiTabs = {
         Home = (axlState.v5535:AddTab({ Title = "Home", Icon = "rbxassetid://10734964441" })),
         Main = (axlState.v5536:AddTab({ Title = "Main", Icon = "rbxassetid://127561653320876" })),
         Stack = (axlState.v5537:AddTab({ Title = "Stack Farming", Icon = "rbxassetid://72448332143088" })),
@@ -7033,7 +7006,7 @@ return (function(...)
         Misc = (axlState.v5549:AddTab({ Title = "Misc", Icon = "rbxassetid://10734950309" })),
       }
 
-      axlState.u5551 = axlState.uiLibrary.Options
+      axlState.uiOptions = axlState.uiLibrary.Options
       _G.AxlPre = {}
 
       axlState.v5685 = function()
@@ -7050,7 +7023,7 @@ return (function(...)
         return v5815 or nil
       end
 
-      axlState.u5552 = {
+      axlState.farmFeatureMetadata = {
         StartFarm = { title = "Start Farm" },
         AutoMaterial = { title = "Farm Material" },
         AutoRaid = { title = "Auto Raid" },
@@ -7087,10 +7060,10 @@ return (function(...)
 
       axlState.u5560.StartFarm = function()
         local v5816, v5817, v5818, v5819, v5820, v5821, v5822, v5823, v5824, v5825, v5826, v5827
-        v5816 = axlState.u5551.Character
+        v5816 = axlState.uiOptions.Character
 
         v5817 = v5816
-        v5817 = v5816 and axlState.u5551.Character.Value
+        v5817 = v5816 and axlState.uiOptions.Character.Value
 
         v5818 = v5817
         v5819 = v5818 == "Farm Bone"
@@ -7189,10 +7162,10 @@ return (function(...)
 
       axlState.u5560.PrehisFully = function()
         local v5849, v5850, v5851, v5852, v5853
-        v5849 = axlState.u5551.IslandBoat
+        v5849 = axlState.uiOptions.IslandBoat
 
         v5850 = v5849
-        v5850 = v5849 and axlState.u5551.IslandBoat.Value
+        v5850 = v5849 and axlState.uiOptions.IslandBoat.Value
 
         v5851 = v5850
         v5852 = not v5851
@@ -7212,10 +7185,10 @@ return (function(...)
         v5855 = a5854
 
         if v5855 == "StartFarm" then
-          v5856 = axlState.u5551.Character
+          v5856 = axlState.uiOptions.Character
 
           v5857 = v5856
-          v5857 = v5856 and axlState.u5551.Character.Value
+          v5857 = v5856 and axlState.uiOptions.Character.Value
 
           v5858 = v5857
           v5859 = (axlState.luaType(v5858)) == "string"
@@ -7230,7 +7203,7 @@ return (function(...)
         else
         end
 
-        return axlState.u5552[v5855].title
+        return axlState.farmFeatureMetadata[v5855].title
       end
 
       axlState.v5861 = function(a5862)
@@ -7239,7 +7212,7 @@ return (function(...)
 
         axlState.protectedCall(function()
           local v5865, v5866
-          v5865 = axlState.u5551[u5863]
+          v5865 = axlState.uiOptions[u5863]
           v5865:SetValue(false)
 
           return
@@ -7289,8 +7262,8 @@ return (function(...)
             end
 
             v5880 = u5870(v5872)
-            v5881 = axlState.u5552[u5869]
-            v5882 = axlState.u5551[u5869]
+            v5881 = axlState.farmFeatureMetadata[u5869]
+            v5882 = axlState.uiOptions[u5869]
             v5883 = v5881
 
             if v5881 then
@@ -7301,7 +7274,7 @@ return (function(...)
             end
 
             if v5883 then
-              for v5892, v5891 in axlState.tablePairs(axlState.u5552) do
+              for v5892, v5891 in axlState.tablePairs(axlState.farmFeatureMetadata) do
                 v5893 = v5892 ~= u5869
                 v5894 = v5893
 
@@ -7316,7 +7289,7 @@ return (function(...)
                 end
 
                 if v5894 then
-                  v5899 = axlState.u5551[v5892]
+                  v5899 = axlState.uiOptions[v5892]
 
                   v5900 = v5899
                   v5900 = v5899 and v5899.Value == true
@@ -7344,7 +7317,7 @@ return (function(...)
       axlState.u5607 = axlState.v5861
       axlState.u5613 = axlState.v5737
 
-      for v5656, v5907 in axlState.tablePairs(axlState.u5550) do
+      for v5656, v5907 in axlState.tablePairs(axlState.uiTabs) do
         local u58678
         u58678 = v5907.AddToggle
 
@@ -7372,7 +7345,7 @@ return (function(...)
         end
       end
 
-      axlState.v5908 = axlState.u5550.Home
+      axlState.v5908 = axlState.uiTabs.Home
 
       axlState.v5908:AddDiscord({
         Title = "Axl Hub",
@@ -7383,10 +7356,10 @@ return (function(...)
         Button = "Join Discord",
       })
 
-      axlState.v5910 = axlState.u5550.Main
+      axlState.v5910 = axlState.uiTabs.Main
       axlState.v5910:AddSection("Farming System")
 
-      axlState.v5912 = axlState.u5550.Main
+      axlState.v5912 = axlState.uiTabs.Main
 
       axlState.v5913 = axlState.v5912:AddDropdown("Character", {
         Title = "Method Farm",
@@ -7404,7 +7377,7 @@ return (function(...)
         return
       end)
 
-      axlState.v5918 = axlState.u5550.Main
+      axlState.v5918 = axlState.uiTabs.Main
 
       axlState.v5919 = axlState.v5918:AddToggle("StartFarm", {
         Title = "Start Farm",
@@ -7418,7 +7391,7 @@ return (function(...)
         return
       end)
 
-      axlState.v5922 = axlState.u5550.Main
+      axlState.v5922 = axlState.uiTabs.Main
 
       axlState.v5923 = axlState.v5922:AddToggle("AcceptQuest", {
         Title = "Accept Quest",
@@ -7431,7 +7404,7 @@ return (function(...)
         return
       end))
 
-      axlState.v5926 = axlState.u5550.Main
+      axlState.v5926 = axlState.uiTabs.Main
 
       axlState.v6468 = function(a6469)
         _G.IgnoreBoss = a6469
@@ -7448,10 +7421,10 @@ return (function(...)
         "IgnoreBoss", axlState.u642, "Ignore Boss Katakuri/Tyrant only works in Sea 3", axlState.v6468
       ))
 
-      axlState.v5930 = axlState.u5550.Main
+      axlState.v5930 = axlState.uiTabs.Main
       axlState.v5930:AddSection("Factory & Raid Pirate")
 
-      axlState.v5932 = axlState.u5550.Main
+      axlState.v5932 = axlState.uiTabs.Main
 
       axlState.v5933 = axlState.v5932:AddToggle("AutoFactory", {
         Title = "Auto Factory",
@@ -7476,7 +7449,7 @@ return (function(...)
         return
       end))
 
-      axlState.v5940 = axlState.u5550.Main
+      axlState.v5940 = axlState.uiTabs.Main
 
       axlState.v5941 = axlState.v5940:AddToggle("AutoRaidPirate", {
         Title = "Auto Raid Pirate",
@@ -7540,9 +7513,9 @@ return (function(...)
                     v6493 = v6482
                     axlState.u749 = v6493
 
-                    axlState.u2769.KillAt = axlState.clockTick()
-                    axlState.u2769.KillDest = u6480.Position
-                    axlState.u2769.Names[v6482.Name] = axlState.clockTick()
+                    axlState.combatHelpers.KillAt = axlState.clockTick()
+                    axlState.combatHelpers.KillDest = u6480.Position
+                    axlState.combatHelpers.Names[v6482.Name] = axlState.clockTick()
 
                     _tp(u6480)
                     v6495 = v6493
@@ -7631,7 +7604,7 @@ return (function(...)
 
                           repeat
                             axlState.taskWait()
-                            axlState.u2769.Kill(v6519, _G.AutoRaidCastle)
+                            axlState.combatHelpers.Kill(v6519, _G.AutoRaidCastle)
                             v6528 = v6529
                             v6530 = not _G.AutoRaidCastle
                             v6531 = v6530
@@ -7696,10 +7669,10 @@ return (function(...)
         return
       end)
 
-      axlState.v6019 = axlState.u5550.Main
+      axlState.v6019 = axlState.uiTabs.Main
       axlState.v6019:AddSection("Collect")
 
-      axlState.v6021 = axlState.u5550.Main
+      axlState.v6021 = axlState.uiTabs.Main
 
       axlState.v6022 = axlState.v6021:AddToggle("AutoCollectChest", {
         Title = "Auto Collect Chest",
@@ -7774,7 +7747,7 @@ return (function(...)
         return
       end)
 
-      axlState.v6046 = axlState.u5550.Main
+      axlState.v6046 = axlState.uiTabs.Main
       axlState.v6046:AddSection("Berry")
 
       axlState.v6570 = function(a6571)
@@ -7837,7 +7810,7 @@ return (function(...)
       end
 
       _G.AxlBerryInfo = axlState.u6054
-      axlState.v6065 = axlState.u5550.Main
+      axlState.v6065 = axlState.uiTabs.Main
 
       axlState.v6066 = axlState.v6065:AddToggle("AutoCollectBerry", {
         Title = "Auto Collect Berry",
@@ -8310,10 +8283,10 @@ return (function(...)
 
       ;(getgenv()).SelectMaterial = axlState.v6462[1]
 
-      axlState.v6978 = axlState.u5550.Main
+      axlState.v6978 = axlState.uiTabs.Main
       axlState.v6978:AddSection("Material")
 
-      axlState.v6980 = axlState.u5550.Main
+      axlState.v6980 = axlState.uiTabs.Main
 
       axlState.v6981 = axlState.v6980:AddDropdown("SelectMaterial", {
         Title = "Select Material",
@@ -8328,7 +8301,7 @@ return (function(...)
         return
       end)
 
-      axlState.v6984 = axlState.u5550.Main
+      axlState.v6984 = axlState.uiTabs.Main
 
       axlState.v6985 = axlState.v6984:AddToggle("AutoMaterial", {
         Title = "Auto Farm",
@@ -8351,7 +8324,7 @@ return (function(...)
         return
       end)
 
-      axlState.v6990 = axlState.u5550.Main
+      axlState.v6990 = axlState.uiTabs.Main
       axlState.v6990:AddSection("Boss Farm")
 
       axlState.v6992 = {
@@ -8461,7 +8434,7 @@ return (function(...)
         end
       end
 
-      axlState.v7023 = axlState.u5550.Main
+      axlState.v7023 = axlState.uiTabs.Main
 
       axlState.v8600 = axlState.v7023:AddDropdown("SelectBoss", {
         Title = "Select Boss",
@@ -8571,7 +8544,7 @@ return (function(...)
 
       _G.AxlRefreshBoss = axlState.u7028
 
-      axlState.v7068 = axlState.u5550.Main
+      axlState.v7068 = axlState.uiTabs.Main
 
       axlState.v7068:AddButton({
         Title = "Refresh Boss List",
@@ -8586,7 +8559,7 @@ return (function(...)
         return
       end)
 
-      axlState.v7073 = axlState.u5550.Main
+      axlState.v7073 = axlState.uiTabs.Main
 
       axlState.v7074 = axlState.v7073:AddToggle("FarmSelectedBoss", {
         Title = "Farm Selected Boss",
@@ -8635,7 +8608,7 @@ return (function(...)
         end
       end)
 
-      axlState.v7090 = axlState.u5550.Main
+      axlState.v7090 = axlState.uiTabs.Main
 
       axlState.v7091 = axlState.v7090:AddToggle("FarmAllBosses", {
         Title = "Farm All Bosses",
@@ -8774,7 +8747,7 @@ return (function(...)
                   v8733 = v8732
 
                   if v8732 then
-                    v8734 = axlState.u2769.Alive(v8732)
+                    v8734 = axlState.combatHelpers.Alive(v8732)
                     v8735 = v8736
 
                     v8737 = v8734
@@ -8807,7 +8780,7 @@ return (function(...)
                       v8725 = v8724
 
                       if v8724 then
-                        v8726 = axlState.u2769.Alive(v8705)
+                        v8726 = axlState.combatHelpers.Alive(v8705)
                         v8727 = v8726
                         v8728 = v8729
                         v8727 = v8726 and v8705:FindFirstChild("HumanoidRootPart")
@@ -8862,7 +8835,7 @@ return (function(...)
                 if v8697 then
                   repeat
                     axlState.taskWait()
-                    axlState.u2769.Kill(v8697, axlState.u7107())
+                    axlState.combatHelpers.Kill(v8697, axlState.u7107())
                     v8747 = v8748
                     v8749 = not (axlState.u7107())
                     v8750 = v8749
@@ -8910,8 +8883,8 @@ return (function(...)
 
       axlState.u7107 = axlState.v8683
       axlState.taskSpawn(axlState.v7946)
-      axlState.u7183 = { "Cookie Crafter", "Head Baker", "Baking Staff", "Cake Guard" }
-      axlState.u7184 = { "Reborn Skeleton", "Posessed Mummy", "Demonic Soul", "Living Zombie" }
+      axlState.cakeEnemyNames = { "Cookie Crafter", "Head Baker", "Baking Staff", "Cake Guard" }
+      axlState.hauntedEnemyNames = { "Reborn Skeleton", "Posessed Mummy", "Demonic Soul", "Living Zombie" }
 
       axlState.v8021 = function(a8763)
         axlState.u7246 = a8763
@@ -8919,13 +8892,13 @@ return (function(...)
         return
       end
 
-      axlState.u7185 = {
+      axlState.tikiEnemyNames = {
         "Skull Slayer", "Serpent Hunter", "Isle Champion", "Sun-kissed Warrior", "Island Boy",
         "Isle Outlaw",
       }
 
       axlState.v7186 = game
-      axlState.u7187 = (axlState.v7186:GetService("VirtualInputManager"))
+      axlState.farmVirtualInput = (axlState.v7186:GetService("VirtualInputManager"))
       axlState.u7188 = nil
       axlState.u7189 = 70
       axlState.u7190 = "Bone"
@@ -8960,12 +8933,12 @@ return (function(...)
 
           axlState.protectedCall(function()
             local v8770, v8771, v8772, v8773, v8774
-            v8770 = axlState.u7187
+            v8770 = axlState.farmVirtualInput
             v8770:SendKeyEvent(true, Enum.KeyCode[u8767], false, game)
 
             axlState.taskWait(0.05)
 
-            v8773 = axlState.u7187
+            v8773 = axlState.farmVirtualInput
             v8773:SendKeyEvent(false, Enum.KeyCode[u8767], false, game)
 
             return
@@ -9312,7 +9285,7 @@ return (function(...)
           axlState.u7225("Melee")
           v8943 = v8871.Position + (axlState.vector3New(0, axlState.u618 + 15, 0))
           axlState.u7248(v8943)
-          axlState.u2769.Kill(v8869, true, axlState.cframeNew(v8943))
+          axlState.combatHelpers.Kill(v8869, true, axlState.cframeNew(v8943))
           return
         else
           v8884 = v8885
@@ -9330,7 +9303,7 @@ return (function(...)
 
           v8890 = v8871.Position + v8889
           axlState.u7248(v8890)
-          axlState.u2769.Kill(v8869, true, axlState.cframeNew(v8890))
+          axlState.combatHelpers.Kill(v8869, true, axlState.cframeNew(v8890))
 
           if not (axlState.u7319(v8890)) then
             axlState.u7188 = nil
@@ -9493,7 +9466,7 @@ return (function(...)
 
           if v8952 then
             axlState.u7318()
-            axlState.u2769.Kill(v8951, true)
+            axlState.combatHelpers.Kill(v8951, true)
             return
           else
           end
@@ -9504,7 +9477,7 @@ return (function(...)
         v8963 = axlState.u7190 == "Cake"
 
         v8964 = v8963
-        v8964 = v8963 and axlState.u7183
+        v8964 = v8963 and axlState.cakeEnemyNames
 
         v8965 = v8964
 
@@ -9514,10 +9487,10 @@ return (function(...)
           v8969 = axlState.u7190 == "Tyrant"
 
           v8970 = v8969
-          v8970 = v8969 and axlState.u7185
+          v8970 = v8969 and axlState.tikiEnemyNames
 
           v8971 = v8970
-          v8971 = v8970 or axlState.u7184
+          v8971 = v8970 or axlState.hauntedEnemyNames
 
           v8965 = v8971
         end
@@ -9697,10 +9670,10 @@ return (function(...)
         end
       end)
 
-      axlState.v7505 = axlState.u5550.Main
+      axlState.v7505 = axlState.uiTabs.Main
       axlState.v7505:AddSection("Mastery")
 
-      axlState.v7507 = axlState.u5550.Main
+      axlState.v7507 = axlState.uiTabs.Main
 
       axlState.v7508 = axlState.v7507:AddDropdown("MasteryMethod", {
         Title = "Select Method",
@@ -9715,7 +9688,7 @@ return (function(...)
         return
       end)
 
-      axlState.v7511 = axlState.u5550.Main
+      axlState.v7511 = axlState.uiTabs.Main
 
       axlState.v7512 = axlState.v7511:AddToggle("AutoFarmMasteryFruit", {
         Title = "Auto Farm Mastery Fruit",
@@ -9762,7 +9735,7 @@ return (function(...)
         end
       end))
 
-      axlState.v7525 = axlState.u5550.Main
+      axlState.v7525 = axlState.uiTabs.Main
 
       axlState.v7526 = axlState.v7525:AddToggle("AutoFarmMasteryGun", {
         Title = "Auto Farm Mastery Gun",
@@ -9809,7 +9782,7 @@ return (function(...)
         end
       end))
 
-      axlState.v7539 = axlState.u5550.Main
+      axlState.v7539 = axlState.uiTabs.Main
 
       axlState.v7539:AddSlider("SkillUsageHp", {
         Title = "Skill Usage HP (%)",
@@ -9821,7 +9794,7 @@ return (function(...)
         Callback = axlState.v8036,
       })
 
-      axlState.v7542 = axlState.u5550.Main
+      axlState.v7542 = axlState.uiTabs.Main
 
       axlState.v7543 = axlState.v7542:AddDropdown("SelectFruitSkills", {
         Title = "Select Fruit Skills",
@@ -9838,7 +9811,7 @@ return (function(...)
         return
       end)
 
-      axlState.v7546 = axlState.u5550.Main
+      axlState.v7546 = axlState.uiTabs.Main
       axlState.v7546:AddSection("Mob Farm")
 
       axlState.u7548 = nil
@@ -9928,7 +9901,7 @@ return (function(...)
 
       axlState.u7558 = axlState.v8326
       axlState.u7562 = axlState.v8333
-      axlState.v7587 = axlState.u5550.Main
+      axlState.v7587 = axlState.uiTabs.Main
       axlState.v9090 = axlState.u7562()
 
       axlState.v9091 = axlState.v7587:AddDropdown("SelectMob", {
@@ -9979,7 +9952,7 @@ return (function(...)
         return
       end)
 
-      axlState.v7605 = axlState.u5550.Main
+      axlState.v7605 = axlState.uiTabs.Main
 
       axlState.v7606 = axlState.v7605:AddToggle("AutoFarmMob", {
         Title = "Auto Farm Mob",
@@ -10096,7 +10069,7 @@ return (function(...)
             v9143 = (axlState.u7554(v9142.Name)) == axlState.u7548
 
             v9144 = v9143
-            v9144 = v9143 and axlState.u2769.Alive(v9142)
+            v9144 = v9143 and axlState.combatHelpers.Alive(v9142)
 
             if v9144 then
               v9145 = v9142:FindFirstChild("HumanoidRootPart")
@@ -10302,7 +10275,7 @@ return (function(...)
                   if v9253 then
                     repeat
                       axlState.taskWait()
-                      axlState.u2769.Kill(v9253, true)
+                      axlState.combatHelpers.Kill(v9253, true)
                       v9282 = not _G.AutoFarmMob
                       v9283 = v9282
                       v9284 = v9285
@@ -10410,10 +10383,10 @@ return (function(...)
         return
       end)
 
-      axlState.v7807 = axlState.u5550.Stack
+      axlState.v7807 = axlState.uiTabs.Stack
       axlState.v7807:AddSection("Elite Hunter")
 
-      axlState.v7809 = axlState.u5550.Stack
+      axlState.v7809 = axlState.uiTabs.Stack
 
       axlState.v8566 = function(a9298)
         local v9299, v9300, v9301, v9302
@@ -10466,10 +10439,10 @@ return (function(...)
 
       axlState.v7810:OnChanged(axlState.u2692("FarmEliteHunt", axlState.u642, "Elite Hunter only works in Sea 3", axlState.v8566))
 
-      axlState.v7817 = axlState.u5550.Stack
+      axlState.v7817 = axlState.uiTabs.Stack
       axlState.v7817:AddSection("Haki")
 
-      axlState.v7819 = axlState.u5550.Stack
+      axlState.v7819 = axlState.uiTabs.Stack
 
       axlState.v7819:AddButton({
         Title = "Buy Buso Colors",
@@ -10477,7 +10450,7 @@ return (function(...)
         Callback = axlState.v8572,
       })
 
-      axlState.v7829 = axlState.u5550.Stack
+      axlState.v7829 = axlState.uiTabs.Stack
 
       axlState.v7830 = axlState.v7829:AddToggle("TpBarista", {
         Title = "Teleport Barista Haki",
@@ -10537,7 +10510,7 @@ return (function(...)
         return
       end)
 
-      axlState.v9329 = axlState.u5550.Stack
+      axlState.v9329 = axlState.uiTabs.Stack
       axlState.v9329:AddSection("Boss Raid")
 
       axlState.v9575 = function(a9786)
@@ -10566,7 +10539,7 @@ return (function(...)
 
       axlState.u9331 = false
       axlState.u9332 = axlState.v9575
-      axlState.v9343 = axlState.u5550.Stack
+      axlState.v9343 = axlState.uiTabs.Stack
 
       axlState.v9586 = function(a9796)
         local v9797, v9798, v9799, v9800
@@ -10595,7 +10568,7 @@ return (function(...)
         "AutoRipIndra", axlState.u642, "Auto Farm Rip Indra only works in Sea 3", axlState.v9586
       ))
 
-      axlState.v9351 = axlState.u5550.Stack
+      axlState.v9351 = axlState.uiTabs.Stack
 
       axlState.v9592 = function(a9801)
         local v9802, v9803
@@ -10627,7 +10600,7 @@ return (function(...)
         "AutoDarkbeard", axlState.u639, "Auto Farm Darkbeard only works in Sea 2", axlState.v9592
       ))
 
-      axlState.v9357 = axlState.u5550.Stack
+      axlState.v9357 = axlState.uiTabs.Stack
 
       axlState.v9358 = axlState.v9357:AddToggle("AutoCursedCaptain", {
         Title = "Auto Farm Cursed Captain",
@@ -10705,7 +10678,7 @@ return (function(...)
                 if v9816 then
                   if (v9816:FindFirstChild("HumanoidRootPart")) then
                     _tp(v9816.HumanoidRootPart.CFrame * (axlState.cframeNew(0, axlState.u618 + 5, 0)))
-                    axlState.u2769.Kill(v9816, _G.AutoRipIndra)
+                    axlState.combatHelpers.Kill(v9816, _G.AutoRipIndra)
                   end
                 else
                   if (axlState.u9332("God's Chalice")) then
@@ -10770,7 +10743,7 @@ return (function(...)
 
                   repeat
                     axlState.taskWait()
-                    axlState.u2769.Kill(v9839, _G.AutoDarkbeard)
+                    axlState.combatHelpers.Kill(v9839, _G.AutoDarkbeard)
                     v9844 = v9845
                     v9846 = not _G.AutoDarkbeard
                     v9847 = v9846
@@ -10906,7 +10879,7 @@ return (function(...)
                         _tp(v9863.HumanoidRootPart.CFrame * (axlState.cframeNew(0, axlState.u618 + 5, 0)))
                       end
 
-                      axlState.u2769.Kill(v9863, _G.AutoCursedCaptain)
+                      axlState.combatHelpers.Kill(v9863, _G.AutoCursedCaptain)
                       v9880 = v9881
                       v9882 = not _G.AutoCursedCaptain
                       v9883 = v9882
@@ -10949,10 +10922,10 @@ return (function(...)
         return
       end)
 
-      axlState.v9469 = axlState.u5550.Stack
+      axlState.v9469 = axlState.uiTabs.Stack
       axlState.v9469:AddSection("Bones")
 
-      axlState.v9471 = axlState.u5550.Stack
+      axlState.v9471 = axlState.uiTabs.Stack
 
       axlState.v9703 = function(a9912)
         _G.Auto_Random_Bone = a9912
@@ -10969,7 +10942,7 @@ return (function(...)
         "AutoRandomBone", axlState.u642, "Auto Random Bones only works in Sea 3", axlState.v9703
       ))
 
-      axlState.v9475 = axlState.u5550.Stack
+      axlState.v9475 = axlState.uiTabs.Stack
 
       axlState.v9476 = axlState.v9475:AddToggle("AutoSoulReaper", {
         Title = "Auto Farm Soul Reaper",
@@ -11035,7 +11008,7 @@ return (function(...)
               if v9925 then
                 repeat
                   axlState.taskWait()
-                  axlState.u2769.Kill(v9925, _G.AutoHytHallow)
+                  axlState.combatHelpers.Kill(v9925, _G.AutoHytHallow)
                   v9951 = not _G.AutoHytHallow
                   v9952 = v9951
 
@@ -11126,10 +11099,10 @@ return (function(...)
         return
       end)
 
-      axlState.v9526 = axlState.u5550.Stack
+      axlState.v9526 = axlState.uiTabs.Stack
       axlState.v9526:AddSection("Sword")
 
-      axlState.v9528 = axlState.u5550.Stack
+      axlState.v9528 = axlState.uiTabs.Stack
 
       axlState.v9529 = axlState.v9528:AddToggle("AutoMasterySwords", {
         Title = "Auto 600 Mastery All Swords",
@@ -11170,7 +11143,7 @@ return (function(...)
         return
       end))
 
-      axlState.v9540 = axlState.u5550.Stack
+      axlState.v9540 = axlState.uiTabs.Stack
 
       axlState.v9761 = function(a9970)
         local v9971, v9972, v9973, v9976, v9977, v9978
@@ -11636,7 +11609,7 @@ return (function(...)
                     repeat
                       axlState.taskWait()
                       axlState.u2678(axlState.u10008)
-                      axlState.u2769.Kill(v10560, _G.AutoMasterySwords)
+                      axlState.combatHelpers.Kill(v10560, _G.AutoMasterySwords)
                       BringEnemy()
                       v10572 = v10573
                       v10574 = not _G.AutoMasterySwords
@@ -12466,7 +12439,7 @@ return (function(...)
                       repeat
                         axlState.taskWait()
                         axlState.u2678(v12573.Name)
-                        axlState.u2769.Kill(v12589, _G.AutoMasteryStyles)
+                        axlState.combatHelpers.Kill(v12589, _G.AutoMasteryStyles)
                         BringEnemy()
                         v12601 = v12602
                         v12603 = not _G.AutoMasteryStyles
@@ -12550,10 +12523,10 @@ return (function(...)
         return
       end)
 
-      axlState.v10923 = axlState.u5550.Stack
+      axlState.v10923 = axlState.uiTabs.Stack
       axlState.v10923:AddSection("Cursed Swords")
 
-      axlState.v10925 = axlState.u5550.Stack
+      axlState.v10925 = axlState.uiTabs.Stack
 
       axlState.v10926 = axlState.v10925:AddToggle("AutoTushita", {
         Title = "Auto Tushita Fully",
@@ -12578,7 +12551,7 @@ return (function(...)
         return
       end))
 
-      axlState.v10933 = axlState.u5550.Stack
+      axlState.v10933 = axlState.uiTabs.Stack
 
       axlState.v10934 = axlState.v10933:AddToggle("AutoYama", {
         Title = "Auto Yama Fully",
@@ -12964,7 +12937,7 @@ return (function(...)
 
                     if v12743 then
                       if (v12731:FindFirstChild("HumanoidRootPart")) then
-                        axlState.u2769.Kill(v12731, _G.AutoTushita)
+                        axlState.combatHelpers.Kill(v12731, _G.AutoTushita)
                       end
                     end
 
@@ -13102,7 +13075,7 @@ return (function(...)
       end
 
       axlState.v11124 = game
-      axlState.u11125 = (axlState.v11124:GetService("VirtualInputManager"))
+      axlState.secondaryVirtualInput = (axlState.v11124:GetService("VirtualInputManager"))
 
       axlState.u11126 = (axlState.cframeNew(
         5248.48828, 16.9484062, 453.278839, 0.0454210564, -9.33278059e-8, -0.998967946,
@@ -13238,12 +13211,12 @@ return (function(...)
                           fireclickdetector(v12885.ClickDetector)
                         end
 
-                        v12887 = axlState.u11125
+                        v12887 = axlState.secondaryVirtualInput
                         v12887:SendMouseButtonEvent(0, 0, 0, true, game, 0)
 
                         axlState.taskWait(0.05)
 
-                        v12890 = axlState.u11125
+                        v12890 = axlState.secondaryVirtualInput
                         v12890:SendMouseButtonEvent(0, 0, 0, false, game, 0)
                       end
                     end
@@ -13303,10 +13276,10 @@ return (function(...)
         return
       end)
 
-      axlState.v11203 = axlState.u5550.Raid
+      axlState.v11203 = axlState.uiTabs.Raid
       axlState.v11203:AddSection("Raid")
 
-      axlState.v11205 = axlState.u5550.Raid
+      axlState.v11205 = axlState.uiTabs.Raid
 
       axlState.v11206 = axlState.v11205:AddDropdown("SelectChip", {
         Title = "Select Chip",
@@ -13324,7 +13297,7 @@ return (function(...)
         return
       end)
 
-      axlState.v11209 = axlState.u5550.Raid
+      axlState.v11209 = axlState.uiTabs.Raid
 
       axlState.v11210 = axlState.v11209:AddToggle("AutoRaid", {
         Title = "Auto Raid",
@@ -13418,7 +13391,7 @@ return (function(...)
         return axlState.u11215[v12931]
       end
 
-      axlState.v11240 = axlState.u5550.Raid
+      axlState.v11240 = axlState.uiTabs.Raid
 
       axlState.v11241 = axlState.v11240:AddToggle("AutoGrabCheapFruits", {
         Title = "Auto Grab Fruits Under 1M",
@@ -13431,7 +13404,7 @@ return (function(...)
         return
       end)
 
-      axlState.v11244 = axlState.u5550.Raid
+      axlState.v11244 = axlState.uiTabs.Raid
 
       axlState.v11245 = axlState.v11244:AddToggle("InstantKillIslands", {
         Title = "Instant Kill (Islands 4-5)",
@@ -13444,7 +13417,7 @@ return (function(...)
         return
       end)
 
-      axlState.v11248 = axlState.u5550.Raid
+      axlState.v11248 = axlState.uiTabs.Raid
 
       axlState.v11249 = axlState.v11248:AddToggle("AutoAwakening", {
         Title = "Auto Awakening",
@@ -13457,10 +13430,10 @@ return (function(...)
         return
       end)
 
-      axlState.v11252 = axlState.u5550.Raid
+      axlState.v11252 = axlState.uiTabs.Raid
       axlState.v11252:AddSection("Law Raid")
 
-      axlState.v11254 = axlState.u5550.Raid
+      axlState.v11254 = axlState.uiTabs.Raid
 
       axlState.v11255 = axlState.v11254:AddToggle("AutoLawRaid", {
         Title = "Auto Law Raid",
@@ -13503,7 +13476,7 @@ return (function(...)
               if v12947 then
                 repeat
                   axlState.taskWait()
-                  axlState.u2769.Kill(v12947, _G.AutoLawKak)
+                  axlState.combatHelpers.Kill(v12947, _G.AutoLawKak)
                   v12951 = not _G.AutoLawKak
                   v12952 = v12951
 
@@ -13532,7 +13505,7 @@ return (function(...)
       axlState.v11255:OnChanged(axlState.u2692("AutoLawRaid", axlState.u639, "Auto Law Raid only works in Sea 2", axlState.v12936))
       axlState.taskSpawn(axlState.v12118)
 
-      axlState.v11277 = axlState.u5550.Raid
+      axlState.v11277 = axlState.uiTabs.Raid
       axlState.v11277:AddSection("Fruit Sniper")
 
       axlState.v11279 = axlState.replicatedStorageAlias
@@ -13610,7 +13583,7 @@ return (function(...)
       _G.SelectedFruit = nil
       _G.SniperEnabled = false
 
-      axlState.v11282 = axlState.u5550.Raid
+      axlState.v11282 = axlState.uiTabs.Raid
 
       axlState.v11283 = axlState.v11282:AddDropdown("SelectFruit", {
         Title = "Select Sniper Fruit",
@@ -13636,7 +13609,7 @@ return (function(...)
         return
       end)
 
-      axlState.v11320 = axlState.u5550.Raid
+      axlState.v11320 = axlState.uiTabs.Raid
 
       axlState.v11321 = axlState.v11320:AddToggle("SniperFruit", {
         Title = "Sniper Fruit",
@@ -13713,14 +13686,14 @@ return (function(...)
         return
       end)
 
-      axlState.v11349 = axlState.u5550.Raid
+      axlState.v11349 = axlState.uiTabs.Raid
       axlState.v11349:AddSection("Fruit")
 
       _G.Random_Auto = false
       _G.StoreF = false
       _G.AutoCollectFruit = false
 
-      axlState.v11351 = axlState.u5550.Raid
+      axlState.v11351 = axlState.uiTabs.Raid
 
       axlState.v11352 = axlState.v11351:AddToggle("AutoRandomFruit", {
         Title = "Random Fruit",
@@ -13891,7 +13864,7 @@ return (function(...)
         return
       end)
 
-      axlState.v11419 = axlState.u5550.Raid
+      axlState.v11419 = axlState.uiTabs.Raid
 
       axlState.v11420 = axlState.v11419:AddToggle("AutoStoreFruit", {
         Title = "Store Fruit",
@@ -14014,7 +13987,7 @@ return (function(...)
         return
       end)
 
-      axlState.v11468 = axlState.u5550.Raid
+      axlState.v11468 = axlState.uiTabs.Raid
 
       axlState.v11469 = axlState.v11468:AddToggle("AutoCollectFruit", {
         Title = "Collect Fruit",
@@ -14166,10 +14139,10 @@ return (function(...)
         return
       end)
 
-      axlState.v11537 = axlState.u5550.Raid
+      axlState.v11537 = axlState.uiTabs.Raid
       axlState.v11537:AddSection("Hop Fruit")
 
-      axlState.v11539 = axlState.u5550.Raid
+      axlState.v11539 = axlState.uiTabs.Raid
 
       axlState.v11540 = axlState.v11539:AddToggle("AutoAfkJoinFruit", {
         Title = "Auto Collect Fruit Hop",
@@ -15794,10 +15767,10 @@ return (function(...)
         return v15447
       end
 
-      axlState.v13855 = axlState.u5550.Dungeon
+      axlState.v13855 = axlState.uiTabs.Dungeon
       axlState.v13855:AddSection("Auto Dungeon")
 
-      axlState.v13857 = axlState.u5550.Dungeon
+      axlState.v13857 = axlState.uiTabs.Dungeon
 
       axlState.v14699 = function(a15461)
         local v15462, v15463, v15464, v15465, v15466, v15468
@@ -15835,7 +15808,7 @@ return (function(...)
 
       axlState.v13858:OnChanged(axlState.v13823("AutoDungeonFull", axlState.v14699))
 
-      axlState.v13869 = axlState.u5550.Dungeon
+      axlState.v13869 = axlState.uiTabs.Dungeon
 
       axlState.v14709 = function(a15470)
         local v15471, v15472, v15473, v15474
@@ -15862,10 +15835,10 @@ return (function(...)
 
       axlState.v13870:OnChanged(axlState.v13823("AutoDungeonShrine", axlState.v14709))
 
-      axlState.v13877 = axlState.u5550.Dungeon
+      axlState.v13877 = axlState.uiTabs.Dungeon
       axlState.v13877:AddSection("Shrines & Vents")
 
-      axlState.v13879 = axlState.u5550.Dungeon
+      axlState.v13879 = axlState.uiTabs.Dungeon
 
       axlState.v13880 = axlState.v13879:AddDropdown("ShrineWeapons", {
         Title = "Weapon Types",
@@ -15896,7 +15869,7 @@ return (function(...)
         return
       end)
 
-      axlState.v13890 = axlState.u5550.Dungeon
+      axlState.v13890 = axlState.uiTabs.Dungeon
 
       axlState.v13891 = axlState.v13890:AddDropdown("ShrineFruitKeys", {
         Title = "Blox Fruit Skills",
@@ -15916,7 +15889,7 @@ return (function(...)
         return
       end
 
-      axlState.v13894 = axlState.u5550.Dungeon
+      axlState.v13894 = axlState.uiTabs.Dungeon
 
       axlState.v13895 = axlState.v13894:AddDropdown("ShrineMeleeKeys", {
         Title = "Melee Skills",
@@ -15931,7 +15904,7 @@ return (function(...)
         return
       end)
 
-      axlState.v13898 = axlState.u5550.Dungeon
+      axlState.v13898 = axlState.uiTabs.Dungeon
 
       axlState.v13899 = axlState.v13898:AddDropdown("ShrineSwordKeys", {
         Title = "Sword Skills",
@@ -15946,7 +15919,7 @@ return (function(...)
         return
       end)
 
-      axlState.v13902 = axlState.u5550.Dungeon
+      axlState.v13902 = axlState.uiTabs.Dungeon
 
       axlState.v13903 = axlState.v13902:AddDropdown("ShrineGunKeys", {
         Title = "Gun Skills",
@@ -15961,7 +15934,7 @@ return (function(...)
         return
       end)
 
-      axlState.v13906 = axlState.u5550.Dungeon
+      axlState.v13906 = axlState.uiTabs.Dungeon
 
       axlState.v13906:AddSlider("ShrineSkillDelay", {
         Title = "Skill Delay (ms)",
@@ -15973,10 +15946,10 @@ return (function(...)
         Callback = axlState.v14724,
       })
 
-      axlState.v13909 = axlState.u5550.Dungeon
+      axlState.v13909 = axlState.uiTabs.Dungeon
       axlState.v13909:AddSection("Cards")
 
-      axlState.v13911 = axlState.u5550.Dungeon
+      axlState.v13911 = axlState.uiTabs.Dungeon
 
       axlState.v13912 = axlState.v13911:AddDropdown("CardsSelection", {
         Title = "Select Cards",
@@ -16006,7 +15979,7 @@ return (function(...)
         return
       end)
 
-      axlState.v13924 = axlState.u5550.Dungeon
+      axlState.v13924 = axlState.uiTabs.Dungeon
 
       axlState.v13925 = axlState.v13924:AddToggle("AutoCardsDungeon", {
         Title = "Auto Select Cards",
@@ -16019,10 +15992,10 @@ return (function(...)
         return
       end))
 
-      axlState.v13928 = axlState.u5550.Dungeon
+      axlState.v13928 = axlState.uiTabs.Dungeon
       axlState.v13928:AddSection("Difficulty")
 
-      axlState.v13930 = axlState.u5550.Dungeon
+      axlState.v13930 = axlState.uiTabs.Dungeon
 
       axlState.v13931 = axlState.v13930:AddToggle("AutoUnlockDifficulties", {
         Title = "Auto Unlock Difficulties",
@@ -16050,7 +16023,7 @@ return (function(...)
         return
       end))
 
-      axlState.v13934 = axlState.u5550.Dungeon
+      axlState.v13934 = axlState.uiTabs.Dungeon
 
       axlState.v13934:AddButton({
         Title = "Unlock Next Difficulty",
@@ -16058,10 +16031,10 @@ return (function(...)
         Callback = (axlState.v13578(axlState.v14740)),
       })
 
-      axlState.v13939 = axlState.u5550.Dungeon
+      axlState.v13939 = axlState.uiTabs.Dungeon
       axlState.v13939:AddSection("Trinkets")
 
-      axlState.v13941 = axlState.u5550.Dungeon
+      axlState.v13941 = axlState.uiTabs.Dungeon
 
       axlState.v14745 = function(a15503)
         _G.AutoBuyTrinkets = a15503
@@ -16076,7 +16049,7 @@ return (function(...)
 
       axlState.v13942:OnChanged(axlState.v13823("AutoBuyTrinkets", axlState.v14745))
 
-      axlState.v13945 = axlState.u5550.Dungeon
+      axlState.v13945 = axlState.uiTabs.Dungeon
 
       axlState.v13946 = axlState.v13945:AddToggle("AutoFuseTrinkets", {
         Title = "Auto Fuse Trinkets",
@@ -16097,7 +16070,7 @@ return (function(...)
         return
       end
 
-      axlState.v13949 = axlState.u5550.Dungeon
+      axlState.v13949 = axlState.uiTabs.Dungeon
 
       axlState.v14751 = function(a15507)
         _G.AutoRefineTrinkets = a15507
@@ -16112,7 +16085,7 @@ return (function(...)
 
       axlState.v13950:OnChanged(axlState.v13823("AutoRefineTrinkets", axlState.v14751))
 
-      axlState.v13953 = axlState.u5550.Dungeon
+      axlState.v13953 = axlState.uiTabs.Dungeon
 
       axlState.v14753 = function(a15508)
         _G.AutoScrapTrinkets = a15508
@@ -16155,10 +16128,10 @@ return (function(...)
 
       axlState.v13954:OnChanged(axlState.v13823("AutoScrapTrinkets", axlState.v14753))
 
-      axlState.v13957 = axlState.u5550.Dungeon
+      axlState.v13957 = axlState.uiTabs.Dungeon
       axlState.v13957:AddSection("Teleport")
 
-      axlState.v13959 = axlState.u5550.Dungeon
+      axlState.v13959 = axlState.uiTabs.Dungeon
 
       axlState.v13959:AddButton({
         Title = "Teleport to Dungeon Map",
@@ -16166,7 +16139,7 @@ return (function(...)
         Callback = axlState.v14759,
       })
 
-      axlState.v13964 = axlState.u5550.Dungeon
+      axlState.v13964 = axlState.uiTabs.Dungeon
 
       axlState.v13964:AddButton({
         Title = "Return to Previous Sea",
@@ -16522,10 +16495,10 @@ return (function(...)
         return
       end)
 
-      axlState.v14066 = axlState.u5550.Travel
+      axlState.v14066 = axlState.uiTabs.Travel
       axlState.v14066:AddSection("Travel Worlds")
 
-      axlState.v14068 = axlState.u5550.Travel
+      axlState.v14068 = axlState.uiTabs.Travel
 
       axlState.v14852 = function()
         local v15604, v15605
@@ -16537,10 +16510,10 @@ return (function(...)
 
       axlState.v14068:AddButton({ Title = "Teleport Sea 1", Description = "", Callback = axlState.v14748 })
 
-      axlState.v14072 = axlState.u5550.Travel
+      axlState.v14072 = axlState.uiTabs.Travel
       axlState.v14072:AddButton({ Title = "Teleport Sea 2", Description = "", Callback = axlState.v14852 })
 
-      axlState.v14076 = axlState.u5550.Travel
+      axlState.v14076 = axlState.uiTabs.Travel
 
       axlState.v14076:AddButton({
         Title = "Teleport Sea 3",
@@ -16554,7 +16527,7 @@ return (function(...)
         end,
       })
 
-      axlState.v14080 = axlState.u5550.Travel
+      axlState.v14080 = axlState.uiTabs.Travel
       axlState.v14080:AddSection("Islands")
 
       axlState.u14082 = {}
@@ -16642,7 +16615,7 @@ return (function(...)
       end
 
       axlState.u15614 = axlState.v15608[1]
-      axlState.v15615 = axlState.u5550.Travel
+      axlState.v15615 = axlState.uiTabs.Travel
 
       axlState.v15616 = axlState.v15615:AddDropdown("SelectIsland", {
         Title = "Select Island",
@@ -16657,7 +16630,7 @@ return (function(...)
         return
       end)
 
-      axlState.v15619 = axlState.u5550.Travel
+      axlState.v15619 = axlState.uiTabs.Travel
 
       axlState.v15620 = axlState.v15619:AddToggle("AutoTweenIsland", {
         Title = "Auto Tween to Island",
@@ -16731,7 +16704,7 @@ return (function(...)
         return
       end)
 
-      axlState.v15641 = axlState.u5550.Travel
+      axlState.v15641 = axlState.uiTabs.Travel
       axlState.v15641:AddSection("NPC")
 
       axlState.u15643 = {}
@@ -16754,7 +16727,7 @@ return (function(...)
       end
 
       axlState.u15653 = axlState.u15643[1]
-      axlState.v15654 = axlState.u5550.Travel
+      axlState.v15654 = axlState.uiTabs.Travel
 
       axlState.v15655 = axlState.v15654:AddDropdown("SelectNpc", {
         Title = "Select Npc",
@@ -16769,7 +16742,7 @@ return (function(...)
         return
       end)
 
-      axlState.v15658 = axlState.u5550.Travel
+      axlState.v15658 = axlState.uiTabs.Travel
 
       axlState.v15659 = axlState.v15658:AddToggle("AutoTweenToNpc", {
         Title = "Auto Tween to Npc",
@@ -16822,13 +16795,13 @@ return (function(...)
         return
       end)
 
-      axlState.v15677 = axlState.u5550.Travel
+      axlState.v15677 = axlState.uiTabs.Travel
       axlState.v15677:AddSection("Server")
 
       axlState.v15679 = axlState.replicatedStorageAlias
       axlState.u15680 = (axlState.v15679:FindFirstChild("__ServerBrowser"))
       axlState.u15681 = false
-      axlState.v15682 = axlState.u5550.Travel
+      axlState.v15682 = axlState.uiTabs.Travel
 
       axlState.v15683 = axlState.v15682:AddInput("ServerJobId", {
         Title = "Job ID",
@@ -17017,7 +16990,7 @@ return (function(...)
         end
       end
 
-      axlState.v15696 = axlState.u5550.Travel
+      axlState.v15696 = axlState.uiTabs.Travel
 
       axlState.v15789 = function()
         local v15912, v15913, v15914, v15917, v15918
@@ -17049,7 +17022,7 @@ return (function(...)
 
       axlState.v15696:AddButton({ Title = "Server Hop", Description = "Hops server", Callback = axlState.v15868 })
 
-      axlState.v15741 = axlState.u5550.Travel
+      axlState.v15741 = axlState.uiTabs.Travel
 
       axlState.v15741:AddButton({
         Title = "Rejoin",
@@ -17058,7 +17031,7 @@ return (function(...)
       })
 
       axlState.v15750 = game
-      axlState.u15751 = (axlState.v15750:GetService("GuiService"))
+      axlState.travelGuiService = (axlState.v15750:GetService("GuiService"))
       axlState.u15752 = "https://api.quantumonyx.cc"
       axlState.u15753 = "QnTmOnyX"
       axlState.u15754 = "kQ9mZ2xW7nR4vB1jY6tF3hD8pL5cG0sA"
@@ -17315,7 +17288,7 @@ return (function(...)
 
           axlState.protectedCall(function()
             local v17438, v17439
-            v17438 = axlState.u15751
+            v17438 = axlState.travelGuiService
             v17438:ClearError()
 
             return
@@ -17719,7 +17692,7 @@ return (function(...)
       axlState.u16091 = axlState.v16742
       axlState.u16109 = axlState.v16858
       ;(getgenv()).AxlHopJoin = axlState.u16109
-      axlState.v16207 = axlState.u5550.Hop
+      axlState.v16207 = axlState.uiTabs.Hop
 
       axlState.v16208 = function(a17637, a17638, a17639, a17640, a17641, a17642)
         local v17647, v17648, v17652, v17653, u17643, u17644, u17645, u17646
@@ -17730,7 +17703,7 @@ return (function(...)
         u17645 = a17641
         u17646 = a17642
 
-        v17647 = axlState.u5550.Hop
+        v17647 = axlState.uiTabs.Hop
 
         v17647:AddButton({
           Title = v17653,
@@ -17769,7 +17742,7 @@ return (function(...)
         "Moon hop only works in Sea 3", "nearfullmoon"
       )
 
-      axlState.v16232 = axlState.u5550.Hop
+      axlState.v16232 = axlState.uiTabs.Hop
       axlState.v16232:AddSection("Events")
 
       axlState.v16208(
@@ -17794,7 +17767,7 @@ return (function(...)
 
       axlState.v16208("Join 4 Hours Server", "Joins a 4 hours server", true, "", "fourhours")
 
-      axlState.v16239 = axlState.u5550.Hop
+      axlState.v16239 = axlState.uiTabs.Hop
       axlState.v16239:AddSection("Raids")
 
       axlState.v16208(
@@ -17807,10 +17780,10 @@ return (function(...)
         "Castle Raid only works in Sea 3", "pirate"
       )
 
-      axlState.v16243 = axlState.u5550.Hop
+      axlState.v16243 = axlState.uiTabs.Hop
       axlState.v16243:AddSection("Legendary Sword")
 
-      axlState.v16245 = axlState.u5550.Hop
+      axlState.v16245 = axlState.uiTabs.Hop
       axlState.v16976 = function() return axlState.u15925 end
 
       axlState.v16246 = axlState.v16245:AddDropdown("SelectLegendarySword", {
@@ -17831,10 +17804,10 @@ return (function(...)
         "Legendary Sword only works in Sea 2", "legendarysword", axlState.v16976
       )
 
-      axlState.v16250 = axlState.u5550.Hop
+      axlState.v16250 = axlState.uiTabs.Hop
       axlState.v16250:AddSection("Boss")
 
-      axlState.v16252 = axlState.u5550.Hop
+      axlState.v16252 = axlState.uiTabs.Hop
 
       axlState.v16253 = axlState.v16252:AddDropdown("SelectBosstoHop", {
         Title = "Select Boss",
@@ -17868,7 +17841,7 @@ return (function(...)
 
       axlState.v16253:OnChanged(axlState.v17658)
 
-      axlState.v16257 = axlState.u5550.Hop
+      axlState.v16257 = axlState.uiTabs.Hop
 
       axlState.v16257:AddButton({
         Title = "Join Raid Boss Server",
@@ -17876,10 +17849,10 @@ return (function(...)
         Callback = axlState.v16978,
       })
 
-      axlState.v16262 = axlState.u5550.Hop
+      axlState.v16262 = axlState.uiTabs.Hop
       axlState.v16262:AddSection("Join Servers Afk")
 
-      axlState.v16264 = axlState.u5550.Hop
+      axlState.v16264 = axlState.uiTabs.Hop
 
       axlState.v16984 = function(a17664)
         _G.AutoAfkJoinCastleRaid = a17664
@@ -17897,7 +17870,7 @@ return (function(...)
         "AutoAfkJoinCastleRaid", axlState.u642, "Auto Afk Join Castle Raid only works in Sea 3", axlState.v16984
       ))
 
-      axlState.v16268 = axlState.u5550.Hop
+      axlState.v16268 = axlState.uiTabs.Hop
 
       axlState.v16269 = axlState.v16268:AddToggle("AutoAfkJoinFactoryRaid", {
         Title = "Auto Afk Join Factory Raid",
@@ -17911,7 +17884,7 @@ return (function(...)
         return
       end))
 
-      axlState.v16272 = axlState.u5550.Hop
+      axlState.v16272 = axlState.uiTabs.Hop
 
       axlState.v16273 = axlState.v16272:AddToggle("AutoAfkJoinBossRaid", {
         Title = "Auto Afk Join Boss Raid",
@@ -17925,7 +17898,7 @@ return (function(...)
         return
       end)
 
-      axlState.v16276 = axlState.u5550.Hop
+      axlState.v16276 = axlState.uiTabs.Hop
 
       axlState.v16277 = axlState.v16276:AddToggle("AutoAfkJoinEliteHunter", {
         Title = "Auto Afk Join Elite Hunter",
@@ -17939,7 +17912,7 @@ return (function(...)
         return
       end))
 
-      axlState.v16280 = axlState.u5550.Hop
+      axlState.v16280 = axlState.uiTabs.Hop
 
       axlState.v16989 = function(a17668)
         local v17670, v17671, v17672, v17673, v17674, v17676, v17694, v17695, v17696, v17697,
@@ -18330,10 +18303,10 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
               __axl_scope8.v17817 = __axl_scope8.v17816 and not axlState.u15756
 
               if __axl_scope8.v17817 then
-                __axl_scope8.v17818 = axlState.u5551.StopHopEliteIfChalice
+                __axl_scope8.v17818 = axlState.uiOptions.StopHopEliteIfChalice
 
                 __axl_scope8.v17819 = __axl_scope8.v17818
-                __axl_scope8.v17819 = __axl_scope8.v17818 and axlState.u5551.StopHopEliteIfChalice.Value
+                __axl_scope8.v17819 = __axl_scope8.v17818 and axlState.uiOptions.StopHopEliteIfChalice.Value
 
                 __axl_scope8.v17820 = __axl_scope8.v17819
                 __axl_scope8.v17821 = __axl_scope8.v17820
@@ -18361,7 +18334,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
                   axlState.protectedCall(function()
                     local v17842, v17843
-                    v17842 = axlState.u5551.AutoAfkJoinEliteHunter
+                    v17842 = axlState.uiOptions.AutoAfkJoinEliteHunter
                     v17842:SetValue(false)
 
                     return
@@ -18615,7 +18588,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         return
       end)
 
-      axlState.v16546 = axlState.u5550.LocalPlayer
+      axlState.v16546 = axlState.uiTabs.LocalPlayer
       axlState.u16547 = axlState.localPlayer
 
       axlState.v17257 = function()
@@ -19516,7 +19489,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       end)
 
       axlState.v18234 = game
-      axlState.u18235 = (axlState.v18234:GetService("UserInputService"))
+      axlState.aimInputService = (axlState.v18234:GetService("UserInputService"))
 
       axlState.u18236 = (RaycastParams.new())
       axlState.u18236.FilterType = Enum.RaycastFilterType.Exclude
@@ -19556,7 +19529,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
             else
               v18633 = axlState.u16547
               v18634 = v18633:GetMouse()
-              v18635 = axlState.u18235.MouseBehavior == Enum.MouseBehavior.LockCenter
+              v18635 = axlState.aimInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
               v18636 = v18635
 
               if not v18635 then
@@ -20860,10 +20833,10 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         axlState.v19219:Connect(axlState.v19197)
       end
 
-      axlState.v19438 = axlState.u5550.Misc
+      axlState.v19438 = axlState.uiTabs.Misc
       axlState.v19438:AddSection("Weapon Settings")
 
-      axlState.v19440 = axlState.u5550.Misc
+      axlState.v19440 = axlState.uiTabs.Misc
 
       axlState.v19441 = axlState.v19440:AddDropdown("SelectWeapon", {
         Title = "Select Your Weapon",
@@ -20878,10 +20851,10 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         return
       end)
 
-      axlState.v19444 = axlState.u5550.Misc
+      axlState.v19444 = axlState.uiTabs.Misc
       axlState.v19444:AddSection("Combat")
 
-      axlState.v19446 = axlState.u5550.Misc
+      axlState.v19446 = axlState.uiTabs.Misc
 
       axlState.v19447 = axlState.v19446:AddToggle("AutoAttack", {
         Title = "Auto Attack",
@@ -20890,7 +20863,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       })
 
       axlState.v19447:OnChanged(function()
-        _G.OtherAutoAttack = axlState.u5551.AutoAttack.Value
+        _G.OtherAutoAttack = axlState.uiOptions.AutoAttack.Value
         return
       end)
 
@@ -20899,7 +20872,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         return
       end
 
-      axlState.v19449 = axlState.u5550.Misc
+      axlState.v19449 = axlState.uiTabs.Misc
 
       axlState.v19450 = axlState.v19449:AddToggle("DamageAura", {
         Title = "Damage Aura",
@@ -20908,11 +20881,11 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       })
 
       axlState.v19450:OnChanged(function()
-        _G.DamageAura = axlState.u5551.DamageAura.Value
+        _G.DamageAura = axlState.uiOptions.DamageAura.Value
         return
       end)
 
-      axlState.v19452 = axlState.u5550.Misc
+      axlState.v19452 = axlState.uiTabs.Misc
 
       axlState.v19453 = axlState.v19452:AddToggle("RemoveAttackAnimation", {
         Title = "Remove Attack Animation",
@@ -20922,7 +20895,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
       axlState.v19453:OnChanged(function()
         local v20034, v20035, v20036, v20037, v20038
-        v20034 = axlState.u5551.RemoveAttackAnimation.Value and true or false
+        v20034 = axlState.uiOptions.RemoveAttackAnimation.Value and true or false
 
         _G.PlayAnimation = not v20034
         v20035 = v20034
@@ -20936,7 +20909,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         return
       end)
 
-      axlState.v19460 = axlState.u5550.Misc
+      axlState.v19460 = axlState.uiTabs.Misc
 
       axlState.v19461 = axlState.v19460:AddToggle("DoubleAttack", {
         Title = "Double Attack",
@@ -20945,11 +20918,11 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       })
 
       axlState.v19461:OnChanged(function()
-        _G.OtherDoubleAttack = axlState.u5551.DoubleAttack.Value
+        _G.OtherDoubleAttack = axlState.uiOptions.DoubleAttack.Value
         return
       end)
 
-      axlState.v19463 = axlState.u5550.Misc
+      axlState.v19463 = axlState.uiTabs.Misc
 
       axlState.v19464 = axlState.v19463:AddToggle("BringMobs", {
         Title = "Bring Mobs",
@@ -20958,11 +20931,11 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       })
 
       axlState.v19464:OnChanged(function()
-        axlState.u617 = axlState.u5551.BringMobs.Value
+        axlState.u617 = axlState.uiOptions.BringMobs.Value
         return
       end)
 
-      axlState.v19466 = axlState.u5550.Misc
+      axlState.v19466 = axlState.uiTabs.Misc
 
       axlState.v19466:AddSlider("FarmHeight", {
         Title = "Farm Height",
@@ -21330,7 +21303,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         end
       end
 
-      axlState.v19605 = axlState.u5550.Misc
+      axlState.v19605 = axlState.uiTabs.Misc
 
       axlState.v19606 = axlState.v19605:AddToggle("FastTween", {
         Title = "Fast Tween",
@@ -21483,7 +21456,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       axlState.u19641 = false
       axlState.u19642 = axlState.v19923
       _G.AxlPre.PortalTeleport = axlState.u19642
-      axlState.v19651 = axlState.u5550.Misc
+      axlState.v19651 = axlState.uiTabs.Misc
 
       axlState.v19652 = axlState.v19651:AddToggle("PortalTeleport", {
         Title = "Use Portal Fruit Teleport",
@@ -21589,7 +21562,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         end
       end
 
-      axlState.v19685 = axlState.u5550.Misc
+      axlState.v19685 = axlState.uiTabs.Misc
 
       axlState.v19686 = axlState.v19685:AddToggle("GravityTeleport", {
         Title = "Instant Teleport With Gravity Fruit",
@@ -21709,7 +21682,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         end
       end)
 
-      axlState.v19727 = axlState.u5550.Misc
+      axlState.v19727 = axlState.uiTabs.Misc
 
       axlState.v19728 = axlState.v19727:AddToggle("UseDragonstorm", {
         Title = "Use Dragonstorm (Risk)",
@@ -21722,7 +21695,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         return
       end)
 
-      axlState.v19731 = axlState.u5550.Misc
+      axlState.v19731 = axlState.uiTabs.Misc
 
       axlState.v19732 = axlState.v19731:AddToggle("FarmWithBuddha", {
         Title = "Farm With Buddha Transformation",
@@ -21735,10 +21708,10 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         return
       end)
 
-      axlState.v19735 = axlState.u5550.Misc
+      axlState.v19735 = axlState.uiTabs.Misc
       axlState.v19735:AddSection("Race Settings")
 
-      axlState.v19737 = axlState.u5550.Misc
+      axlState.v19737 = axlState.uiTabs.Misc
 
       axlState.v19738 = axlState.v19737:AddToggle("AutoV3", {
         Title = "Auto Active V3",
@@ -21747,11 +21720,11 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       })
 
       axlState.v19738:OnChanged(function()
-        _G.RaceClickAutov3 = axlState.u5551.AutoV3.Value
+        _G.RaceClickAutov3 = axlState.uiOptions.AutoV3.Value
         return
       end)
 
-      axlState.v19740 = axlState.u5550.Misc
+      axlState.v19740 = axlState.uiTabs.Misc
 
       axlState.v19741 = axlState.v19740:AddToggle("AutoV4", {
         Title = "Auto Active V4",
@@ -21760,14 +21733,14 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       })
 
       axlState.v19741:OnChanged(function()
-        _G.RaceClickAutov4 = axlState.u5551.AutoV4.Value
+        _G.RaceClickAutov4 = axlState.uiOptions.AutoV4.Value
         return
       end)
 
-      axlState.v19743 = axlState.u5550.Misc
+      axlState.v19743 = axlState.uiTabs.Misc
       axlState.v19743:AddSection("Other Settings")
 
-      axlState.v19745 = axlState.u5550.Misc
+      axlState.v19745 = axlState.uiTabs.Misc
 
       axlState.v19746 = axlState.v19745:AddToggle("AutoKen", {
         Title = "Auto Active Ken",
@@ -21807,13 +21780,13 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       end
 
       axlState.v19746:OnChanged(function()
-        _G.AutoKen = axlState.u5551.AutoKen.Value
+        _G.AutoKen = axlState.uiOptions.AutoKen.Value
         return
       end)
 
       axlState.taskSpawn(axlState.v20019)
 
-      axlState.v19759 = axlState.u5550.Misc
+      axlState.v19759 = axlState.uiTabs.Misc
       axlState.v19759:AddSection("Performance")
 
       axlState.u19761 = {}
@@ -22294,7 +22267,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         return
       end
 
-      axlState.v20399 = axlState.u5550.Misc
+      axlState.v20399 = axlState.uiTabs.Misc
 
       axlState.v20538 = function()
         local v20666, v20668, v20669, u20667
@@ -22356,7 +22329,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         return
       end)
 
-      axlState.v20412 = axlState.u5550.Misc
+      axlState.v20412 = axlState.uiTabs.Misc
 
       axlState.v20413 = axlState.v20412:AddToggle("RemoveDamage", {
         Title = "Remove Damage Indicators",
@@ -22412,7 +22385,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         return
       end
 
-      axlState.v20701 = axlState.u5550.Misc
+      axlState.v20701 = axlState.uiTabs.Misc
 
       axlState.v20702 = axlState.v20701:AddToggle("AutoExecute", {
         Title = "Auto Execute",
@@ -22438,7 +22411,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
         v20826 = a20815
         v20816 = a20814
-        v20817 = axlState.u5550.Shop
+        v20817 = axlState.uiTabs.Shop
         v20818 = a20813
         v20817:AddSection(v20818)
         v20820 = {}
@@ -22450,7 +22423,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         end
 
         u20828 = v20820[1]
-        v20829 = axlState.u5550.Shop
+        v20829 = axlState.uiTabs.Shop
 
         v20830 = v20829:AddDropdown(v20816, {
           Title = "Select Item",
@@ -22478,7 +22451,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
         v20830:OnChanged(v20841)
 
-        v20833 = axlState.u5550.Shop
+        v20833 = axlState.uiTabs.Shop
         v20833:AddButton({ Title = "Buy", Description = "Buys the item", Callback = v20837 })
 
         return
@@ -22702,10 +22675,10 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
       axlState.u20917 = axlState.v20911[1]
 
-      axlState.v20918 = axlState.u5550.Shop
+      axlState.v20918 = axlState.uiTabs.Shop
       axlState.v20918:AddSection("Fighting Style")
 
-      axlState.v20920 = axlState.u5550.Shop
+      axlState.v20920 = axlState.uiTabs.Shop
 
       axlState.v20921 = axlState.v20920:AddDropdown("ShopStyle", {
         Title = "Select Style",
@@ -22720,7 +22693,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         return
       end)
 
-      axlState.v20924 = axlState.u5550.Shop
+      axlState.v20924 = axlState.uiTabs.Shop
 
       axlState.v20925 = axlState.v20924:AddToggle("AutoBuyFightingStyle", {
         Title = "Buy Fighting Style",
@@ -23421,7 +23394,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
               if v21725 then
                 v21727 = v21728
-                v21729 = axlState.u2769.Alive(v21707)
+                v21729 = axlState.combatHelpers.Alive(v21707)
 
                 v21730 = v21729
                 v21730 = v21729 and v21707:FindFirstChild("HumanoidRootPart")
@@ -23444,7 +23417,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
             repeat
               axlState.taskWait()
               axlState.u2678(v21693)
-              axlState.u2769.Kill(v21699, true)
+              axlState.combatHelpers.Kill(v21699, true)
               BringEnemy()
               v21713 = v21714
               v21715 = not (axlState.u21126())
@@ -23457,7 +23430,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
                 if not v21719 then
                   v21721 = v21722
-                  v21723 = not (axlState.u2769.Alive(v21699))
+                  v21723 = not (axlState.combatHelpers.Alive(v21699))
 
                   v21724 = v21723
                   v21724 = v21723 or not v21697.Parent
@@ -23745,7 +23718,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       _G.Collecting = false
 
       axlState.v21272 = game
-      axlState.u21273 = (axlState.v21272:GetService("VirtualInputManager"))
+      axlState.thirdVirtualInput = (axlState.v21272:GetService("VirtualInputManager"))
       axlState.u21274 = (Vector3.new(-10000000, 31, 37016.25))
       axlState.u21275 = nil
       axlState.u21276 = 0
@@ -24187,10 +24160,10 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
             local v22024, v22025, v22026, v22027, v22028
             _G.AxlKeyGuard = (_G.AxlKeyGuard or 0) + 1
 
-            v22024 = axlState.u21273
+            v22024 = axlState.thirdVirtualInput
             v22024:SendKeyEvent(true, Enum.KeyCode[u22020], false, game)
 
-            v22026 = axlState.u21273
+            v22026 = axlState.thirdVirtualInput
             v22026:SendKeyEvent(false, Enum.KeyCode[u22020], false, game)
 
             task.delay(0.4, function()
@@ -24347,7 +24320,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
               v24855 = v24856
 
               v24857 = v24854
-              v24857 = v24854 and axlState.u2769.Alive(v24851)
+              v24857 = v24854 and axlState.combatHelpers.Alive(v24851)
 
               v24853 = v24857
             end
@@ -24915,7 +24888,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         end
       end
 
-      axlState.v22246 = axlState.u5550.Islands
+      axlState.v22246 = axlState.uiTabs.Islands
 
       axlState.v23668 = function(a24997)
         local v24998, v24999, v25000
@@ -24937,7 +24910,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       end
 
       axlState.v22246:AddSection("Volcanic Magnet")
-      axlState.v22248 = axlState.u5550.Islands
+      axlState.v22248 = axlState.uiTabs.Islands
 
       axlState.v22249 = axlState.v22248:AddToggle("AutoCraftVM", {
         Title = "Auto Craft Volcanic Magnet",
@@ -24949,10 +24922,10 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         "AutoCraftVM", axlState.u642, "Auto Craft Volcanic Magnet only works in Sea 3", axlState.v23668
       ))
 
-      axlState.v22255 = axlState.u5550.Islands
+      axlState.v22255 = axlState.uiTabs.Islands
       axlState.v22255:AddSection("Prehistoric Island")
 
-      axlState.v22257 = axlState.u5550.Islands
+      axlState.v22257 = axlState.uiTabs.Islands
 
       axlState.v22257:AddDropdown("IslandBoat", {
         Title = "Select Boat",
@@ -24961,7 +24934,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         Multi = false,
       })
 
-      axlState.v22259 = axlState.u5550.Islands
+      axlState.v22259 = axlState.uiTabs.Islands
 
       axlState.v22260 = axlState.v22259:AddToggle("PrehisFind", {
         Title = "Auto Find Prehistoric Island",
@@ -25048,7 +25021,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         end
       end))
 
-      axlState.v22287 = axlState.u5550.Islands
+      axlState.v22287 = axlState.uiTabs.Islands
 
       axlState.v23698 = function(a25026)
         local v25027, v25028, v25029, v25030
@@ -25077,7 +25050,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         "PrehisEvent", axlState.u642, "Auto Event Prehistoric Island only works in Sea 3", axlState.v23698
       ))
 
-      axlState.v22295 = axlState.u5550.Islands
+      axlState.v22295 = axlState.uiTabs.Islands
 
       axlState.v23704 = function(a25031)
         local v25032, v25033, v25034, v25035
@@ -25106,7 +25079,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         "PrehisBones", axlState.u642, "Auto Collect Dino Bones only works in Sea 3", axlState.v23704
       ))
 
-      axlState.v22303 = axlState.u5550.Islands
+      axlState.v22303 = axlState.uiTabs.Islands
 
       axlState.v23710 = function(a25036)
         local v25037, v25038, v25039, v25040
@@ -25135,7 +25108,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         "PrehisEggs", axlState.u642, "Auto Collect Dragon Eggs only works in Sea 3", axlState.v23710
       ))
 
-      axlState.v22311 = axlState.u5550.Islands
+      axlState.v22311 = axlState.uiTabs.Islands
 
       axlState.v22312 = axlState.v22311:AddToggle("PrehisReset", {
         Title = "Auto Reset When Complete Volcano",
@@ -25148,10 +25121,10 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         return
       end))
 
-      axlState.v22315 = axlState.u5550.Islands
+      axlState.v22315 = axlState.uiTabs.Islands
       axlState.v22315:AddSection("Fully")
 
-      axlState.v22317 = axlState.u5550.Islands
+      axlState.v22317 = axlState.uiTabs.Islands
 
       axlState.v23717 = function(a25042)
         local v25043, v25044
@@ -25176,7 +25149,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         "PrehisFully", axlState.u642, "Auto Fully Event Prehistoric Island only works in Sea 3", axlState.v23717
       ))
 
-      axlState.v22323 = axlState.u5550.Islands
+      axlState.v22323 = axlState.uiTabs.Islands
 
       axlState.v22323:AddToggle("PrehisIgnoreCraft", {
         Title = "Auto Ignore Craft Magnet",
@@ -25184,7 +25157,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         Default = false,
       })
 
-      axlState.v22325 = axlState.u5550.Islands
+      axlState.v22325 = axlState.uiTabs.Islands
 
       axlState.v22325:AddToggle("PrehisIgnoreBone", {
         Title = "Auto Ignore Collect Bone",
@@ -25192,7 +25165,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         Default = false,
       })
 
-      axlState.v22327 = axlState.u5550.Islands
+      axlState.v22327 = axlState.uiTabs.Islands
 
       axlState.v22327:AddToggle("PrehisIgnoreEgg", {
         Title = "Auto Ignore Collect Egg",
@@ -25200,7 +25173,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         Default = false,
       })
 
-      axlState.v22329 = axlState.u5550.Islands
+      axlState.v22329 = axlState.uiTabs.Islands
       axlState.v22329:AddSection("Kitsune Island")
 
       _G.Kitsune_Find = false
@@ -25216,7 +25189,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       axlState.u22337 = 0
       axlState.u22338 = false
 
-      axlState.v22339 = axlState.u5550.Islands
+      axlState.v22339 = axlState.uiTabs.Islands
 
       axlState.v22339:AddDropdown("KitsuneBoat", {
         Title = "Select Boat (Kitsune)",
@@ -25225,7 +25198,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         Multi = false,
       })
 
-      axlState.v22341 = axlState.u5550.Islands
+      axlState.v22341 = axlState.uiTabs.Islands
 
       axlState.v23721 = function(a25045)
         local v25046, v25047, v25048, v25049, v25050, v25051, v25052, v25053, v25054, v25055,
@@ -25320,7 +25293,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         "KitsuneFind", axlState.u642, "Auto Find Kitsune Island only works in Sea 3", axlState.v23721
       ))
 
-      axlState.v22369 = axlState.u5550.Islands
+      axlState.v22369 = axlState.uiTabs.Islands
 
       axlState.v23747 = function(a25070)
         local v25071, v25072, v25073, v25074
@@ -25349,7 +25322,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         "KitsuneTp", axlState.u642, "Teleport To Kitsune Island only works in Sea 3", axlState.v23747
       ))
 
-      axlState.v22377 = axlState.u5550.Islands
+      axlState.v22377 = axlState.uiTabs.Islands
 
       axlState.v23753 = function(a25075)
         axlState.u22333 = (tonumber(a25075)) or 10
@@ -25380,7 +25353,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
       end))
 
       _G.Kitsune_AutoTrade = false
-      axlState.v22385 = axlState.u5550.Islands
+      axlState.v22385 = axlState.uiTabs.Islands
 
       axlState.v22386 = axlState.v22385:AddToggle("KitsuneAutoTrade", {
         Title = "Auto Trade Azure Ember",
@@ -25393,7 +25366,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         return
       end)
 
-      axlState.v22389 = axlState.u5550.Islands
+      axlState.v22389 = axlState.uiTabs.Islands
 
       axlState.v23761 = function(a25082)
         local v25083, v25084, v25085, v25086, v25087, v25088, v25089, v25090, v25091, v25092,
@@ -26250,7 +26223,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
                       pcall(function()
                         local v25339, v25340
-                        v25339 = axlState.u21273
+                        v25339 = axlState.thirdVirtualInput
                         v25339:SendKeyEvent(true, Enum.KeyCode.E, false, game)
 
                         return
@@ -26260,7 +26233,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
                       pcall(function()
                         local v25343, v25344
-                        v25343 = axlState.u21273
+                        v25343 = axlState.thirdVirtualInput
                         v25343:SendKeyEvent(false, Enum.KeyCode.E, false, game)
 
                         return
@@ -26486,7 +26459,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
                     if v25486 then
                       axlState.u2659(_G.SelectWeapon)
-                      axlState.u2769.Kill(v25437, true)
+                      axlState.combatHelpers.Kill(v25437, true)
                     end
 
                     v25489 = not (axlState.u21507())
@@ -26499,7 +26472,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
                       if not v25493 then
                         v25495 = v25496
-                        v25497 = not (axlState.u2769.Alive(v25437))
+                        v25497 = not (axlState.combatHelpers.Alive(v25437))
 
                         v25498 = v25497
                         v25498 = v25497 or _G.Collecting
@@ -27004,7 +26977,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
                     if v25608 then
                       repeat
                         task.wait()
-                        axlState.u2769.Kill(v25608, _G.CraftVM)
+                        axlState.combatHelpers.Kill(v25608, _G.CraftVM)
                         v25612 = not _G.CraftVM
                         v25613 = v25612
 
@@ -27839,7 +27812,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
             if v25844 then
               v25846 = v25847
-              v25848 = axlState.u2769.Alive(v25843)
+              v25848 = axlState.combatHelpers.Alive(v25843)
 
               v25849 = v25848
               v25849 = v25848 and v25843:FindFirstChild("HumanoidRootPart")
@@ -28530,7 +28503,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
               v26083 = not v26078.Parent
 
               v26084 = v26083
-              v26084 = v26083 or not (axlState.u2769.Alive(v26078))
+              v26084 = v26083 or not (axlState.combatHelpers.Alive(v26078))
 
               v26080 = v26084
             end
@@ -28715,7 +28688,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         return u31700
       end
 
-      axlState.u26114 = (axlState.v26113:GetService("VirtualUser"))
+      axlState.virtualUser = (axlState.v26113:GetService("VirtualUser"))
 
       axlState.v31713 = function()
         local v31714
@@ -28726,11 +28699,11 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
           v31715 = axlState.workspaceService.CurrentCamera
 
-          v31716 = axlState.u26114
+          v31716 = axlState.virtualUser
           v31716:CaptureController()
 
           v31718 = Vector2.new(1280, 672)
-          v31719 = axlState.u26114
+          v31719 = axlState.virtualUser
 
           v31720 = v31715
           v31720 = v31715 and v31715.CFrame
@@ -28739,7 +28712,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           v31721:Button1Down(v31718, v31720)
 
           v31723 = Vector2.new(1280, 672)
-          v31724 = axlState.u26114
+          v31724 = axlState.virtualUser
 
           v31725 = v31715
           v31725 = v31715 and v31715.CFrame
@@ -29451,10 +29424,10 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         return
       end)
 
-      axlState.v26422 = axlState.u5550.Stack
+      axlState.v26422 = axlState.uiTabs.Stack
       axlState.v26422:AddSection("Hydra")
 
-      axlState.v26424 = axlState.u5550.Stack
+      axlState.v26424 = axlState.uiTabs.Stack
 
       axlState.v29274 = function(a31992)
         local v31993, v31994, v31995, v31996, v31997, v31998, v31999, v32000
@@ -29683,7 +29656,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
                                     v32038 = v32021.Parent
 
                                     v32039 = v32038
-                                    v32039 = v32038 and axlState.u2769.Alive(v32021)
+                                    v32039 = v32038 and axlState.combatHelpers.Alive(v32021)
 
                                     v32035 = v32039
                                   end
@@ -29706,7 +29679,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
                               else
                                 axlState.u23145.target = v32021
 
-                                axlState.u2769.Kill(v32021, true, v32041.CFrame * (CFrame.new(
+                                axlState.combatHelpers.Kill(v32021, true, v32041.CFrame * (CFrame.new(
                                   _G.SelectWeapon == "Fruit" and -7 or 7, axlState.u618 + 5, 0
                                 )))
 
@@ -29771,10 +29744,10 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         return
       end
 
-      axlState.v26510 = axlState.u5550.Stack
+      axlState.v26510 = axlState.uiTabs.Stack
       axlState.v26510:AddSection("Sea 1")
 
-      axlState.v26512 = axlState.u5550.Stack
+      axlState.v26512 = axlState.uiTabs.Stack
 
       axlState.v26513 = axlState.v26512:AddToggle("AutoSecondSea", {
         Title = "Auto Second Sea",
@@ -29798,7 +29771,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
         end
       end
 
-      axlState.v26522 = axlState.u5550.Stack
+      axlState.v26522 = axlState.uiTabs.Stack
 
       axlState.v29367 = function(a32082)
         local v32083, v32084, v32085, v32086, v32087, v32088, v32089
@@ -29963,7 +29936,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
               if v32141 then
                 v32143 = v32144
-                v32145 = axlState.u2769.Alive(v32136)
+                v32145 = axlState.combatHelpers.Alive(v32136)
 
                 v32146 = v32145
                 v32146 = v32145 and v32136:FindFirstChild("HumanoidRootPart")
@@ -30716,9 +30689,9 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
                       break
                     else
                       axlState.u2659(_G.SelectWeapon)
-                      axlState.u2769.Kill(v32370, true)
+                      axlState.combatHelpers.Kill(v32370, true)
                       v32386 = v32387
-                      v32388 = not (axlState.u2769.Alive(v32370))
+                      v32388 = not (axlState.combatHelpers.Alive(v32370))
 
                       v32389 = v32388
                       v32389 = v32388 or not _G.AutoSecondSea
@@ -31020,7 +30993,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
           v32496 = v32492:IsA("Model")
 
           v32497 = v32496
-          v32497 = v32496 and axlState.u2769.Alive(v32492)
+          v32497 = v32496 and axlState.combatHelpers.Alive(v32492)
 
           v32493 = v32497
         end
@@ -31276,8 +31249,8 @@ local v32672
                       end
 
                       axlState.u2659(_G.SelectWeapon)
-                      axlState.u2769.Kill(__axl_scope7.v32683, true)
-                    until not (axlState.u2769.Alive(__axl_scope7.v32683))
+                      axlState.combatHelpers.Kill(__axl_scope7.v32683, true)
+                    until not (axlState.combatHelpers.Alive(__axl_scope7.v32683))
 
                     axlState.u26999()
                     axlState.u26915 = 0
@@ -31451,8 +31424,8 @@ local v32672
                                 end
 
                                 axlState.u2659(_G.SelectWeapon)
-                                axlState.u2769.Kill(__axl_scope7.v32594, true)
-                              until not (axlState.u2769.Alive(__axl_scope7.v32594))
+                                axlState.combatHelpers.Kill(__axl_scope7.v32594, true)
+                              until not (axlState.combatHelpers.Alive(__axl_scope7.v32594))
                             end
 
                             axlState.u26999()
@@ -31689,7 +31662,7 @@ local v32672
         return
       end)
 
-      axlState.v27254 = axlState.u5550.Stack
+      axlState.v27254 = axlState.uiTabs.Stack
       axlState.v27254:AddSection("Sea 2")
 
       axlState.v32743 = axlState.cframeNew(-456.28952, 73.0200958, 299.895966)
@@ -31719,7 +31692,7 @@ local v32672
 
               if v32757 then
                 v32761 = v32762
-                v32763 = axlState.u2769.Alive(v32754)
+                v32763 = axlState.combatHelpers.Alive(v32754)
 
                 v32764 = v32763
                 v32764 = v32763 and v32754:FindFirstChild("HumanoidRootPart")
@@ -32096,13 +32069,13 @@ local v32672
 
               if v32856 then
                 v32864 = v32861.Position
-                axlState.u2769.Kill(v32855, true, axlState.cframeNew(v32864.X + 2, v32864.Y + axlState.u618, v32864.Z))
+                axlState.combatHelpers.Kill(v32855, true, axlState.cframeNew(v32864.X + 2, v32864.Y + axlState.u618, v32864.Z))
               else
-                axlState.u2769.Kill(v32855, true)
+                axlState.combatHelpers.Kill(v32855, true)
               end
             end
           end
-        until not (axlState.u2769.Alive(v32855))
+        until not (axlState.combatHelpers.Alive(v32855))
 
         axlState.u27316()
         return
@@ -32257,7 +32230,7 @@ local v32672
         end
       end
 
-      axlState.v27439 = axlState.u5550.Stack
+      axlState.v27439 = axlState.uiTabs.Stack
 
       axlState.v27440 = axlState.v27439:AddToggle("AutoBartilo", {
         Title = "Auto Bartilo Quest",
@@ -32369,10 +32342,10 @@ local v32672
         return
       end)
 
-      axlState.v27479 = axlState.u5550.Stack
+      axlState.v27479 = axlState.uiTabs.Stack
       axlState.v27479:AddSection("True Triple Katana")
 
-      axlState.v27481 = axlState.u5550.Stack
+      axlState.v27481 = axlState.uiTabs.Stack
 
       axlState.v27482 = axlState.v27481:AddToggle("AutoTrueTripleKatana", {
         Title = "Auto True Triple Katana",
@@ -32423,7 +32396,7 @@ local v32672
         return
       end))
 
-      axlState.v27490 = axlState.u5550.Stack
+      axlState.v27490 = axlState.uiTabs.Stack
 
       axlState.v27491 = axlState.v27490:AddToggle("AutoBuyLegendarySword", {
         Title = "Auto Buy Legendary Sword",
@@ -32636,9 +32609,9 @@ local v32672
       axlState.u27509 = axlState.v32962
       axlState.u27521 = axlState.v30272
       axlState.v27572 = game
-      axlState.u27573 = (axlState.v27572:GetService("Workspace"))
+      axlState.raidWorkspace = (axlState.v27572:GetService("Workspace"))
       axlState.v27574 = game
-      axlState.u27575 = (axlState.v27574:GetService("RunService"))
+      axlState.raidRunService = (axlState.v27574:GetService("RunService"))
       axlState.u27576 = axlState.playersService.LocalPlayer
       axlState.u27577 = {}
       _G.AxlRaid = axlState.u27577
@@ -32709,7 +32682,7 @@ local v32672
         end)
 
         if axlState.u27577.kill then
-          v33038 = axlState.u27573
+          v33038 = axlState.raidWorkspace
           v33039 = v33038:FindFirstChild("Enemies")
 
           if v33039 then
@@ -32747,7 +32720,7 @@ local v32672
         else
           axlState.u27577.ready = true
 
-          v33050 = axlState.u27575.Heartbeat
+          v33050 = axlState.raidRunService.Heartbeat
 
           v33050:Connect(function()
             local v33052
@@ -32761,7 +32734,7 @@ local v32672
 
           axlState.taskSpawn(function()
             local v33054, v33055, v33056, v33057
-            v33054 = axlState.u27573
+            v33054 = axlState.raidWorkspace
 
             v33055 = v33054:WaitForChild("Enemies", 30)
 
@@ -32835,7 +32808,7 @@ local v32672
           v33095, v33096, v33097, v33098, v33099, v33100, v33101, v33102, v33103, v33104,
           v33105, v33106, v33107, v33108, v33109
 
-        v33075 = axlState.u27573
+        v33075 = axlState.raidWorkspace
 
         v33076 = v33075:FindFirstChild("Enemies")
         v33077 = not v33076
@@ -33148,13 +33121,13 @@ local v33196, v33194, v33375, v33367, v33323, v33413, v33412, v33445, v33443
                               else
                                 __axl_scope6.v33449 = _G.AxlRaid.attack(__axl_scope6.v33438, __axl_scope6.v33157)
                                 __axl_scope6.v33450 = __axl_scope6.v33451
-                                __axl_scope6.v33452 = axlState.u2769
+                                __axl_scope6.v33452 = axlState.combatHelpers
 
                                 __axl_scope6.v33453 = __axl_scope6.v33452
-                                __axl_scope6.v33453 = __axl_scope6.v33452 and axlState.u2769.Kill
+                                __axl_scope6.v33453 = __axl_scope6.v33452 and axlState.combatHelpers.Kill
 
                                 if __axl_scope6.v33453 then
-                                  axlState.u2769.Kill(__axl_scope6.v33438, _G.AutoRaid, __axl_scope6.v33449)
+                                  axlState.combatHelpers.Kill(__axl_scope6.v33438, _G.AutoRaid, __axl_scope6.v33449)
                                 end
 
                                 __axl_scope6.v33455 = __axl_scope6.v33456
@@ -34120,7 +34093,7 @@ local v33196, v33194, v33375, v33367, v33323, v33413, v33412, v33445, v33443
                   end
 
                   if v33609 then
-                    axlState.u2769.Kill(v33609, _G.AutoFarm_Bone)
+                    axlState.combatHelpers.Kill(v33609, _G.AutoFarm_Bone)
                   else
                     _tp(axlState.cframeNew(-9495.68, 453.58, 5977.34))
                   end
@@ -34330,13 +34303,13 @@ local v33695, v33693
                             __axl_scope5.v33785 = __axl_scope5.v33651.PrimaryPart.Position
                             __axl_scope5.v33786 = axlState.u2798(__axl_scope5.v33785 + (axlState.vector3New(axlState.u619, axlState.u618, 0)), __axl_scope5.v33785)
                             __axl_scope5.v33787 = __axl_scope5.v33788
-                            __axl_scope5.v33789 = axlState.u2769
+                            __axl_scope5.v33789 = axlState.combatHelpers
 
                             __axl_scope5.v33790 = __axl_scope5.v33789
-                            __axl_scope5.v33790 = __axl_scope5.v33789 and axlState.u2769.Kill
+                            __axl_scope5.v33790 = __axl_scope5.v33789 and axlState.combatHelpers.Kill
 
                             if __axl_scope5.v33790 then
-                              axlState.u2769.Kill(__axl_scope5.v33651, _G.AutoFarm_Cake, __axl_scope5.v33786)
+                              axlState.combatHelpers.Kill(__axl_scope5.v33651, _G.AutoFarm_Cake, __axl_scope5.v33786)
                             end
                           end
 
@@ -34514,7 +34487,7 @@ local v33695, v33693
                                   axlState.u28184 = __axl_scope5.v33733
                                 end
 
-                                axlState.u2769.Kill(__axl_scope5.v33689, _G.AutoFarm_Cake, __axl_scope5.v33733)
+                                axlState.combatHelpers.Kill(__axl_scope5.v33689, _G.AutoFarm_Cake, __axl_scope5.v33733)
                                 __axl_scope5.v33735 = __axl_scope5.v33736
                                 __axl_scope5.v33737 = not _G.StartFarm
                                 __axl_scope5.v33738 = __axl_scope5.v33737
@@ -34627,7 +34600,7 @@ local v33695, v33693
 
               if v33933 then
                 v33935 = v33936
-                v33937 = axlState.u2769.Alive(v33932)
+                v33937 = axlState.combatHelpers.Alive(v33932)
 
                 v33938 = v33937
                 v33938 = v33937 and v33932:FindFirstChild("HumanoidRootPart")
@@ -34859,7 +34832,7 @@ local v33695, v33693
 
                       repeat
                         axlState.taskWait()
-                        axlState.u2769.Kill(v34010, _G.FarmEliteHunt)
+                        axlState.combatHelpers.Kill(v34010, _G.FarmEliteHunt)
 
                         if (axlState.clockTick()) - v34018 >= 1 then
                           v34022 = v34023
@@ -36546,7 +36519,7 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
                 __axl_scope3.v36763 = __axl_scope3.v36757.HumanoidRootPart.Position
                 axlState.u34654 = (axlState.cframeNew(__axl_scope3.v36763.X, __axl_scope3.v36763.Y + axlState.u618 + 10, __axl_scope3.v36763.Z))
                 _tp(axlState.u34654)
-                axlState.u2769.Kill(__axl_scope3.v36757, _G.Level, axlState.u34654)
+                axlState.combatHelpers.Kill(__axl_scope3.v36757, _G.Level, axlState.u34654)
               end
 
               __axl_scope3.v36766 = __axl_scope3.v36767
@@ -37091,7 +37064,7 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
                                 if v36997 then
                                   _G.AxlMasteryAttack(v36977)
                                 else
-                                  axlState.u2769.Kill(
+                                  axlState.combatHelpers.Kill(
                                     v36977, _G.Level,
                                     axlState.cframeNew(v36993.X + 2, v36993.Y + axlState.u618, v36993.Z)
                                   )
@@ -37266,7 +37239,7 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
         if v37076 then
           repeat
             axlState.taskWait()
-            axlState.u2769.Kill(v37074, (getgenv()).AutoMaterial)
+            axlState.combatHelpers.Kill(v37074, (getgenv()).AutoMaterial)
             v37083 = not (getgenv()).AutoMaterial
             v37084 = v37083
 
@@ -37452,13 +37425,13 @@ local v36606, v36604, v36589, v36587, v36560, v36558, v36533, v36534, v36517, v3
               if not v37149 then
                 return
               else
-                v37150 = axlState.u5551.SelectMaterial
+                v37150 = axlState.uiOptions.SelectMaterial
 
                 v37151 = v37150
-                v37151 = v37150 and axlState.u5551.SelectMaterial.Value
+                v37151 = v37150 and axlState.uiOptions.SelectMaterial.Value
 
                 if v37151 then
-                  (getgenv()).SelectMaterial = axlState.u5551.SelectMaterial.Value
+                  (getgenv()).SelectMaterial = axlState.uiOptions.SelectMaterial.Value
                 end
 
                 v37152 = nil
@@ -39552,7 +39525,7 @@ local v51473, v51470
                 if __axl_scope2.v51449 then
                   repeat
                     axlState.taskWait()
-                    axlState.u2769.Kill(__axl_scope2.v51445, _G.AutoTyrant)
+                    axlState.combatHelpers.Kill(__axl_scope2.v51445, _G.AutoTyrant)
                     __axl_scope2.v51535 = not _G.StartFarm
                     __axl_scope2.v51536 = __axl_scope2.v51535
 
@@ -39753,7 +39726,7 @@ local v51473, v51470
                     if __axl_scope2.v51467 then
                       repeat
                         axlState.taskWait()
-                        axlState.u2769.Kill(__axl_scope2.v51467, _G.AutoTyrant)
+                        axlState.combatHelpers.Kill(__axl_scope2.v51467, _G.AutoTyrant)
                         __axl_scope2.v51477 = __axl_scope2.v51478
                         __axl_scope2.v51479 = not _G.StartFarm
                         __axl_scope2.v51480 = __axl_scope2.v51479
@@ -41330,7 +41303,7 @@ end
                   else
                     v52123 = axlState.u749
 
-                    if not (axlState.u2769.Alive(v52123)) then
+                    if not (axlState.combatHelpers.Alive(v52123)) then
                       return
                     else
                       v52124 = v52123:FindFirstChild("HumanoidRootPart")
@@ -41856,7 +41829,7 @@ end
 
                     axlState.protectedCall(function()
                       local v52467, v52468
-                      v52467 = axlState.u5551.FarmWithBuddha
+                      v52467 = axlState.uiOptions.FarmWithBuddha
                       v52467:SetValue(false)
 
                       return
@@ -42086,7 +42059,7 @@ end
 
       axlState.u39538 = 350
       axlState.v39539 = game
-      axlState.u39540 = (axlState.v39539:GetService("Players")).LocalPlayer
+      axlState.featureLocalPlayer = (axlState.v39539:GetService("Players")).LocalPlayer
 
       axlState.u39541 = {
         "Gorilla King", "Bobby", "Yeti", "Mob Leader", "Vice Admiral", "Warden", "Chief Warden",
@@ -42171,7 +42144,7 @@ end
                 if v52484 then
                   return
                 else
-                  v52489 = axlState.u39540.Character
+                  v52489 = axlState.featureLocalPlayer.Character
 
                   v52490 = v52489
                   v52490 = v52489 and v52489:FindFirstChild("HumanoidRootPart")
@@ -42183,7 +42156,7 @@ end
                   else
                     axlState.protectedCall(function()
                       local v52493
-                      sethiddenproperty(axlState.u39540, "SimulationRadius", 500)
+                      sethiddenproperty(axlState.featureLocalPlayer, "SimulationRadius", 500)
                       return
                     end)
 
@@ -42546,10 +42519,10 @@ end
       axlState.u39667 = axlState.v46199
       axlState.u39672 = axlState.v46193
 
-      axlState.v39678 = axlState.u5550.Fish
+      axlState.v39678 = axlState.uiTabs.Fish
       axlState.v39678:AddSection("Bait")
 
-      axlState.v39680 = axlState.u5550.Fish
+      axlState.v39680 = axlState.uiTabs.Fish
 
       axlState.v39681 = axlState.v39680:AddDropdown("FishBait", {
         Title = "Select Bait",
@@ -42586,7 +42559,7 @@ end
         return
       end)
 
-      axlState.v39690 = axlState.u5550.Fish
+      axlState.v39690 = axlState.uiTabs.Fish
 
       axlState.v39691 = axlState.v39690:AddToggle("FishAutoBuyBait", {
         Title = "Auto Buy Bait",
@@ -42629,10 +42602,10 @@ end
         end
       end
 
-      axlState.v39697 = axlState.u5550.Fish
+      axlState.v39697 = axlState.uiTabs.Fish
       axlState.v39697:AddSection("Fishing Position")
 
-      axlState.v39699 = axlState.u5550.Fish
+      axlState.v39699 = axlState.uiTabs.Fish
 
       axlState.v39699:AddButton({
         Title = "Save Position Fishing",
@@ -42640,7 +42613,7 @@ end
         Callback = axlState.v46215,
       })
 
-      axlState.v39706 = axlState.u5550.Fish
+      axlState.v39706 = axlState.uiTabs.Fish
 
       axlState.v39706:AddButton({
         Title = "Reset Position Fishing",
@@ -42653,10 +42626,10 @@ end
         end,
       })
 
-      axlState.v39709 = axlState.u5550.Fish
+      axlState.v39709 = axlState.uiTabs.Fish
       axlState.v39709:AddSection("Auto Fishing")
 
-      axlState.v39711 = axlState.u5550.Fish
+      axlState.v39711 = axlState.uiTabs.Fish
 
       axlState.v39712 = axlState.v39711:AddToggle("FishAutoFishing", {
         Title = "Auto Fishing",
@@ -42756,7 +42729,7 @@ end
         return
       end)
 
-      axlState.v39740 = axlState.u5550.Fish
+      axlState.v39740 = axlState.uiTabs.Fish
 
       axlState.v39741 = axlState.v39740:AddToggle("FishAutoSlap", {
         Title = "Auto Fish Slap",
@@ -42769,7 +42742,7 @@ end
         return
       end)
 
-      axlState.v39744 = axlState.u5550.Fish
+      axlState.v39744 = axlState.uiTabs.Fish
 
       axlState.v39745 = axlState.v39744:AddToggle("FishAutoSkillRod", {
         Title = "Auto Skill Rod",
@@ -42782,10 +42755,10 @@ end
         return
       end)
 
-      axlState.v39748 = axlState.u5550.Fish
+      axlState.v39748 = axlState.uiTabs.Fish
       axlState.v39748:AddSection("Loot")
 
-      axlState.v39750 = axlState.u5550.Fish
+      axlState.v39750 = axlState.uiTabs.Fish
 
       axlState.v39751 = axlState.v39750:AddToggle("FishAutoSunkenChest", {
         Title = "Auto Open Sunken Chest",
@@ -42798,7 +42771,7 @@ end
         return
       end)
 
-      axlState.v39754 = axlState.u5550.Fish
+      axlState.v39754 = axlState.uiTabs.Fish
 
       axlState.v39755 = axlState.v39754:AddToggle("FishAutoSell", {
         Title = "Auto Sell Fish",
@@ -42828,10 +42801,10 @@ end
         return
       end)
 
-      axlState.v39763 = axlState.u5550.Fish
+      axlState.v39763 = axlState.uiTabs.Fish
       axlState.v39763:AddSection("Quests")
 
-      axlState.v39765 = axlState.u5550.Fish
+      axlState.v39765 = axlState.uiTabs.Fish
 
       axlState.v39766 = axlState.v39765:AddToggle("FishAutoQuest", {
         Title = "Auto Quest Fishing",
@@ -42844,7 +42817,7 @@ end
         return
       end)
 
-      axlState.v39769 = axlState.u5550.Fish
+      axlState.v39769 = axlState.uiTabs.Fish
 
       axlState.v39770 = axlState.v39769:AddToggle("FishAutoCompleteQuest", {
         Title = "Auto Complete Quest",
@@ -42874,7 +42847,7 @@ end
         return
       end)
 
-      axlState.v39778 = axlState.u5550.Fish
+      axlState.v39778 = axlState.uiTabs.Fish
 
       axlState.v46264 = function()
         local v52653
@@ -42894,7 +42867,7 @@ end
 
       axlState.v39778:AddSection("Tools")
 
-      axlState.v39780 = axlState.u5550.Fish
+      axlState.v39780 = axlState.uiTabs.Fish
 
       axlState.v39780:AddButton({
         Title = "Open Fish Index",
@@ -44887,7 +44860,7 @@ end
                     end
                   end
 
-                  axlState.u2769.Kill(v55635, true, axlState.cframeNew(v55637.Position + (axlState.vector3New(0, v55652, 0))))
+                  axlState.combatHelpers.Kill(v55635, true, axlState.cframeNew(v55637.Position + (axlState.vector3New(0, v55652, 0))))
                 end
               end
             else
@@ -44906,9 +44879,9 @@ end
                   v55645 = v55644 + (axlState.vector3New(0, 0, 1))
                 end
 
-                axlState.u2769.Kill(v55635, true, axlState.cframeNew(v55644, v55645))
+                axlState.combatHelpers.Kill(v55635, true, axlState.cframeNew(v55644, v55645))
               else
-                axlState.u2769.Kill(v55635, true)
+                axlState.combatHelpers.Kill(v55635, true)
               end
             end
 
@@ -45244,10 +45217,10 @@ end
 
           while (axlState.taskWait(0.2)) do
             v55728 = v55729
-            v55730 = axlState.u5551.UseDragonstorm
+            v55730 = axlState.uiOptions.UseDragonstorm
 
             v55731 = v55730
-            v55731 = v55730 and axlState.u5551.UseDragonstorm.Value
+            v55731 = v55730 and axlState.uiOptions.UseDragonstorm.Value
 
             v55732 = v55728
             v55733 = v55731 or false
@@ -45763,10 +45736,10 @@ end
                   end
 
                   v55895 = v55896
-                  v55897 = axlState.u5551.SeaRoughSea
+                  v55897 = axlState.uiOptions.SeaRoughSea
 
                   v55898 = v55897
-                  v55898 = v55897 and axlState.u5551.SeaRoughSea.Value == true
+                  v55898 = v55897 and axlState.uiOptions.SeaRoughSea.Value == true
 
                   if v55898 then
                     if (axlState.clockTick()) - __axl_scope1.u53819 >= 0.5 then
@@ -46553,7 +46526,7 @@ end
 
                   v56211 = function()
                     local v56212, v56213
-                    v56212 = axlState.u5551[u56194]
+                    v56212 = axlState.uiOptions[u56194]
                     v56212:SetValue(false)
 
                     return
@@ -46584,7 +46557,7 @@ end
                 if u56202 ~= u56194 then
                   axlState.protectedCall(function()
                     local v56204, v56205
-                    v56204 = axlState.u5551[u56202]
+                    v56204 = axlState.uiOptions[u56202]
                     v56204:SetValue(false)
 
                     return
@@ -46608,10 +46581,10 @@ end
           local v56214, v56215, v56216, v56217, v56218, v56221, v56222, v56223, v56226, v56227,
             v56228
 
-          v56214 = axlState.u5550.Sea
+          v56214 = axlState.uiTabs.Sea
           v56214:AddSection("Combat Settings")
 
-          v56216 = axlState.u5550.Sea
+          v56216 = axlState.uiTabs.Sea
 
           v56217 = v56216:AddToggle("SeaUseM1Fruit", {
             Title = "Use M1 Fruit For Sea Event",
@@ -46625,7 +46598,7 @@ end
             return
           end))
 
-          v56221 = axlState.u5550.Sea
+          v56221 = axlState.uiTabs.Sea
 
           v56222 = v56221:AddToggle("SeaUseDragonstorm", {
             Title = "Use Dragonstorm For Sea Event",
@@ -46639,7 +46612,7 @@ end
             return
           end))
 
-          v56226 = axlState.u5550.Sea
+          v56226 = axlState.uiTabs.Sea
 
           v56227 = v56226:AddToggle("SeaDragonCombo", {
             Title = "Dragonstorm On Boats, Fruit M1 On Others",
@@ -46660,10 +46633,10 @@ end
           local v56231, v56232, v56233, v56234, v56235, v56237, v56238, v56239, v56241, v56242,
             v56243, v56245, v56246, v56247
 
-          v56231 = axlState.u5550.Sea
+          v56231 = axlState.uiTabs.Sea
           v56231:AddSection("Configure Skills for Sea Events")
 
-          v56233 = axlState.u5550.Sea
+          v56233 = axlState.uiTabs.Sea
 
           v56234 = v56233:AddDropdown("SeaMeleeSkills", {
             Title = "Melee Skills",
@@ -46677,7 +46650,7 @@ end
             return
           end)
 
-          v56237 = axlState.u5550.Sea
+          v56237 = axlState.uiTabs.Sea
 
           v56238 = v56237:AddDropdown("SeaSwordSkills", {
             Title = "Sword Skills",
@@ -46691,7 +46664,7 @@ end
             return
           end)
 
-          v56241 = axlState.u5550.Sea
+          v56241 = axlState.uiTabs.Sea
 
           v56242 = v56241:AddDropdown("SeaGunSkills", {
             Title = "Gun Skills",
@@ -46705,7 +46678,7 @@ end
             return
           end)
 
-          v56245 = axlState.u5550.Sea
+          v56245 = axlState.uiTabs.Sea
 
           v56246 = v56245:AddDropdown("SeaFruitSkills", {
             Title = "Blox Fruit Skills",
@@ -46724,7 +46697,7 @@ end
 
         __axl_scope1.v54255 = function(a56249)
           local v56250, v56251, v56252
-          v56250 = axlState.u5550.Sea
+          v56250 = axlState.uiTabs.Sea
 
           v56251 = v56250:AddDropdown("SeaEvents", {
             Title = "Select Sea Events",
@@ -46754,7 +46727,7 @@ end
 
         __axl_scope1.v54267 = function()
           local v56260, v56261, v56262
-          v56260 = axlState.u5550.Sea
+          v56260 = axlState.uiTabs.Sea
 
           v56261 = v56260:AddToggle("SeaStartFarm", {
             Title = "Start Farm",
@@ -46780,7 +46753,7 @@ end
 
                 axlState.protectedCall(function()
                   local v56283, v56284
-                  v56283 = axlState.u5551.SeaStartFarm
+                  v56283 = axlState.uiOptions.SeaStartFarm
                   v56283:SetValue(false)
 
                   return
@@ -46832,10 +46805,10 @@ end
 
         __axl_scope1.v54293 = function()
           local v56285, v56286, v56287, v56288, v56289, v56291, v56292, v56294, v56297, v56299
-          v56285 = axlState.u5550.Sea
+          v56285 = axlState.uiTabs.Sea
           v56285:AddSection("Spin Boat Settings")
 
-          v56287 = axlState.u5550.Sea
+          v56287 = axlState.uiTabs.Sea
 
           v56288 = v56287:AddToggle("SpinBoatState", {
             Title = "Spin Boat",
@@ -46855,7 +46828,7 @@ end
 
           v56288:OnChanged(axlState.u2692("SpinBoatState", __axl_scope1.u53186, __axl_scope1.u54217, v56297))
 
-          v56291 = axlState.u5550.Sea
+          v56291 = axlState.uiTabs.Sea
 
           v56291:AddSlider("SpinBoatSpeed", {
             Title = "Speed Spin Boat",
@@ -46870,10 +46843,10 @@ end
         end
 
         if axlState.u639 then
-          __axl_scope1.v56329 = axlState.u5550.Sea
+          __axl_scope1.v56329 = axlState.uiTabs.Sea
           __axl_scope1.v56329:AddSection("Sea 2 Events")
 
-          __axl_scope1.v56331 = axlState.u5550.Sea
+          __axl_scope1.v56331 = axlState.uiTabs.Sea
 
           __axl_scope1.v56332 = __axl_scope1.v56331:AddDropdown("SeaBoat", {
             Title = "Select Boat",
@@ -46892,10 +46865,10 @@ end
           __axl_scope1.v54236()
           __axl_scope1.v54293()
         else
-          __axl_scope1.v56301 = axlState.u5550.Sea
+          __axl_scope1.v56301 = axlState.uiTabs.Sea
           __axl_scope1.v56301:AddSection(axlState.u642 and "Sea 3 Events" or "Only Sea 2 And 3")
 
-          __axl_scope1.v56303 = axlState.u5550.Sea
+          __axl_scope1.v56303 = axlState.uiTabs.Sea
 
           __axl_scope1.v56304 = __axl_scope1.v56303:AddDropdown("SeaBoat", {
             Title = "Select Boat",
@@ -46908,7 +46881,7 @@ end
             return
           end)
 
-          __axl_scope1.v56307 = axlState.u5550.Sea
+          __axl_scope1.v56307 = axlState.uiTabs.Sea
 
           __axl_scope1.v56308 = __axl_scope1.v56307:AddDropdown("SeaLevel", {
             Title = "Select Level Sea",
@@ -46931,7 +46904,7 @@ end
           })
 
           __axl_scope1.v54267()
-          __axl_scope1.v56313 = axlState.u5550.Sea
+          __axl_scope1.v56313 = axlState.uiTabs.Sea
 
           __axl_scope1.v56326 = function(a56327)
             if not a56327 then
@@ -46953,7 +46926,7 @@ end
             __axl_scope1.v56326
           ))
 
-          __axl_scope1.v56317 = axlState.u5550.Sea
+          __axl_scope1.v56317 = axlState.uiTabs.Sea
 
           __axl_scope1.v56318 = __axl_scope1.v56317:AddToggle("SeaResetBoat", {
             Title = "Reset If Boat Breaks",
@@ -47261,7 +47234,7 @@ end
         return
       end)
 
-      axlState.v43599 = axlState.u5550.Misc
+      axlState.v43599 = axlState.uiTabs.Misc
       axlState.v43599:AddSection("Statistics Point")
 
       axlState.v50063 = function(a56446)
@@ -47280,7 +47253,7 @@ end
       axlState.u43602 = "Melee"
       axlState.u43603 = 1
       axlState.u43604 = false
-      axlState.v43605 = axlState.u5550.Misc
+      axlState.v43605 = axlState.uiTabs.Misc
 
       axlState.v43606 = axlState.v43605:AddDropdown("SelectStat", {
         Title = "Select Stat",
@@ -47295,7 +47268,7 @@ end
         return
       end)
 
-      axlState.v43609 = axlState.u5550.Misc
+      axlState.v43609 = axlState.uiTabs.Misc
 
       axlState.v43609:AddSlider("PointsAmount", {
         Title = "Points Amount",
@@ -47307,7 +47280,7 @@ end
         Callback = axlState.v50063,
       })
 
-      axlState.v43612 = axlState.u5550.Misc
+      axlState.v43612 = axlState.uiTabs.Misc
 
       axlState.v43613 = axlState.v43612:AddToggle("AutoAddPoints", {
         Title = "Auto Add Points",
@@ -47348,7 +47321,7 @@ end
         return
       end)
 
-      axlState.v43624 = axlState.u5550.Misc
+      axlState.v43624 = axlState.uiTabs.Misc
 
       axlState.v50074 = function()
         local v56456, v56457, v56458, v56459, v56460, v56462
@@ -47379,7 +47352,7 @@ end
       end
 
       axlState.v43624:AddSection("Others")
-      axlState.v43626 = axlState.u5550.Misc
+      axlState.v43626 = axlState.uiTabs.Misc
 
       axlState.v50084 = function()
         local v56465, v56466, v56467, v56468, v56469, v56470, v56471, v56472
@@ -47411,10 +47384,10 @@ end
         Callback = axlState.v50074,
       })
 
-      axlState.v43637 = axlState.u5550.Misc
+      axlState.v43637 = axlState.uiTabs.Misc
       axlState.v43637:AddButton({ Title = "No Fog", Description = "Removes fog", Callback = axlState.v50084 })
 
-      axlState.v43647 = axlState.u5550.Misc
+      axlState.v43647 = axlState.uiTabs.Misc
 
       axlState.v56473 = function()
         local v56474
@@ -47450,7 +47423,7 @@ end
         Callback = axlState.v56473,
       })
 
-      axlState.v43652 = axlState.u5550.Misc
+      axlState.v43652 = axlState.uiTabs.Misc
 
       axlState.v43652:AddButton({
         Title = "Set Marine Team",
@@ -47458,10 +47431,10 @@ end
         Callback = axlState.v50093,
       })
 
-      axlState.v43657 = axlState.u5550.Misc
+      axlState.v43657 = axlState.uiTabs.Misc
       axlState.v43657:AddSection("Fps And Misc")
 
-      axlState.v43659 = axlState.u5550.Misc
+      axlState.v43659 = axlState.uiTabs.Misc
 
       axlState.v43660 = axlState.v43659:AddToggle("BlackScreen", {
         Title = "Black Screen",
@@ -47508,7 +47481,7 @@ end
         return
       end)
 
-      axlState.v43672 = axlState.u5550.Misc
+      axlState.v43672 = axlState.uiTabs.Misc
 
       axlState.v43673 = axlState.v43672:AddToggle("WhiteScreen", {
         Title = "White Screen",
@@ -47555,7 +47528,7 @@ end
         return
       end)
 
-      axlState.v43685 = axlState.u5550.Misc
+      axlState.v43685 = axlState.uiTabs.Misc
 
       axlState.v43686 = axlState.v43685:AddToggle("AutoRejoin", {
         Title = "Auto Rejoin Disconnected",
@@ -47623,9 +47596,9 @@ end
       end)
 
       axlState.v43709 = game
-      axlState.u43710 = (axlState.v43709:GetService("CollectionService"))
+      axlState.visualCollectionService = (axlState.v43709:GetService("CollectionService"))
       axlState.v43711 = game
-      axlState.u43712 = (axlState.v43711:GetService("ReplicatedStorage"))
+      axlState.visualReplicatedStorage = (axlState.v43711:GetService("ReplicatedStorage"))
       axlState.u43713 = (axlState.colorFromRGB(255, 0, 0))
       axlState.u43714 = (axlState.colorFromRGB(0, 0, 0))
       axlState.u43715 = {}
@@ -47956,7 +47929,7 @@ end
       axlState.u43718.Chests = function()
         local v56627, v56628, v56629, v56630, v56631, v56632, v56633, v56634, v56635
         axlState.u43777("Chests")
-        v56628 = axlState.u43710
+        v56628 = axlState.visualCollectionService
 
         for v56630, v56633 in axlState.arrayIterator(v56628:GetTagged("_ChestTagged")) do
           v56634 = axlState.u43727(v56633)
@@ -48035,7 +48008,7 @@ end
 
         axlState.u43777("Berries")
         u56658 = {}
-        v56659 = axlState.u43710
+        v56659 = axlState.visualCollectionService
 
         for v56662, v56664 in axlState.arrayIterator(v56659:GetTagged("BerryBush")) do
           local u56687
@@ -48232,7 +48205,7 @@ Gear
         return function()
           local v56738, v56739, v56740, v56741, v56742, v56743, v56744, v56745, v56746, v56747
           axlState.u43777(u56736)
-          v56739 = axlState.u43712
+          v56739 = axlState.visualReplicatedStorage
           v56740 = v56739:FindFirstChild("NPCs")
 
           if not v56740 then
@@ -48287,7 +48260,7 @@ Gear
         v56772 = a56762
         v56764 = a56758
         u56765 = a56759
-        v56766 = axlState.u5550.Visual
+        v56766 = axlState.uiTabs.Visual
 
         v56767 = v56766:AddToggle(v56764, {
           Title = a56760,
@@ -48313,7 +48286,7 @@ Gear
         return
       end
 
-      axlState.v43986 = axlState.u5550.Visual
+      axlState.v43986 = axlState.uiTabs.Visual
       axlState.v43986:AddSection("Players & Items")
 
       axlState.v43967("EspPlayers", "Players", "Esp Players", "Shows players", true)
@@ -48321,7 +48294,7 @@ Gear
       axlState.v43967("EspChests", "Chests", "Esp Chests", "Shows chests", true)
       axlState.v43967("EspBerries", "Berries", "Esp Berries", "Shows berries", true)
 
-      axlState.v43992 = axlState.u5550.Visual
+      axlState.v43992 = axlState.uiTabs.Visual
       axlState.v43992:AddSection("World")
 
       axlState.v43967("EspIsland", "Islands", "Esp Island", "Shows islands", true)
@@ -48336,7 +48309,7 @@ Gear
         "Esp Gears only works in Sea 3"
       )
 
-      axlState.v43997 = axlState.u5550.Visual
+      axlState.v43997 = axlState.uiTabs.Visual
       axlState.v43997:AddSection("Dealers")
 
       axlState.v43967(
@@ -48522,7 +48495,7 @@ Gear
         return nil
       end
 
-      axlState.u56788 = (axlState.v56787:GetService("CollectionService"))
+      axlState.laterCollectionService = (axlState.v56787:GetService("CollectionService"))
 
       axlState.v57494 = function(a58109, a58110)
         local v58111, v58112, v58113, v58114, v58115, v58116, v58117
@@ -48561,7 +48534,7 @@ Gear
       axlState.v56800 = function(a58124, a58125)
         local v58126, v58129, v58130, u58127, u58128
         v58130 = a58125
-        v58126 = axlState.u5550.Status
+        v58126 = axlState.uiTabs.Status
 
         u58127 = (v58126:AddParagraph({
           Title = a58124,
@@ -48646,7 +48619,7 @@ Gear
       axlState.u56843 = axlState.v57433
       axlState.u56870 = axlState.v57478
 
-      axlState.v56886 = axlState.u5550.Status
+      axlState.v56886 = axlState.uiTabs.Status
       axlState.v56886:AddSection("Boss")
 
       axlState.v56800("Cake Prince", axlState.v56778(axlState.u642, "Sea 3", axlState.v57466))
@@ -48684,7 +48657,7 @@ Gear
         end
       end
 
-      axlState.v56894 = axlState.u5550.Status
+      axlState.v56894 = axlState.uiTabs.Status
       axlState.v56894:AddSection("Boss Farm")
 
       axlState.v56800("Cake Prince Spawn", axlState.v56778(axlState.u642, "Sea 3", axlState.v57531))
@@ -48700,7 +48673,7 @@ Gear
         end
       end))
 
-      axlState.v56902 = axlState.u5550.Status
+      axlState.v56902 = axlState.uiTabs.Status
 
       axlState.v57536 = function()
         local v58148
@@ -48737,7 +48710,7 @@ Gear
           if _G.AxlBerryExists then
             return _G.AxlBerryExists()
           else
-            v58151 = axlState.u56788
+            v58151 = axlState.laterCollectionService
 
             for v58153, v58156 in axlState.arrayIterator(v58151:GetTagged("BerryBush")) do
               v58157 = v58156.Parent
@@ -48764,7 +48737,7 @@ Gear
         end
       end)
 
-      axlState.v56921 = axlState.u5550.Status
+      axlState.v56921 = axlState.uiTabs.Status
       axlState.v56921:AddSection("Island")
 
       axlState.v58162 = function(a58163, a58164)
@@ -49094,7 +49067,7 @@ Gear
               v58462 = v58461
 
               if v58461 then
-                v58463 = axlState.u2769.Alive(v58460)
+                v58463 = axlState.combatHelpers.Alive(v58460)
                 v58464 = v58465
 
                 v58466 = v58463
