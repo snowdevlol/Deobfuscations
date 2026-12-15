@@ -15448,7 +15448,7 @@ return (function(...)
                       firetouchinterest(v13177, u13131, 1)
                       break
                     else
-                      -- fall through to original target loop action/test
+                      -- VM state 14733809: teleport, then test the 60-second limit.
                     end
                   end
 
@@ -20390,7 +20390,7 @@ local v17897, v17895, v17892, v17889, v17930, v17929, v17865, v17864
 
                             break
                           else
-                            -- fall through to original target loop action/test
+                            -- VM state 6261432: test the 15-second limit.
                           end
                         end
                       until (axlState.clockTick()) - __axl_scope8.v17871 >= 15
@@ -34404,7 +34404,7 @@ local v32672
                       if __axl_scope7.v32688 then
                         break
                       else
-                        -- fall through to original target loop action/test
+                        -- VM state 7247734: equip weapon, attack, then test Alive.
                       end
 
                       axlState.u2659(_G.SelectWeapon)
@@ -34579,7 +34579,7 @@ local v32672
                                 if __axl_scope7.v32604 then
                                   break
                                 else
-                                  -- fall through to original target loop action/test
+                                  -- VM state 12130351: equip weapon, attack, then test Alive.
                                 end
 
                                 axlState.u2659(_G.SelectWeapon)
