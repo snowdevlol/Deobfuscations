@@ -20,6 +20,29 @@ const HEADER =
   '-- 25ms runtime reconstruction: recovered by executing the program under the Luau runtime.\n' +
   '-- This is a traced dump, not proven-equivalent source; verify behavior before use.\n';
 
+// Native Prometheus output references the operator macros without defining
+// them — the ecosystem's loader provides those definitions at run time. The
+// tracer executes the upload in a bare sandbox, so it is handed exactly the
+// standard definitions first, with the semantics normalize-macros.js rewrites
+// them to (identity conditions, thunked and/or, plain operator functions).
+// This is the loader's runtime, not a change to the upload's own code.
+const MACRO_RUNTIME = [
+  'local _25msLE=function(a,b)return a<b end',
+  'local _25msGR=function(a,b)return a>b end',
+  'local _25msLEEQ=function(a,b)return a<=b end',
+  'local _25msGREQ=function(a,b)return a>=b end',
+  'local _25msUNEQ=function(a,b)return a~=b end',
+  'local _25msEQ=function(a,b)return a==b end',
+  'local _25msNOT=function(a)return not a end',
+  'local _25msLEN=function(a)return #a end',
+  'local _25msAND=function(a,b)if a then return b()end return a end',
+  'local _25msOR=function(a,b)if a then return a end return b()end',
+  'local _25msIF=function(c)return c end',
+  'local _25msWHILE=function(c)return c end',
+  'local _25msREPEAT=function(c)return c end',
+  '',
+].join('\n');
+
 function luaString(value) {
   return '"' + String(value)
     .replace(/\\/g, '\\\\')
@@ -149,7 +172,7 @@ async function devirtualize(inputPath, destination, options = {}) {
     const token = 'ZZ25MS' + crypto.randomBytes(8).toString('hex');
     workDir = await fs.mkdtemp(path.join(path.dirname(destination), '25msrt-'));
     const runPath = path.join(workDir, 'run.lua');
-    await fs.writeFile(runPath, [buildPrelude(source, token), tracer, buildEpilogue(token)].join('\n'), { mode: 0o600 });
+    await fs.writeFile(runPath, [buildPrelude(MACRO_RUNTIME + source, token), tracer, buildEpilogue(token)].join('\n'), { mode: 0o600 });
     const result = await runProcess(luauBin, [runPath], {
       cwd: workDir,
       timeoutMs,

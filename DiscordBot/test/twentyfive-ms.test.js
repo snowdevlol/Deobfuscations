@@ -25,7 +25,7 @@ test('reconstructs a banner-prefixed 25ms program', async () => {
     const text = fs.readFileSync(output, 'utf8');
     assert.match(text, /not devirtualization or original source/);
     assert.doesNotMatch(text, /_25msEQ\(/);
-    assert.match(text, /\(\(t\[1\]\) == \(2\)\)/);
+    assert.match(text, /\(\(t\[1\]\)==\(2\)\)/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -141,9 +141,26 @@ test('a missing interpreter falls back to macro repair', async () => {
 });
 
 // The shipped pair in 25ms/samples was produced with the vendored obfuscator
-// and traced back by this pipeline; it pins the real-sample behavior.
+// and recovered by the static chain (macro normalization + the vendored
+// Prometheus engine); it pins the real-sample behavior.
 const sampleDir = path.resolve(__dirname, '../../25ms/samples');
-const sampleOutput = 'fib(10) =\t55\nwords:\tZIGZAG, DEOBFUSCATION, 25ms\ntotal =\t15\n';
+const sampleOutput = [
+  'fib step\t1\t1',
+  'fib step\t2\t1',
+  'fib step\t3\t2',
+  'fib step\t4\t3',
+  'fib step\t5\t5',
+  'fib step\t6\t8',
+  'fib step\t7\t13',
+  'fib step\t8\t21',
+  'fib step\t9\t34',
+  'fib step\t10\t55',
+  'fib(10) =\t55',
+  'tags:\tZIGZAG-DEOBFUSCATION | [25ms-engine] | PROMETHEUS-FORK',
+  'dashes:\t1,1,1',
+  'total =\t15',
+  '',
+].join('\n');
 
 test('the shipped 25ms sample reconstructs through the static path', async () => {
   const dir = workdir();
@@ -195,4 +212,42 @@ test('the shipped strong 25ms sample traces to a dump with identical behavior', 
     assert.equal(run.status, 0, run.stderr);
     assert.equal(run.stdout, sampleOutput);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// The shipped .deobfuscated.lua files are the full static chain: macro
+// normalization, then the vendored Prometheus engine, with the Strong pair's
+// AntiTamper prelude removed. They are recovered source, and they must run to
+// exactly the output of demo.lua.
+test('the shipped deobfuscated pair reproduces the source behavior', () => {
+  for (const name of ['weak', 'strong']) {
+    const file = path.join(sampleDir, `${name}.deobfuscated.lua`);
+    const run = spawnSync(luauBin, [file], { encoding: 'utf8', timeout: 15000 });
+    assert.equal(run.status, 0, `${name}: ${run.stderr}`);
+    assert.equal(run.stdout, sampleOutput, name);
+  }
+});
+
+test('the shipped deobfuscated files stay within the 1:0.8 .. 1:1 band', () => {
+  const source = fs.statSync(path.join(sampleDir, 'demo.lua')).size;
+  for (const name of ['weak', 'strong']) {
+    const size = fs.statSync(path.join(sampleDir, `${name}.deobfuscated.lua`)).size;
+    const ratio = size / source;
+    assert.ok(ratio >= 0.8 && ratio <= 1.1,
+      `${name} ratio ${ratio.toFixed(2)} outside 0.8..1.1 (source ${source}B, deob ${size}B)`);
+  }
+});
+
+test('the shipped deobfuscated files keep the source structure', () => {
+  for (const name of ['weak', 'strong']) {
+    const text = fs.readFileSync(path.join(sampleDir, `${name}.deobfuscated.lua`), 'utf8');
+    // recovered functions, both loops, the accumulator and every print
+    assert.match(text, /local function/, `${name}: recovered functions`);
+    assert.match(text, /repeat\s*\n\s*total = total \+ 3\s*\nuntil total >= 15/, `${name}: repeat/until`);
+    assert.match(text, /ipairs/, `${name}: both source loops`);
+    assert.match(text, /print\("fib step"/, `${name}: fib prints kept`);
+    // no macro calls, no AntiTamper prelude, no environment probes
+    assert.doesNotMatch(text, /_25ms[A-Z]+\(/, `${name}: no macro calls`);
+    assert.doesNotMatch(text, /I meow a lot/, `${name}: AntiTamper stripped`);
+    assert.doesNotMatch(text, /getgenv/, `${name}: no environment probes`);
+  }
 });

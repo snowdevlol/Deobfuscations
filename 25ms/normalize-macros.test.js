@@ -8,9 +8,9 @@ test('reconstructs nested comparisons and lazy operators', () => {
   const input = prefix + 'return _25msIF(_25msOR(_25msLE(a,b),function()return(_25msEQ(c,d))end))';
   const result = normalize(input);
   assert.equal(result.count, 4);
-  assert.match(result.output, /\(a\) < \(b\)/);
-  assert.match(result.output, / or /);
-  assert.match(result.output, /\(c\) == \(d\)/);
+  assert.match(result.output, /\(a\)<\(b\)/);
+  assert.match(result.output, /\)or\(/);
+  assert.match(result.output, /\(c\)==\(d\)/);
   assert.doesNotMatch(result.output, /_25ms(?:IF|OR|LE|EQ)/);
 });
 
@@ -18,7 +18,7 @@ test('keeps strings and comments unchanged', () => {
   const input = prefix + 'local s="_25msEQ(1,2)" -- _25msIF(x)\nreturn _25msNOT(false)';
   const out = normalize(input).output;
   assert.match(out, /"_25msEQ\(1,2\)" -- _25msIF\(x\)/);
-  assert.match(out, /not \(false\)/);
+  assert.match(out, /not\(false\)/);
 });
 
 test('rejects missing banner, shadowed macros and unfamiliar lazy forms', () => {
@@ -39,7 +39,7 @@ test('accepts the helper definition the emitter itself writes', () => {
   const input = prefix + 'local _25msEQ=function(a,b)\n    print(a,b)\n    return a==b\nend\nreturn _25msEQ(1,2)';
   const result = normalize(input);
   assert.equal(result.count, 1);
-  assert.match(result.output, /\(\(1\) == \(2\)\)/);
+  assert.match(result.output, /\(\(1\)==\(2\)\)/);
   assert.doesNotMatch(result.output, /_25msEQ\(/);
   // The helper itself is left exactly as written: it is not rewritten into a
   // comparison, and it is not silently dropped from the output.

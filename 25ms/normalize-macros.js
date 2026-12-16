@@ -8,7 +8,7 @@ const luaparse = require('../DiscordBot/node_modules/luaparse');
 
 const binary = { _25msLE: '<', _25msGR: '>', _25msLEEQ: '<=', _25msGREQ: '>=', _25msUNEQ: '~=', _25msEQ: '==' };
 const identity = new Set(['_25msWHILE', '_25msREPEAT', '_25msIF']);
-const unary = { _25msNOT: 'not ', _25msLEN: '#' };
+const unary = { _25msNOT: 'not', _25msLEN: '#' };
 const lazy = { _25msOR: 'or', _25msAND: 'and' };
 const names = new Set([...Object.keys(binary), ...identity, ...Object.keys(unary), ...Object.keys(lazy)]);
 
@@ -69,11 +69,13 @@ function normalize(source) {
     const name = node.base.name, args = node.arguments;
     if (identity.has(name) && args.length === 1) return `((${arg(args[0])}))`;
     if (Object.hasOwn(unary, name) && args.length === 1) return `(${unary[name]}(${arg(args[0])}))`;
-    if (Object.hasOwn(binary, name) && args.length === 2) return `((${arg(args[0])}) ${binary[name]} (${arg(args[1])}))`;
+    // No spaces around the operator: the Prometheus reparser rejects `) < (`
+    // style spacing, and the compact form keeps feeding its pipeline possible.
+    if (Object.hasOwn(binary, name) && args.length === 2) return `((${arg(args[0])})${binary[name]}(${arg(args[1])}))`;
     if (Object.hasOwn(lazy, name) && args.length === 2) {
       const fn = args[1];
       if (fn.type === 'FunctionDeclaration' && !fn.identifier && fn.parameters.length === 0 && fn.body.length === 1 && fn.body[0].type === 'ReturnStatement' && fn.body[0].arguments.length === 1) {
-        return `((${arg(args[0])}) ${lazy[name]} (${arg(fn.body[0].arguments[0])}))`;
+        return `((${arg(args[0])})${lazy[name]}(${arg(fn.body[0].arguments[0])}))`;
       }
     }
     throw new Error(`Unsupported macro form: ${name}`);
