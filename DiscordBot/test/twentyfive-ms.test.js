@@ -149,7 +149,7 @@ test('the shipped 25ms sample reconstructs through the static path', async () =>
   const dir = workdir();
   try {
     const output = path.join(dir, 'out.lua');
-    const result = await reconstruct25ms(path.join(sampleDir, 'demo.25ms.lua'), output, { env: { SAFE_MODE: '1' } });
+    const result = await reconstruct25ms(path.join(sampleDir, 'weak.25ms.lua'), output, { env: { SAFE_MODE: '1' } });
     assert.equal(result && result.method, 'macro-reconstruction');
     const text = fs.readFileSync(output, 'utf8');
     assert.doesNotMatch(text, /_25ms[A-Z]+\(/);
@@ -160,7 +160,33 @@ test('the shipped 25ms sample traces to a dump with identical behavior', async (
   const dir = workdir();
   try {
     const output = path.join(dir, 'out.lua');
-    const result = await reconstruct25ms(path.join(sampleDir, 'demo.25ms.lua'), output, {
+    const result = await reconstruct25ms(path.join(sampleDir, 'weak.25ms.lua'), output, {
+      env: { ZIGZAG_25MS_RUNTIME: '1', SAFE_MODE: '0', ZIGZAG_25MS_LUAU_BIN: luauBin, PATH: process.env.PATH || '' },
+      timeoutMs: 30000,
+    });
+    assert.equal(result && result.method, 'runtime-devirtualization');
+    const run = spawnSync(luauBin, [output], { encoding: 'utf8', timeout: 15000 });
+    assert.equal(run.status, 0, run.stderr);
+    assert.equal(run.stdout, sampleOutput);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the shipped strong 25ms sample reconstructs through the static path', async () => {
+  const dir = workdir();
+  try {
+    const output = path.join(dir, 'out.lua');
+    const result = await reconstruct25ms(path.join(sampleDir, 'strong.25ms.lua'), output, { env: { SAFE_MODE: '1' } });
+    assert.equal(result && result.method, 'macro-reconstruction');
+    const text = fs.readFileSync(output, 'utf8');
+    assert.doesNotMatch(text, /_25ms[A-Z]+\(/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the shipped strong 25ms sample traces to a dump with identical behavior', async () => {
+  const dir = workdir();
+  try {
+    const output = path.join(dir, 'out.lua');
+    const result = await reconstruct25ms(path.join(sampleDir, 'strong.25ms.lua'), output, {
       env: { ZIGZAG_25MS_RUNTIME: '1', SAFE_MODE: '0', ZIGZAG_25MS_LUAU_BIN: luauBin, PATH: process.env.PATH || '' },
       timeoutMs: 30000,
     });

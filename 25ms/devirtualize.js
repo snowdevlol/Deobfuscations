@@ -34,6 +34,18 @@ function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+// Prometheus's AntiTamper step writes its watermark as
+// `pcall(function() getgenv()[...] = function() end end)`. The tracer logs
+// statements as they execute and loses that guard, so the flattened
+// `local genv = getgenv()` line dies on any interpreter without executor
+// APIs — even though the original program ran fine. Re-wrap exactly that
+// flattened block in the pcall the source already had; touch nothing else.
+function restoreAntitamperGuard(text) {
+  const match = /local\s+(\w+)\s*=\s*getgenv\(\)\s*\n\1\[[^\]\n]+\]\s*=\s*function[^\n]*\n(?:[^\n]*\n)*?end\n/.exec(text);
+  if (!match) return text;
+  return text.slice(0, match.index) + 'pcall(function()\n' + match[0] + 'end)\n' + text.slice(match.index + match[0].length);
+}
+
 // The prelude replaces print with a token filter so the tracer's line-by-line
 // chatter never reaches the captured output, stubs every module the tracer
 // requires, and feeds the upload through an in-memory filesystem: the Luau CLI
@@ -154,7 +166,7 @@ async function devirtualize(inputPath, destination, options = {}) {
     if (!new RegExp(`${escaped}\\|PARSE\\|OK`).test(stdout)) return null;
     const match = new RegExp(`${escaped}\\|OUT\\|[^\\n]*\\n([\\s\\S]*?)\\n${escaped}\\|END\\|`).exec(stdout);
     if (!match) return null;
-    const text = match[1];
+    const text = restoreAntitamperGuard(match[1]);
     if (!text.trim() || text.includes('\0')) return null;
     if (Buffer.byteLength(text, 'utf8') > MAX_SOURCE_BYTES * 4) return null;
     if (report) { try { report('25ms-validating'); } catch { /* progress must not fail the dump */ } }
