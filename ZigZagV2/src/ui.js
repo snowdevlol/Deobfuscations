@@ -65,6 +65,26 @@ const MOONVEIL_STEPS = Object.freeze([
   Object.freeze({ id: 'verifying-source', label: 'Verifying output' }),
   Object.freeze({ id: 'preparing-download', label: 'Preparing download' }),
 ]);
+// 25ms has two paths: the default static macro repair, and the opted-in
+// runtime tracer (SAFE_MODE=0 + ZIGZAG_25MS_RUNTIME=1). engineProgressSteps
+// picks the list from the reported stage so each path shows only its own
+// phases instead of one generic loading step.
+const TWENTYFIVE_MS_STATIC_STEPS = Object.freeze([
+  Object.freeze({ id: 'engine-start', label: 'Inspecting 25ms sample' }),
+  Object.freeze({ id: '25ms-inspecting', label: 'Reading operator macros' }),
+  Object.freeze({ id: '25ms-normalizing', label: 'Reconstructing operator macros' }),
+  Object.freeze({ id: '25ms-validating', label: 'Verifying the reconstruction' }),
+  Object.freeze({ id: 'verifying-source', label: 'Verifying output' }),
+  Object.freeze({ id: 'preparing-download', label: 'Preparing download' }),
+]);
+const TWENTYFIVE_MS_RUNTIME_STEPS = Object.freeze([
+  Object.freeze({ id: 'engine-start', label: 'Inspecting 25ms sample' }),
+  Object.freeze({ id: '25ms-inspecting', label: 'Reading operator macros' }),
+  Object.freeze({ id: '25ms-devirtualizing', label: 'Dumping the VM program' }),
+  Object.freeze({ id: '25ms-validating', label: 'Verifying the reconstruction' }),
+  Object.freeze({ id: 'verifying-source', label: 'Verifying output' }),
+  Object.freeze({ id: 'preparing-download', label: 'Preparing download' }),
+]);
 
 const DUMPER_SPONSOR_FOOTER = '[Sponsored by Veltrix](https://discord.gg/r6siege) · Cheapest & most reliable game cheats & accounts!';
 
@@ -341,11 +361,14 @@ function engineName(engine) {
   return names[engine?.id] || cleanText(engine?.label || 'Deobfuscator', 100);
 }
 
-function engineProgressSteps(engine) {
+function engineProgressSteps(engine, stage) {
   if (engine?.id === 'wynfuscate-constants') return WYNFUSCATE_DUMPER_STEPS;
   if (DUMPER_BY_ID.has(engine?.id)) return DUMPER_STEPS;
   if (engine?.id === 'prometheus') return PROMETHEUS_STEPS;
   if (engine?.id === 'moonveil') return MOONVEIL_STEPS;
+  if (engine?.id === '25ms') {
+    return stage === '25ms-devirtualizing' ? TWENTYFIVE_MS_RUNTIME_STEPS : TWENTYFIVE_MS_STATIC_STEPS;
+  }
   return Object.freeze([
     Object.freeze({ id: 'engine-start', label: `Running ${engineName(engine)} engine` }),
     Object.freeze({ id: 'verifying-source', label: 'Verifying reconstructed source' }),
@@ -354,7 +377,7 @@ function engineProgressSteps(engine) {
 }
 
 function engineProgressKey(engine, stage) {
-  const steps = engineProgressSteps(engine);
+  const steps = engineProgressSteps(engine, stage);
   if (stage === 'engine-start' && engine?.id === 'prometheus') return 'prometheus-parsing';
   if (DUMPER_BY_ID.has(engine?.id) && ['engine-start', 'engine-preflight'].includes(stage)) return 'dump-reading-input';
   if (engine?.id === 'wynfuscate-constants' && stage === 'dump-static-analysis') return 'wynfuscate-parsing';
@@ -373,7 +396,7 @@ function engineProgressKey(engine, stage) {
 
 function buildEngineProcessingCard(engine, input, stage = 'engine-start', elapsed = '0.0s elapsed') {
   const name = engineName(engine);
-  const steps = engineProgressSteps(engine);
+  const steps = engineProgressSteps(engine, stage);
   const current = engineProgressKey(engine, stage);
   const title = DUMPER_BY_ID.has(engine?.id)
     ? `Running ${name} Constant Dumper`
@@ -534,6 +557,8 @@ module.exports = {
   MOONVEIL_STEPS,
   PROMETHEUS_STEPS,
   SUCCESS_EMOJI,
+  TWENTYFIVE_MS_RUNTIME_STEPS,
+  TWENTYFIVE_MS_STATIC_STEPS,
   WYNFUSCATE_DUMPER_STEPS,
   buildAnalysisProgressCard,
   buildDetectionCard,

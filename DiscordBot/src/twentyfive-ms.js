@@ -34,6 +34,25 @@ async function reconstruct25ms(input, destination, options = {}) {
     // The tool itself checks the banner, but rejecting early keeps the refusal
     // cost at zero for inputs of other families.
     if (!/^\s*--\[\[\s*discord\.gg\/25ms\s*--\]\]/.test(source)) return null;
+    // Runtime opt-in: only with SAFE_MODE off and ZIGZAG_25MS_RUNTIME=1 does the
+    // vendored tracer execute the upload (under a Luau CLI with no io or network
+    // libraries) to recover the program. A dump that did not pass its compile
+    // check never leaves devirtualize, and any failure falls through to the
+    // static macro reconstruction below — the honest fallback, never a claim.
+    const env = options.env || process.env;
+    if (String(env.ZIGZAG_25MS_RUNTIME || '').trim() === '1' && String(env.SAFE_MODE || '').trim() === '0') {
+      try {
+        reportProgress(options, '25ms-devirtualizing');
+        const { devirtualize } = require(path.join(toolsRoot, '25ms', 'devirtualize.js'));
+        const runtimeResult = await devirtualize(input, destination, {
+          env,
+          timeoutMs: options.timeoutMs,
+          luauBin: env.ZIGZAG_25MS_LUAU_BIN || env.LUAU_BIN || '',
+          onProgress: options.onProgress,
+        });
+        if (runtimeResult) return runtimeResult;
+      } catch { /* a failed trace never blocks the static reconstruction */ }
+    }
     workDir = await fs.mkdtemp(path.join(path.dirname(destination), '25ms-'));
     const candidate = path.join(workDir, 'candidate.lua');
     reportProgress(options, '25ms-normalizing');

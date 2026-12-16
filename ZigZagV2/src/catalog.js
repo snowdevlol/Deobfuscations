@@ -23,7 +23,7 @@ const ENGINES = Object.freeze([
   }),
   Object.freeze({
     id: '25ms', label: '25ms', toolKey: '25ms',
-    extension: '.lua', note: 'Static macro reconstruction only; its output remains a VM, not recovered source.',
+    extension: '.lua', note: 'Static macro reconstruction by default; with SAFE_MODE=0 and ZIGZAG_25MS_RUNTIME=1 it traces the running VM instead. Output is a dump, not proven source.',
   }),
 ]);
 

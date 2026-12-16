@@ -16,7 +16,10 @@ const {
   MOONVEIL_STEPS,
   PROMETHEUS_STEPS,
   SUCCESS_EMOJI,
+  TWENTYFIVE_MS_RUNTIME_STEPS,
+  TWENTYFIVE_MS_STATIC_STEPS,
   engineProgressKey,
+  engineProgressSteps,
   buildAnalysisProgressCard,
   buildDetectionCard,
   buildDumperPickerCard,
@@ -446,4 +449,31 @@ test('MoonVeil progress exposes its real engine phases instead of one loading st
   const text = displayText(assertComponentsV2(payload));
   assert.match(text, /Dumping the VM program/);
   assert.match(text, /Running static analyzers/);
+});
+
+test('25ms progress separates the static repair from the runtime tracer', () => {
+  const engine = { id: '25ms', label: '25ms' };
+  assert.deepEqual(TWENTYFIVE_MS_STATIC_STEPS.map(step => step.id), [
+    'engine-start', '25ms-inspecting', '25ms-normalizing', '25ms-validating',
+    'verifying-source', 'preparing-download',
+  ]);
+  assert.deepEqual(TWENTYFIVE_MS_RUNTIME_STEPS.map(step => step.id), [
+    'engine-start', '25ms-inspecting', '25ms-devirtualizing', '25ms-validating',
+    'verifying-source', 'preparing-download',
+  ]);
+  // The default path shows macro phases; the opted-in trace swaps in its own.
+  assert.deepEqual(engineProgressSteps(engine).map(step => step.id),
+    TWENTYFIVE_MS_STATIC_STEPS.map(step => step.id));
+  assert.deepEqual(engineProgressSteps(engine, '25ms-devirtualizing').map(step => step.id),
+    TWENTYFIVE_MS_RUNTIME_STEPS.map(step => step.id));
+  assert.equal(engineProgressKey(engine, 'engine-preflight'), 'engine-start');
+  assert.equal(engineProgressKey(engine, '25ms-inspecting'), '25ms-inspecting');
+  assert.equal(engineProgressKey(engine, '25ms-normalizing'), '25ms-normalizing');
+  assert.equal(engineProgressKey(engine, '25ms-devirtualizing'), '25ms-devirtualizing');
+  assert.equal(engineProgressKey(engine, '25ms-validating'), '25ms-validating');
+  // The card renders the phase label the engine actually reported.
+  const payload = buildEngineProcessingCard(engine, { buffer: Buffer.alloc(100) }, '25ms-devirtualizing', '1.2s elapsed');
+  const text = displayText(assertComponentsV2(payload));
+  assert.match(text, /Dumping the VM program/);
+  assert.match(text, /Inspecting 25ms sample/);
 });

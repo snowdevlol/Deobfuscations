@@ -89,3 +89,52 @@ test('every dispatchable engine appears in the .deobf menu', () => {
   assert.ok(buttons.has('snowveil'), 'SnowVeil must be selectable');
   assert.ok(buttons.has('mnv'), 'MoonVeil must be selectable');
 });
+
+// The runtime tracer (25ms/httplog2.lua) needs a Luau CLI; the repository
+// ships one under Luraph's archive so the opt-in path is exercised for real.
+const luauBin = path.resolve(__dirname, '../../Luraph/archive147/runtime/luau');
+
+test('runtime opt-in traces the upload instead of repairing macros', async () => {
+  const dir = workdir();
+  try {
+    const input = path.join(dir, 'in.lua');
+    const output = path.join(dir, 'out.lua');
+    fs.writeFileSync(input, banner + helper + 'local t={1,2}\nif _25msEQ(t[1],2)then t[1]=0 end\nreturn t[1]\n');
+    const result = await reconstruct25ms(input, output, {
+      env: { ZIGZAG_25MS_RUNTIME: '1', SAFE_MODE: '0', ZIGZAG_25MS_LUAU_BIN: luauBin, PATH: process.env.PATH || '' },
+      timeoutMs: 30000,
+    });
+    assert.equal(result && result.method, 'runtime-devirtualization');
+    const text = fs.readFileSync(output, 'utf8');
+    assert.match(text, /traced dump, not proven-equivalent source/);
+    // The tracer observed the running program: no macro calls survive.
+    assert.doesNotMatch(text, /_25msEQ\(/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('runtime stays behind SAFE_MODE even with the opt-in set', async () => {
+  const dir = workdir();
+  try {
+    const input = path.join(dir, 'in.lua');
+    const output = path.join(dir, 'out.lua');
+    fs.writeFileSync(input, banner + helper + 'return _25msEQ(1,2)\n');
+    const result = await reconstruct25ms(input, output, {
+      env: { ZIGZAG_25MS_RUNTIME: '1', SAFE_MODE: '1', ZIGZAG_25MS_LUAU_BIN: luauBin, PATH: process.env.PATH || '' },
+    });
+    assert.equal(result && result.method, 'macro-reconstruction');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a missing interpreter falls back to macro repair', async () => {
+  const dir = workdir();
+  try {
+    const input = path.join(dir, 'in.lua');
+    const output = path.join(dir, 'out.lua');
+    fs.writeFileSync(input, banner + helper + 'return _25msEQ(1,2)\n');
+    const result = await reconstruct25ms(input, output, {
+      env: { ZIGZAG_25MS_RUNTIME: '1', SAFE_MODE: '0', ZIGZAG_25MS_LUAU_BIN: path.join(dir, 'no-such-luau'), PATH: process.env.PATH || '' },
+    });
+    assert.equal(result && result.method, 'macro-reconstruction');
+    assert.match(fs.readFileSync(output, 'utf8'), /not devirtualization or original source/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
