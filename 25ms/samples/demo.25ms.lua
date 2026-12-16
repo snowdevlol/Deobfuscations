@@ -1,0 +1,19 @@
+--[[
+
+discord.gg/25ms
+
+--]]
+local _25msLE=function(a,b)return a<b end
+local _25msGR=function(a,b)return a>b end
+local _25msLEEQ=function(a,b)return a<=b end
+local _25msGREQ=function(a,b)return a>=b end
+local _25msUNEQ=function(a,b)return a~=b end
+local _25msEQ=function(a,b)return a==b end
+local _25msNOT=function(a)return not a end
+local _25msLEN=function(a)return #a end
+local _25msOR=function(a,f)if a then return a else return f() end end
+local _25msAND=function(a,f)if a then return f() else return a end end
+local _25msIF=function(c)return c end
+local _25msWHILE=function(c)return c end
+local _25msREPEAT=function(c)return c end
+return(function(K,C,m,h,B,E,D,U,I,d,t,y,J,W,a,k,j)J,I,t,U,W,a,k,j,y,d={},function(K,C)local m=j(C)local h=function(...)return k(K,{...},C,m)end return h end,function(K)(J)[K]=(J)[K]-1 if _25msIF(_25msEQ(0,(J)[K])) then(J)[K],(y)[K]=nil,nil end end,0,function(K)local k,C=1,(K)[1]while _25msWHILE(C)do(J)[C],k=(J)[C]-1,1+k if _25msIF(_25msEQ(0,(J)[C])) then(J)[C],(y)[C]=nil,nil end C=(K)[k]end end,function(K,C)local m=j(C)local h=function(h,B,E,D)return k(K,{h;B;E,D},C,m)end return h end,function(k,m,h,B)local G,j,I,A,J,o,D,W,y,U,d,S,Z,t while _25msWHILE(k)do if _25msIF(_25msLE(k,7332233)) then if _25msIF(_25msLE(k,5027829)) then if _25msIF(_25msLE(k,4008040)) then if _25msIF(_25msLE(k,2652752)) then k=8260457 I=nil Z=nil else o=_25msLEN(U)A=1 k=o+A o=Z;(U)[k]=o k=2039088 end else if _25msIF(_25msLE(k,4146144)) then j=1 D=1 d=D y=(m)[1]k=0 D=1 J=k W=j j=0 U=y t=_25msLE(W,j)k=14339586 j=D-W else k=K.cunZxjzBVrbdN D={J}end end else if _25msIF(_25msLE(k,5953312)) then if _25msIF(_25msLE(k,5644352)) then o=_25msLEN(U)A=1 k=o+A G="string"A=(K)[G]G="upper"o=(A)[G]A=o(Z);(U)[k]=A k=2039088 else t="print"U=nil I="total ="W=(K)[t]t=W(I,j)j=nil d=nil k=K.afyVXQS6XKBNM0 J=nil D={}end else if _25msIF(_25msLE(k,6187193)) then W=3 k=j+W j=k k=6836387 else t=15 W=_25msGREQ(j,t)k=_25msOR(_25msAND(W,function()return(5912799)end),function()return(5953735)end)end end end else if _25msIF(_25msLE(k,11320365)) then if _25msIF(_25msLE(k,9128190)) then if _25msIF(_25msLE(k,8313257)) then W,Z=t(j,W)k=_25msOR(_25msAND(W,function()return(16011024)end),function()return(9108654)end)else I=10 j="print"k=(K)[j]Z="table"t={J(I)}W="fib(10) ="j=k(W,C(t))W="words:"j="print"k=(K)[j]I=(K)[Z]Z="concat"t=(I)[Z]Z=", "I={t(U,Z)}j=k(W,C(I))W=15 k=0 j=k k=_25msGREQ(j,W)k=5953735 end else if _25msIF(_25msLE(k,10930839)) then k=_25msOR(_25msAND(o,function()return(5484798)end),function()return(3424040)end)else D="zigzag"y=m k=a(4043103,{})d="deobfuscation"J=k U="25ms"k={D,d;U}D="ipairs"d=k k={}U=k k=(K)[D]t={k(d)}k=8260457 W=(t)[3]j=(t)[2]D=(t)[1]t=D end end else if _25msIF(_25msLE(k,15980737)) then if _25msIF(_25msLE(k,13120413)) then I=j I=nil D=J+d k=d d=D J=k k=14339586 else j=j+W I=_25msNOT(t)D=_25msLEEQ(j,U)D=_25msAND(I,function()return(D)end)I=_25msGREQ(j,U)I=_25msAND(t,function()return(I)end)D=_25msOR(I,function()return(D)end)I=11726286 k=_25msAND(D,function()return(I)end)D=4658850 k=_25msOR(k,function()return(D)end)end else if _25msIF(_25msLE(k,16151704)) then S=4 I=W G=_25msLEN(Z)A=_25msGR(G,S)k=_25msOR(_25msAND(A,function()return(16217380)end),function()return(9209512)end)o=A else k=9209512 G="25ms"A=_25msUNEQ(Z,G)o=A end end end end end k=_25msLEN(B)return C(D)end,function(K)for k=1,_25msLEN(K),1 do(J)[(K)[k]]=1+(J)[(K)[k]]end if _25msIF(m) then local k=m(true)local C=B(k)C.__index,C.__gc,C.__len=K,W,function()return 2138834 end return k else return h({},{__gc=W,__index=K,__len=function()return 2138834 end})end end,{},function()U=U+1;(J)[U]=1 return U end return(I(11070078,{}))(C(D))end)(_25msOR(_25msAND(getfenv,function()return(getfenv())end),function()return(_ENV)end),_25msOR(unpack,function()return(table.unpack)end),newproxy,setmetatable,getmetatable,select,{...})

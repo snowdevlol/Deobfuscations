@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const { reconstruct25ms } = require('../src/twentyfive-ms');
 
 const banner = '--[[\n\ndiscord.gg/25ms\n\n--]]\n';
@@ -136,5 +137,36 @@ test('a missing interpreter falls back to macro repair', async () => {
     });
     assert.equal(result && result.method, 'macro-reconstruction');
     assert.match(fs.readFileSync(output, 'utf8'), /not devirtualization or original source/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+// The shipped pair in 25ms/samples was produced with the vendored obfuscator
+// and traced back by this pipeline; it pins the real-sample behavior.
+const sampleDir = path.resolve(__dirname, '../../25ms/samples');
+const sampleOutput = 'fib(10) =\t55\nwords:\tZIGZAG, DEOBFUSCATION, 25ms\ntotal =\t15\n';
+
+test('the shipped 25ms sample reconstructs through the static path', async () => {
+  const dir = workdir();
+  try {
+    const output = path.join(dir, 'out.lua');
+    const result = await reconstruct25ms(path.join(sampleDir, 'demo.25ms.lua'), output, { env: { SAFE_MODE: '1' } });
+    assert.equal(result && result.method, 'macro-reconstruction');
+    const text = fs.readFileSync(output, 'utf8');
+    assert.doesNotMatch(text, /_25ms[A-Z]+\(/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the shipped 25ms sample traces to a dump with identical behavior', async () => {
+  const dir = workdir();
+  try {
+    const output = path.join(dir, 'out.lua');
+    const result = await reconstruct25ms(path.join(sampleDir, 'demo.25ms.lua'), output, {
+      env: { ZIGZAG_25MS_RUNTIME: '1', SAFE_MODE: '0', ZIGZAG_25MS_LUAU_BIN: luauBin, PATH: process.env.PATH || '' },
+      timeoutMs: 30000,
+    });
+    assert.equal(result && result.method, 'runtime-devirtualization');
+    const run = spawnSync(luauBin, [output], { encoding: 'utf8', timeout: 15000 });
+    assert.equal(run.status, 0, run.stderr);
+    assert.equal(run.stdout, sampleOutput);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
