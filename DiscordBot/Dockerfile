@@ -179,6 +179,7 @@ COPY --from=node-deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=node-deps --chown=node:node /app/ZigZagV2/node_modules ./ZigZagV2/node_modules
 COPY --chown=node:node ZigZagV2/package.json ZigZagV2/package-lock.json ./ZigZagV2/
 COPY --chown=node:node ZigZagV2/src/ ./ZigZagV2/src/
+COPY --chown=node:node ZigZagV2/vendor/ ./ZigZagV2/vendor/
 COPY --chown=node:node ZigZagV2/assets/ ./ZigZagV2/assets/
 COPY --chown=node:node DiscordBot/package.json DiscordBot/package-lock.json ./
 COPY --from=deobfuscation-tools --chown=node:node /out/darklua /usr/local/bin/darklua
@@ -259,6 +260,8 @@ RUN node -e "const fs=require('fs');const p='/app/data/access-control.json';cons
 RUN set -eu; \
     test -s /app/start-bot.js; \
     test -s /app/ZigZagV2/src/index.js; \
+    test -s /app/ZigZagV2/vendor/wYnFuscate_Constant_Dumper/core.py; \
+    python3 -B -s -E /app/ZigZagV2/src/wynfuscate-constant-dumper.py --help >/dev/null; \
     test -s /app/ZigZagV2/assets/syncrypt-success.webp; \
     test -s /app/ZigZagV2/assets/syncrypt-loading.webp; \
     test -s /app/tools/25ms/normalize-macros.js; \

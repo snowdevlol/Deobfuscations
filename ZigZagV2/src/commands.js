@@ -1,6 +1,6 @@
 'use strict';
 
-const { ENGINE_BY_ID } = require('./catalog');
+const { SELECTABLE_BY_ID } = require('./catalog');
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -22,12 +22,12 @@ function parseCommand(content, prefix = '.') {
 
 function parseSelectionId(customId) {
   const match = /^zigzag:v2:choose:([a-f0-9]{20}):([a-z0-9-]+)$/.exec(String(customId || ''));
-  if (!match || !ENGINE_BY_ID.has(match[2])) return null;
+  if (!match || !SELECTABLE_BY_ID.has(match[2])) return null;
   return { token: match[1], engineId: match[2] };
 }
 
 function selectionId(token, engineId) {
-  if (!/^[a-f0-9]{20}$/.test(String(token)) || !ENGINE_BY_ID.has(engineId)) {
+  if (!/^[a-f0-9]{20}$/.test(String(token)) || !SELECTABLE_BY_ID.has(engineId)) {
     throw new Error('Invalid ZigZag selection identifier.');
   }
   return `zigzag:v2:choose:${token}:${engineId}`;

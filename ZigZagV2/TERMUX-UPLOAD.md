@@ -42,11 +42,12 @@ git diff --check
 لا تستخدم `git add .`؛ قد يحتوي مجلدك على ملفات محلية أخرى. أضف ملفات هذا التغيير المحددة:
 
 ```sh
-git add DiscordBot/Dockerfile start-bot.js \
+git add DiscordBot/Dockerfile DiscordBot/src/process-runner.js \
+  DiscordBot/test/process-runner.test.js start-bot.js \
   ZigZagV2/.gitignore ZigZagV2/.env.example \
   ZigZagV2/README.md ZigZagV2/TERMUX-UPLOAD.md \
   ZigZagV2/package.json ZigZagV2/package-lock.json \
-  ZigZagV2/src ZigZagV2/test
+  ZigZagV2/src ZigZagV2/test ZigZagV2/vendor
 git diff --cached --check
 git diff --cached --stat
 git status --short

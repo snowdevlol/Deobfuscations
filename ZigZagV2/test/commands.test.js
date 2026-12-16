@@ -12,13 +12,17 @@ test('recognizes the independent ZigZag command set and aliases', () => {
   assert.equal(parseCommand('.deobfuscate').name, 'deobf');
   assert.equal(parseCommand('.detect sample.lua').name, 'detect');
   assert.equal(parseCommand('.dump').name, 'dump');
+  assert.equal(parseCommand('.wYnFuscate sample.lua'), null);
   assert.equal(parseCommand('ordinary chat'), null);
   assert.equal(parseCommand('.deobf', '!'), null);
 });
 
-test('selection custom IDs are bounded and map only to catalog engines', () => {
-  const id = selectionId('0123456789abcdefabcd', 'prometheus');
-  assert.deepEqual(parseSelectionId(id), { token: '0123456789abcdefabcd', engineId: 'prometheus' });
-  assert.equal(parseSelectionId('zigzag:v2:choose:0123456789abcdefabcd:arena-env'), null);
+test('selection custom IDs are bounded and map only to registered engines or dumpers', () => {
+  const token = '0123456789abcdefabcd';
+  const id = selectionId(token, 'prometheus');
+  assert.deepEqual(parseSelectionId(id), { token, engineId: 'prometheus' });
+  const dumperId = selectionId(token, 'luraph-constants');
+  assert.deepEqual(parseSelectionId(dumperId), { token, engineId: 'luraph-constants' });
+  assert.equal(parseSelectionId(`zigzag:v2:choose:${token}:arena-env`), null);
   assert.throws(() => selectionId('not-a-token', 'prometheus'));
 });

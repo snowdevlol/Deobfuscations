@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
-const { MessageFlags } = require('discord.js');
+const { ButtonStyle, MessageFlags } = require('discord.js');
 const config = require('../src/config');
 const { createBot } = require('../src/index');
 const { LOADING_EMOJI, SUCCESS_EMOJI } = require('../src/ui');
@@ -327,7 +327,7 @@ test('picker interactions reject engines outside the pending support allowlist',
   await bot.handleInteraction(forged);
   assert.equal(forged.replied, true);
   assertV2Payload(forged.payload, { ephemeral: true });
-  assert.match(v2Text(forged.payload), /not supported for the detected file/);
+  assert.match(v2Text(forged.payload), /not available for this selection/);
   assert.equal(engineCalls, 0);
   assert.equal(bot.pendingSelections.size, 1);
 });
@@ -417,12 +417,13 @@ test('`.detect` shows support status and a one-click button for the matching deo
   assert.match(text, /Prometheus/);
   assert.match(text, /66\.67%/);
   assert.match(text, /Status.*This Obfuscator Is Supported \(Prometheus\)/);
-  assert.match(text, /Click Button To Deobf \(Prometheus\)/);
+  assert.doesNotMatch(text, /Action|Click Button To Deobf/);
   assert.doesNotMatch(text, /Note|heuristic score only/);
   assert.equal(card.accent_color, 0x23a559);
   const button = card.components.find(component => component.type === 1).components[0];
   assert.equal(button.label, 'Prometheus');
   assert.equal(button.disabled, false);
+  assert.equal(button.style, ButtonStyle.Secondary);
 
   const interaction = fakeInteraction(button.custom_id);
   await bot.handleInteraction(interaction);
@@ -432,20 +433,27 @@ test('`.detect` shows support status and a one-click button for the matching deo
   assert.equal(bot.pendingSelections.size, 0);
 });
 
-test('`.dump` routes the source through the separate simulated-trace command', async t => {
-  let selectedEngine = null;
+test('`.dump` presents a manual two-button picker and runs only the chosen static dumper', async t => {
+  let selectedDumper = null;
+  let detectionCalls = 0;
+  let legacyEngineCalls = 0;
   const bot = createBot({
     client: new FakeClient(),
     config: testConfig(),
-    obtainSource: async () => ({ name: 'sample.lua', buffer: Buffer.from('print(1)') }),
-    runEngine: async (engineId, input) => {
-      selectedEngine = engineId;
+    progressIntervalMs: 0,
+    obtainSource: async () => ({ name: 'sample.lua', buffer: Buffer.from('-- sample\nreturn 1') }),
+    detectStatic: async () => { detectionCalls += 1; throw new Error('`.dump` must not auto-detect'); },
+    runEngine: async () => { legacyEngineCalls += 1; throw new Error('`.dump` must not use the deobfuscator runner'); },
+    runDumper: async (dumperId, input, runOptions) => {
+      selectedDumper = dumperId;
+      for (const stage of ['dump-static-analysis', 'wynfuscate-key-search', 'wynfuscate-decoding', 'verifying-source', 'preparing-download']) runOptions.onProgress(stage);
       return {
-        engine: { id: 'dump', label: 'Arena Env dump', note: 'Partial behavior trace, not original source.' },
+        engine: { id: dumperId, label: 'wYnFuscate', note: 'Static wYnFuscate constant-pool reconstruction for matching layouts; the sample is never executed.' },
         inputName: input.name,
-        outputName: 'sample.zigzag-dump.luau',
-        buffer: Buffer.from('-- trace\\nprint(1)\\n'),
+        outputName: 'sample.zigzag-wynfuscate-constants.lua',
+        buffer: Buffer.from('-- static recovered data\nreturn {}\n'),
         durationMs: 100,
+        extraNote: 'Static wYnFuscate constant-pool reconstruction for matching layouts; the sample is never executed.',
       };
     },
   });
@@ -453,9 +461,37 @@ test('`.dump` routes the source through the separate simulated-trace command', a
 
   const message = fakeMessage('.dump');
   await bot.handleMessage(message);
-  assert.equal(selectedEngine, 'dump');
-  assertV2Payload(message.status.payload);
-  assertSuccessIcon(message.status.payload);
-  assert.equal(message.status.payload.files[0].name, 'sample.zigzag-dump.luau');
-  assert.match(v2Text(message.status.payload), /Arena Env Dump Complete!/);
+  assert.equal(detectionCalls, 0, 'dump selection does not guess the obfuscator');
+  assert.equal(legacyEngineCalls, 0, 'input is not passed to the legacy engine');
+  assert.equal(selectedDumper, null, 'no dumper is started before the user chooses');
+  const picker = assertV2Payload(message.status.payload);
+  const pickerText = v2Text(message.status.payload);
+  assert.match(pickerText, /^## Choose constants dumper$/m);
+  assert.match(pickerText, /No dumper was selected automatically\. Choose only if you know the obfuscator\./);
+  assert.match(pickerText, /Sponsored by Veltrix/);
+  assert.match(pickerText, /discord\.gg\/r6siege/);
+  const buttons = picker.components.filter(component => component.type === 1).flatMap(row => row.components);
+  assert.deepEqual(buttons.map(button => button.label), ['Luraph', 'wYnFuscate']);
+  assert.equal(buttons.length, 2);
+  assert.ok(buttons.every(button => !button.disabled));
+  assert.ok(buttons.every(button => button.style === ButtonStyle.Secondary));
+
+  const interaction = fakeInteraction(buttons[1].custom_id);
+  await bot.handleInteraction(interaction);
+  assert.equal(selectedDumper, 'wynfuscate-constants');
+  assert.equal(legacyEngineCalls, 0);
+  assert.equal(detectionCalls, 0);
+  const history = interaction.edits.map(v2Text).join('\n');
+  assert.match(history, /Running wYnFuscate Constant Dumper/);
+  assert.match(history, /Parsing wYnFuscate wrapper/);
+  assert.match(history, /Searching for the constant-pool key/);
+  assert.match(history, /Decoding the constant pool/);
+  assert.match(history, /Verifying output/);
+  assert.match(history, /Preparing download/);
+  assertV2Payload(interaction.payload);
+  assertSuccessIcon(interaction.payload);
+  assert.equal(interaction.payload.files[0].name, 'sample.zigzag-wynfuscate-constants.lua');
+  assert.match(v2Text(interaction.payload), /wYnFuscate Constant Pool Dump Ready/);
+  assert.match(v2Text(interaction.payload), /constant-pool reconstruction for matching layouts/i);
+  assert.equal(bot.pendingSelections.size, 0, 'selection is one-use');
 });

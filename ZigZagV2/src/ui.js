@@ -14,7 +14,7 @@ const {
   escapeMarkdown,
 } = discord;
 const { card, cardMessage, block, fact } = require(path.join(config.discordBotSrc, 'card'));
-const { ENGINES, ENGINE_BY_ID } = require('./catalog');
+const { ENGINES, ENGINE_BY_ID, DUMPERS, DUMPER_BY_ID } = require('./catalog');
 const { selectionId } = require('./commands');
 const { detectionResult, possibleMatchLines, supportedEngineIds } = require('./detection');
 const { getEmojiTokens } = require('./emoji-assets');
@@ -36,6 +36,22 @@ const ANALYSIS_STEPS = Object.freeze([
   Object.freeze({ id: 'detecting-obfuscator', label: 'Detecting obfuscator' }),
   Object.freeze({ id: 'preparing-choices', label: 'Preparing choices' }),
 ]);
+
+const DUMPER_STEPS = Object.freeze([
+  Object.freeze({ id: 'dump-reading-input', label: 'Reading sample' }),
+  Object.freeze({ id: 'dump-static-analysis', label: 'Running static constants analysis' }),
+  Object.freeze({ id: 'verifying-source', label: 'Verifying output' }),
+  Object.freeze({ id: 'preparing-download', label: 'Preparing download' }),
+]);
+const WYNFUSCATE_DUMPER_STEPS = Object.freeze([
+  Object.freeze({ id: 'dump-reading-input', label: 'Reading sample' }),
+  Object.freeze({ id: 'wynfuscate-parsing', label: 'Parsing wYnFuscate wrapper' }),
+  Object.freeze({ id: 'wynfuscate-key-search', label: 'Searching for the constant-pool key' }),
+  Object.freeze({ id: 'wynfuscate-decoding', label: 'Decoding the constant pool' }),
+  Object.freeze({ id: 'verifying-source', label: 'Verifying output' }),
+  Object.freeze({ id: 'preparing-download', label: 'Preparing download' }),
+]);
+const DUMPER_SPONSOR_FOOTER = '[Sponsored by Veltrix](https://discord.gg/r6siege) · Cheapest & most reliable game cheats & accounts!';
 
 const PROMETHEUS_STEPS = Object.freeze([
   Object.freeze({ id: 'prometheus-parsing', label: 'Parsing Prometheus source' }),
@@ -153,6 +169,24 @@ function buildPickerCard(report, token, engineIds = supportedEngineIds(report)) 
   });
 }
 
+function buildDumperRows(token) {
+  return [new ActionRowBuilder().addComponents(...DUMPERS.map(dumper => new ButtonBuilder()
+    .setCustomId(selectionId(token, dumper.id))
+    .setLabel(dumper.label)
+    .setStyle(ButtonStyle.Secondary)
+    .setDisabled(false)))];
+}
+
+function buildDumperPickerCard(token) {
+  return v2Payload({
+    title: 'Choose constants dumper',
+    tone: null,
+    lead: 'No dumper was selected automatically. Choose only if you know the obfuscator.',
+    rows: buildDumperRows(token),
+    footer: DUMPER_SPONSOR_FOOTER,
+  });
+}
+
 function safePossibleMatches(report) {
   return possibleMatchLines(report).map(line => {
     const match = /^(\d+(?:\.\d+)?%)\s+(.+)$/.exec(line);
@@ -217,11 +251,8 @@ function buildDetectionCard(report, selectionToken) {
       ? [new ActionRowBuilder().addComponents(new ButtonBuilder()
         .setCustomId(selectionId(selectionToken, result.engineId))
         .setLabel(engineButtonLabel(engine))
-        .setStyle(ButtonStyle.Primary)
+        .setStyle(ButtonStyle.Secondary)
         .setDisabled(false))]
-      : [];
-    const blocks = result.supported && selectionToken
-      ? [block('Action', `Click Button To Deobf (${engineButtonLabel(engine)})`)]
       : [];
     return v2Payload({
       title: `${SUCCESS_EMOJI} Detection complete`,
@@ -234,7 +265,6 @@ function buildDetectionCard(report, selectionToken) {
         fact('Confidence', result.confidence),
         fact('Status:', status),
       ],
-      blocks,
       rows,
     });
   }
@@ -290,12 +320,15 @@ function engineName(engine) {
     moonveil: 'MoonVeil',
     '25ms': '25ms',
     rename: 'Lua',
-    dump: 'Arena Env',
+    'luraph-constants': 'Luraph',
+    'wynfuscate-constants': 'wYnFuscate',
   };
   return names[engine?.id] || cleanText(engine?.label || 'Deobfuscator', 100);
 }
 
 function engineProgressSteps(engine) {
+  if (engine?.id === 'wynfuscate-constants') return WYNFUSCATE_DUMPER_STEPS;
+  if (DUMPER_BY_ID.has(engine?.id)) return DUMPER_STEPS;
   if (engine?.id === 'prometheus') return PROMETHEUS_STEPS;
   return Object.freeze([
     Object.freeze({ id: 'engine-start', label: `Running ${engineName(engine)} engine` }),
@@ -307,6 +340,8 @@ function engineProgressSteps(engine) {
 function engineProgressKey(engine, stage) {
   const steps = engineProgressSteps(engine);
   if (stage === 'engine-start' && engine?.id === 'prometheus') return 'prometheus-parsing';
+  if (DUMPER_BY_ID.has(engine?.id) && ['engine-start', 'engine-preflight'].includes(stage)) return 'dump-reading-input';
+  if (engine?.id === 'wynfuscate-constants' && stage === 'dump-static-analysis') return 'wynfuscate-parsing';
   return steps.some(step => step.id === stage) ? stage : 'engine-start';
 }
 
@@ -314,8 +349,8 @@ function buildEngineProcessingCard(engine, input, stage = 'engine-start', elapse
   const name = engineName(engine);
   const steps = engineProgressSteps(engine);
   const current = engineProgressKey(engine, stage);
-  const title = engine?.id === 'dump'
-    ? 'Running Arena Env'
+  const title = DUMPER_BY_ID.has(engine?.id)
+    ? `Running ${name} Constant Dumper`
     : engine?.id === 'rename'
       ? 'Renaming Lua sample'
       : `Running ${name} Deobfuscator`;
@@ -341,11 +376,12 @@ function safeCodePreview(buffer) {
 
 function successTitle(engine) {
   if (engine?.id === 'rename') return 'Lua Renamed!';
-  if (engine?.id === 'dump') return 'Arena Env Dump Complete!';
+  if (engine?.id === 'wynfuscate-constants') return 'wYnFuscate Constant Pool Dump Ready';
+  if (DUMPER_BY_ID.has(engine?.id)) return `${engineName(engine)} Static Inventory Ready`;
   return `${engineName(engine)} Deobfuscated!`;
 }
 
-function buildSuccessCard({ engine, durationMs, buffer }, { attachmentName, file } = {}) {
+function buildSuccessCard({ engine, durationMs, buffer, extraNote }, { attachmentName, file } = {}) {
   const title = successTitle(engine);
   const duration = Number.isFinite(durationMs) ? `${(durationMs / 1000).toFixed(4)}s` : '—';
   return v2Payload({
@@ -353,7 +389,10 @@ function buildSuccessCard({ engine, durationMs, buffer }, { attachmentName, file
     accentColor: CARD_ACCENTS.success,
     tone: null,
     subject: title,
-    blocks: [`Preview (first 5 lines):\n\n${safeCodePreview(buffer)}`],
+    blocks: [
+      `Preview (first 5 lines):\n\n${safeCodePreview(buffer)}`,
+      ...(extraNote ? [block('Scope', cleanText(extraNote, 1000))] : []),
+    ],
     footer: `This file was generated in ${duration}`,
     files: attachmentName ? [fileComponent(attachmentName)] : [],
   }, { files: file ? [file] : [] });
@@ -416,7 +455,7 @@ function helpButtons() {
 function buildHelpCard(prefix = '.') {
   const lines = [
     `**${prefix}deobf** - Deobfuscate a Lua/Luau sample with an existing engine.`,
-    `**${prefix}dump** - Generate a partial trace from the simulated Roblox environment.`,
+    `**${prefix}dump** - Choose Luraph or wYnFuscate manually; the sample is never executed.`,
     `**${prefix}detect** - Identify the likely obfuscator with static heuristics.`,
     `**${prefix}rename** - Conservatively rename Lua/Luau identifiers.`,
     `**${prefix}get <url>** - Fetch a Lua/Luau source file from an HTTPS URL.`,
@@ -442,7 +481,7 @@ function buildHelpActionCard(action, prefix = '.') {
     },
     dump: {
       title: 'Dump',
-      lines: [`Run **${prefix}dump** with an attachment, pasted source, a reply, or one HTTPS URL.`, 'Dump runs submitted code in the disposable simulated environment and requires SAFE_MODE=0.'],
+      lines: [`Run **${prefix}dump** with an attachment, pasted source, a reply, or one HTTPS URL.`, 'Choose Luraph or wYnFuscate manually; no dumper is selected automatically and the sample is not executed.'],
     },
     tools: {
       title: 'Tools',
@@ -462,11 +501,16 @@ function buildEnginesCard() {
 module.exports = {
   ANALYSIS_STEPS,
   CARD_ACCENTS,
+  DUMPER_STEPS,
+  DUMPER_SPONSOR_FOOTER,
   LOADING_EMOJI,
   PROMETHEUS_STEPS,
   SUCCESS_EMOJI,
+  WYNFUSCATE_DUMPER_STEPS,
   buildAnalysisProgressCard,
   buildDetectionCard,
+  buildDumperPickerCard,
+  buildDumperRows,
   buildEngineProcessingCard,
   buildEnginesCard,
   buildErrorCard,

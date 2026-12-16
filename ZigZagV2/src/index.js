@@ -11,7 +11,7 @@ const {
 } = require('discord.js');
 const config = require('./config');
 const { parseCommand, parseSelectionId } = require('./commands');
-const { DUMP, ENGINE_BY_ID, RENAME } = require('./catalog');
+const { DUMPERS, DUMPER_BY_ID, ENGINE_BY_ID, RENAME } = require('./catalog');
 const { supportedEngineIds } = require('./detection');
 const { InputError, obtainFetch, obtainSource } = require('./inputs');
 const { createJobQueue } = require('./queue');
@@ -19,6 +19,7 @@ const { runEngine } = require('./runner');
 const {
   buildAnalysisProgressCard,
   buildDetectionCard,
+  buildDumperPickerCard,
   buildEngineProcessingCard,
   buildEnginesCard,
   buildErrorCard,
@@ -112,10 +113,17 @@ function publicError(error) {
   const known = {
     SAFE_MODE: 'SAFE_MODE is on. This command executes submitted code; set SAFE_MODE=0 only in an isolated deployment.',
     MNV_RUNTIME_DISABLED: 'MoonVeil is disabled. Review the safe-mode and MoonVeil runtime settings in the ZigZag configuration.',
-    DUMPER_UNAVAILABLE: 'Arena Env is not installed or its simulated runtime could not start.',
-    DUMPER_EMPTY: 'The simulated run produced no observable output; no trace file was attached.',
-    DUMPER_TERMINATED: 'The submitted script terminated its disposable simulation before a trace was produced.',
-    DUMPER_OPTION_UNSUPPORTED: 'That dump option is not supported by this runtime.',
+    DUMPER_UNAVAILABLE: 'The selected static constants dumper is not available.',
+    WYN_UNSUPPORTED_LAYOUT: 'This sample does not match a supported wYnFuscate constant-pool layout.',
+    WYN_INVALID_POOL: 'The wYnFuscate constant-pool data is malformed or inconsistent.',
+    WYN_KEY_NOT_FOUND: 'The static key search could not validate a wYnFuscate constant-pool key.',
+    WYN_PYTHON_UNAVAILABLE: 'The Python runtime for the static wYnFuscate dumper is unavailable.',
+    WYN_OUTPUT_FAILED: 'The static wYnFuscate constants could not be written safely.',
+    WYN_INPUT_INVALID: 'The static wYnFuscate dumper could not read this sample.',
+    WYN_DUMPER_FAILED: 'The static wYnFuscate constant dumper could not process this sample.',
+    LURAPH_VERSION_UNSUPPORTED: 'The static Luraph inventory only accepts wrappers marked v14.7 or v14.8.',
+    LURAPH_STATIC_PARSE_FAILED: 'The Luraph wrapper could not be parsed statically. No interpreter fallback was used.',
+    LURAPH_STATIC_LIMIT: 'The Luraph wrapper exceeds the static analysis complexity limit.',
     SYNTAX_INVALID: 'The input could not be parsed by the available Lua/Luau runtime.',
     MNV_RUNTIME_UNAVAILABLE: 'MoonVeil’s required runtime tools are not available on this host.',
     MNV_RUNTIME_FAILED: 'MoonVeil could not process this input. No output file was attached.',
@@ -161,6 +169,7 @@ function createBot(options = {}) {
     maxQueued: botConfig.maxQueuedJobs,
   });
   const run = options.runEngine || runEngine;
+  const runDumper = options.runDumper || run;
   const sourceReader = options.obtainSource || obtainSource;
   const fetchReader = options.obtainFetch || obtainFetch;
   const pendingSelections = new Map();
@@ -181,7 +190,7 @@ function createBot(options = {}) {
     return bytes;
   }
 
-  function createPendingSelection({ userId, messageId, input, allowedEngineIds }) {
+  function createPendingSelection({ userId, messageId, input, allowedEngineIds, selectionKind = 'engine' }) {
     pruneSelections();
     if (!Array.isArray(allowedEngineIds) || !allowedEngineIds.length) return null;
     if (pendingSelections.size >= botConfig.maxPendingSelections
@@ -194,6 +203,7 @@ function createBot(options = {}) {
       messageId,
       input,
       allowedEngineIds,
+      selectionKind,
       expiresAt: Date.now() + botConfig.selectionTtlMs,
     });
     return token;
@@ -221,8 +231,10 @@ function createBot(options = {}) {
   }
 
   async function runWithProgress(engineId, input, edit) {
-    const engine = engineId === 'dump' ? DUMP : engineId === 'rename' ? RENAME : ENGINE_BY_ID.get(engineId);
+    const dumper = DUMPER_BY_ID.get(engineId);
+    const engine = dumper || (engineId === 'rename' ? RENAME : ENGINE_BY_ID.get(engineId));
     if (!engine) throw Object.assign(new Error('Unknown ZigZag engine.'), { code: 'UNKNOWN_ENGINE' });
+    const execute = dumper ? runDumper : run;
     const startedAt = performance.now();
     let currentStage = 'engine-start';
     let heartbeat = null;
@@ -230,14 +242,14 @@ function createBot(options = {}) {
       edit,
       render: stage => buildEngineProcessingCard(engine, input, stage, elapsedText(startedAt)),
       keyOf: stage => engineProgressKey(engine, stage),
-      minIntervalMs: options.progressIntervalMs ?? 900,
+      minIntervalMs: options.progressIntervalMs ?? (DUMPER_BY_ID.has(engineId) ? 0 : 900),
     });
     try {
       return await queue.enqueue(async () => {
         await progress.report(currentStage);
         heartbeat = setInterval(() => { void progress.report(currentStage, { force: true }); }, 8000);
         heartbeat.unref?.();
-        return run(engineId, input, {
+        return execute(engineId, input, {
           maxInputBytes: botConfig.maxInputBytes,
           maxOutputBytes: botConfig.maxOutputBytes,
           timeoutMs: botConfig.processTimeoutMs,
@@ -284,10 +296,15 @@ function createBot(options = {}) {
     const prepareChoices = command.name === 'deobf';
     const analysisCard = () => runsDetection
       ? buildAnalysisProgressCard(analysisStage, elapsedText(analysisStartedAt), analysisInputBytes, { prepareChoices })
-      : buildProcessingCard('Analyzing sample', 'Working on your sample.', {
-        stage: 'Reading sample',
-        meta: elapsedText(analysisStartedAt),
-      });
+      : command.name === 'dump'
+        ? buildProcessingCard('Preparing constants dumper', 'Reading sample; no dumper is selected automatically.', {
+          stage: 'Reading sample',
+          meta: elapsedText(analysisStartedAt),
+        })
+        : buildProcessingCard('Analyzing sample', 'Working on your sample.', {
+          stage: 'Reading sample',
+          meta: elapsedText(analysisStartedAt),
+        });
     const setAnalysisStage = async (stage, inputBytes) => {
       analysisStage = stage;
       if (Number.isSafeInteger(inputBytes)) analysisInputBytes = inputBytes;
@@ -371,12 +388,20 @@ function createBot(options = {}) {
 
       stopAnalysisHeartbeat();
       if (command.name === 'dump') {
-        const result = await runWithProgress('dump', input, payload => editStatus(status, payload));
-        const attachmentName = safeFilename(result.outputName, 'arena-env-trace.luau');
-        await editStatus(status, buildSuccessCard(result, {
-          attachmentName,
-          file: { attachment: result.buffer, name: attachmentName },
-        }));
+        const allowedEngineIds = DUMPERS.map(dumper => dumper.id);
+        const token = createPendingSelection({
+          userId,
+          messageId: status.id,
+          input,
+          allowedEngineIds,
+          selectionKind: 'dumper',
+        });
+        try {
+          await editStatus(status, buildDumperPickerCard(token));
+        } catch (error) {
+          pendingSelections.delete(token);
+          throw error;
+        }
         return;
       }
 
@@ -419,7 +444,7 @@ function createBot(options = {}) {
     const entry = pendingSelections.get(selected.token);
     if (!entry || entry.expiresAt <= Date.now() || entry.messageId !== interaction.message?.id) {
       pendingSelections.delete(selected.token);
-      await ephemeralError(interaction, 'This engine selection has expired. Run `.deobf` again.');
+      await ephemeralError(interaction, 'This selection has expired. Run the original command again.');
       return;
     }
     if (entry.userId !== String(interaction.user?.id)) {
@@ -431,13 +456,19 @@ function createBot(options = {}) {
       return;
     }
 
-    const engine = ENGINE_BY_ID.get(selected.engineId);
+    const dumper = DUMPER_BY_ID.get(selected.engineId);
+    const engine = dumper || ENGINE_BY_ID.get(selected.engineId);
     if (!engine) {
-      await ephemeralError(interaction, 'That engine is not available in ZigZag v2.');
+      await ephemeralError(interaction, 'That engine or constants dumper is not available in ZigZag v2.');
+      return;
+    }
+    const expectedKind = dumper ? 'dumper' : 'engine';
+    if (entry.selectionKind !== expectedKind) {
+      await ephemeralError(interaction, 'That choice does not belong to this selection.');
       return;
     }
     if (!Array.isArray(entry.allowedEngineIds) || !entry.allowedEngineIds.includes(selected.engineId)) {
-      await ephemeralError(interaction, 'This engine is not supported for the detected file.');
+      await ephemeralError(interaction, 'That choice is not available for this selection.');
       return;
     }
     pendingSelections.delete(selected.token);
@@ -450,7 +481,7 @@ function createBot(options = {}) {
         ...payload,
         allowedMentions: ALLOWED_MENTIONS,
       }));
-      const attachmentName = safeFilename(result.outputName, 'deobfuscated.lua');
+      const attachmentName = safeFilename(result.outputName, dumper ? 'constants.json' : 'deobfuscated.lua');
       await interaction.editReply(buildSuccessCard(result, {
         attachmentName,
         file: { attachment: result.buffer, name: attachmentName },

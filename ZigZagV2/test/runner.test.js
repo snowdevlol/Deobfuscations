@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
+const os = require('node:os');
 const path = require('node:path');
 const { runEngine } = require('../src/runner');
 const config = require('../src/config');
@@ -64,17 +65,71 @@ test('ChaoticGood gate reports its real family check and rejects a different Lua
   assert.deepEqual(stages, ['engine-preflight', 'chaoticgood-detection']);
 });
 
-test('MoonVeil and Arena Env dump are refused before processing when safe mode is on', { timeout: 30000 }, async () => {
+test('`.dump` is never routed to the legacy Arena Env execution tool', async () => {
+  const stages = [];
+  await assert.rejects(runEngine('dump', {
+    name: 'plain.lua', buffer: Buffer.from('print(1)'),
+  }, { onProgress: stage => stages.push(stage) }), error => error.code === 'UNKNOWN_ENGINE');
+  assert.deepEqual(stages, []);
+});
+
+test('Luraph selection performs a static literal inventory in safe mode', { timeout: 30000 }, async () => {
   const previous = process.env.SAFE_MODE;
   process.env.SAFE_MODE = '1';
   try {
-    for (const engineId of ['moonveil', 'dump']) {
-      const stages = [];
-      await assert.rejects(runEngine(engineId, {
-        name: 'plain.lua', buffer: Buffer.from('print(1)'),
-      }, { onProgress: stage => stages.push(stage) }), error => error.code === 'SAFE_MODE', `${engineId} should be blocked by safe mode`);
-      assert.deepEqual(stages, ['engine-preflight']);
-    }
+    const stages = [];
+    const result = await runEngine('luraph-constants', {
+      name: 'sample.lua',
+      buffer: Buffer.from('-- This file was protected using Luraph Obfuscator v14.8\nlocal s = "ok"; return 0x2a, false, nil\n'),
+    }, { onProgress: stage => stages.push(stage) });
+    const report = JSON.parse(result.buffer.toString('utf8'));
+    assert.equal(result.engine.id, 'luraph-constants');
+    assert.equal(result.outputName, 'sample.zigzag-luraph-constants.json');
+    assert.equal(report.version, '14.8');
+    assert.equal(report.executed, false);
+    assert.match(report.scope, /wrapper source only/);
+    assert.ok(report.constants.some(item => item.kind === 'string' && item.raw === '"ok"'));
+    assert.ok(report.constants.some(item => item.kind === 'number' && item.raw === '0x2a'));
+    assert.deepEqual(stages, ['engine-preflight', 'dump-static-analysis', 'verifying-source', 'preparing-download']);
+  } finally {
+    if (previous === undefined) delete process.env.SAFE_MODE;
+    else process.env.SAFE_MODE = previous;
+  }
+});
+
+test('wYnFuscate constant dumper stays static in safe mode and never evaluates submitted code', { timeout: 30000 }, async () => {
+  const previous = process.env.SAFE_MODE;
+  process.env.SAFE_MODE = '1';
+  const marker = path.join(os.tmpdir(), `zigzag-wyn-static-${process.pid}-${Date.now()}.marker`);
+  try {
+    const stages = [];
+    await assert.rejects(runEngine('wynfuscate-constants', {
+      name: 'sample.lua', buffer: Buffer.from(`os.execute("touch ${marker}")`),
+    }, {
+      tempRoot: os.tmpdir(),
+      timeoutMs: 10000,
+      maxInputBytes: 4096,
+      maxOutputBytes: 4096,
+      onProgress: stage => stages.push(stage),
+    }), error => error.code === 'WYN_UNSUPPORTED_LAYOUT');
+    assert.deepEqual(stages, ['engine-preflight', 'dump-static-analysis', 'wynfuscate-parsing']);
+    await assert.rejects(fs.access(marker), error => error.code === 'ENOENT');
+  } finally {
+    await fs.rm(marker, { force: true });
+    if (previous === undefined) delete process.env.SAFE_MODE;
+    else process.env.SAFE_MODE = previous;
+  }
+});
+
+test('MoonVeil remains refused before processing when safe mode is on', async () => {
+  const previous = process.env.SAFE_MODE;
+  process.env.SAFE_MODE = '1';
+  try {
+    const stages = [];
+    await assert.rejects(runEngine('moonveil', {
+      name: 'plain.lua', buffer: Buffer.from('print(1)'),
+    }, { onProgress: stage => stages.push(stage) }), error => error.code === 'SAFE_MODE');
+    assert.deepEqual(stages, ['engine-preflight']);
   } finally {
     if (previous === undefined) delete process.env.SAFE_MODE;
     else process.env.SAFE_MODE = previous;

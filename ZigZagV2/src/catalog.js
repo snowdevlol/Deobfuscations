@@ -28,13 +28,23 @@ const ENGINES = Object.freeze([
 ]);
 
 const ENGINE_BY_ID = new Map(ENGINES.map(engine => [engine.id, engine]));
+
+const DUMPERS = Object.freeze([
+  Object.freeze({
+    id: 'luraph-constants', label: 'Luraph', toolKey: 'luraph-static', extension: '.json', staticOnly: true,
+    note: 'Static wrapper-literal inventory for v14.7/v14.8; it does not decode the protected VM constant pool.',
+  }),
+  Object.freeze({
+    id: 'wynfuscate-constants', label: 'wYnFuscate', toolKey: 'wynfuscate-constant-dumper', extension: '.lua', staticOnly: true,
+    note: 'Static wYnFuscate constant-pool reconstruction for matching layouts; the sample is never executed.',
+  }),
+]);
+const DUMPER_BY_ID = new Map(DUMPERS.map(dumper => [dumper.id, dumper]));
+const SELECTABLE_BY_ID = new Map([...ENGINE_BY_ID, ...DUMPER_BY_ID]);
+
 const RENAME = Object.freeze({
   id: 'rename', label: 'Rename', toolKey: 'rename', extension: '.lua',
   note: 'Conservative local renaming, formatting, and syntax validation; recovery is not established.',
 });
-const DUMP = Object.freeze({
-  id: 'dump', label: 'Arena Env dump', toolKey: 'dump', extension: '.luau',
-  note: 'A partial behavioral trace from a simulated Roblox environment, not original source. This command executes the input in an isolated Lua/Luau runtime.',
-});
 
-module.exports = { ENGINES, ENGINE_BY_ID, RENAME, DUMP };
+module.exports = { ENGINES, ENGINE_BY_ID, DUMPERS, DUMPER_BY_ID, SELECTABLE_BY_ID, RENAME };

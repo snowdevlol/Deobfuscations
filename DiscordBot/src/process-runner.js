@@ -13,6 +13,9 @@ const PROGRESS_CODES = new Set([
   'prometheus-vmify',
   'prometheus-restructure',
   'prometheus-compile-decompile',
+  'wynfuscate-parsing',
+  'wynfuscate-key-search',
+  'wynfuscate-decoding',
 ]);
 
 function runOnce(command, args, options = {}) {

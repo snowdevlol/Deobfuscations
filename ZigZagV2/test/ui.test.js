@@ -4,15 +4,20 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { ButtonStyle, MessageFlags } = require('discord.js');
 const { EMOJI_TOKENS } = require('../src/emoji-assets');
-const { ENGINES } = require('../src/catalog');
+const { ENGINES, DUMPERS } = require('../src/catalog');
 const {
   ANALYSIS_STEPS,
   CARD_ACCENTS,
+  DUMPER_STEPS,
+  DUMPER_SPONSOR_FOOTER,
+  WYNFUSCATE_DUMPER_STEPS,
   LOADING_EMOJI,
   PROMETHEUS_STEPS,
   SUCCESS_EMOJI,
   buildAnalysisProgressCard,
   buildDetectionCard,
+  buildDumperPickerCard,
+  buildDumperRows,
   buildEngineProcessingCard,
   buildErrorCard,
   buildFetchedCard,
@@ -91,6 +96,23 @@ test('engine picker keeps every engine visible and enables only the supported ma
   }, '0123456789abcdefabcd'));
 });
 
+test('constants dumper picker is manual, has exactly two gray buttons, and includes the sponsor footer', () => {
+  const container = assertComponentsV2(buildDumperPickerCard('0123456789abcdefabcd'));
+  const text = displayText(container);
+  assert.match(text, /^## Choose constants dumper$/m);
+  assert.match(text, /No dumper was selected automatically\. Choose only if you know the obfuscator\./);
+  assert.ok(text.includes(DUMPER_SPONSOR_FOOTER));
+  assert.ok(text.includes('ZigZag V2 · by `mrd.dev`'));
+
+  const rows = container.components.filter(component => component.type === 1);
+  const buttons = rows.flatMap(row => row.components);
+  assert.deepEqual(rows.map(row => row.components.length), [2]);
+  assert.deepEqual(buttons.map(button => button.label), ['Luraph', 'wYnFuscate']);
+  assert.deepEqual(buttons.map(button => button.custom_id.split(':').at(-1)), DUMPERS.map(dumper => dumper.id));
+  assert.ok(buttons.every(button => button.disabled === false));
+  assert.ok(buttons.every(button => button.style === ButtonStyle.Secondary));
+});
+
 test('ZigZag V2 help card matches the command, button, and branded footer layout in Components V2', () => {
   const payload = buildHelpCard('.');
   const container = assertComponentsV2(payload);
@@ -159,6 +181,40 @@ test('Prometheus progress exposes the engine pipeline and bot emojis for each st
     'prometheus-compile-decompile',
     'verifying-source',
     'preparing-download',
+  ]);
+});
+
+test('constant dumper progress reports static-analysis and output phases', () => {
+  const payload = buildEngineProcessingCard({ id: 'luraph-constants', label: 'Luraph' }, { buffer: Buffer.alloc(1536) }, 'dump-static-analysis', '3.1s elapsed');
+  const text = displayText(assertComponentsV2(payload));
+  assert.match(text, /^## .* Running Luraph Constant Dumper$/m);
+  assert.match(text, /Reading sample/);
+  assert.match(text, new RegExp(`${LOADING_EMOJI} \\*\\*Running static constants analysis\\*\\*`));
+  assert.match(text, /Verifying output/);
+  assert.match(text, /Preparing download/);
+  assert.match(text, /1\.5 KB input • 3\.1s elapsed/);
+  assert.deepEqual(DUMPER_STEPS.map(step => step.id), [
+    'dump-reading-input', 'dump-static-analysis', 'verifying-source', 'preparing-download',
+  ]);
+});
+
+test('wYnFuscate dumper progress exposes its parsing, key-search, decoding, and output stages', () => {
+  const payload = buildEngineProcessingCard(
+    { id: 'wynfuscate-constants', label: 'wYnFuscate' },
+    { buffer: Buffer.alloc(2048) },
+    'wynfuscate-key-search',
+    '4.2s elapsed',
+  );
+  const text = displayText(assertComponentsV2(payload));
+  assert.match(text, /^## .* Running wYnFuscate Constant Dumper$/m);
+  assert.match(text, /Parsing wYnFuscate wrapper/);
+  assert.match(text, new RegExp(`${LOADING_EMOJI} \\*\\*Searching for the constant-pool key\\*\\*`));
+  assert.match(text, /Decoding the constant pool/);
+  assert.match(text, /Verifying output/);
+  assert.match(text, /Preparing download/);
+  assert.deepEqual(WYNFUSCATE_DUMPER_STEPS.map(step => step.id), [
+    'dump-reading-input', 'wynfuscate-parsing', 'wynfuscate-key-search', 'wynfuscate-decoding',
+    'verifying-source', 'preparing-download',
   ]);
 });
 
@@ -236,10 +292,11 @@ test('detection cards distinguish supported status, unknown matches, and plain L
   const supportedContainer = assertComponentsV2(supported);
   const supportedText = displayText(supportedContainer);
   assert.match(supportedText, /Status.*This Obfuscator Is Supported \(MoonSec\)/);
-  assert.match(supportedText, /Click Button To Deobf \(MoonSec\)/);
+  assert.doesNotMatch(supportedText, /Action|Click Button To Deobf/);
   const deobfuscateButton = supportedContainer.components.find(component => component.type === 1).components[0];
   assert.equal(deobfuscateButton.label, 'MoonSec');
   assert.equal(deobfuscateButton.disabled, false);
+  assert.equal(deobfuscateButton.style, ButtonStyle.Secondary);
 
   const unknown = buildDetectionCard({
     status: 'unknown',

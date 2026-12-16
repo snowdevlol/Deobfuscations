@@ -5,8 +5,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { performance } = require('node:perf_hooks');
 const config = require('./config');
-const { ENGINE_BY_ID, RENAME, DUMP } = require('./catalog');
+const { ENGINE_BY_ID, DUMPER_BY_ID, RENAME } = require('./catalog');
 const { validateTextBuffer } = require('./inputs');
+const { runWynFuscateConstantDumper } = require('./wynfuscate-constant-dumper');
 
 const { runTool } = require(path.join(config.discordBotSrc, 'tools'));
 
@@ -68,12 +69,17 @@ async function assertChaoticGood(inputPath, options = {}) {
 }
 
 async function runEngine(engineId, input, options = {}) {
-  const engine = engineId === 'rename' ? RENAME : engineId === 'dump' ? DUMP : ENGINE_BY_ID.get(engineId);
-  if (!engine) throw Object.assign(new Error('Unknown ZigZag engine.'), { code: 'UNKNOWN_ENGINE' });
-  // Refuse execution-backed engines before creating a workspace or writing the
-  // submitted bytes. The shared runner checks again at its own boundary.
+  const dumper = DUMPER_BY_ID.get(engineId);
+  const engine = engineId === 'rename' ? RENAME : ENGINE_BY_ID.get(engineId);
+  const selectedTool = dumper || engine;
+  if (!selectedTool) throw Object.assign(new Error('Unknown ZigZag engine.'), { code: 'UNKNOWN_ENGINE' });
+  // Static dumpers have separate read-only paths. Never route Luraph through
+  // runTool('luraph') or wYnFuscate through the legacy report-only analyzer.
+  if (dumper && dumper.staticOnly !== true) {
+    throw Object.assign(new Error('The selected dumper is not a static-only implementation.'), { code: 'DUMPER_UNAVAILABLE' });
+  }
   reportProgress(options, 'engine-preflight');
-  require(path.join(config.discordBotSrc, 'safe-mode')).assertToolAllowed(engine.toolKey);
+  if (!dumper) require(path.join(config.discordBotSrc, 'safe-mode')).assertToolAllowed(engine.toolKey);
   const maxInputBytes = options.maxInputBytes || config.maxInputBytes;
   const maxOutputBytes = options.maxOutputBytes || config.maxOutputBytes;
   const sourceBuffer = validateTextBuffer(input?.buffer, maxInputBytes);
@@ -85,21 +91,43 @@ async function runEngine(engineId, input, options = {}) {
   try {
     const inputName = String(input?.name || 'input.lua');
     const inputPath = path.join(workDir, `input${inputExtension(inputName)}`);
-    const outputPath = path.join(workDir, `output${engine.extension}`);
+    const outputPath = path.join(workDir, `output${selectedTool.extension}`);
     await fs.writeFile(inputPath, sourceBuffer, { mode: 0o600, flag: 'wx' });
 
-    if (engine.id === 'chaoticgood') {
-      reportProgress(options, 'chaoticgood-detection');
-      await assertChaoticGood(inputPath);
+    let toolResult;
+    if (dumper) {
+      reportProgress(options, 'dump-static-analysis');
+      if (dumper.id === 'luraph-constants') {
+        const source = await fs.readFile(inputPath, 'utf8');
+        const { inventoryLuraphWrapperConstants } = require('./constant-dumpers');
+        const bytes = inventoryLuraphWrapperConstants(source, { maxInputBytes });
+        await fs.writeFile(outputPath, bytes, { mode: 0o600, flag: 'wx' });
+        toolResult = { outputPath, size: bytes.length, staticOnly: true };
+      } else if (dumper.id === 'wynfuscate-constants') {
+        toolResult = await runWynFuscateConstantDumper(inputPath, outputPath, {
+          tmpDir: workDir,
+          timeoutMs: options.timeoutMs || config.processTimeoutMs,
+          maxInputBytes,
+          maxOutputBytes,
+          onProgress: stage => reportProgress(options, stage),
+        });
+      } else {
+        throw Object.assign(new Error('Unknown static dumper.'), { code: 'DUMPER_UNAVAILABLE' });
+      }
+    } else {
+      if (engine.id === 'chaoticgood') {
+        reportProgress(options, 'chaoticgood-detection');
+        await assertChaoticGood(inputPath);
+      }
+      reportProgress(options, 'engine-start');
+      toolResult = await runTool(engine.toolKey, inputPath, outputPath, {
+        tmpDir: workDir,
+        timeoutMs: options.timeoutMs || config.processTimeoutMs,
+        maxInputBytes,
+        maxOutputBytes,
+        onProgress: stage => reportProgress(options, stage),
+      });
     }
-    reportProgress(options, 'engine-start');
-    const toolResult = await runTool(engine.toolKey, inputPath, outputPath, {
-      tmpDir: workDir,
-      timeoutMs: options.timeoutMs || config.processTimeoutMs,
-      maxInputBytes,
-      maxOutputBytes,
-      onProgress: stage => reportProgress(options, stage),
-    });
     reportProgress(options, 'verifying-source');
 
     const candidatePath = path.resolve(toolResult?.outputPath || outputPath);
@@ -121,15 +149,16 @@ async function runEngine(engineId, input, options = {}) {
     reportProgress(options, 'preparing-download');
 
     return {
-      engine,
+      engine: selectedTool,
       inputName,
-      outputName: outputFilename(inputName, engine),
+      outputName: outputFilename(inputName, selectedTool),
       buffer: outputBuffer,
       durationMs,
-      extraNote: toolResult?.partialAnalysis ? 'The engine marked this result as a partial analysis.' : null,
+      extraNote: dumper?.note || (toolResult?.partialAnalysis ? 'The engine marked this result as a partial analysis.' : null),
       metadata: {
         syntax: toolResult?.syntax || null,
         partialAnalysis: toolResult?.partialAnalysis === true,
+        staticOnly: dumper?.staticOnly === true || toolResult?.staticOnly === true,
       },
     };
   } finally {
