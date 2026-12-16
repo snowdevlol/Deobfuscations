@@ -108,34 +108,41 @@ function selectionDescription(report) {
   const result = detectionResult(report);
   if (result.kind === 'identified' && result.supported) {
     const engine = ENGINE_BY_ID.get(result.engineId);
-    return `Detected **${cleanText(result.family, 80)}** (version ${cleanText(result.version, 40)}) at **${result.confidence}**. This supported format is limited to the matching ${cleanText(engine?.label || 'deobfuscator', 60)} engine.`;
+    return `This looks like **${cleanText(result.family, 80)}** (${result.confidence} confidence heuristic). Only the matching ${cleanText(engine?.label || 'deobfuscator', 60)} engine is enabled; other engines are disabled.`;
   }
-  return 'A single supported obfuscator was not identified. Engine selection is unavailable for unknown, conflicting, plain, or unsupported files.';
+  if (result.kind === 'identified') {
+    return `Detected **${cleanText(result.family, 100)}** version **${cleanText(result.version, 40)}** at **${result.confidence}**. This version is not supported yet; all engine buttons are disabled.`;
+  }
+  if (result.kind === 'plain') {
+    return 'Plain Lua / Open Source Code. No deobfuscator is needed; all engine buttons are disabled.';
+  }
+  if (result.reason === 'conflict') {
+    return 'The file has conflicting heuristic signals. All engine buttons are disabled until a supported family is identified.';
+  }
+  return 'Unknown / unsupported: a reliable obfuscator match is not available. All engine buttons are disabled.';
 }
 
-function buildPickerRows(token, engineIds = []) {
-  const buttons = engineIds
-    .map(engineId => ENGINE_BY_ID.get(engineId))
-    .filter(Boolean)
-    .map(engine => new ButtonBuilder()
-      .setCustomId(selectionId(token, engine.id))
-      .setLabel(engine.label)
-      .setStyle(ButtonStyle.Secondary));
-  const rows = [];
-  for (let index = 0; index < buttons.length; index += 5) {
-    rows.push(new ActionRowBuilder().addComponents(...buttons.slice(index, index + 5)));
-  }
-  return rows;
+function buildPickerRows(token, enabledEngineIds = []) {
+  const enabled = new Set(Array.isArray(enabledEngineIds) ? enabledEngineIds : []);
+  const buttons = ENGINES.map(engine => new ButtonBuilder()
+    .setCustomId(selectionId(token, engine.id))
+    .setLabel(engine.label)
+    .setStyle(ButtonStyle.Secondary)
+    .setDisabled(!enabled.has(engine.id)));
+  return [
+    new ActionRowBuilder().addComponents(...buttons.slice(0, 3)),
+    new ActionRowBuilder().addComponents(...buttons.slice(3)),
+  ];
 }
 
 function buildPickerCard(report, token, engineIds = supportedEngineIds(report)) {
   const supported = new Set(supportedEngineIds(report));
-  const permitted = Array.isArray(engineIds) ? engineIds.filter(engineId => supported.has(engineId)) : [];
+  const enabled = Array.isArray(engineIds) ? engineIds.filter(engineId => supported.has(engineId)) : [];
   return v2Payload({
     title: 'Choose a deobfuscator',
     tone: null,
     lead: selectionDescription(report),
-    rows: buildPickerRows(token, permitted),
+    rows: buildPickerRows(token, enabled),
   });
 }
 

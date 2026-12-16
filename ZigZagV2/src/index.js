@@ -331,26 +331,23 @@ function createBot(options = {}) {
           return;
         }
         const allowedEngineIds = supportedEngineIds(report);
-        if (!allowedEngineIds.length) {
-          stopAnalysisHeartbeat();
-          await editStatus(status, buildDetectionCard(report));
-          return;
-        }
         stopAnalysisHeartbeat();
         await setAnalysisStage('preparing-choices', input.buffer.length);
         pruneSelections();
         const token = randomBytes(10).toString('hex');
-        if (pendingSelections.size >= botConfig.maxPendingSelections
-          || totalPendingBytes() + input.buffer.length > botConfig.maxPendingBytes) {
-          throw Object.assign(new Error('Too many waiting engine selections.'), { code: 'QUEUE_FULL' });
+        if (allowedEngineIds.length) {
+          if (pendingSelections.size >= botConfig.maxPendingSelections
+            || totalPendingBytes() + input.buffer.length > botConfig.maxPendingBytes) {
+            throw Object.assign(new Error('Too many waiting engine selections.'), { code: 'QUEUE_FULL' });
+          }
+          pendingSelections.set(token, {
+            userId,
+            messageId: status.id,
+            input,
+            allowedEngineIds,
+            expiresAt: Date.now() + botConfig.selectionTtlMs,
+          });
         }
-        pendingSelections.set(token, {
-          userId,
-          messageId: status.id,
-          input,
-          allowedEngineIds,
-          expiresAt: Date.now() + botConfig.selectionTtlMs,
-        });
         try {
           await editStatus(status, buildPickerCard(report, token, allowedEngineIds));
         } catch (error) {

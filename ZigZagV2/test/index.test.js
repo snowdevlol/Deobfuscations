@@ -188,26 +188,26 @@ test('`.deobf` shows the picker and a valid click runs exactly the selected engi
   assertSuccessIcon(interaction.payload);
   assert.equal(interaction.payload.files[0].name, 'input.zigzag-prometheus.lua');
   assert.equal(resultCard.components.filter(component => component.type === 1).length, 0, 'completed card has no picker buttons');
-  assert.equal(picker.components.filter(component => component.type === 1).length, 1, 'picker contains only the supported engine choice');
+  const pickerRows = picker.components.filter(component => component.type === 1);
+  const pickerButtons = pickerRows.flatMap(row => row.components);
+  assert.deepEqual(pickerRows.map(row => row.components.length), [3, 3], 'all six engine buttons remain visible');
+  assert.deepEqual(pickerButtons.map(button => button.disabled), [false, true, true, true, true, true]);
   assert.equal(bot.pendingSelections.size, 0, 'selection is one-use');
 });
 
-test('`.deobf` withholds buttons for unsupported encrypted versions and unclassified files', async t => {
+test('`.deobf` keeps all engine buttons visible but disables unsupported inputs', async t => {
   const cases = [
     {
       report: { status: 'identified', candidates: [{ family: 'MoonVeil 2.x', confidence: 'high' }] },
       expected: 'This version is not supported yet',
-      accent: 0x23a559,
     },
     {
       report: { status: 'unknown', sourceType: 'unknown', candidates: [] },
       expected: 'Unknown / unsupported',
-      accent: 0x000000,
     },
     {
       report: { status: 'unknown', sourceType: 'plain', candidates: [] },
       expected: 'Plain Lua / Open Source Code',
-      accent: 0x23a559,
     },
   ];
   for (const item of cases) {
@@ -216,7 +216,7 @@ test('`.deobf` withholds buttons for unsupported encrypted versions and unclassi
       config: testConfig(),
       obtainSource: async () => ({ name: 'input.lua', buffer: Buffer.from('return 1') }),
       detectStatic: async () => item.report,
-      runEngine: async () => { throw new Error('unsupported inputs must not expose engines'); },
+      runEngine: async () => { throw new Error('disabled engine buttons must never run'); },
     });
     t.after(() => bot.stop());
     const message = fakeMessage('.deobf');
@@ -224,8 +224,12 @@ test('`.deobf` withholds buttons for unsupported encrypted versions and unclassi
     const container = assertV2Payload(message.status.payload);
     const text = v2Text(message.status.payload);
     assert.match(text, new RegExp(item.expected));
-    assert.equal(container.components.some(component => component.type === 1), false);
-    assert.equal(container.accent_color, item.accent);
+    const rows = container.components.filter(component => component.type === 1);
+    const buttons = rows.flatMap(row => row.components);
+    assert.deepEqual(rows.map(row => row.components.length), [3, 3]);
+    assert.equal(buttons.length, 6);
+    assert.ok(buttons.every(button => button.disabled), 'unsupported input keeps every engine visible but disabled');
+    assert.equal(container.accent_color, 0x808080);
     assert.equal(bot.pendingSelections.size, 0);
   }
 });

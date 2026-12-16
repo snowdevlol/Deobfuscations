@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { ButtonStyle, MessageFlags } = require('discord.js');
 const { EMOJI_TOKENS } = require('../src/emoji-assets');
+const { ENGINES } = require('../src/catalog');
 const {
   ANALYSIS_STEPS,
   CARD_ACCENTS,
@@ -44,7 +45,7 @@ function displayText(container) {
   return walk(container).filter(component => component.type === 10).map(component => component.content).join('\n');
 }
 
-test('engine picker contains only the engine supported by a single detected family', () => {
+test('engine picker keeps every engine visible and enables only the supported matching family', () => {
   const report = {
     status: 'identified',
     candidates: [{ family: 'Prometheus', confidence: 'medium', evidence: ['prometheusShape'] }],
@@ -54,33 +55,40 @@ test('engine picker contains only the engine supported by a single detected fami
   assert.match(displayText(container), /Choose a deobfuscator/);
   assert.match(displayText(container), /Prometheus/);
   assert.match(displayText(container), /66\.67%/);
-  assert.match(displayText(container), /matching Prometheus engine/);
+  assert.match(displayText(container), /matching Prometheus engine is enabled/);
 
   const rows = container.components.filter(component => component.type === 1);
-  assert.deepEqual(rows.map(row => row.components.length), [1]);
-  assert.deepEqual(rows.flatMap(row => row.components).map(button => button.custom_id.split(':').at(-1)), ['prometheus']);
-  assert.ok(rows.flatMap(row => row.components).every(button => button.style === ButtonStyle.Secondary));
+  const buttons = rows.flatMap(row => row.components);
+  assert.deepEqual(rows.map(row => row.components.length), [3, 3]);
+  assert.deepEqual(buttons.map(button => button.custom_id.split(':').at(-1)), ENGINES.map(engine => engine.id));
+  assert.deepEqual(buttons.map(button => button.disabled), ENGINES.map(engine => engine.id !== 'prometheus'));
+  assert.ok(buttons.every(button => button.style === ButtonStyle.Secondary));
 
-  const unsupported = buildPickerCard({
+  const assertAllDisabled = card => {
+    const disabledContainer = assertComponentsV2(card);
+    const disabledRows = disabledContainer.components.filter(component => component.type === 1);
+    const disabledButtons = disabledRows.flatMap(row => row.components);
+    assert.deepEqual(disabledRows.map(row => row.components.length), [3, 3]);
+    assert.deepEqual(disabledButtons.map(button => button.custom_id.split(':').at(-1)), ENGINES.map(engine => engine.id));
+    assert.ok(disabledButtons.every(button => button.disabled));
+  };
+  assertAllDisabled(buildPickerCard({
     status: 'identified', candidates: [{ family: 'MoonVeil 2.x', confidence: 'high' }],
-  }, '0123456789abcdefabcd');
-  assert.equal(assertComponentsV2(unsupported).components.some(component => component.type === 1), false);
-  const unversioned = buildPickerCard({
+  }, '0123456789abcdefabcd'));
+  assertAllDisabled(buildPickerCard({
     status: 'identified', candidates: [{ family: 'MoonVeil', confidence: 'high' }],
-  }, '0123456789abcdefabcd');
-  assert.equal(assertComponentsV2(unversioned).components.some(component => component.type === 1), false);
+  }, '0123456789abcdefabcd'));
+
   const supportedV1 = buildPickerCard({
     status: 'identified', candidates: [{ family: 'MoonVeil', version: 'v1.3.3', confidence: 'high' }],
   }, '0123456789abcdefabcd');
-  assert.deepEqual(
-    assertComponentsV2(supportedV1).components.filter(component => component.type === 1)
-      .flatMap(row => row.components).map(button => button.custom_id.split(':').at(-1)),
-    ['moonveil'],
-  );
-  const unsupportedV3 = buildPickerCard({
+  const supportedV1Buttons = assertComponentsV2(supportedV1).components
+    .filter(component => component.type === 1).flatMap(row => row.components);
+  assert.deepEqual(supportedV1Buttons.map(button => button.disabled), ENGINES.map(engine => engine.id !== 'moonveil'));
+
+  assertAllDisabled(buildPickerCard({
     status: 'identified', candidates: [{ family: 'MoonVeil', version: '1.5.0', confidence: 'high' }],
-  }, '0123456789abcdefabcd');
-  assert.equal(assertComponentsV2(unsupportedV3).components.some(component => component.type === 1), false);
+  }, '0123456789abcdefabcd'));
 });
 
 test('SynCrypt help card matches the command, button, and footer layout in Components V2', () => {
