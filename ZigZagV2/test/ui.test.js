@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { ButtonStyle, MessageFlags } = require('discord.js');
+const { EMOJI_TOKENS } = require('../src/emoji-assets');
 const {
   ANALYSIS_STEPS,
   CARD_ACCENTS,
@@ -173,7 +174,10 @@ test('success card follows the inline SynCrypt title, repeated title, preview, a
   assert.equal(walk(container).some(component => component.type === 11), false, 'animated success emoji is inline, not a thumbnail');
   assert.ok(container.components.some(component => component.type === 13 && component.file?.url === 'attachment://sample.out.lua'));
   assert.equal(payload.files[0].name, 'sample.out.lua');
-  assert.equal(SUCCESS_EMOJI, '<a:syncrypt_done:1530485613856423988>');
+  assert.equal(SUCCESS_EMOJI, EMOJI_TOKENS.success);
+  assert.equal(LOADING_EMOJI, EMOJI_TOKENS.loading);
+  assert.equal(SUCCESS_EMOJI, '<a:43799:1582649832353304586>');
+  assert.equal(LOADING_EMOJI, '<a:43798:1582649813466488906>');
 });
 
 test('loading, known-detection, uncertain-detection, fetch, and failure cards use their requested accents', () => {

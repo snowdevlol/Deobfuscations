@@ -34,7 +34,7 @@ function v2Text(payload) {
 }
 
 function assertSuccessIcon(payload) {
-  assert.ok(v2Text(payload).includes(SUCCESS_EMOJI), 'success uses the inline animated SynCrypt emoji');
+  assert.ok(v2Text(payload).includes(SUCCESS_EMOJI), 'success uses the inline bot emoji');
   assert.equal(v2Nodes(payload).some(component => component.type === 11), false, 'success emoji is not a thumbnail');
 }
 

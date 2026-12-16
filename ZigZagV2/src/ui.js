@@ -17,9 +17,9 @@ const { card, cardMessage, block, fact } = require(path.join(config.discordBotSr
 const { ENGINES, ENGINE_BY_ID } = require('./catalog');
 const { selectionId } = require('./commands');
 const { detectionResult, possibleMatchLines, supportedEngineIds } = require('./detection');
+const { getEmojiTokens } = require('./emoji-assets');
 
-const SUCCESS_EMOJI = '<a:syncrypt_done:1530485613856423988>';
-const LOADING_EMOJI = '<a:syncrypt_loading:1530485612354998293>';
+const { success: SUCCESS_EMOJI, loading: LOADING_EMOJI } = getEmojiTokens();
 const CARD_BODY_LIMIT = 3300;
 const ALLOWED_MENTIONS = Object.freeze({ parse: [] });
 const CARD_ACCENTS = Object.freeze({
