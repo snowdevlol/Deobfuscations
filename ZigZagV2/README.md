@@ -1,0 +1,88 @@
+# ZigZag v2
+
+ZigZag v2 is the alternative Discord-bot interface for the existing Lua/Luau engines in this repository. For Railway, ZigZag and the current `DiscordBot` (Arena) are shipped in **one Docker image**. A small root launcher starts exactly one of them according to Railway Variables; it never logs both bots in from one service.
+
+## Select the bot on Railway
+
+Keep Railway's **Root Directory** at the repository root and use the root `railway.json`. It builds `DiscordBot/Dockerfile`, which installs both Node dependency sets and copies the existing engines into `/app/tools` for either bot. There is no separate ZigZag Railway service or config: choose the bot with Variables on this root service.
+
+Set these variables in the Railway service:
+
+| Variable | Value / behavior |
+| --- | --- |
+| `BOT-TYPE` | `arena` or `zigzag`. Defaults to `arena` for backward compatibility. The underscore alias `BOT_TYPE` is also accepted for platforms that restrict hyphens in variable names. |
+| `ZIGZAG_DISCORD_TOKEN` | Recommended token when `BOT-TYPE=zigzag`. |
+| `ARENA_DISCORD_TOKEN` | Recommended token when `BOT-TYPE=arena`. |
+| `DISCORD_TOKEN` | Fallback token if the selected bot's token variable above is absent. Use the token for the selected bot only. |
+| `ZIGZAG_SAFE_MODE` | Optional override for ZigZag's `SAFE_MODE`; defaults to the generic `SAFE_MODE`, or `1` when neither is set. |
+| `ZIGZAG_MOONVEIL_CS_ENABLED` | Defaults to `0` for ZigZag even though the shared Arena image enables MoonVeil for Arena. Set to `1` only as an explicit opt-in. |
+| `ZIGZAG_ALLOWED_GUILD_IDS` / `ZIGZAG_BOT_PREFIX` | Optional ZigZag-only overrides; otherwise the generic `ALLOWED_GUILD_IDS` / `BOT_PREFIX` values are used. |
+
+Example for ZigZag:
+
+```text
+BOT-TYPE=zigzag
+ZIGZAG_DISCORD_TOKEN=<token for the ZigZag Discord application>
+ZIGZAG_SAFE_MODE=1
+ZIGZAG_MOONVEIL_CS_ENABLED=0
+```
+
+Example for the existing Arena bot:
+
+```text
+BOT-TYPE=arena
+ARENA_DISCORD_TOKEN=<token for the Arena Discord application>
+```
+
+The launcher runs `/app/ZigZagV2/src/index.js` for `zigzag` and `/app/src/index.js` for `arena`. Unknown values fail fast. Railway's existing `/healthz` check is shared: ZigZag starts the same readiness endpoint and returns healthy only after its Discord client is ready. Railway provides `PORT`; do not set a separate health-check path or manually run a second process.
+
+Enable **Message Content Intent** for whichever Discord application you select. Never put bot tokens in Git or in this repository's ZIP.
+
+## Commands
+
+- `.help` — command overview.
+- `.deobf` — attach one `.lua`, `.luau`, or `.txt` file, paste Lua/Luau, reply to a message containing a sample, or provide one HTTPS URL. ZigZag runs a bounded static check and presents the **Choose a deobfuscator** card.
+- `.detect` — statically classify a sample using the existing bounded family detector. Results are heuristics, not proof of origin or support.
+- `.dump` — run a sample in the existing disposable Lua/Luau VM with a simulated Roblox environment and attach a partial behavioral trace. It is **not** original source and requires safe mode to be deliberately disabled because it executes submitted code.
+- `.rename` — conservative local rename/format on an uploaded file, pasted source, reply, or one HTTPS source URL.
+- `.get <url>` — fetch one public HTTPS Lua/Luau text file unchanged and attach it.
+- `.fetch <url>` — alias for `.get`.
+- `.engines` — list the selectable deobfuscators.
+
+The picker contains only the requested repository engines: WeAreDevs/Prometheus, ChaoticGood, IronBrew 2, MoonVeil, and 25ms. ChaoticGood is gated to the existing LuaObfuscator Chaotic Good detector result; the other LuaObfuscator variants are not exposed. Outputs are attached with a short preview of the first five lines. The success marker uses the animated emoji ID provided for this project. Error cards intentionally have no error emoji. No sponsor or promotional copy is included.
+
+## Safety and configuration
+
+- ZigZag's safe mode is **on by default** (`SAFE_MODE=1`). It blocks execution-backed commands, including `.dump` and MoonVeil, before their input is written to a job workspace. To opt in to `.dump`, set `ZIGZAG_SAFE_MODE=0` (or explicitly set the generic `SAFE_MODE=0` for the service).
+- MoonVeil remains disabled for ZigZag unless `ZIGZAG_MOONVEIL_CS_ENABLED=1` is explicitly set; MoonVeil also requires safe mode to be off. It runs submitted code. Do not enable either execution-backed path on a host that should never run user input.
+- `.dump` executes the submitted source in the disposable simulated Roblox environment. Its output is only a partial behavioral trace, not recovered source; do not treat the simulator as a complete security boundary.
+- URL input uses the repository's existing downloader: HTTPS only, public-address validation on each redirect, bounded redirects/timeouts, extension checks, and byte limits. ZigZag does not forward cookies or execute fetched content.
+- Temporary inputs and outputs are created in mode-restricted per-job directories and removed after the response. Jobs and pending selections are bounded; picker buttons are single-use, expire after five minutes, and only work for the user who created them.
+- Set `ALLOWED_GUILD_IDS` to a comma-separated allowlist if this bot should respond only in selected servers. Set `MAX_INPUT_BYTES`, `MAX_OUTPUT_BYTES`, `PROCESS_TIMEOUT_MS`, `MAX_CONCURRENT_JOBS`, and `MAX_QUEUED_JOBS` to adjust operational limits.
+
+## Local development
+
+Requirements: Node.js 22+, a Discord bot token, and the runtime tools used by whichever existing engine is selected.
+
+```sh
+npm ci --prefix DiscordBot
+npm ci --prefix ZigZagV2
+cp ZigZagV2/.env.example ZigZagV2/.env
+# Add the selected bot's token to ZigZagV2/.env and enable Message Content Intent.
+cd ZigZagV2
+npm start
+npm test
+```
+
+This local command starts ZigZag directly. The unified Railway image uses the root `start-bot.js` launcher and is the recommended production deployment. Configure existing engines using their own installation instructions.
+
+## Termux / GitHub upload
+
+The accompanying ZIP is a source bundle of the full repository snapshot plus this integration: it includes the existing engine folders, the combined Docker setup, and ZigZag source, but omits `.git`, `node_modules`, and secrets. Apply it at the root of a clean clone so the root Dockerfile and Railway config are together. Follow the Arabic, copy/paste Termux guide in [`TERMUX-UPLOAD.md`](./TERMUX-UPLOAD.md); it stages only the integration changes.
+
+## Tests
+
+```sh
+cd ZigZagV2
+npm test
+```

@@ -145,6 +145,8 @@ RUN apt-get update \
 COPY DiscordBot/package.json DiscordBot/package-lock.json ./
 RUN npm ci --omit=dev \
     && node -e "const Parser = require('tree-sitter'); const Luau = require('tree-sitter-luau'); const parser = new Parser(); parser.setLanguage(Luau); if (parser.parse('local value: number = 1').rootNode.hasError) process.exit(1)"
+COPY ZigZagV2/package.json ZigZagV2/package-lock.json ./ZigZagV2/
+RUN npm ci --prefix ./ZigZagV2 --omit=dev --no-audit --no-fund
 
 FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production \
@@ -174,6 +176,9 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY --from=node-deps --chown=node:node /app/node_modules ./node_modules
+COPY --from=node-deps --chown=node:node /app/ZigZagV2/node_modules ./ZigZagV2/node_modules
+COPY --chown=node:node ZigZagV2/package.json ZigZagV2/package-lock.json ./ZigZagV2/
+COPY --chown=node:node ZigZagV2/src/ ./ZigZagV2/src/
 COPY --chown=node:node DiscordBot/package.json DiscordBot/package-lock.json ./
 COPY --from=deobfuscation-tools --chown=node:node /out/darklua /usr/local/bin/darklua
 COPY --from=deobfuscation-tools --chown=node:node /out/lua-decompiler /usr/local/bin/lua-decompiler
@@ -198,6 +203,8 @@ COPY --chown=node:node XHider/tests/fixtures/direct_basic_b1.lua /tmp/arena-xhid
 COPY --chown=node:node XHider/tests/fixtures/other_variant.lua /tmp/arena-xhider-quoted-smoke.lua
 COPY --chown=node:node PSU/ /app/tools/PSU/
 COPY --chown=node:node lua-readable/ /app/tools/lua-readable/
+COPY --chown=node:node 25ms/ /app/tools/25ms/
+COPY --chown=node:node Renamer/ /app/tools/Renamer/
 COPY --chown=node:node ArenaCleaner/ /app/tools/ArenaCleaner/
 COPY --chown=node:node IronVeil/ /app/tools/IronVeil/
 COPY --chown=node:node Hercules/ /app/tools/Hercules/
@@ -235,6 +242,7 @@ COPY --chown=node:node IronBrew2/Editon/IronBrew2/LICENSE-MIT.txt /app/licenses/
 COPY --chown=node:node 77Fuscator/LICENSE /app/licenses/77Fuscator-LICENSE
 COPY --chown=node:node MoonSec/LICENSE /app/licenses/MoonSec-LICENSE
 COPY --chown=node:node MoonSec/deps/unluac/LICENSE /app/licenses/unluac-LICENSE
+COPY --chown=node:node start-bot.js ./start-bot.js
 
 # /app is root-owned and data/ is not copied into the image. Create the
 # runtime state directory before dropping privileges; otherwise the node user
@@ -245,9 +253,17 @@ USER node
 # Verify the actual default access-state path as the runtime user during build.
 # This does not verify the permissions of a volume mounted at deployment.
 RUN node -e "const fs=require('fs');const p='/app/data/access-control.json';const s=require('/app/src/access-control').createAccessStore();s.apply({action:'premium',target:'everyone',duration:60000});if(!s.status('123456789012345678').premiumUntil)process.exit(1);s.setMonitorEnabled(false);if(s.isMonitorEnabled())process.exit(1);fs.unlinkSync(p)"
-# Fail the image build if the published .NET app cannot start in the actual
-# Node.js runtime image (for example because a native runtime library is missing).
+# Smoke-test the built runtimes and the shared Arena/ZigZag wiring inside the
+# final Node.js image; this catches missing tools or mismatched /app paths early.
 RUN set -eu; \
+    test -s /app/start-bot.js; \
+    test -s /app/ZigZagV2/src/index.js; \
+    test -s /app/tools/25ms/normalize-macros.js; \
+    test -s /app/tools/Renamer/Renamer.py; \
+    test -s /app/tools/LuaObfuscator-Deobfuscator/Utils/io.js; \
+    test -s /app/tools/WeAreDevs-Deobfuscator/bot-adapter.js; \
+    test -s /app/tools/Env/ArenaEnv.lua; \
+    ZIGZAG_DISCORD_BOT_SRC=/app/src ZIGZAG_DISCORD_BOT_NODE_MODULES=/app/node_modules node -e "const c=require('/app/ZigZagV2/src/config');if(c.toolsRoot!=='/app/tools'||c.discordBotSrc!=='/app/src'||c.safeMode!==true)process.exit(1);if(typeof require('/app/ZigZagV2/src/index').createBot!=='function')process.exit(1);const s=require('/app/start-bot').getLaunchConfig({'BOT-TYPE':'zigzag',ZIGZAG_DISCORD_TOKEN:'test'});if(s.entrypoint!=='/app/ZigZagV2/src/index.js'||s.env.SAFE_MODE!=='1'||s.env.MOONVEIL_CS_ENABLED!=='0')process.exit(1)"; \
     code=0; output="$("$F77_EXECUTABLE" 2>&1)" || code=$?; \
     test "$code" -eq 2; \
     printf '%s\n' "$output" | grep -F 'usage: deobfuscator'; \
@@ -301,4 +317,5 @@ RUN set -eu; \
     java -version; \
     node -e "require('/app/src/luau-bytecode').decompileLuauBytecode('/tmp/arena-luau-smoke.luauc','/tmp/arena-luau-smoke.luau',{tmpDir:'/tmp'}).then(()=>{if(!require('fs').readFileSync('/tmp/arena-luau-smoke.luau','utf8').includes('print'))process.exitCode=1}).catch(()=>process.exitCode=1)"; \
     rm -f /tmp/arena-luau-smoke.luauc /tmp/arena-luau-smoke.luau
-CMD ["node", "src/index.js"]
+# Start exactly one Discord bot; the Railway BOT-TYPE variable selects it.
+CMD ["node", "/app/start-bot.js"]

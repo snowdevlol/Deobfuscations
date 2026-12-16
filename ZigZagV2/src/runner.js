@@ -1,0 +1,127 @@
+'use strict';
+
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { performance } = require('node:perf_hooks');
+const config = require('./config');
+const { ENGINE_BY_ID, RENAME, DUMP } = require('./catalog');
+const { validateTextBuffer } = require('./inputs');
+
+const { runTool } = require(path.join(config.discordBotSrc, 'tools'));
+
+function outputFilename(inputName, engine) {
+  const raw = path.basename(String(inputName || 'input.lua'));
+  const stem = path.parse(raw).name
+    .replace(/[^\p{L}\p{N}._-]+/gu, '_')
+    .replace(/^\.+/, '')
+    .slice(0, 64) || 'script';
+  return `${stem}.zigzag-${engine.id}${engine.extension}`;
+}
+
+function inputExtension(name) {
+  const extension = path.extname(String(name || '')).toLowerCase();
+  return ['.lua', '.luau', '.txt'].includes(extension) ? extension : '.lua';
+}
+
+async function assertChaoticGood(inputPath, options = {}) {
+  const stat = await fs.stat(inputPath);
+  // The existing LuaObfuscator detector has a 1 MiB source boundary; reject
+  // before starting its parser rather than spending unbounded time on a larger file.
+  if (stat.size > 1024 * 1024) {
+    throw Object.assign(new Error('ChaoticGood input exceeds the existing detector limit.'), { code: 'CHAOTIC_GOOD_LIMIT' });
+  }
+  const source = await fs.readFile(inputPath, 'utf8');
+  const detectorPath = path.join(config.toolsRoot, 'LuaObfuscator-Deobfuscator', 'Utils', 'io.js');
+  const script = [
+    `const { det } = require(${JSON.stringify(detectorPath)});`,
+    'let source = "";',
+    'process.stdin.setEncoding("utf8");',
+    'process.stdin.on("data", chunk => { source += chunk; });',
+    'process.stdin.on("end", () => {',
+    '  let valid = false;',
+    '  try { const report = det(source); valid = report?.matched === true && report.family === "luaobfuscator-chaotic-good"; } catch {}',
+    '  process.stdout.write(valid ? "CHAOTIC_GOOD_V1:YES\\n" : "CHAOTIC_GOOD_V1:NO\\n");',
+    '});',
+  ].join('\n');
+  const { runProcess } = require(path.join(config.discordBotSrc, 'process-runner'));
+  const result = await runProcess(process.execPath, ['--max-old-space-size=128', '-e', script], {
+    cwd: config.toolsRoot,
+    input: source,
+    timeoutMs: options.detectionTimeoutMs || 10000,
+    maxOutputBytes: 1024,
+    env: {
+      PATH: process.env.PATH || '/usr/local/bin:/usr/bin:/bin',
+      NODE_PATH: process.env.NODE_PATH || '',
+      TOOLS_ROOT: config.toolsRoot,
+      LANG: 'C.UTF-8',
+    },
+  });
+  if (String(result.stdout || '').trim() !== 'CHAOTIC_GOOD_V1:YES') {
+    throw Object.assign(new Error('Input does not match the selected ChaoticGood family.'), { code: 'CHAOTIC_GOOD_ONLY' });
+  }
+}
+
+async function runEngine(engineId, input, options = {}) {
+  const engine = engineId === 'rename' ? RENAME : engineId === 'dump' ? DUMP : ENGINE_BY_ID.get(engineId);
+  if (!engine) throw Object.assign(new Error('Unknown ZigZag engine.'), { code: 'UNKNOWN_ENGINE' });
+  // Refuse execution-backed engines before creating a workspace or writing the
+  // submitted bytes. The shared runner checks again at its own boundary.
+  require(path.join(config.discordBotSrc, 'safe-mode')).assertToolAllowed(engine.toolKey);
+  const maxInputBytes = options.maxInputBytes || config.maxInputBytes;
+  const maxOutputBytes = options.maxOutputBytes || config.maxOutputBytes;
+  const sourceBuffer = validateTextBuffer(input?.buffer, maxInputBytes);
+  const startedAt = performance.now();
+  const tempRoot = options.tempRoot || os.tmpdir();
+  const workDir = await fs.mkdtemp(path.join(tempRoot, 'zigzag-v2-'));
+  await fs.chmod(workDir, 0o700);
+
+  try {
+    const inputName = String(input?.name || 'input.lua');
+    const inputPath = path.join(workDir, `input${inputExtension(inputName)}`);
+    const outputPath = path.join(workDir, `output${engine.extension}`);
+    await fs.writeFile(inputPath, sourceBuffer, { mode: 0o600, flag: 'wx' });
+
+    if (engine.id === 'chaoticgood') await assertChaoticGood(inputPath);
+    const toolResult = await runTool(engine.toolKey, inputPath, outputPath, {
+      tmpDir: workDir,
+      timeoutMs: options.timeoutMs || config.processTimeoutMs,
+      maxInputBytes,
+      maxOutputBytes,
+    });
+
+    const candidatePath = path.resolve(toolResult?.outputPath || outputPath);
+    const directFile = await fs.lstat(candidatePath).catch(() => null);
+    if (!directFile?.isFile() || directFile.isSymbolicLink()) {
+      throw Object.assign(new Error('The engine did not produce a regular output file.'), { code: 'OUTPUT_MISSING' });
+    }
+    const realWorkDir = await fs.realpath(workDir);
+    const realCandidate = await fs.realpath(candidatePath);
+    const relative = path.relative(realWorkDir, realCandidate);
+    if (!relative || relative.startsWith(`..${path.sep}`) || relative === '..' || path.isAbsolute(relative)) {
+      throw Object.assign(new Error('Engine output escaped its temporary workspace.'), { code: 'OUTPUT_PATH_INVALID' });
+    }
+    if (directFile.size < 1 || directFile.size > maxOutputBytes) {
+      throw Object.assign(new Error('Engine output is empty or exceeds the configured size limit.'), { code: directFile.size > maxOutputBytes ? 'OUTPUT_LIMIT' : 'OUTPUT_EMPTY' });
+    }
+    const outputBuffer = validateTextBuffer(await fs.readFile(candidatePath), maxOutputBytes);
+    const durationMs = Math.max(0, Math.round(performance.now() - startedAt));
+
+    return {
+      engine,
+      inputName,
+      outputName: outputFilename(inputName, engine),
+      buffer: outputBuffer,
+      durationMs,
+      extraNote: toolResult?.partialAnalysis ? 'The engine marked this result as a partial analysis.' : null,
+      metadata: {
+        syntax: toolResult?.syntax || null,
+        partialAnalysis: toolResult?.partialAnalysis === true,
+      },
+    };
+  } finally {
+    await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+module.exports = { assertChaoticGood, inputExtension, outputFilename, runEngine };
