@@ -1,0 +1,118 @@
+'use strict';
+
+const path = require('node:path');
+const defaultConfig = require('./config');
+
+const MAX_CHAOTIC_GOOD_BYTES = 1024 * 1024;
+const MAX_25MS_BYTES = 2 * 1024 * 1024;
+const MACRO_25MS = /\b_25ms(?:LE|GR|LEEQ|GREQ|UNEQ|EQ|NOT|LEN|OR|AND|WHILE|REPEAT|IF)\s*\(/;
+const HEADER_25MS = /^\s*--\[\[\s*discord\.gg\/25ms\s*--\]\]/;
+
+function familyOf(candidate) {
+  if (typeof candidate === 'string') return candidate.replace(/^\s*\d+(?:\.\d+)?\s*%\s*/, '').trim().toLowerCase();
+  return String(candidate?.family ?? candidate?.displayFamily ?? candidate?.name ?? '').trim().toLowerCase();
+}
+
+function statusFor(candidates) {
+  return candidates.length === 0 ? 'unknown' : candidates.length === 1 ? 'identified' : 'conflict';
+}
+
+function withCandidate(report, candidate, { replaceFamilies = [] } = {}) {
+  const existing = Array.isArray(report?.candidates) ? report.candidates : [];
+  const replace = new Set(replaceFamilies.map(name => name.toLowerCase()));
+  const kept = existing.filter(item => !replace.has(familyOf(item)));
+  const candidates = [...kept, candidate];
+  return {
+    ...(report && typeof report === 'object' ? report : {}),
+    status: statusFor(candidates),
+    candidates,
+    sourceType: 'unknown',
+  };
+}
+
+function has25msShape(source) {
+  if (typeof source !== 'string' || Buffer.byteLength(source, 'utf8') > MAX_25MS_BYTES) return false;
+  return HEADER_25MS.test(source) && MACRO_25MS.test(source);
+}
+
+async function detectChaoticGood(source, runtimeConfig, options = {}) {
+  if (typeof source !== 'string' || Buffer.byteLength(source, 'utf8') > MAX_CHAOTIC_GOOD_BYTES) return false;
+  if (!source.includes('bit32') && !source.includes('LuaObfuscator.com') && !source.includes('LOL!')) return false;
+
+  const detectorPath = path.join(runtimeConfig.toolsRoot, 'LuaObfuscator-Deobfuscator', 'Utils', 'io.js');
+  const script = [
+    `const { det } = require(${JSON.stringify(detectorPath)});`,
+    'let source = "";',
+    'process.stdin.setEncoding("utf8");',
+    'process.stdin.on("data", chunk => { source += chunk; });',
+    'process.stdin.on("end", () => {',
+    '  let family = null;',
+    '  try { family = det(source)?.family || null; } catch {}',
+    '  process.stdout.write(family === "luaobfuscator-chaotic-good" ? "CHAOTIC_GOOD_V1:YES\\n" : "CHAOTIC_GOOD_V1:NO\\n");',
+    '});',
+  ].join('\n');
+
+  try {
+    const { runProcess } = require(path.join(runtimeConfig.discordBotSrc, 'process-runner'));
+    const result = await runProcess(process.execPath, ['--max-old-space-size=128', '-e', script], {
+      cwd: runtimeConfig.toolsRoot,
+      input: source,
+      timeoutMs: options.chaoticGoodTimeoutMs || 10000,
+      maxOutputBytes: 1024,
+      env: {
+        PATH: process.env.PATH || '/usr/local/bin:/usr/bin:/bin',
+        NODE_PATH: process.env.NODE_PATH || '',
+        TOOLS_ROOT: runtimeConfig.toolsRoot,
+        LANG: 'C.UTF-8',
+      },
+    });
+    return String(result.stdout || '').trim() === 'CHAOTIC_GOOD_V1:YES';
+  } catch {
+    return false;
+  }
+}
+
+async function detectForZigZag(source, options = {}) {
+  const runtimeConfig = options.config || defaultConfig;
+  let report;
+  if (typeof options.detectStatic === 'function') {
+    report = await options.detectStatic(source);
+  } else {
+    const detectorPath = path.join(runtimeConfig.discordBotSrc, 'detect');
+    const { detectStatic } = require(detectorPath);
+    report = await detectStatic(source, { timeoutMs: options.timeoutMs || 12000 });
+  }
+
+  let candidates = Array.isArray(report?.candidates) ? report.candidates : [];
+  if (has25msShape(source) && !candidates.some(candidate => familyOf(candidate) === '25ms')) {
+    report = withCandidate(report, {
+      family: '25ms',
+      confidence: 'medium',
+      evidence: ['zigzag25msBannerAndMacro'],
+    });
+    candidates = report.candidates;
+  }
+
+  if (await detectChaoticGood(source, runtimeConfig, options)) {
+    const onlyGenericLuaObfuscator = candidates.length > 0
+      && candidates.every(candidate => familyOf(candidate) === 'luaobfuscator');
+    if (candidates.length === 0 || onlyGenericLuaObfuscator) {
+      return withCandidate(report, {
+        family: 'ChaoticGood',
+        confidence: 'medium',
+        evidence: ['zigzagChaoticGoodStaticFamilyCheck'],
+      }, { replaceFamilies: onlyGenericLuaObfuscator ? ['LuaObfuscator'] : [] });
+    }
+    if (!candidates.some(candidate => familyOf(candidate) === 'chaoticgood')) {
+      return withCandidate(report, {
+        family: 'ChaoticGood',
+        confidence: 'medium',
+        evidence: ['zigzagChaoticGoodStaticFamilyCheck'],
+      });
+    }
+  }
+
+  return report;
+}
+
+module.exports = { detectForZigZag, has25msShape, detectChaoticGood };

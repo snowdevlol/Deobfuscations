@@ -6,6 +6,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { runEngine } = require('../src/runner');
+const { ENGINES } = require('../src/catalog');
 const config = require('../src/config');
 
 test('Rename runs the repository local rename/format path and reports its real phases', { timeout: 30000 }, async () => {
@@ -36,6 +37,39 @@ test('IronBrew 2 selection routes to the existing reader and reports its real cl
     'engine-preflight', 'engine-start', 'ironbrew2-original', 'ironbrew2-cleanup',
     'verifying-source', 'preparing-download',
   ]);
+});
+
+test('all six ZigZag engine selections dispatch to their registered backend keys', { timeout: 30000 }, async () => {
+  const previousSafeMode = process.env.SAFE_MODE;
+  process.env.SAFE_MODE = '0';
+  const seen = [];
+  const chaoticGood = [
+    '-- LuaObfuscator.com',
+    'local v0=string.char', 'local v1=string.byte', 'local v2=string.sub',
+    'local v3=bit32 or bit', 'local v4=v3.bxor', 'local v5=table.concat', 'local v6=table.insert',
+    'function v7(a,b) return string.char(bit32.bxor(a,b)%256) end', "print('ok')",
+  ].join('\n');
+  try {
+    for (const engine of ENGINES) {
+      const result = await runEngine(engine.id, {
+        name: `${engine.id}.lua`,
+        buffer: Buffer.from(engine.id === 'chaoticgood' ? chaoticGood : 'return true\n'),
+      }, {
+        tempRoot: os.tmpdir(),
+        runTool: async (toolKey, inputPath, outputPath) => {
+          seen.push(toolKey);
+          await fs.writeFile(outputPath, 'return true\n', { encoding: 'utf8', mode: 0o600 });
+          return { outputPath, size: Buffer.byteLength('return true\n') };
+        },
+      });
+      assert.equal(result.engine.id, engine.id);
+      assert.ok(result.buffer.length > 0);
+    }
+    assert.deepEqual(seen, ENGINES.map(engine => engine.toolKey));
+  } finally {
+    if (previousSafeMode === undefined) delete process.env.SAFE_MODE;
+    else process.env.SAFE_MODE = previousSafeMode;
+  }
 });
 
 test('25ms selection uses the static macro reconstruction and reports its real phases', { timeout: 30000 }, async () => {

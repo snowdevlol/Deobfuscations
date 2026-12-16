@@ -9,7 +9,9 @@ const FAMILY_TO_ENGINE = new Map([
   ['prometheus', 'prometheus'],
   ['prometheus / wearedevs', 'prometheus'],
   ['moonsec v3', 'moonsec'],
+  ['ironbrew', 'ironbrew2'],
   ['ironbrew 2', 'ironbrew2'],
+  ['ironbrew-like', 'ironbrew2'],
   ['moonveil', 'moonveil'],
   ['moonveil v1.4.5', 'moonveil'],
   ['chaoticgood', 'chaoticgood'],
@@ -82,6 +84,14 @@ function candidateVersion(candidate) {
 function supportedEngineId(candidate) {
   const family = candidateFamily(candidate).toLowerCase().replace(/\s+/g, ' ').trim();
   const version = candidateVersion(candidate);
+  // IronBrew-like is the detector's structural label for an unversioned
+  // IronBrew family. Offer the available static IB2 reader for that ambiguous
+  // signature, but never route any explicit non-v2 major to the v2 reader.
+  if (family.startsWith('ironbrew')) {
+    const familyMajor = /(?:^|\s)([123])(?:\s|$)/.exec(family)?.[1];
+    const claimedMajor = /^v?(\d+)/i.exec(version)?.[1];
+    if ((familyMajor && familyMajor !== '2') || (claimedMajor && claimedMajor !== '2')) return null;
+  }
   // Do not guess an unversioned MoonVeil match into a supported route. This
   // picker only accepts the known 1.3.1–1.4.5 family; the 2.x machine is not
   // offered by ZigZag V2.

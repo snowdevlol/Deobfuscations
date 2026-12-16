@@ -235,6 +235,87 @@ test('`.deobf` keeps all engine buttons visible but disables unsupported inputs'
   }
 });
 
+test('the default detector enables IronBrew 2 for the existing low-confidence IronBrew-like sample', { timeout: 30000 }, async t => {
+  const source = [
+    'local a=string.byte;local b=string.char;local c=string.sub;local d=table.concat;local e=table.insert;local f=math.ldexp;',
+    `--${'x'.repeat(4100)}`,
+    'return 1',
+  ].join('\n');
+  let selectedEngine = null;
+  const bot = createBot({
+    client: new FakeClient(),
+    config: { ...testConfig(), maxInputBytes: 16384 },
+    obtainSource: async () => ({ name: 'ironbrew.lua', buffer: Buffer.from(source) }),
+    progressIntervalMs: 0,
+    runEngine: async (engineId, input) => {
+      selectedEngine = engineId;
+      return {
+        engine: { id: engineId, label: 'IronBrew 2', note: 'Static test result.' },
+        inputName: input.name,
+        outputName: 'ironbrew.zigzag-ironbrew2.lua',
+        buffer: Buffer.from('return 1\n'),
+        durationMs: 20,
+      };
+    },
+  });
+  t.after(() => bot.stop());
+
+  const message = fakeMessage('.deobf');
+  await bot.handleMessage(message);
+  const picker = assertV2Payload(message.status.payload);
+  const buttons = picker.components.filter(component => component.type === 1)
+    .flatMap(row => row.components);
+  const ironbrewButton = buttons.find(button => button.label === 'IronBrew 2');
+  assert.ok(ironbrewButton);
+  assert.equal(ironbrewButton.disabled, false);
+  assert.match(v2Text(message.status.payload), /This Obfuscator Is Supported/);
+
+  const interaction = fakeInteraction(ironbrewButton.custom_id);
+  await bot.handleInteraction(interaction);
+  assert.equal(selectedEngine, 'ironbrew2');
+  assertSuccessIcon(interaction.payload);
+});
+
+test('`.deobf` offers an IronBrew-like match to IronBrew 2 and keeps v1/v3 disabled', async t => {
+  let selectedEngine = null;
+  const bot = createBot({
+    client: new FakeClient(),
+    config: testConfig(),
+    obtainSource: async () => ({ name: 'ironbrew.lua', buffer: Buffer.from('-- protected') }),
+    detectStatic: async () => ({
+      status: 'identified', candidates: [{ family: 'IronBrew-like', confidence: 'low', evidence: ['ironbrewShape'] }],
+    }),
+    progressIntervalMs: 0,
+    runEngine: async (engineId, input) => {
+      selectedEngine = engineId;
+      return {
+        engine: { id: engineId, label: 'IronBrew 2', note: 'Static test result.' },
+        inputName: input.name,
+        outputName: 'ironbrew.zigzag-ironbrew2.lua',
+        buffer: Buffer.from('return 1\n'),
+        durationMs: 20,
+      };
+    },
+  });
+  t.after(() => bot.stop());
+
+  const message = fakeMessage('.deobf');
+  await bot.handleMessage(message);
+  const picker = assertV2Payload(message.status.payload);
+  const buttons = picker.components.filter(component => component.type === 1)
+    .flatMap(row => row.components);
+  const ironbrewButton = buttons.find(button => button.label === 'IronBrew 2');
+  assert.ok(ironbrewButton);
+  assert.equal(ironbrewButton.disabled, false);
+  assert.deepEqual(buttons.map(button => button.disabled), [true, true, true, false, true, true]);
+
+  const interaction = fakeInteraction(ironbrewButton.custom_id);
+  await bot.handleInteraction(interaction);
+  assert.equal(selectedEngine, 'ironbrew2');
+  assertSuccessIcon(interaction.payload);
+  assert.equal(interaction.payload.files[0].name, 'ironbrew.zigzag-ironbrew2.lua');
+});
+
 test('MoonSec Engine picker selection routes to the real MoonSec engine key', async t => {
   let selectedEngine = null;
   const bot = createBot({

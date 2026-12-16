@@ -13,6 +13,7 @@ const config = require('./config');
 const { parseCommand, parseSelectionId } = require('./commands');
 const { DUMPERS, DUMPER_BY_ID, ENGINE_BY_ID, RENAME } = require('./catalog');
 const { supportedEngineIds } = require('./detection');
+const { detectForZigZag } = require('./detector');
 const { InputError, obtainFetch, obtainSource } = require('./inputs');
 const { createJobQueue } = require('./queue');
 const { runEngine } = require('./runner');
@@ -225,9 +226,11 @@ function createBot(options = {}) {
   }
 
   async function detect(source) {
-    if (typeof options.detectStatic === 'function') return options.detectStatic(source);
-    const { detectStatic } = require(path.join(botConfig.discordBotSrc, 'detect'));
-    return detectStatic(source, { timeoutMs: 12000 });
+    return detectForZigZag(source, {
+      config: botConfig,
+      detectStatic: options.detectStatic,
+      timeoutMs: 12000,
+    });
   }
 
   async function runWithProgress(engineId, input, edit) {

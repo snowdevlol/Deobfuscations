@@ -1,0 +1,81 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const config = require('../src/config');
+const { detectForZigZag, has25msShape } = require('../src/detector');
+const { supportedEngineIds } = require('../src/detection');
+
+function ironbrewLikeSample() {
+  return [
+    'local a=string.byte;local b=string.char;local c=string.sub;local d=table.concat;local e=table.insert;local f=math.ldexp;',
+    `--${'x'.repeat(4100)}`,
+    'return 1',
+  ].join('\n');
+}
+
+function chaoticGoodSample() {
+  return [
+    '-- LuaObfuscator.com',
+    'local v0=string.char',
+    'local v1=string.byte',
+    'local v2=string.sub',
+    'local v3=bit32 or bit',
+    'local v4=v3.bxor',
+    'local v5=table.concat',
+    'local v6=table.insert',
+    'function v7(a,b) return string.char(bit32.bxor(a,b)%256) end',
+    "print('ok')",
+  ].join('\n');
+}
+
+test('ZigZag keeps the existing low-confidence IronBrew-like match selectable without touching Arena detection', { timeout: 30000 }, async () => {
+  const { detectStatic } = require(path.join(config.discordBotSrc, 'detect'));
+  const report = await detectForZigZag(ironbrewLikeSample(), { config, detectStatic });
+  assert.equal(report.status, 'identified');
+  assert.equal(report.candidates[0].family, 'IronBrew-like');
+  assert.equal(report.candidates[0].confidence, 'low');
+  assert.deepEqual(supportedEngineIds(report), ['ironbrew2']);
+});
+
+test('ZigZag identifies the 25ms banner plus macro shape and routes its static repair engine', async () => {
+  const source = [
+    '--[[', 'discord.gg/25ms', '--]]',
+    'local _25msEQ=function(a,b) return a==b end',
+    'if _25msEQ(1,1) then return true end',
+  ].join('\n');
+  assert.equal(has25msShape(source), true);
+  const report = await detectForZigZag(source, { config });
+  assert.equal(report.status, 'identified');
+  assert.equal(report.candidates[0].family, '25ms');
+  assert.equal(report.candidates[0].confidence, 'medium');
+  assert.deepEqual(supportedEngineIds(report), ['25ms']);
+});
+
+test('ZigZag resolves the real generic LuaObfuscator report to ChaoticGood only after its static verifier passes', { timeout: 30000 }, async () => {
+  const report = await detectForZigZag(chaoticGoodSample(), { config });
+  assert.equal(report.status, 'identified');
+  assert.equal(report.candidates[0].family, 'ChaoticGood');
+  assert.deepEqual(supportedEngineIds(report), ['chaoticgood']);
+});
+
+test('ZigZag does not enable a route when specific family checks leave conflicting candidates', async () => {
+  const source = [
+    '--[[', 'discord.gg/25ms', '--]]',
+    'local _25msEQ=function(a,b) return a==b end',
+    'if _25msEQ(1,1) then return true end',
+  ].join('\n');
+  const report = await detectForZigZag(source, {
+    config,
+    detectStatic: async () => ({
+      status: 'conflict',
+      candidates: [
+        { family: 'MoonSec V3', confidence: 'low' },
+        { family: 'Prometheus', confidence: 'low' },
+      ],
+    }),
+  });
+  assert.equal(report.status, 'conflict');
+  assert.deepEqual(supportedEngineIds(report), []);
+});

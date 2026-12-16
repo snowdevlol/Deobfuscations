@@ -9,7 +9,7 @@ const { ENGINE_BY_ID, DUMPER_BY_ID, RENAME } = require('./catalog');
 const { validateTextBuffer } = require('./inputs');
 const { runWynFuscateConstantDumper } = require('./wynfuscate-constant-dumper');
 
-const { runTool } = require(path.join(config.discordBotSrc, 'tools'));
+const { runTool: runSharedTool } = require(path.join(config.discordBotSrc, 'tools'));
 
 function outputFilename(inputName, engine) {
   const raw = path.basename(String(inputName || 'input.lua'));
@@ -69,6 +69,7 @@ async function assertChaoticGood(inputPath, options = {}) {
 }
 
 async function runEngine(engineId, input, options = {}) {
+  const runTool = options.runTool || runSharedTool;
   const dumper = DUMPER_BY_ID.get(engineId);
   const engine = engineId === 'rename' ? RENAME : ENGINE_BY_ID.get(engineId);
   const selectedTool = dumper || engine;

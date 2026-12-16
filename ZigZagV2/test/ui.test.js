@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { ButtonStyle, MessageFlags } = require('discord.js');
 const { EMOJI_TOKENS } = require('../src/emoji-assets');
 const { ENGINES, DUMPERS } = require('../src/catalog');
+const { supportedEngineIds } = require('../src/detection');
 const {
   ANALYSIS_STEPS,
   CARD_ACCENTS,
@@ -94,6 +95,72 @@ test('engine picker keeps every engine visible and enables only the supported ma
   assertAllDisabled(buildPickerCard({
     status: 'identified', candidates: [{ family: 'MoonVeil', version: '1.5.0', confidence: 'high' }],
   }, '0123456789abcdefabcd'));
+});
+
+test('all six ZigZag engines route their own single-family match even at low heuristic confidence', () => {
+  const cases = [
+    { family: 'Prometheus', engineId: 'prometheus' },
+    { family: 'MoonSec V3', engineId: 'moonsec' },
+    { family: 'ChaoticGood', engineId: 'chaoticgood' },
+    { family: 'IronBrew-like', engineId: 'ironbrew2' },
+    { family: 'MoonVeil', version: 'v1.4.5', engineId: 'moonveil' },
+    { family: '25ms', engineId: '25ms' },
+  ];
+  assert.deepEqual(cases.map(item => item.engineId).sort(), ENGINES.map(engine => engine.id).sort());
+
+  for (const item of cases) {
+    const report = {
+      status: 'identified',
+      candidates: [{ family: item.family, ...(item.version ? { version: item.version } : {}), confidence: 'low' }],
+    };
+    assert.deepEqual(supportedEngineIds(report), [item.engineId], item.family);
+    const container = assertComponentsV2(buildPickerCard(report, '0123456789abcdefabcd'));
+    const buttons = container.components.filter(component => component.type === 1)
+      .flatMap(row => row.components);
+    assert.deepEqual(buttons.map(button => button.disabled), ENGINES.map(engine => engine.id !== item.engineId), item.family);
+  }
+});
+
+test('IronBrew-like and generic IronBrew matches offer IB2, but explicit v1/v3 stay disabled', () => {
+  for (const family of ['IronBrew-like', 'IronBrew']) {
+    const report = { status: 'identified', candidates: [{ family, confidence: 'low' }] };
+    assert.deepEqual(supportedEngineIds(report), ['ironbrew2']);
+    const container = assertComponentsV2(buildPickerCard(report, '0123456789abcdefabcd'));
+    assert.match(displayText(container), /This Obfuscator Is Supported/);
+    const buttons = container.components.filter(component => component.type === 1)
+      .flatMap(row => row.components);
+    assert.deepEqual(buttons.map(button => button.disabled), ENGINES.map(engine => engine.id !== 'ironbrew2'));
+  }
+
+  const specificV2 = { status: 'identified', candidates: [{ family: 'IronBrew 2', version: '2.x', confidence: 'medium' }] };
+  assert.deepEqual(supportedEngineIds(specificV2), ['ironbrew2']);
+  const v2Buttons = assertComponentsV2(buildPickerCard(specificV2, '0123456789abcdefabcd')).components
+    .filter(component => component.type === 1).flatMap(row => row.components);
+  assert.deepEqual(v2Buttons.map(button => button.disabled), ENGINES.map(engine => engine.id !== 'ironbrew2'));
+
+  for (const candidate of [
+    { family: 'IronBrew 1', version: 'v1' },
+    { family: 'IronBrew 3', version: 'v3' },
+    { family: 'IronBrew-like', version: 'v1.2.0' },
+    { family: 'IronBrew', version: 'v3.0' },
+    { family: 'IronBrew 2', version: 'v3.0' },
+    { family: 'IronBrew 1', version: 'v2.0' },
+    { family: 'IronBrew 3', version: 'v2.0' },
+  ]) {
+    const report = { status: 'identified', candidates: [{ ...candidate, confidence: 'low' }] };
+    assert.deepEqual(supportedEngineIds(report), []);
+    const container = assertComponentsV2(buildPickerCard(report, '0123456789abcdefabcd'));
+    const buttons = container.components.filter(component => component.type === 1)
+      .flatMap(row => row.components);
+    assert.ok(buttons.every(button => button.disabled), JSON.stringify(candidate));
+  }
+
+  const luraph = { status: 'identified', candidates: [{ family: 'Luraph v14.8', version: 'v14.8', confidence: 'low' }] };
+  assert.deepEqual(supportedEngineIds(luraph), [], 'Luraph is detected by version but is not a deobfuscator engine in this picker');
+  const luraphCard = assertComponentsV2(buildDetectionCard(luraph, '0123456789abcdefabcd'));
+  assert.match(displayText(luraphCard), /Luraph v14\.8/);
+  assert.match(displayText(luraphCard), /Version\*\* v14\.8/);
+  assert.equal(luraphCard.components.filter(component => component.type === 1).length, 0);
 });
 
 test('constants dumper picker is manual, has exactly two gray buttons, and includes the sponsor footer', () => {
