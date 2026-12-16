@@ -87,7 +87,9 @@ const config = Object.freeze({
   safeMode,
   maxInputBytes: boundedInteger(process.env.MAX_INPUT_BYTES, 4 * 1024 * 1024, 1024, 8 * 1024 * 1024),
   maxOutputBytes: boundedInteger(process.env.MAX_OUTPUT_BYTES, 8 * 1024 * 1024, 1024, 16 * 1024 * 1024),
-  processTimeoutMs: boundedInteger(process.env.PROCESS_TIMEOUT_MS, 120000, 1000, 180000),
+  // Matches the Arena bot's default so both bots give an engine (and MoonVeil's
+  // runtime dump in particular) the same ceiling for the same sample.
+  processTimeoutMs: boundedInteger(process.env.PROCESS_TIMEOUT_MS, 150000, 1000, 180000),
   maxConcurrentJobs: boundedInteger(process.env.MAX_CONCURRENT_JOBS, 2, 1, 6),
   maxQueuedJobs: boundedInteger(process.env.MAX_QUEUED_JOBS, 12, 0, 48),
   maxPendingSelections: 12,

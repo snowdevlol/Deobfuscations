@@ -226,6 +226,12 @@ async function runEngine(engineId, input, options = {}) {
         // only for the read-only MoonVeil path, and pin the runtime opt-in off so
         // neither guard can accidentally authorize its interpreter-backed path.
         toolOptions.env = { ...process.env, SAFE_MODE: '0', MOONVEIL_CS_ENABLED: '0' };
+      } else if (engine?.id === 'moonveil') {
+        // The interpreter-backed runtime is opted in and can answer for the file
+        // itself: give the vendored static tools a short first chance instead of
+        // their full 90-second budget, so a slow analyzer (axom on a heavy build)
+        // cannot stall the run for minutes before the dump gets its turn.
+        toolOptions.externalTimeoutMs = 15000;
       }
       toolResult = await runTool(engine.toolKey, inputPath, outputPath, toolOptions);
     }

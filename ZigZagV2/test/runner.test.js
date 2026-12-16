@@ -302,3 +302,42 @@ test('MoonVeil 2.x machine artifact travels as text like in Arena', async () => 
   assert.equal(result.metadata.partialAnalysis, true);
   assert.match(result.extraNote, /partial analysis/);
 });
+
+test('MoonVeil fast static lane applies only while the runtime is opted in', async () => {
+  const previousSafeMode = process.env.SAFE_MODE;
+  const previousMoonVeil = process.env.MOONVEIL_CS_ENABLED;
+  const seen = [];
+  const stub = async (_toolKey, _inputPath, outputPath, options) => {
+    seen.push(options);
+    await fs.writeFile(outputPath, 'return true\n', { mode: 0o600 });
+    return { outputPath };
+  };
+  try {
+    process.env.SAFE_MODE = '0';
+    process.env.MOONVEIL_CS_ENABLED = '1';
+    await runEngine('moonveil', {
+      name: 'moonveil.lua', buffer: Buffer.from('return true'),
+    }, { runTool: stub });
+
+    process.env.SAFE_MODE = '1';
+    process.env.MOONVEIL_CS_ENABLED = '0';
+    await runEngine('moonveil', {
+      name: 'moonveil.lua', buffer: Buffer.from('return true'),
+    }, { runTool: stub });
+  } finally {
+    if (previousSafeMode === undefined) delete process.env.SAFE_MODE;
+    else process.env.SAFE_MODE = previousSafeMode;
+    if (previousMoonVeil === undefined) delete process.env.MOONVEIL_CS_ENABLED;
+    else process.env.MOONVEIL_CS_ENABLED = previousMoonVeil;
+  }
+  assert.equal(seen.length, 2);
+  // Runtime opted in: the static tools get the short first chance and no
+  // call-scoped environment override.
+  assert.equal(seen[0].externalTimeoutMs, 15000);
+  assert.equal(seen[0].env, undefined);
+  // Runtime off: the static path keeps its full default budget and the pinned
+  // read-only environment.
+  assert.equal(seen[1].externalTimeoutMs, undefined);
+  assert.equal(seen[1].env.SAFE_MODE, '0');
+  assert.equal(seen[1].env.MOONVEIL_CS_ENABLED, '0');
+});
