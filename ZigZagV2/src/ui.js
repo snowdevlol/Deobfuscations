@@ -52,6 +52,20 @@ const WYNFUSCATE_DUMPER_STEPS = Object.freeze([
   Object.freeze({ id: 'verifying-source', label: 'Verifying output' }),
   Object.freeze({ id: 'preparing-download', label: 'Preparing download' }),
 ]);
+// MoonVeil reports its real phases from the shared engine; the card lists them
+// so a run no longer sits on a single "loading" step. Branches (static vs
+// runtime vs fallback) reuse the closest listed step — see engineProgressKey.
+const MOONVEIL_STEPS = Object.freeze([
+  Object.freeze({ id: 'engine-start', label: 'Inspecting MoonVeil build' }),
+  Object.freeze({ id: 'moonveil-static-analysis', label: 'Running static analyzers' }),
+  Object.freeze({ id: 'moonveil-version-detection', label: 'Detecting MoonVeil version' }),
+  Object.freeze({ id: 'moonveil-runtime-check', label: 'Checking the runtime engine' }),
+  Object.freeze({ id: 'moonveil-runtime', label: 'Dumping the VM program' }),
+  Object.freeze({ id: 'moonveil-delivery', label: 'Preparing the result' }),
+  Object.freeze({ id: 'verifying-source', label: 'Verifying output' }),
+  Object.freeze({ id: 'preparing-download', label: 'Preparing download' }),
+]);
+
 const DUMPER_SPONSOR_FOOTER = '[Sponsored by Veltrix](https://discord.gg/r6siege) · Cheapest & most reliable game cheats & accounts!';
 
 const PROMETHEUS_STEPS = Object.freeze([
@@ -331,6 +345,7 @@ function engineProgressSteps(engine) {
   if (engine?.id === 'wynfuscate-constants') return WYNFUSCATE_DUMPER_STEPS;
   if (DUMPER_BY_ID.has(engine?.id)) return DUMPER_STEPS;
   if (engine?.id === 'prometheus') return PROMETHEUS_STEPS;
+  if (engine?.id === 'moonveil') return MOONVEIL_STEPS;
   return Object.freeze([
     Object.freeze({ id: 'engine-start', label: `Running ${engineName(engine)} engine` }),
     Object.freeze({ id: 'verifying-source', label: 'Verifying reconstructed source' }),
@@ -343,6 +358,16 @@ function engineProgressKey(engine, stage) {
   if (stage === 'engine-start' && engine?.id === 'prometheus') return 'prometheus-parsing';
   if (DUMPER_BY_ID.has(engine?.id) && ['engine-start', 'engine-preflight'].includes(stage)) return 'dump-reading-input';
   if (engine?.id === 'wynfuscate-constants' && stage === 'dump-static-analysis') return 'wynfuscate-parsing';
+  if (engine?.id === 'moonveil') {
+    // Preflight and the shared "inspecting" open stay on the first step.
+    if (['engine-preflight', 'engine-start', 'moonveil-inspecting'].includes(stage)) return 'engine-start';
+    // The static branch: analysis, its candidate check, and the runtime-failure
+    // fallback all read as one step.
+    if (['moonveil-static-analysis', 'moonveil-fallback-analysis', 'moonveil-candidate-verification'].includes(stage)) return 'moonveil-static-analysis';
+    // Writing and delivery are the same "result is being prepared" moment.
+    if (['moonveil-writing-output', 'moonveil-delivery'].includes(stage)) return 'moonveil-delivery';
+    return steps.some(step => step.id === stage) ? stage : 'engine-start';
+  }
   return steps.some(step => step.id === stage) ? stage : 'engine-start';
 }
 
@@ -506,6 +531,7 @@ module.exports = {
   DUMPER_STEPS,
   DUMPER_SPONSOR_FOOTER,
   LOADING_EMOJI,
+  MOONVEIL_STEPS,
   PROMETHEUS_STEPS,
   SUCCESS_EMOJI,
   WYNFUSCATE_DUMPER_STEPS,

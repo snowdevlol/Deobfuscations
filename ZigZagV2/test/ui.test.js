@@ -13,8 +13,10 @@ const {
   DUMPER_SPONSOR_FOOTER,
   WYNFUSCATE_DUMPER_STEPS,
   LOADING_EMOJI,
+  MOONVEIL_STEPS,
   PROMETHEUS_STEPS,
   SUCCESS_EMOJI,
+  engineProgressKey,
   buildAnalysisProgressCard,
   buildDetectionCard,
   buildDumperPickerCard,
@@ -417,4 +419,31 @@ test('detection cards distinguish supported status, unknown matches, and plain L
   assertComponentsV2(ephemeral);
   assert.ok(ephemeral.flags & MessageFlags.Ephemeral);
   assert.match(displayText(ephemeral.components[0]), /An invalid interaction/);
+});
+
+test('MoonVeil progress exposes its real engine phases instead of one loading step', () => {
+  assert.deepEqual(MOONVEIL_STEPS.map(step => step.id), [
+    'engine-start', 'moonveil-static-analysis', 'moonveil-version-detection',
+    'moonveil-runtime-check', 'moonveil-runtime', 'moonveil-delivery',
+    'verifying-source', 'preparing-download',
+  ]);
+  const engine = { id: 'moonveil', label: 'MoonVeil' };
+  // Preflight and the shared open stay on the first step.
+  assert.equal(engineProgressKey(engine, 'engine-preflight'), 'engine-start');
+  assert.equal(engineProgressKey(engine, 'moonveil-inspecting'), 'engine-start');
+  // The static branch — analysis, its verification and the runtime fallback —
+  // reads as one step; the runtime phases pass through.
+  assert.equal(engineProgressKey(engine, 'moonveil-static-analysis'), 'moonveil-static-analysis');
+  assert.equal(engineProgressKey(engine, 'moonveil-fallback-analysis'), 'moonveil-static-analysis');
+  assert.equal(engineProgressKey(engine, 'moonveil-candidate-verification'), 'moonveil-static-analysis');
+  assert.equal(engineProgressKey(engine, 'moonveil-version-detection'), 'moonveil-version-detection');
+  assert.equal(engineProgressKey(engine, 'moonveil-runtime-check'), 'moonveil-runtime-check');
+  assert.equal(engineProgressKey(engine, 'moonveil-runtime'), 'moonveil-runtime');
+  assert.equal(engineProgressKey(engine, 'moonveil-writing-output'), 'moonveil-delivery');
+  assert.equal(engineProgressKey(engine, 'moonveil-delivery'), 'moonveil-delivery');
+  // The card renders the phase label the engine actually reported.
+  const payload = buildEngineProcessingCard(engine, { buffer: Buffer.alloc(100) }, 'moonveil-runtime', '3.1s elapsed');
+  const text = displayText(assertComponentsV2(payload));
+  assert.match(text, /Dumping the VM program/);
+  assert.match(text, /Running static analyzers/);
 });
