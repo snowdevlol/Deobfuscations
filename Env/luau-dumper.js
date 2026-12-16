@@ -60,12 +60,19 @@ function luauIsolation(runtimePath, env = process.env) {
   return {execPath:binary, execArgv:args};
 }
 
-function runWorker(source, runtimePath, timeout, scenario) {
+const WORKER_PROGRESS_STAGES = new Set([
+  'Hooking environment',
+  'Executing script',
+  'Capturing dumped output',
+]);
+
+function runWorker(source, runtimePath, timeout, scenario, onStage) {
   return new Promise((resolve, reject) => {
     // V8's WASM page cap bounds luau-web's linear memory; a disposable process
     // isolates fatal OOM and is killed at the wall-clock deadline. These caps
     // are defense in depth, not an OS filesystem/network security sandbox.
     const isolation = luauIsolation(runtimePath);
+    try { onStage?.('Starting sandbox'); } catch { /* progress cannot fail the dump */ }
     const child = fork(path.join(__dirname, 'luau-child.js'), [], {
       ...(isolation || {execArgv: ['--max-old-space-size=192', '--wasm-max-mem-pages=4096']}),
       env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' },
@@ -85,6 +92,12 @@ function runWorker(source, runtimePath, timeout, scenario) {
       if (error) reject(error); else resolve(value);
     }
     child.on('message', message => {
+      if (message?.progress === true) {
+        if (WORKER_PROGRESS_STAGES.has(message.stage)) {
+          try { onStage?.(message.stage); } catch { /* progress cannot fail the dump */ }
+        }
+        return;
+      }
       if (!message || message.ok !== true) return done(Object.assign(new Error('Arena Env Luau worker failed.'), {code: message?.code || 'DUMPER_LUAU_FAILED'}));
       done(null, message);
     });
@@ -154,7 +167,7 @@ async function dumpLuau(source, options = {}) {
       ? Math.max(4000, Math.min(timeout, deadline - Date.now()))
       : timeout;
     let run;
-    try { run = await runWorker(source, runtimePath, budget, {...runOptions, executor: candidate}); }
+    try { run = await runWorker(source, runtimePath, budget, {...runOptions, executor: candidate}, options.onStage); }
     catch (error) {
       if (!baseline) throw error;
       // A later timeout must not discard an earlier useful observation.
@@ -205,7 +218,7 @@ async function dumpLuau(source, options = {}) {
       try {
         const scenario = await runWorker(source, runtimePath, Math.min(remaining, 8000), {
           ...runOptions, exploreIndex: i + 1, exploreFingerprint: candidates[i], executor,
-        });
+        }, options.onStage);
         trace = scenario.scenario || '-- Arena Env: no synthetic trace available';
         if (trace.includes('-- Arena Env: synthetic callback skipped: replay registration changed')) status = 'skipped';
         else if (trace.includes('-- Arena Env: synthetic callback error:')) status = 'callback_error';
@@ -237,7 +250,7 @@ async function dumpLuau(source, options = {}) {
       try {
         const run = await runWorker(source, runtimePath, Math.min(remaining, 15000), {
           ...runOptions, executor, entryCall: true,
-        });
+        }, options.onStage);
         trace = run.scenario || '';
         if (trace.includes('-- Arena Env: synthetic entry error:')) status = 'error';
       } catch (error) {

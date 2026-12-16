@@ -62,6 +62,26 @@ function warnOptionalTool(options, hook, message, error) {
   else console.warn(warning);
 }
 
+function reportToolProgress(options, stage) {
+  if (typeof options.onProgress !== 'function') return;
+  try { options.onProgress(stage); } catch { /* progress cannot fail the engine run */ }
+}
+
+const DUMP_PROGRESS_STAGES = Object.freeze({
+  'Starting sandbox': 'dump-starting-sandbox',
+  'Hooking environment': 'dump-hooking-environment',
+  'Executing script': 'dump-executing-script',
+  'Capturing dumped output': 'dump-capturing-output',
+  'Cleaning dumped output': 'dump-cleaning-output',
+  'Verifying reconstructed source': 'dump-verifying-output',
+});
+
+function reportDumpStage(options, stage) {
+  try { options.onStage?.(stage); } catch { /* observers cannot affect a dump */ }
+  const progressStage = DUMP_PROGRESS_STAGES[stage];
+  if (progressStage) reportToolProgress(options, progressStage);
+}
+
 async function tryJteDecompiler(bytecodePath, options, locations, startedAt, maxOutputBytes) {
   const executable = options.luaDecompilerExecutable ?? locations.luaDecompilerExecutable ?? process.env.LUA_DECOMPILER_EXECUTABLE ?? '/usr/local/bin/lua-decompiler';
   if (!executable || !fs.existsSync(executable)) return null;
@@ -251,6 +271,7 @@ const GEMINI_RENAME_ENABLED = false;
 
 async function applyGeminiRename(inputPath, outputPath, options = {}, engineKey = 'rename') {
   const source = await fs.promises.readFile(inputPath, 'utf8');
+  if (engineKey === 'rename') reportToolProgress(options, 'rename-reading');
   if (!GEMINI_RENAME_ENABLED) {
     const finalized = await finalizeLuauSource(source, options, engineKey);
     await fs.promises.writeFile(outputPath, finalized.source, { encoding: 'utf8', mode: 0o600 });
@@ -271,7 +292,9 @@ async function finalizeLuauSource(source, options = {}, engineKey = 'deobfuscato
   if (typeof source !== 'string' || !source.trim()) {
     throw Object.assign(new Error('The deobfuscator did not produce Lua/Luau source.'), { code: 'INVALID_SOURCE' });
   }
+  if (engineKey === 'rename') reportToolProgress(options, 'rename-transforming');
   const renamed = renameRegistersSemantically(source, { includeDecompilerNames: engineKey === 'rbxlol', luauDecompilerNames: engineKey === 'rename' });
+  if (engineKey === 'rename') reportToolProgress(options, 'rename-formatting');
   let formatted;
   try {
     formatted = await formatSource(renamed, options);
@@ -623,6 +646,7 @@ async function runMoonsec(inputPath, outputPath, options, locations) {
   try {
     const invocation = buildInvocation('moonsec', inputPath, bytecodePath, locations);
     let firstStage;
+    reportToolProgress(options, 'moonsec-lifting');
     try {
       firstStage = await run(invocation.command, invocation.args, processOptions(tmpDir, invocation, options));
     } catch (error) {
@@ -637,6 +661,7 @@ async function runMoonsec(inputPath, outputPath, options, locations) {
     if (bytecodeStat.size > maxOutputBytes) throw Object.assign(new Error('The output exceeds the size limit.'), { code: 'OUTPUT_LIMIT' });
     let secondStage;
     let decompiledSource = '';
+    reportToolProgress(options, 'moonsec-decompiling');
     const jteResult = await tryJteDecompiler(bytecodePath, options, locations, startedAt, maxOutputBytes);
     if (jteResult) {
       secondStage = jteResult.result;
@@ -663,6 +688,7 @@ async function runMoonsec(inputPath, outputPath, options, locations) {
       const detail = String(secondStage.stderr || '').trim().slice(0, 800);
       throw Object.assign(new Error(detail || 'Could not decompile the MoonSec bytecode into readable Lua.'), { code: 'MOONSEC_DECOMPILE_FAILED' });
     }
+    reportToolProgress(options, 'moonsec-simplifying');
     const { source: simplifiedSource } = simplifyLua(decompiledSource);
     const darkLuaSource = await tryDarkLua(simplifiedSource, options, locations, tmpDir, startedAt, maxOutputBytes);
     const localSource = improveLuaReadability(darkLuaSource);
@@ -708,16 +734,17 @@ async function runDump(inputPath, outputPath, options = {}) {
           // which only impersonates when the decoder asks about its client.
           executor: options.executor === undefined ? 'auto' : options.executor,
           executorVersion: options.executorVersion,
+          onStage: stage => reportDumpStage(options, stage),
         })
           .then(result => result.source);
       },
     });
-    try { options.onStage?.('Cleaning dumped output'); } catch {}
+    reportDumpStage(options, 'Cleaning dumped output');
     require('./sensitive-output').rejectSensitiveOutput(outcome.source);
     // A token that fell out of the wrapper's decoded payload is a credential
     // too: it is removed from the report and from the decoded stream below.
     outcome.source = require('./credential-scrub').scrubCredentials(outcome.source);
-    try { options.onStage?.('Verifying reconstructed source'); } catch {}
+    reportDumpStage(options, 'Verifying reconstructed source');
     await fs.promises.writeFile(outputPath, outcome.source, { encoding: 'utf8', mode: 0o600 });
     // The decoder's own text is attached separately when it is large enough to be
     // useful: the report only carries a short excerpt.
@@ -761,7 +788,7 @@ async function runDump(inputPath, outputPath, options = {}) {
     simulationIdentity: options.simulationIdentity,
     // The pipeline's own phases are reported from inside the dumper, so the card shows
     // the step that is running rather than the step the caller guessed.
-    onStage: options.onStage,
+    onStage: stage => reportDumpStage(options, stage),
   });
   } catch (error) {
     if (error.code !== 'ETIMEDOUT' || options.staticTamperFallback !== true || options.trace || options.snowveilClean || options.exploreEvents || options.exploreCallbacks) throw error;
@@ -776,7 +803,7 @@ async function runDump(inputPath, outputPath, options = {}) {
   let snowveilCleaner;
   if (options.snowveilClean === true) {
     try {
-      try { options.onStage?.('Cleaning dumped output'); } catch {}
+      reportDumpStage(options, 'Cleaning dumped output');
       const remaining = timeoutMs - (Date.now() - started);
       if (remaining <= 0) throw new Error('No time left for cleaning');
       result.source = await require('./snowveil-trace-cleaner').cleanSnowveilTrace(result.source, {
@@ -785,7 +812,7 @@ async function runDump(inputPath, outputPath, options = {}) {
       snowveilCleaner = 'completed';
     } catch (cause) { throw Object.assign(new Error('Unable to produce a comment-free SnowVeil trace.'), {code:'SNV_CLEAN_FAILED', cause}); }
   }
-  try { options.onStage?.('Verifying reconstructed source'); } catch {}
+  reportDumpStage(options, 'Verifying reconstructed source');
   require('./sensitive-output').rejectSensitiveOutput(result.source);
   // Deferred: a chunk whose only content is an anti-tamper guard produces no
   // runtime trace, yet the guard itself is observable. The emptiness rule is
@@ -858,6 +885,7 @@ async function runDump(inputPath, outputPath, options = {}) {
   // `loadstring` echo and a decoded byte array all end up in the same trace, and
   // the configured-secret check above has already had its chance to withhold the
   // whole result instead of masking one match in it.
+  reportDumpStage(options, 'Cleaning dumped output');
   result.source = require('./credential-scrub').scrubCredentials(result.source);
   await fs.promises.writeFile(outputPath, result.source, { encoding: 'utf8', mode: 0o600 });
   return { stdout: require('./credential-scrub').scrubCredentials(result.log.join('\n')), stderr: '', size: Buffer.byteLength(result.source), stats: result.stats, recoveredFrom: result.recoveredFrom, layers: result.layers, provider: 'local', ...(result.antiTamper ? { antiTamper: { found: true, name: result.antiTamper.name, bytes: result.antiTamper.bytes, hiddenNames: result.antiTamper.hiddenNames, steps: result.antiTamper.steps.length, observed: result.antiTamper.observed?.length || 0, completed: result.antiTamper.completed === true } } : {}), ...(result.globalLookups ? { globalLookups: { key: result.globalLookups.key, count: result.globalLookups.names.length, names: result.globalLookups.names.slice(0, 16) } } : {}), ...(snowveilCleaner ? {snowveilCleaner, existingTrace} : {}) };
@@ -1007,6 +1035,7 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
   }
   let result;
   try {
+    if (selectedToolKey === 'luaobfuscator') reportToolProgress(options, 'chaoticgood-reconstruction');
     result = await (options.runProcess || runProcess)(invocation.command, invocation.args, processOptions(options.tmpDir || path.dirname(inputPath), invocation, processRunOptions));
   } catch (error) {
     if (selectedToolKey === 'ironveil' && error.code === 'ENGINE_EXIT') {
@@ -1194,6 +1223,7 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
     return { ...result, ...processed, engineReview: parseEngineReview(result.stdout, selectedToolKey) };
   }
   if (selectedToolKey === 'luaobfuscator') {
+    reportToolProgress(options, 'chaoticgood-validation');
     const processed = await applyLuaObfuscatorPostprocess(outputPath, options);
     return { ...result, ...processed, assumedSerializer: /^LUAOBF_V1:MODE=ASSUMED_SERIALIZER$/m.test(String(result.stdout || '')) };
   }

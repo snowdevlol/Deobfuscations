@@ -6,7 +6,7 @@ const { EventEmitter } = require('node:events');
 const { MessageFlags } = require('discord.js');
 const config = require('../src/config');
 const { createBot } = require('../src/index');
-const { LOADING_EMOJI, SUCCESS_EMOJI } = require('../src/ui');
+const { getEmojiTokens } = require('../src/emoji-assets');
 
 function assertV2Payload(payload, { ephemeral = false } = {}) {
   assert.ok(payload.flags & MessageFlags.IsComponentsV2);
@@ -34,7 +34,7 @@ function v2Text(payload) {
 }
 
 function assertSuccessIcon(payload) {
-  assert.ok(v2Text(payload).includes(SUCCESS_EMOJI), 'success uses the inline animated SynCrypt emoji');
+  assert.ok(v2Text(payload).includes(getEmojiTokens().success), 'success uses the inline animated SynCrypt emoji');
   assert.equal(v2Nodes(payload).some(component => component.type === 11), false, 'success emoji is not a thumbnail');
 }
 
@@ -111,6 +111,9 @@ test('help and engine-list replies match the SynCrypt Components V2 layout', asy
   await bot.handleMessage(engines);
   assertV2Payload(engines.status.payload);
   assert.match(v2Text(engines.status.payload), /## Tools/);
+  assert.match(v2Text(engines.status.payload), /MoonSec Engine/);
+  assert.match(v2Text(engines.status.payload), /Prometheus/);
+  assert.doesNotMatch(v2Text(engines.status.payload), /WeAreDevs/i);
 });
 
 test('SynCrypt help buttons respond with ephemeral Components V2 panels', async t => {
@@ -147,7 +150,7 @@ test('`.deobf` shows the picker and a valid click runs exactly the selected engi
         'preparing-download',
       ]) runOptions.onProgress(stage);
       return {
-        engine: { id: engineId, label: 'WeAreDevs / Prometheus', note: 'Static test result.' },
+        engine: { id: engineId, label: 'Prometheus', note: 'Static test result.' },
         inputName: input.name,
         outputName: 'input.zigzag-prometheus.lua',
         buffer: Buffer.from('print(1)\n'),
@@ -162,7 +165,7 @@ test('`.deobf` shows the picker and a valid click runs exactly the selected engi
   const picker = assertV2Payload(message.status.payload);
   assert.match(v2Text(message.status.payload), /Choose a deobfuscator/);
   const analysisHistory = message.status.edits.map(v2Text).join('\n');
-  assert.match(analysisHistory, new RegExp(`${LOADING_EMOJI} Analyzing sample`));
+  assert.match(analysisHistory, new RegExp(`${getEmojiTokens().loading} Analyzing sample`));
   assert.match(analysisHistory, /Reading sample/);
   assert.match(analysisHistory, /Detecting obfuscator/);
   assert.match(analysisHistory, /Preparing choices/);
@@ -175,7 +178,7 @@ test('`.deobf` shows the picker and a valid click runs exactly the selected engi
   const engineHistory = interaction.edits.map(v2Text).join('\n');
   assert.match(engineHistory, /Running Prometheus Deobfuscator/);
   for (const stage of ['Parsing Prometheus source', 'Recovering constants', 'Decrypting strings', 'Removing wrappers',
-    'Removing Vmify layers', 'Restructuring source', 'Compiling\/decompiling source', 'Verifying reconstructed source', 'Preparing download']) {
+    'Removing Vmify layers', 'Restructuring source', 'Generating reconstructed Lua source', 'Checking generated output file and text', 'Preparing download']) {
     assert.ok(engineHistory.includes(stage), `progress history includes ${stage}`);
   }
   assert.match(engineHistory, /8 bytes input/);
@@ -185,6 +188,50 @@ test('`.deobf` shows the picker and a valid click runs exactly the selected engi
   assert.equal(resultCard.components.filter(component => component.type === 1).length, 0, 'completed card has no picker buttons');
   assert.equal(picker.components.filter(component => component.type === 1).length, 2, 'picker rows are inside its container');
   assert.equal(bot.pendingSelections.size, 0, 'selection is one-use');
+});
+
+test('MoonSec Engine picker selection routes to the real MoonSec engine key and its reported stages', async t => {
+  let selectedEngine = null;
+  const bot = createBot({
+    client: new FakeClient(),
+    config: testConfig(),
+    obtainSource: async () => ({ name: 'moonsec.lua', buffer: Buffer.from('-- protected sample') }),
+    detectStatic: async () => ({ status: 'unknown', candidates: [] }),
+    progressIntervalMs: 0,
+    runEngine: async (engineId, input, runOptions) => {
+      selectedEngine = engineId;
+      for (const stage of ['moonsec-lifting', 'moonsec-decompiling', 'moonsec-simplifying', 'verifying-source', 'preparing-download']) {
+        runOptions.onProgress(stage);
+      }
+      return {
+        engine: { id: engineId, label: 'MoonSec Engine', note: 'MoonSec V3 bytecode decompilation.' },
+        inputName: input.name,
+        outputName: 'moonsec.zigzag-moonsec.lua',
+        buffer: Buffer.from('return true\n'),
+        durationMs: 125,
+      };
+    },
+  });
+  t.after(() => bot.stop());
+
+  const message = fakeMessage('.deobf');
+  await bot.handleMessage(message);
+  const picker = assertV2Payload(message.status.payload);
+  const moonsecButton = picker.components.flatMap(row => row.components || [])
+    .find(button => button.label === 'MoonSec Engine');
+  assert.ok(moonsecButton, 'MoonSec Engine appears as a selectable button');
+
+  const interaction = fakeInteraction(moonsecButton.custom_id);
+  await bot.handleInteraction(interaction);
+  assert.equal(selectedEngine, 'moonsec');
+  const history = interaction.edits.map(v2Text).join('\n');
+  for (const stage of ['Lifting MoonSec bytecode', 'Decompiling extracted bytecode', 'Simplifying and validating recovered Lua',
+    'Checking generated output file and text', 'Preparing download']) {
+    assert.ok(history.includes(stage), `progress history includes actual stage: ${stage}`);
+  }
+  assert.match(history, /Running MoonSec Engine/);
+  assertSuccessIcon(interaction.payload);
+  assert.equal(interaction.payload.files[0].name, 'moonsec.zigzag-moonsec.lua');
 });
 
 test('picker clicks are limited to the author and wrong users do not consume the choice', async t => {

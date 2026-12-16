@@ -2,8 +2,12 @@
 
 const ENGINES = Object.freeze([
   Object.freeze({
-    id: 'prometheus', label: 'WeAreDevs / Prometheus', toolKey: 'wearedevs',
-    extension: '.lua', note: 'Uses the repository’s static WeAreDevs/Prometheus engine.',
+    id: 'prometheus', label: 'Prometheus', toolKey: 'wearedevs',
+    extension: '.lua', note: 'Uses the repository’s static Prometheus reconstruction pipeline.',
+  }),
+  Object.freeze({
+    id: 'moonsec', label: 'MoonSec Engine', toolKey: 'moonsec',
+    extension: '.lua', note: 'Uses the existing MoonSec V3 bytecode-lifting and Lua decompilation pipeline; unsupported variants are rejected.',
   }),
   Object.freeze({
     id: 'chaoticgood', label: 'ChaoticGood', toolKey: 'luaobfuscator',

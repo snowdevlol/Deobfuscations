@@ -2792,9 +2792,17 @@ end
 -- Named exactly as the injected call in the instrumented target. It is also
 -- exposed in the environment so a target that captured it earlier still gets a
 -- clear budget error instead of a nil-call error.
+local reportProgress = __arena_report_progress
+if type(reportProgress) == "function" then
+    reportProgress("Hooking environment")
+end
 env.__step_budget = guard
 setfenv(target, env)
 targetRunning = true
+if type(reportProgress) == "function" then
+    reportProgress("Executing script")
+end
+__arena_report_progress = nil
 local results = table.pack(pcall(target))
 targetRunning = false
 if schedulerMode == "deterministic" then

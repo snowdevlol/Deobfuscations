@@ -72,6 +72,7 @@ async function runEngine(engineId, input, options = {}) {
   if (!engine) throw Object.assign(new Error('Unknown ZigZag engine.'), { code: 'UNKNOWN_ENGINE' });
   // Refuse execution-backed engines before creating a workspace or writing the
   // submitted bytes. The shared runner checks again at its own boundary.
+  reportProgress(options, 'engine-preflight');
   require(path.join(config.discordBotSrc, 'safe-mode')).assertToolAllowed(engine.toolKey);
   const maxInputBytes = options.maxInputBytes || config.maxInputBytes;
   const maxOutputBytes = options.maxOutputBytes || config.maxOutputBytes;
@@ -87,7 +88,10 @@ async function runEngine(engineId, input, options = {}) {
     const outputPath = path.join(workDir, `output${engine.extension}`);
     await fs.writeFile(inputPath, sourceBuffer, { mode: 0o600, flag: 'wx' });
 
-    if (engine.id === 'chaoticgood') await assertChaoticGood(inputPath);
+    if (engine.id === 'chaoticgood') {
+      reportProgress(options, 'chaoticgood-detection');
+      await assertChaoticGood(inputPath);
+    }
     reportProgress(options, 'engine-start');
     const toolResult = await runTool(engine.toolKey, inputPath, outputPath, {
       tmpDir: workDir,

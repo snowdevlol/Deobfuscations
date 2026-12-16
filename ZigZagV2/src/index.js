@@ -118,6 +118,9 @@ function publicError(error) {
     SYNTAX_INVALID: 'The input could not be parsed by the available Lua/Luau runtime.',
     MNV_RUNTIME_UNAVAILABLE: 'MoonVeil’s required runtime tools are not available on this host.',
     MNV_RUNTIME_FAILED: 'MoonVeil could not process this input. No output file was attached.',
+    MOONSEC_LIFT_FAILED: 'MoonSec could not extract supported bytecode from this input. No output file was attached.',
+    MOONSEC_DECOMPILE_FAILED: 'MoonSec did not recover readable Lua from its bytecode. No output file was attached.',
+    MOONSEC_QUALITY_REJECTED: 'MoonSec produced no recoverable Lua statements. No output file was attached.',
     CHAOTIC_GOOD_ONLY: 'The selected engine accepts ChaoticGood LuaObfuscator files only; this input did not match that family.',
     CHAOTIC_GOOD_LIMIT: 'ChaoticGood uses the existing LuaObfuscator detector limit of 1 MiB.',
     INPUT_LIMIT: 'The input exceeds the configured size limit.',
@@ -202,27 +205,33 @@ function createBot(options = {}) {
     const engine = engineId === 'dump' ? DUMP : engineId === 'rename' ? RENAME : ENGINE_BY_ID.get(engineId);
     if (!engine) throw Object.assign(new Error('Unknown ZigZag engine.'), { code: 'UNKNOWN_ENGINE' });
     const startedAt = performance.now();
-    let currentStage = 'engine-start';
+    let currentStage = 'engine-preflight';
+    let lastProgressKey = null;
+    const visitedStages = new Set();
     let heartbeat = null;
     const progress = createProgressReporter({
       edit,
-      render: stage => buildEngineProcessingCard(engine, input, stage, elapsedText(startedAt)),
+      render: stage => buildEngineProcessingCard(engine, input, stage, elapsedText(startedAt), visitedStages),
       keyOf: stage => engineProgressKey(engine, stage),
       minIntervalMs: options.progressIntervalMs ?? 900,
     });
+    const reportStage = stage => {
+      const key = engineProgressKey(engine, stage);
+      if (lastProgressKey !== null && key !== lastProgressKey) visitedStages.add(lastProgressKey);
+      lastProgressKey = key;
+      currentStage = stage;
+      return progress.report(stage);
+    };
     try {
       return await queue.enqueue(async () => {
-        await progress.report(currentStage);
+        await reportStage(currentStage);
         heartbeat = setInterval(() => { void progress.report(currentStage, { force: true }); }, 8000);
         heartbeat.unref?.();
         return run(engineId, input, {
           maxInputBytes: botConfig.maxInputBytes,
           maxOutputBytes: botConfig.maxOutputBytes,
           timeoutMs: botConfig.processTimeoutMs,
-          onProgress: stage => {
-            currentStage = stage;
-            void progress.report(stage);
-          },
+          onProgress: reportStage,
         });
       });
     } finally {

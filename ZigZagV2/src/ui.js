@@ -16,12 +16,13 @@ const {
 const { card, cardMessage, block } = require(path.join(config.discordBotSrc, 'card'));
 const { ENGINES } = require('./catalog');
 const { selectionId } = require('./commands');
+const { getEmojiTokens } = require('./emoji-assets');
 
-const SUCCESS_EMOJI = '<a:syncrypt_done:1530485613856423988>';
-const LOADING_EMOJI = '<a:syncrypt_loading:1530485612354998293>';
-const SPONSOR_LINE = '[Sponsored by Veltrix](https://discord.gg/r6siege) · Cheapest & most reliable game cheats & accounts!';
 const CARD_BODY_LIMIT = 3300;
 const ALLOWED_MENTIONS = Object.freeze({ parse: [] });
+// Dominant accent pixels sampled from assets/syncrypt-loading.webp and
+// assets/syncrypt-success.webp; these color the Components V2 container rail.
+const CARD_ACCENTS = Object.freeze({ loading: 0x5964f2, success: 0x23a559 });
 
 const ANALYSIS_STEPS = Object.freeze([
   Object.freeze({ id: 'reading-sample', label: 'Reading sample' }),
@@ -29,15 +30,90 @@ const ANALYSIS_STEPS = Object.freeze([
   Object.freeze({ id: 'preparing-choices', label: 'Preparing choices' }),
 ]);
 
+const ENGINE_PREFLIGHT_STEP = Object.freeze({ id: 'engine-preflight', label: 'Checking safe-mode and input limits' });
+
 const PROMETHEUS_STEPS = Object.freeze([
+  ENGINE_PREFLIGHT_STEP,
   Object.freeze({ id: 'prometheus-parsing', label: 'Parsing Prometheus source' }),
   Object.freeze({ id: 'prometheus-wrappers', label: 'Removing wrappers' }),
   Object.freeze({ id: 'prometheus-constants', label: 'Recovering constants' }),
   Object.freeze({ id: 'prometheus-strings', label: 'Decrypting strings' }),
   Object.freeze({ id: 'prometheus-vmify', label: 'Removing Vmify layers' }),
   Object.freeze({ id: 'prometheus-restructure', label: 'Restructuring source' }),
-  Object.freeze({ id: 'prometheus-compile-decompile', label: 'Compiling/decompiling source' }),
-  Object.freeze({ id: 'verifying-source', label: 'Verifying reconstructed source' }),
+  Object.freeze({ id: 'prometheus-compile-decompile', label: 'Generating reconstructed Lua source' }),
+  Object.freeze({ id: 'verifying-source', label: 'Checking generated output file and text' }),
+  Object.freeze({ id: 'preparing-download', label: 'Preparing download' }),
+]);
+
+const MOONSEC_STEPS = Object.freeze([
+  ENGINE_PREFLIGHT_STEP,
+  Object.freeze({ id: 'moonsec-lifting', label: 'Lifting MoonSec bytecode' }),
+  Object.freeze({ id: 'moonsec-decompiling', label: 'Decompiling extracted bytecode' }),
+  Object.freeze({ id: 'moonsec-simplifying', label: 'Simplifying and validating recovered Lua' }),
+  Object.freeze({ id: 'verifying-source', label: 'Checking generated output file and text' }),
+  Object.freeze({ id: 'preparing-download', label: 'Preparing download' }),
+]);
+
+const CHAOTICGOOD_STEPS = Object.freeze([
+  ENGINE_PREFLIGHT_STEP,
+  Object.freeze({ id: 'chaoticgood-detection', label: 'Checking the ChaoticGood family signature' }),
+  Object.freeze({ id: 'chaoticgood-reconstruction', label: 'Reconstructing the confirmed ChaoticGood sample' }),
+  Object.freeze({ id: 'chaoticgood-validation', label: 'Formatting and validating recovered Lua' }),
+  Object.freeze({ id: 'verifying-source', label: 'Checking generated output file and text' }),
+  Object.freeze({ id: 'preparing-download', label: 'Preparing download' }),
+]);
+
+const IRONBREW2_STEPS = Object.freeze([
+  ENGINE_PREFLIGHT_STEP,
+  Object.freeze({ id: 'ironbrew2-original', label: 'Trying the original IronBrew 2 reader' }),
+  Object.freeze({ id: 'ironbrew2-edition-fallback', label: 'Trying the Editon fallback if the original refuses' }),
+  Object.freeze({ id: 'ironbrew2-cleanup', label: 'Applying conservative local cleanup when proven safe' }),
+  Object.freeze({ id: 'verifying-source', label: 'Checking generated output file and text' }),
+  Object.freeze({ id: 'preparing-download', label: 'Preparing download' }),
+]);
+
+const MOONVEIL_STEPS = Object.freeze([
+  ENGINE_PREFLIGHT_STEP,
+  Object.freeze({ id: 'moonveil-inspecting', label: 'Inspecting MoonVeil input and reader options' }),
+  Object.freeze({ id: 'moonveil-static-analysis', label: 'Running the configured static MoonVeil analyzers' }),
+  Object.freeze({ id: 'moonveil-version-detection', label: 'Routing to the matching MoonVeil version reader' }),
+  Object.freeze({ id: 'moonveil-runtime-check', label: 'Checking built-in runtime availability' }),
+  Object.freeze({ id: 'moonveil-runtime', label: 'Running the enabled MoonVeil reader' }),
+  Object.freeze({ id: 'moonveil-fallback-analysis', label: 'Reviewing static analysis after a runtime refusal' }),
+  Object.freeze({ id: 'moonveil-candidate-verification', label: 'Checking a candidate against the submitted input' }),
+  Object.freeze({ id: 'moonveil-writing-output', label: 'Writing the built-in reader result' }),
+  Object.freeze({ id: 'moonveil-delivery', label: 'Writing the external analysis report' }),
+  Object.freeze({ id: 'verifying-source', label: 'Checking generated output file and text' }),
+  Object.freeze({ id: 'preparing-download', label: 'Preparing download' }),
+]);
+
+const TWENTYFIVE_STEPS = Object.freeze([
+  ENGINE_PREFLIGHT_STEP,
+  Object.freeze({ id: '25ms-inspecting', label: 'Checking 25ms signature and input limits' }),
+  Object.freeze({ id: '25ms-normalizing', label: 'Rewriting supported operator macros' }),
+  Object.freeze({ id: '25ms-validating', label: 'Validating the reconstructed VM text' }),
+  Object.freeze({ id: 'verifying-source', label: 'Checking generated output file and text' }),
+  Object.freeze({ id: 'preparing-download', label: 'Preparing download' }),
+]);
+
+const RENAME_STEPS = Object.freeze([
+  ENGINE_PREFLIGHT_STEP,
+  Object.freeze({ id: 'rename-reading', label: 'Reading Lua source' }),
+  Object.freeze({ id: 'rename-transforming', label: 'Applying conservative local renames' }),
+  Object.freeze({ id: 'rename-formatting', label: 'Formatting and syntax-checking Lua' }),
+  Object.freeze({ id: 'verifying-source', label: 'Checking generated output file and text' }),
+  Object.freeze({ id: 'preparing-download', label: 'Preparing download' }),
+]);
+
+const DUMP_STEPS = Object.freeze([
+  ENGINE_PREFLIGHT_STEP,
+  Object.freeze({ id: 'dump-starting-sandbox', label: 'Starting the disposable Lua/Luau sandbox' }),
+  Object.freeze({ id: 'dump-hooking-environment', label: 'Installing the simulated Roblox environment' }),
+  Object.freeze({ id: 'dump-executing-script', label: 'Executing the sample in the sandbox' }),
+  Object.freeze({ id: 'dump-capturing-output', label: 'Capturing observed calls and output' }),
+  Object.freeze({ id: 'dump-verifying-output', label: 'Checking the generated trace' }),
+  Object.freeze({ id: 'dump-cleaning-output', label: 'Sanitizing the generated trace' }),
+  Object.freeze({ id: 'verifying-source', label: 'Checking generated output file and text' }),
   Object.freeze({ id: 'preparing-download', label: 'Preparing download' }),
 ]);
 
@@ -62,17 +138,14 @@ function boundedBlocks(blocks, limit = CARD_BODY_LIMIT) {
   return result;
 }
 
-function withSponsor(meta = '') {
-  return meta ? `${meta}\n-# ${SPONSOR_LINE}` : SPONSOR_LINE;
-}
-
 function v2Payload(options, { files = [], ephemeral = false } = {}) {
-  const payload = cardMessage([card({
-    ...options,
-    // The card shell always ends in its footer, so keep the SynCrypt wording
-    // here instead of adding a separate legacy message or embed.
-    footer: options.footer ?? SPONSOR_LINE,
-  })], {
+  const container = card(options);
+  const accentColor = Number.isInteger(options.accentColor)
+    && options.accentColor >= 0 && options.accentColor <= 0xffffff
+    ? options.accentColor
+    : CARD_ACCENTS.loading;
+  container.setAccentColor(accentColor);
+  const payload = cardMessage([container], {
     ephemeral,
     allowedMentions: ALLOWED_MENTIONS,
   });
@@ -91,19 +164,27 @@ function inputSizeLabel(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB input`;
 }
 
-function renderSteps(steps, currentId) {
+function renderSteps(steps, currentId, visitedStages = null) {
   const currentIndex = steps.findIndex(step => step.id === currentId);
+  const visited = visitedStages instanceof Set ? visitedStages : null;
   return steps.map((step, index) => {
-    if (index < currentIndex) return `✓ ~~${step.label}~~`;
-    if (index === currentIndex) return `▸ **${step.label}**`;
+    if (step.id === currentId || (!visited && index === currentIndex)) return `▸ **${step.label}**`;
+    if (visited ? visited.has(step.id) : index < currentIndex) return `✓ ~~${step.label}~~`;
     return `▫ ${step.label}`;
   }).join('\n');
+}
+
+function displayFamilyName(value, limit = 100) {
+  const family = String(value ?? '').trim();
+  const normalized = family.toLowerCase().replaceAll(' ', '');
+  if (normalized === 'prometheus/wearedevs' || normalized === 'wearedevs/prometheus') return 'Prometheus';
+  return cleanText(family, limit);
 }
 
 function selectionDescription(report) {
   const candidates = Array.isArray(report?.candidates) ? report.candidates : [];
   if (report?.status === 'identified' && candidates.length === 1 && typeof candidates[0]?.family === 'string') {
-    const family = cleanText(candidates[0].family, 80);
+    const family = displayFamilyName(candidates[0].family, 80);
     const confidence = ['low', 'medium', 'high'].includes(candidates[0].confidence)
       ? `${candidates[0].confidence}-confidence heuristic` : 'heuristic only';
     return `This looks like **${family}** (${confidence}). Detection is not proof of support, but you can still try a deobfuscator below.`;
@@ -151,7 +232,7 @@ function buildDetectionCard(report) {
   }
 
   const candidateBlocks = candidates.slice(0, 8).map(candidate => {
-    const family = cleanText(candidate?.family || 'Unknown family', 100);
+    const family = displayFamilyName(candidate?.family || 'Unknown family', 100);
     const confidence = ['low', 'medium', 'high'].includes(candidate?.confidence) ? candidate.confidence : 'unknown';
     const evidence = Array.isArray(candidate?.evidence)
       ? candidate.evidence.slice(0, 4).map(item => cleanText(item, 80))
@@ -162,7 +243,8 @@ function buildDetectionCard(report) {
   if (candidates.length > 8) candidateBlocks.push(block('More signals', `${candidates.length - 8} additional candidate(s) omitted.`));
 
   return v2Payload({
-    title: `${SUCCESS_EMOJI} Detection results`,
+    title: `${getEmojiTokens().success} Detection results`,
+    accentColor: CARD_ACCENTS.success,
     tone: null,
     subject: 'Detection results',
     lead: description,
@@ -177,16 +259,17 @@ function buildProcessingCard(title = 'Analyzing sample', description = 'Working 
   stage = 'Reading sample',
   steps = [],
   meta = '0.0s elapsed',
+  visitedStages = null,
 } = {}) {
   const body = steps.length
-    ? renderSteps(steps, stage)
+    ? renderSteps(steps, stage, visitedStages)
     : String(stage || 'Reading sample');
   return v2Payload({
-    title: `${LOADING_EMOJI} ${title || 'Analyzing sample'}`,
+    title: `${getEmojiTokens().loading} ${title || 'Analyzing sample'}`,
     tone: null,
     subject: description || 'Working on your sample.',
     blocks: [body],
-    footer: withSponsor(meta),
+    footer: meta,
   });
 }
 
@@ -206,6 +289,7 @@ function buildAnalysisProgressCard(stage = 'reading-sample', elapsed = '0.0s ela
 function engineName(engine) {
   const names = {
     prometheus: 'Prometheus',
+    moonsec: 'MoonSec Engine',
     chaoticgood: 'ChaoticGood',
     ironbrew2: 'IronBrew 2',
     moonveil: 'MoonVeil',
@@ -218,20 +302,38 @@ function engineName(engine) {
 
 function engineProgressSteps(engine) {
   if (engine?.id === 'prometheus') return PROMETHEUS_STEPS;
+  if (engine?.id === 'moonsec') return MOONSEC_STEPS;
+  if (engine?.id === 'chaoticgood') return CHAOTICGOOD_STEPS;
+  if (engine?.id === 'ironbrew2') return IRONBREW2_STEPS;
+  if (engine?.id === 'moonveil') return MOONVEIL_STEPS;
+  if (engine?.id === '25ms') return TWENTYFIVE_STEPS;
+  if (engine?.id === 'rename') return RENAME_STEPS;
+  if (engine?.id === 'dump') return DUMP_STEPS;
   return Object.freeze([
     Object.freeze({ id: 'engine-start', label: `Running ${engineName(engine)} engine` }),
-    Object.freeze({ id: 'verifying-source', label: 'Verifying reconstructed source' }),
+    Object.freeze({ id: 'verifying-source', label: 'Checking generated output file and text' }),
     Object.freeze({ id: 'preparing-download', label: 'Preparing download' }),
   ]);
 }
 
 function engineProgressKey(engine, stage) {
   const steps = engineProgressSteps(engine);
-  if (stage === 'engine-start' && engine?.id === 'prometheus') return 'prometheus-parsing';
-  return steps.some(step => step.id === stage) ? stage : 'engine-start';
+  const startStages = {
+    prometheus: 'prometheus-parsing',
+    moonsec: 'moonsec-lifting',
+    chaoticgood: 'chaoticgood-reconstruction',
+    ironbrew2: 'ironbrew2-original',
+    moonveil: 'moonveil-inspecting',
+    '25ms': '25ms-inspecting',
+    rename: 'rename-reading',
+    dump: 'dump-starting-sandbox',
+  };
+  const key = stage === 'engine-start' ? startStages[engine?.id] : stage;
+  if (steps.some(step => step.id === key)) return key;
+  return steps[0]?.id || 'engine-start';
 }
 
-function buildEngineProcessingCard(engine, input, stage = 'engine-start', elapsed = '0.0s elapsed') {
+function buildEngineProcessingCard(engine, input, stage = 'engine-start', elapsed = '0.0s elapsed', visitedStages = null) {
   const name = engineName(engine);
   const steps = engineProgressSteps(engine);
   const current = engineProgressKey(engine, stage);
@@ -239,13 +341,16 @@ function buildEngineProcessingCard(engine, input, stage = 'engine-start', elapse
     ? 'Running Arena Env'
     : engine?.id === 'rename'
       ? 'Renaming Lua sample'
-      : `Running ${name} Deobfuscator`;
+      : engine?.id === 'moonsec'
+        ? 'Running MoonSec Engine'
+        : `Running ${name} Deobfuscator`;
   const bytes = input?.buffer?.length;
   const meta = `${inputSizeLabel(bytes)} • ${elapsed}`;
   return buildProcessingCard(title, 'Working on your sample.', {
     stage: current,
     steps,
     meta,
+    visitedStages,
   });
 }
 
@@ -270,11 +375,12 @@ function buildSuccessCard({ engine, durationMs, buffer }, { attachmentName, file
   const title = successTitle(engine);
   const duration = Number.isFinite(durationMs) ? `${(durationMs / 1000).toFixed(4)}s` : '—';
   return v2Payload({
-    title: `${SUCCESS_EMOJI} ${title}`,
+    title: `${getEmojiTokens().success} ${title}`,
+    accentColor: CARD_ACCENTS.success,
     tone: null,
     subject: title,
     blocks: [`Preview (first 5 lines):\n\n${safeCodePreview(buffer)}`],
-    footer: withSponsor(`This file was generated in ${duration} at .gg/syncrypt`),
+    footer: `This file was generated in ${duration}`,
     files: attachmentName ? [fileComponent(attachmentName)] : [],
   }, { files: file ? [file] : [] });
 }
@@ -284,11 +390,12 @@ function buildFetchedCard({ name, size, durationMs, buffer, attachmentName, file
   const duration = Number.isFinite(durationMs) ? `${(durationMs / 1000).toFixed(4)}s` : '—';
   const bytes = Number.isSafeInteger(size) ? `${size.toLocaleString('en-US')} bytes` : 'size unknown';
   return v2Payload({
-    title: `${SUCCESS_EMOJI} ${title}`,
+    title: `${getEmojiTokens().success} ${title}`,
+    accentColor: CARD_ACCENTS.success,
     tone: null,
     subject: title,
     blocks: [`Preview (first 5 lines):\n\n${safeCodePreview(buffer)}`],
-    footer: withSponsor(`This file was fetched unchanged in ${duration} at .gg/syncrypt\n${bytes}`),
+    footer: `This file was fetched unchanged in ${duration}\n${bytes}`,
     files: attachmentName ? [fileComponent(attachmentName)] : [],
   }, { files: file ? [file] : [] });
 }
@@ -323,7 +430,7 @@ function buildHelpCard(prefix = '.') {
     tone: null,
     blocks: [lines.join('\n')],
     rows: [helpButtons()],
-    footer: withSponsor('Attach a .lua/.luau/.txt file, paste code, provide a URL, or reply to a sample.'),
+    footer: 'Attach a .lua/.luau/.txt file, paste code, provide a URL, or reply to a sample.',
   });
 }
 
@@ -358,10 +465,15 @@ function buildEnginesCard() {
 
 module.exports = {
   ANALYSIS_STEPS,
-  LOADING_EMOJI,
+  CARD_ACCENTS,
+  CHAOTICGOOD_STEPS,
+  DUMP_STEPS,
+  IRONBREW2_STEPS,
+  MOONSEC_STEPS,
+  MOONVEIL_STEPS,
   PROMETHEUS_STEPS,
-  SPONSOR_LINE,
-  SUCCESS_EMOJI,
+  RENAME_STEPS,
+  TWENTYFIVE_STEPS,
   buildAnalysisProgressCard,
   buildDetectionCard,
   buildEngineProcessingCard,
@@ -378,4 +490,5 @@ module.exports = {
   engineProgressSteps,
   safeCodePreview,
   selectionDescription,
+  displayFamilyName,
 };

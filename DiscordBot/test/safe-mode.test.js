@@ -25,13 +25,14 @@ test('every engine that runs the submission is listed, and nothing else is', () 
     assert.equal(isExecutingTool(key), true, `${key} executes input and must be listed`);
   }
   // These read, rebuild or package: they must stay available in safe mode.
-  for (const key of ['hook', 'detect', 'deobf', 'format', 'rename', 'flc-static', 'clean']) {
+  for (const key of ['hook', 'detect', 'deobf', 'format', 'rename', 'moonsec', 'flc-static', 'clean']) {
     assert.equal(isExecutingTool(key), false, `${key} must stay available`);
   }
 });
 
 test('only an executing engine is refused, and the refusal happens before any disk access', async () => {
   assert.doesNotThrow(() => assertToolAllowed('hook', { SAFE_MODE: '1' }));
+  assert.doesNotThrow(() => assertToolAllowed('moonsec', { SAFE_MODE: '1' }), 'MoonSec uses its static bytecode/decompilation path');
   assert.throws(() => assertToolAllowed('dump', { SAFE_MODE: '1' }), error => error.code === 'SAFE_MODE');
   assert.doesNotThrow(() => assertToolAllowed('dump', {}));
 
