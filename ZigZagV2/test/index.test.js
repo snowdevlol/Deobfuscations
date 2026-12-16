@@ -134,7 +134,9 @@ test('`.deobf` shows the picker and a valid click runs exactly the selected engi
     client: new FakeClient(),
     config: testConfig(),
     obtainSource: async () => ({ name: 'input.lua', buffer: Buffer.from('print(1)'), source: 'pasted' }),
-    detectStatic: async () => ({ status: 'unknown', candidates: [] }),
+    detectStatic: async () => ({
+      status: 'identified', candidates: [{ family: 'Prometheus', confidence: 'medium' }],
+    }),
     progressIntervalMs: 0,
     runEngine: async (engineId, input, runOptions) => {
       selectedEngine = engineId;
@@ -186,8 +188,46 @@ test('`.deobf` shows the picker and a valid click runs exactly the selected engi
   assertSuccessIcon(interaction.payload);
   assert.equal(interaction.payload.files[0].name, 'input.zigzag-prometheus.lua');
   assert.equal(resultCard.components.filter(component => component.type === 1).length, 0, 'completed card has no picker buttons');
-  assert.equal(picker.components.filter(component => component.type === 1).length, 2, 'picker rows are inside its container');
+  assert.equal(picker.components.filter(component => component.type === 1).length, 1, 'picker contains only the supported engine choice');
   assert.equal(bot.pendingSelections.size, 0, 'selection is one-use');
+});
+
+test('`.deobf` withholds buttons for unsupported encrypted versions and unclassified files', async t => {
+  const cases = [
+    {
+      report: { status: 'identified', candidates: [{ family: 'MoonVeil 2.x', confidence: 'high' }] },
+      expected: 'This version is not supported yet',
+      accent: 0x23a559,
+    },
+    {
+      report: { status: 'unknown', sourceType: 'unknown', candidates: [] },
+      expected: 'Unknown / unsupported',
+      accent: 0x000000,
+    },
+    {
+      report: { status: 'unknown', sourceType: 'plain', candidates: [] },
+      expected: 'Plain Lua / Open Source Code',
+      accent: 0x23a559,
+    },
+  ];
+  for (const item of cases) {
+    const bot = createBot({
+      client: new FakeClient(),
+      config: testConfig(),
+      obtainSource: async () => ({ name: 'input.lua', buffer: Buffer.from('return 1') }),
+      detectStatic: async () => item.report,
+      runEngine: async () => { throw new Error('unsupported inputs must not expose engines'); },
+    });
+    t.after(() => bot.stop());
+    const message = fakeMessage('.deobf');
+    await bot.handleMessage(message);
+    const container = assertV2Payload(message.status.payload);
+    const text = v2Text(message.status.payload);
+    assert.match(text, new RegExp(item.expected));
+    assert.equal(container.components.some(component => component.type === 1), false);
+    assert.equal(container.accent_color, item.accent);
+    assert.equal(bot.pendingSelections.size, 0);
+  }
 });
 
 test('MoonSec Engine picker selection routes to the real MoonSec engine key', async t => {
@@ -196,7 +236,9 @@ test('MoonSec Engine picker selection routes to the real MoonSec engine key', as
     client: new FakeClient(),
     config: testConfig(),
     obtainSource: async () => ({ name: 'moonsec.lua', buffer: Buffer.from('-- protected sample') }),
-    detectStatic: async () => ({ status: 'unknown', candidates: [] }),
+    detectStatic: async () => ({
+      status: 'identified', candidates: [{ family: 'MoonSec V3', confidence: 'high' }],
+    }),
     progressIntervalMs: 0,
     runEngine: async (engineId, input, runOptions) => {
       selectedEngine = engineId;
@@ -237,7 +279,9 @@ test('picker clicks are limited to the author and wrong users do not consume the
     client: new FakeClient(),
     config: testConfig(),
     obtainSource: async () => ({ name: 'input.lua', buffer: Buffer.from('print(1)') }),
-    detectStatic: async () => ({ status: 'unknown', candidates: [] }),
+    detectStatic: async () => ({
+      status: 'identified', candidates: [{ family: 'Prometheus', confidence: 'medium' }],
+    }),
     runEngine: async () => { engineCalls += 1; throw new Error('must not run'); },
   });
   t.after(() => bot.stop());
@@ -254,20 +298,77 @@ test('picker clicks are limited to the author and wrong users do not consume the
   assert.equal(bot.pendingSelections.size, 1);
 });
 
-test('`.get` sends the fetched bytes as an attachment with the success marker', async t => {
+test('picker interactions reject engines outside the pending support allowlist', async t => {
+  let engineCalls = 0;
   const bot = createBot({
     client: new FakeClient(),
     config: testConfig(),
-    obtainFetch: async () => ({ name: 'remote.lua', buffer: Buffer.from('return 5') }),
+    obtainSource: async () => ({ name: 'input.lua', buffer: Buffer.from('return 1') }),
+    detectStatic: async () => ({
+      status: 'identified', candidates: [{ family: 'Prometheus', confidence: 'high' }],
+    }),
+    runEngine: async () => { engineCalls += 1; throw new Error('a forged engine id must not run'); },
+  });
+  t.after(() => bot.stop());
+
+  const message = fakeMessage('.deobf');
+  await bot.handleMessage(message);
+  const picker = assertV2Payload(message.status.payload);
+  const button = picker.components.find(component => component.type === 1).components[0];
+  const entry = [...bot.pendingSelections.values()][0];
+  entry.allowedEngineIds = [];
+
+  const forged = fakeInteraction(button.custom_id);
+  await bot.handleInteraction(forged);
+  assert.equal(forged.replied, true);
+  assertV2Payload(forged.payload, { ephemeral: true });
+  assert.match(v2Text(forged.payload), /not supported for the detected file/);
+  assert.equal(engineCalls, 0);
+  assert.equal(bot.pendingSelections.size, 1);
+});
+
+test('`.get` attaches the fetched source, previews it, detects loader-only files, and never executes or follows them', async t => {
+  const source = 'local url = "https://payload.example/script.lua"\nreturn loadstring(game:HttpGet(url))()';
+  let detectedSource = null;
+  let engineCalls = 0;
+  const bot = createBot({
+    client: new FakeClient(),
+    config: testConfig(),
+    obtainFetch: async () => ({
+      name: 'remote.lua',
+      buffer: Buffer.from(source),
+      sourceUrl: 'https://files.example/remote.lua?token=not-shown',
+    }),
+    detectStatic: async input => {
+      detectedSource = input;
+      return {
+        status: 'identified',
+        candidates: [{ family: 'PlainLoader-no-payload', confidencePercent: 94 }],
+      };
+    },
+    runEngine: async () => { engineCalls += 1; throw new Error('fetch detection must not run an engine'); },
   });
   t.after(() => bot.stop());
 
   const message = fakeMessage('.get https://files.example/remote.lua');
   await bot.handleMessage(message);
+  assert.equal(detectedSource, source);
+  assert.equal(engineCalls, 0);
   assertV2Payload(message.status.payload);
   assertSuccessIcon(message.status.payload);
   assert.equal(message.status.payload.files[0].name, 'remote.lua');
-  assert.ok(v2Text(message.status.payload).includes('Script Fetched!'));
+  const text = v2Text(message.status.payload);
+  assert.match(text, /Script Fetched!/);
+  assert.match(text, /Fetch successful/);
+  assert.match(text, /Source: https:\/\/files\.example\/remote\.lua/);
+  assert.doesNotMatch(text, /not-shown/);
+  assert.match(text, /Preview \(first 5 lines\)/);
+  assert.match(text, /94\.00% PlainLoader-no-payload/);
+  assert.match(text, /loader/i);
+  assert.match(text, /were not followed or executed/);
+  assert.doesNotMatch(text, /Sponsored by Veltrix|discord\.gg\/r6siege/);
+  assert.match(text, /Fetched unchanged in .* at \.gg\/syncrypt/);
+  assert.equal(message.status.payload.components[0].accent_color, 0x000000);
   assert.ok(message.status.payload.components[0].components.some(component => component.type === 13));
 });
 
@@ -293,8 +394,11 @@ test('`.detect` runs the bounded static classifier and renders its heuristic res
   assertV2Payload(message.status.payload);
   const text = v2Text(message.status.payload);
   assertSuccessIcon(message.status.payload);
-  assert.match(text, /Detection results/);
+  assert.match(text, /Detection complete/);
   assert.match(text, /Prometheus/);
+  assert.match(text, /66\.67%/);
+  assert.match(text, /Supported by Prometheus/);
+  assert.equal(message.status.payload.components[0].accent_color, 0x23a559);
 });
 
 test('`.dump` routes the source through the separate simulated-trace command', async t => {

@@ -12,6 +12,7 @@ const {
 const config = require('./config');
 const { parseCommand, parseSelectionId } = require('./commands');
 const { DUMP, ENGINE_BY_ID, RENAME } = require('./catalog');
+const { supportedEngineIds } = require('./detection');
 const { InputError, obtainFetch, obtainSource } = require('./inputs');
 const { createJobQueue } = require('./queue');
 const { runEngine } = require('./runner');
@@ -289,6 +290,13 @@ function createBot(options = {}) {
         const durationMs = Math.max(0, Math.round(performance.now() - startedAt));
         const attachmentName = safeFilename(fetched.name);
         const file = { attachment: fetched.buffer, name: attachmentName };
+        let detectionReport;
+        try {
+          const fetchedSource = new TextDecoder('utf-8', { fatal: true }).decode(fetched.buffer);
+          detectionReport = await queue.enqueue(() => detect(fetchedSource));
+        } catch {
+          detectionReport = { status: 'unavailable', candidates: [] };
+        }
         await editStatus(status, buildFetchedCard({
           name: fetched.name,
           size: fetched.buffer.length,
@@ -296,6 +304,8 @@ function createBot(options = {}) {
           buffer: fetched.buffer,
           attachmentName,
           file,
+          sourceUrl: fetched.sourceUrl || command.args,
+          detectionReport,
         }));
         return;
       }
@@ -313,10 +323,15 @@ function createBot(options = {}) {
         try { report = await queue.enqueue(() => detect(source)); }
         catch (error) {
           if (command.name === 'detect') throw error;
-          // Detection is advisory for the picker; the manual engine choice remains available.
           report = null;
         }
         if (command.name === 'detect') {
+          stopAnalysisHeartbeat();
+          await editStatus(status, buildDetectionCard(report));
+          return;
+        }
+        const allowedEngineIds = supportedEngineIds(report);
+        if (!allowedEngineIds.length) {
           stopAnalysisHeartbeat();
           await editStatus(status, buildDetectionCard(report));
           return;
@@ -333,10 +348,11 @@ function createBot(options = {}) {
           userId,
           messageId: status.id,
           input,
+          allowedEngineIds,
           expiresAt: Date.now() + botConfig.selectionTtlMs,
         });
         try {
-          await editStatus(status, buildPickerCard(report, token));
+          await editStatus(status, buildPickerCard(report, token, allowedEngineIds));
         } catch (error) {
           pendingSelections.delete(token);
           throw error;
@@ -409,6 +425,10 @@ function createBot(options = {}) {
     const engine = ENGINE_BY_ID.get(selected.engineId);
     if (!engine) {
       await ephemeralError(interaction, 'That engine is not available in ZigZag v2.');
+      return;
+    }
+    if (!Array.isArray(entry.allowedEngineIds) || !entry.allowedEngineIds.includes(selected.engineId)) {
+      await ephemeralError(interaction, 'This engine is not supported for the detected file.');
       return;
     }
     pendingSelections.delete(selected.token);

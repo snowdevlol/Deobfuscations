@@ -57,6 +57,7 @@ test('Get/Fetch accepts exactly one HTTPS URL and preserves the returned file by
   });
   assert.equal(result.name, 'f.lua');
   assert.equal(result.buffer.toString(), 'print(1)');
+  assert.equal(result.sourceUrl, 'https://files.example/f.lua');
   await assert.rejects(obtainFetch({ attachments: [] }, 'http://files.example/f.lua', 4096), /exactly one public HTTPS URL/);
   await assert.rejects(obtainFetch({ attachments: [] }, 'https://a.example/a.lua https://b.example/b.lua', 4096), /exactly one/);
 });

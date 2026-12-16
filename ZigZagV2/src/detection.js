@@ -1,0 +1,155 @@
+'use strict';
+
+const { ENGINE_BY_ID } = require('./catalog');
+
+// Only exact families with an engine in this ZigZag build are interactive.
+// MoonVeil 2.x is deliberately excluded from this picker, as requested for the
+// current SynCrypt support matrix, even if a shared backend can inspect it.
+const FAMILY_TO_ENGINE = new Map([
+  ['prometheus', 'prometheus'],
+  ['prometheus / wearedevs', 'prometheus'],
+  ['moonsec v3', 'moonsec'],
+  ['ironbrew 2', 'ironbrew2'],
+  ['moonveil', 'moonveil'],
+  ['moonveil v1.4.5', 'moonveil'],
+  ['chaoticgood', 'chaoticgood'],
+  ['chaoticgood luaobfuscator', 'chaoticgood'],
+  ['25ms', '25ms'],
+]);
+
+const CONFIDENCE_SCORES = Object.freeze({
+  low: 33.33,
+  medium: 66.67,
+  high: 99.99,
+});
+
+function reportCandidates(report) {
+  if (Array.isArray(report?.possibleMatches) && report.possibleMatches.length) return report.possibleMatches;
+  return Array.isArray(report?.candidates) ? report.candidates : [];
+}
+
+function candidateFamily(candidate) {
+  if (typeof candidate === 'string') {
+    return candidate.replace(/^\s*\d+(?:\.\d+)?\s*%\s*/, '').trim() || 'Unknown / unsupported';
+  }
+  return String(candidate?.displayFamily ?? candidate?.family ?? candidate?.name ?? candidate?.obfuscator ?? 'Unknown / unsupported').trim()
+    || 'Unknown / unsupported';
+}
+
+function numericPercent(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return Math.max(0, Math.min(100, value >= 0 && value <= 1 ? value * 100 : value));
+  }
+  if (typeof value !== 'string') return null;
+  const text = value.trim();
+  const percent = /^(-?\d+(?:\.\d+)?)\s*%$/.exec(text);
+  if (percent) return Math.max(0, Math.min(100, Number(percent[1])));
+  if (/^-?\d+(?:\.\d+)?$/.test(text)) {
+    const number = Number(text);
+    return Math.max(0, Math.min(100, number >= 0 && number <= 1 ? number * 100 : number));
+  }
+  return null;
+}
+
+function candidateConfidencePercent(candidate, report) {
+  if (typeof candidate === 'string') {
+    const match = /^\s*(\d+(?:\.\d+)?)\s*%\s+/.exec(candidate);
+    if (match) return Math.max(0, Math.min(100, Number(match[1])));
+  }
+  const direct = candidate?.confidencePercent ?? candidate?.percentage ?? candidate?.percent;
+  const directPercent = numericPercent(direct);
+  if (directPercent !== null) return directPercent;
+  const confidence = candidate?.confidence ?? report?.confidencePercent ?? report?.confidence;
+  const numeric = numericPercent(confidence);
+  if (numeric !== null) return numeric;
+  return CONFIDENCE_SCORES[String(confidence || '').toLowerCase()] ?? 0;
+}
+
+function formatConfidence(candidate, report) {
+  return `${candidateConfidencePercent(candidate, report).toFixed(2)}%`;
+}
+
+function candidateVersion(candidate) {
+  const explicit = candidate?.version ?? candidate?.obfuscatorVersion;
+  if ((typeof explicit === 'string' && explicit.trim() || typeof explicit === 'number' && Number.isFinite(explicit))
+    && !/^unknown$/i.test(String(explicit).trim())) {
+    return String(explicit).trim().slice(0, 40);
+  }
+  const match = /\b(v\d+(?:\.\d+)*(?:\.x|x)?|\d+(?:\.\d+)*(?:\.x|x)?)\b/i.exec(candidateFamily(candidate));
+  return match ? match[1] : 'Unknown';
+}
+
+function supportedEngineId(candidate) {
+  const family = candidateFamily(candidate).toLowerCase().replace(/\s+/g, ' ').trim();
+  const version = candidateVersion(candidate);
+  // Do not guess an unversioned MoonVeil match into a supported route. This
+  // picker only accepts the known 1.3.1–1.4.5 family; the 2.x machine is not
+  // offered from this SynCrypt menu.
+  if (family === 'moonveil') {
+    const match = /^v?(\d+)\.(\d+)\.(\d+)$/i.exec(version);
+    if (!match) return null;
+    const major = Number(match[1]), minor = Number(match[2]), patch = Number(match[3]);
+    const supportedV1 = major === 1
+      && (minor > 3 || (minor === 3 && patch >= 1))
+      && (minor < 4 || (minor === 4 && patch <= 5));
+    if (!supportedV1) return null;
+  }
+  const engineId = FAMILY_TO_ENGINE.get(family);
+  return engineId && ENGINE_BY_ID.has(engineId) ? engineId : null;
+}
+
+function supportedEngineIds(report) {
+  const candidates = Array.isArray(report?.candidates) ? report.candidates : [];
+  if (report?.status !== 'identified' || candidates.length !== 1) return [];
+  const engineId = supportedEngineId(candidates[0]);
+  return engineId ? [engineId] : [];
+}
+
+function detectionResult(report) {
+  const candidates = Array.isArray(report?.candidates) ? report.candidates : [];
+  if (report?.status === 'identified' && candidates.length === 1 && candidateFamily(candidates[0]) !== 'Unknown / unsupported') {
+    const candidate = candidates[0];
+    return {
+      kind: 'identified',
+      candidate,
+      family: candidateFamily(candidate),
+      version: candidateVersion(candidate),
+      confidence: formatConfidence(candidate, report),
+      engineId: supportedEngineId(candidate),
+      supported: Boolean(supportedEngineId(candidate)),
+      loaderOnly: /loader/i.test(candidateFamily(candidate)),
+    };
+  }
+  const possible = reportCandidates(report);
+  const sourceType = String(report?.sourceType || '').toLowerCase();
+  if (possible.length === 0 && candidates.length === 0 && ['plain', 'plain-lua', 'open-source'].includes(sourceType)) {
+    return { kind: 'plain', supported: false, candidates: [] };
+  }
+  return {
+    kind: 'unknown',
+    supported: false,
+    candidates: possible,
+    reason: report?.status === 'unavailable' ? 'unavailable' : report?.status || 'unknown',
+  };
+}
+
+function possibleMatchLines(report, limit = 8) {
+  const candidates = reportCandidates(report).slice(0, limit);
+  const lines = candidates.map(candidate => `${formatConfidence(candidate, report)} ${candidateFamily(candidate)}`);
+  if (reportCandidates(report).length > limit) lines.push(`${reportCandidates(report).length - limit} additional possible match(es) omitted.`);
+  if (!lines.length) lines.push('0.00% Unknown / unsupported');
+  return lines;
+}
+
+module.exports = {
+  CONFIDENCE_SCORES,
+  candidateConfidencePercent,
+  candidateFamily,
+  candidateVersion,
+  detectionResult,
+  formatConfidence,
+  possibleMatchLines,
+  reportCandidates,
+  supportedEngineId,
+  supportedEngineIds,
+};

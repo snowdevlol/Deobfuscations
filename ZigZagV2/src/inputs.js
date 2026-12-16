@@ -59,7 +59,7 @@ async function fetchText(url, maxBytes, options = {}) {
   let name;
   try { name = validateFilename(result?.name || 'fetched.lua'); }
   catch { name = 'fetched.lua'; }
-  return { buffer, name, source: 'url' };
+  return { buffer, name, source: 'url', sourceUrl: String(url) };
 }
 
 async function obtainSource(message, rawText, maxBytes = config.maxInputBytes, options = {}) {

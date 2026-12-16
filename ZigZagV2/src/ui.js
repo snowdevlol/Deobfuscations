@@ -13,18 +13,20 @@ const {
   FileBuilder,
   escapeMarkdown,
 } = discord;
-const { card, cardMessage, block } = require(path.join(config.discordBotSrc, 'card'));
-const { ENGINES } = require('./catalog');
+const { card, cardMessage, block, fact } = require(path.join(config.discordBotSrc, 'card'));
+const { ENGINES, ENGINE_BY_ID } = require('./catalog');
 const { selectionId } = require('./commands');
+const { detectionResult, possibleMatchLines, supportedEngineIds } = require('./detection');
 
 const SUCCESS_EMOJI = '<a:syncrypt_done:1530485613856423988>';
 const LOADING_EMOJI = '<a:syncrypt_loading:1530485612354998293>';
-const SPONSOR_LINE = '[Sponsored by Veltrix](https://discord.gg/r6siege) · Cheapest & most reliable game cheats & accounts!';
 const CARD_BODY_LIMIT = 3300;
 const ALLOWED_MENTIONS = Object.freeze({ parse: [] });
 const CARD_ACCENTS = Object.freeze({
   loading: 0x808080,
   success: 0x23a559,
+  unknown: 0x000000,
+  fetch: 0x000000,
   failure: 0xe74c3c,
 });
 
@@ -67,17 +69,8 @@ function boundedBlocks(blocks, limit = CARD_BODY_LIMIT) {
   return result;
 }
 
-function withSponsor(meta = '') {
-  return meta ? `${meta}\n-# ${SPONSOR_LINE}` : SPONSOR_LINE;
-}
-
 function v2Payload(options, { files = [], ephemeral = false } = {}) {
-  const container = card({
-    ...options,
-    // The card shell always ends in its footer, so keep the SynCrypt wording
-    // here instead of adding a separate legacy message or embed.
-    footer: options.footer ?? SPONSOR_LINE,
-  });
+  const container = card(options);
   const accentColor = Number.isInteger(options.accentColor)
     && options.accentColor >= 0 && options.accentColor <= 0xffffff
     ? options.accentColor
@@ -105,81 +98,131 @@ function inputSizeLabel(bytes) {
 function renderSteps(steps, currentId) {
   const currentIndex = steps.findIndex(step => step.id === currentId);
   return steps.map((step, index) => {
-    if (index < currentIndex) return `✓ ~~${step.label}~~`;
-    if (index === currentIndex) return `▸ **${step.label}**`;
-    return `▫ ${step.label}`;
+    if (index < currentIndex) return `${SUCCESS_EMOJI} ~~${step.label}~~`;
+    if (index === currentIndex) return `${LOADING_EMOJI} **${step.label}**`;
+    return `${LOADING_EMOJI} ${step.label}`;
   }).join('\n');
 }
 
 function selectionDescription(report) {
-  const candidates = Array.isArray(report?.candidates) ? report.candidates : [];
-  if (report?.status === 'identified' && candidates.length === 1 && typeof candidates[0]?.family === 'string') {
-    const family = cleanText(candidates[0].family, 80);
-    const confidence = ['low', 'medium', 'high'].includes(candidates[0].confidence)
-      ? `${candidates[0].confidence}-confidence heuristic` : 'heuristic only';
-    return `This looks like **${family}** (${confidence}). Detection is not proof of support, but you can still try a deobfuscator below.`;
+  const result = detectionResult(report);
+  if (result.kind === 'identified' && result.supported) {
+    const engine = ENGINE_BY_ID.get(result.engineId);
+    return `Detected **${cleanText(result.family, 80)}** (version ${cleanText(result.version, 40)}) at **${result.confidence}**. This supported format is limited to the matching ${cleanText(engine?.label || 'deobfuscator', 60)} engine.`;
   }
-  if (report?.status === 'conflict') {
-    return 'This file has conflicting heuristic signals. It may be unsupported, but you can still try a deobfuscator below.';
-  }
-  if (!report || report.status === 'unavailable') {
-    return 'This input could not be confidently classified. It may be obfuscated or unsupported, but you can still try a deobfuscator below.';
-  }
-  return 'This looks like **plain Lua / not confidently identified**. It may still be obfuscated or unsupported, but you can try a deobfuscator below.';
+  return 'A single supported obfuscator was not identified. Engine selection is unavailable for unknown, conflicting, plain, or unsupported files.';
 }
 
-function buildPickerRows(token) {
-  const buttons = ENGINES.map(engine => new ButtonBuilder()
-    .setCustomId(selectionId(token, engine.id))
-    .setLabel(engine.label)
-    .setStyle(ButtonStyle.Secondary));
-  return [
-    new ActionRowBuilder().addComponents(...buttons.slice(0, 3)),
-    new ActionRowBuilder().addComponents(...buttons.slice(3)),
-  ];
+function buildPickerRows(token, engineIds = []) {
+  const buttons = engineIds
+    .map(engineId => ENGINE_BY_ID.get(engineId))
+    .filter(Boolean)
+    .map(engine => new ButtonBuilder()
+      .setCustomId(selectionId(token, engine.id))
+      .setLabel(engine.label)
+      .setStyle(ButtonStyle.Secondary));
+  const rows = [];
+  for (let index = 0; index < buttons.length; index += 5) {
+    rows.push(new ActionRowBuilder().addComponents(...buttons.slice(index, index + 5)));
+  }
+  return rows;
 }
 
-function buildPickerCard(report, token) {
+function buildPickerCard(report, token, engineIds = supportedEngineIds(report)) {
+  const supported = new Set(supportedEngineIds(report));
+  const permitted = Array.isArray(engineIds) ? engineIds.filter(engineId => supported.has(engineId)) : [];
   return v2Payload({
     title: 'Choose a deobfuscator',
     tone: null,
     lead: selectionDescription(report),
-    rows: buildPickerRows(token),
+    rows: buildPickerRows(token, permitted),
   });
 }
 
+function safePossibleMatches(report) {
+  return possibleMatchLines(report).map(line => {
+    const match = /^(\d+(?:\.\d+)?%)\s+(.+)$/.exec(line);
+    return match ? `${match[1]} ${cleanText(match[2], 120)}` : cleanText(line, 200);
+  });
+}
+
+function detectionSummaryText(report) {
+  const result = detectionResult(report);
+  if (result.kind === 'plain') {
+    return [
+      'Plain Lua / Open Source Code',
+      'No supported obfuscator was identified.',
+    ].join('\n');
+  }
+  if (result.kind === 'identified') {
+    const engine = result.engineId ? ENGINE_BY_ID.get(result.engineId) : null;
+    if (result.loaderOnly) {
+      return [
+        'Type: Loader only',
+        `Possible match: ${result.confidence} ${cleanText(result.family, 120)}`,
+        'External payload URLs were not followed or executed.',
+      ].join('\n');
+    }
+    return [
+      'Type: Encrypted / obfuscated',
+      `Obfuscator: ${cleanText(result.family, 120)}`,
+      `Version: ${cleanText(result.version, 40)}`,
+      `Confidence: ${result.confidence}`,
+      `Support: ${result.supported ? `Supported by ${engine?.label || 'an available engine'}.` : 'This version is not supported yet.'}`,
+    ].join('\n');
+  }
+  return [
+    'A reliable match is not available.',
+    'Unknown / unsupported',
+    'Possible matches:',
+    ...safePossibleMatches(report),
+  ].join('\n');
+}
+
 function buildDetectionCard(report) {
-  const candidates = Array.isArray(report?.candidates) ? report.candidates : [];
-  let description;
-  if (report?.status === 'identified' && candidates.length === 1) {
-    description = 'One likely family was identified by static heuristics. Signatures can be forged; this is not proof of origin or engine support.';
-  } else if (report?.status === 'conflict' || candidates.length > 1) {
-    description = 'The static checks found conflicting family signals. The result is inconclusive; signatures can overlap or be forged.';
-  } else if (report?.status === 'unavailable') {
-    description = 'The static detector was unavailable for this input. No family was confirmed.';
-  } else {
-    description = 'No supported family was confidently identified. The input may be plain, obfuscated, or unsupported.';
+  const result = detectionResult(report);
+  if (result.kind === 'plain') {
+    return v2Payload({
+      title: `${SUCCESS_EMOJI} Detection complete`,
+      accentColor: CARD_ACCENTS.success,
+      tone: null,
+      facts: [
+        fact('File type', 'Plain Lua / Open Source Code'),
+        fact('Support', 'No obfuscator engine is needed for this source.'),
+      ],
+      blocks: [block('Note', 'Static syntax and structure checks only; this classification is not a security review.')],
+    });
   }
 
-  const candidateBlocks = candidates.slice(0, 8).map(candidate => {
-    const family = cleanText(candidate?.family || 'Unknown family', 100);
-    const confidence = ['low', 'medium', 'high'].includes(candidate?.confidence) ? candidate.confidence : 'unknown';
-    const evidence = Array.isArray(candidate?.evidence)
-      ? candidate.evidence.slice(0, 4).map(item => cleanText(item, 80))
-      : [];
-    const details = [`**Confidence:** ${confidence}`, ...(evidence.length ? [`**Evidence:** ${evidence.join(', ')}`] : [])].join('\n');
-    return block(family, details);
-  });
-  if (candidates.length > 8) candidateBlocks.push(block('More signals', `${candidates.length - 8} additional candidate(s) omitted.`));
+  if (result.kind === 'identified') {
+    const engine = result.engineId ? ENGINE_BY_ID.get(result.engineId) : null;
+    const support = result.supported
+      ? `Supported by ${cleanText(engine?.label || 'an available engine', 80)}.`
+      : 'This version is not supported yet.';
+    return v2Payload({
+      title: `${SUCCESS_EMOJI} Detection complete`,
+      accentColor: CARD_ACCENTS.success,
+      tone: null,
+      facts: [
+        fact('File type', result.loaderOnly ? 'Loader only' : 'Encrypted / obfuscated'),
+        fact('Obfuscator', cleanText(result.family, 120)),
+        fact('Version', cleanText(result.version, 40)),
+        fact('Confidence', result.confidence),
+        fact('Support', support),
+      ],
+      blocks: [block('Note', 'Static heuristic score only; signatures can be forged and the percentage is not a calibrated probability.')],
+    });
+  }
 
+  const unavailable = result.reason === 'unavailable';
   return v2Payload({
-    title: `${SUCCESS_EMOJI} Detection results`,
-    accentColor: CARD_ACCENTS.success,
+    title: 'Unknown / unsupported',
+    accentColor: CARD_ACCENTS.unknown,
     tone: null,
-    lead: description,
+    lead: unavailable ? 'A reliable match is not available; the static detector could not complete.' : 'A reliable match is not available.',
     blocks: boundedBlocks([
-      ...candidateBlocks,
-      block('Note', 'Detection is heuristic only; it is not proof of a file’s origin or a guarantee that an engine supports it.'),
+      block('Possible matches', safePossibleMatches(report).join('\n')),
+      block('Note', 'Percentages are heuristic display scores, not calibrated probabilities.'),
     ]),
   });
 }
@@ -197,7 +240,7 @@ function buildProcessingCard(title = 'Analyzing sample', description = 'Working 
     tone: null,
     subject: description || 'Working on your sample.',
     blocks: [body],
-    footer: withSponsor(meta),
+    footer: meta || undefined,
   });
 }
 
@@ -286,22 +329,43 @@ function buildSuccessCard({ engine, durationMs, buffer }, { attachmentName, file
     tone: null,
     subject: title,
     blocks: [`Preview (first 5 lines):\n\n${safeCodePreview(buffer)}`],
-    footer: withSponsor(`This file was generated in ${duration} at .gg/syncrypt`),
+    footer: `This file was generated in ${duration} at .gg/syncrypt`,
     files: attachmentName ? [fileComponent(attachmentName)] : [],
   }, { files: file ? [file] : [] });
 }
 
-function buildFetchedCard({ name, size, durationMs, buffer, attachmentName, file } = {}) {
+function safeSourceLabel(value) {
+  try {
+    const url = new URL(String(value || ''));
+    if (url.protocol !== 'https:' || url.username || url.password) return 'HTTPS URL';
+    // Do not echo query strings or fragments, which can contain access tokens.
+    return cleanText(`${url.origin}${url.pathname}`.slice(0, 240), 240);
+  } catch {
+    return 'HTTPS URL';
+  }
+}
+
+function buildFetchedCard({ name, size, durationMs, buffer, attachmentName, file, sourceUrl, detectionReport } = {}) {
   const title = 'Script Fetched!';
   const duration = Number.isFinite(durationMs) ? `${(durationMs / 1000).toFixed(4)}s` : '—';
   const bytes = Number.isSafeInteger(size) ? `${size.toLocaleString('en-US')} bytes` : 'size unknown';
+  const source = safeSourceLabel(sourceUrl);
+  const result = detectionResult(detectionReport);
+  const detectNote = result.kind === 'identified' && result.loaderOnly
+    ? 'The downloaded file is a loader; referenced payload URLs were not followed or executed.'
+    : 'The downloaded source was not executed, and its referenced URLs were not followed.';
   return v2Payload({
     title: `${SUCCESS_EMOJI} ${title}`,
-    accentColor: CARD_ACCENTS.success,
+    accentColor: CARD_ACCENTS.fetch,
     tone: null,
-    subject: title,
-    blocks: [`Preview (first 5 lines):\n\n${safeCodePreview(buffer)}`],
-    footer: withSponsor(`This file was fetched unchanged in ${duration} at .gg/syncrypt\n${bytes}`),
+    lead: 'Fetch successful; the downloaded bytes are attached unchanged.',
+    blocks: [
+      block('Fetch', `Source: ${source}`),
+      `Preview (first 5 lines):\n\n${safeCodePreview(buffer)}`,
+      block('Detect', detectionSummaryText(detectionReport)),
+      block('Safety', detectNote),
+    ],
+    footer: `Fetched unchanged in ${duration} at .gg/syncrypt • ${bytes}`,
     files: attachmentName ? [fileComponent(attachmentName)] : [],
   }, { files: file ? [file] : [] });
 }
@@ -337,7 +401,7 @@ function buildHelpCard(prefix = '.') {
     tone: null,
     blocks: [lines.join('\n')],
     rows: [helpButtons()],
-    footer: withSponsor('Attach a .lua/.luau/.txt file, paste code, provide a URL, or reply to a sample.'),
+    footer: 'Attach a .lua/.luau/.txt file, paste code, provide a URL, or reply to a sample.',
   });
 }
 
@@ -375,7 +439,6 @@ module.exports = {
   CARD_ACCENTS,
   LOADING_EMOJI,
   PROMETHEUS_STEPS,
-  SPONSOR_LINE,
   SUCCESS_EMOJI,
   buildAnalysisProgressCard,
   buildDetectionCard,
