@@ -267,7 +267,7 @@ test('constant dumper progress reports static-analysis and output phases', () =>
   assert.match(text, /Preparing download/);
   assert.match(text, /1\.5 KB input • 3\.1s elapsed/);
   assert.deepEqual(DUMPER_STEPS.map(step => step.id), [
-    'dump-reading-input', 'dump-static-analysis', 'verifying-source', 'preparing-download',
+    'dump-reading-input', 'dump-static-analysis', 'luraph-capture', 'verifying-source', 'preparing-download',
   ]);
 });
 

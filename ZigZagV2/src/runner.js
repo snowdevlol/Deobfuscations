@@ -125,10 +125,37 @@ async function runEngine(engineId, input, options = {}) {
       reportProgress(options, 'dump-static-analysis');
       if (dumper.id === 'luraph-constants') {
         const source = await fs.readFile(inputPath, 'utf8');
-        const { inventoryLuraphWrapperConstants } = require('./constant-dumpers');
-        const bytes = inventoryLuraphWrapperConstants(source, { maxInputBytes });
-        await fs.writeFile(outputPath, bytes, { mode: 0o600, flag: 'wx' });
-        toolResult = { outputPath, size: bytes.length, staticOnly: true };
+        const { luraphCaptureEnabled, captureLuraphConstants } = require('./luraph-constants-dump');
+        let captureError = null;
+        if (luraphCaptureEnabled()) {
+          try {
+            reportProgress(options, 'luraph-capture');
+            const lua = await captureLuraphConstants(source, {
+              timeoutMs: options.timeoutMs || config.processTimeoutMs,
+              tempRoot: options.tempRoot,
+            });
+            const capturePath = path.join(workDir, 'output-capture.lua');
+            await fs.writeFile(capturePath, lua, { mode: 0o600, flag: 'wx' });
+            toolResult = { outputPath: capturePath, size: Buffer.byteLength(lua, 'utf8'), staticOnly: true, capture: true };
+          } catch (error) {
+            captureError = typeof error?.code === 'string' && /^[A-Z_]+$/.test(error.code) ? error.code : 'CAPTURE_FAILED';
+          }
+        }
+        if (!toolResult) {
+          const { inventoryLuraphWrapperConstants } = require('./constant-dumpers');
+          let bytes = inventoryLuraphWrapperConstants(source, { maxInputBytes });
+          if (captureError) {
+            // Record the failed capture attempt inside the static report so a
+            // fallback file never pretends the capture succeeded.
+            try {
+              const report = JSON.parse(bytes.toString('utf8'));
+              report.capture = { attempted: true, ok: false, code: captureError };
+              bytes = Buffer.from(`${JSON.stringify(report, null, 2)}\n`, 'utf8');
+            } catch { /* keep the original static report */ }
+          }
+          await fs.writeFile(outputPath, bytes, { mode: 0o600, flag: 'wx' });
+          toolResult = { outputPath, size: bytes.length, staticOnly: true };
+        }
       } else if (dumper.id === 'wynfuscate-constants') {
         toolResult = await runWynFuscateConstantDumper(inputPath, outputPath, {
           tmpDir: workDir,
@@ -189,7 +216,11 @@ async function runEngine(engineId, input, options = {}) {
     return {
       engine: selectedTool,
       inputName,
-      outputName: outputFilename(inputName, inspectionReportOnly ? { ...selectedTool, extension: '.txt' } : selectedTool),
+      outputName: outputFilename(inputName, inspectionReportOnly
+        ? { ...selectedTool, extension: '.txt' }
+        : toolResult?.capture === true
+          ? { ...selectedTool, extension: '.lua' }
+          : selectedTool),
       buffer: outputBuffer,
       durationMs,
       inspectionOnly,

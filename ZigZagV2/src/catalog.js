@@ -32,7 +32,7 @@ const ENGINE_BY_ID = new Map(ENGINES.map(engine => [engine.id, engine]));
 const DUMPERS = Object.freeze([
   Object.freeze({
     id: 'luraph-constants', label: 'Luraph', toolKey: 'luraph-static', extension: '.json', staticOnly: true,
-    note: 'Static wrapper-literal inventory for v14.7/v14.8; it does not decode the protected VM constant pool.',
+    note: 'Wrapper-literal inventory for v14.7/v14.8; with ZIGZAG_LURAPH_DUMP=1 and SAFE_MODE=0 it renders the capture-based protos/wrapper_values constants dump instead.',
   }),
   Object.freeze({
     id: 'wynfuscate-constants', label: 'wYnFuscate', toolKey: 'wynfuscate-constant-dumper', extension: '.lua', staticOnly: true,

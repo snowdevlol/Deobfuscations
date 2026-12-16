@@ -40,6 +40,7 @@ const ANALYSIS_STEPS = Object.freeze([
 const DUMPER_STEPS = Object.freeze([
   Object.freeze({ id: 'dump-reading-input', label: 'Reading sample' }),
   Object.freeze({ id: 'dump-static-analysis', label: 'Running static constants analysis' }),
+  Object.freeze({ id: 'luraph-capture', label: 'Running Luraph constants capture' }),
   Object.freeze({ id: 'verifying-source', label: 'Verifying output' }),
   Object.freeze({ id: 'preparing-download', label: 'Preparing download' }),
 ]);
