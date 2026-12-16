@@ -6,7 +6,7 @@ const { EventEmitter } = require('node:events');
 const { MessageFlags } = require('discord.js');
 const config = require('../src/config');
 const { createBot } = require('../src/index');
-const { SUCCESS_EMOJI } = require('../src/ui');
+const { SUCCESS_EMOJI_URL } = require('../src/ui');
 
 function assertV2Payload(payload, { ephemeral = false } = {}) {
   assert.ok(payload.flags & MessageFlags.IsComponentsV2);
@@ -18,9 +18,25 @@ function assertV2Payload(payload, { ephemeral = false } = {}) {
   return payload.components[0];
 }
 
+function v2Nodes(payload) {
+  const nodes = [];
+  const visit = node => {
+    nodes.push(node);
+    for (const child of node.components || []) visit(child);
+    if (node.accessory) visit(node.accessory);
+  };
+  for (const component of payload.components || []) visit(component);
+  return nodes;
+}
+
 function v2Text(payload) {
-  const container = payload.components[0];
-  return container.components.filter(component => component.type === 10).map(component => component.content).join('\n');
+  return v2Nodes(payload).filter(component => component.type === 10).map(component => component.content).join('\n');
+}
+
+function assertSuccessIcon(payload) {
+  assert.ok(v2Nodes(payload).some(component => component.type === 9
+    && component.accessory?.type === 11
+    && component.accessory.media?.url === SUCCESS_EMOJI_URL));
 }
 
 
@@ -121,7 +137,7 @@ test('`.deobf` shows the picker and a valid click runs exactly the selected engi
 
   assert.equal(selectedEngine, 'prometheus');
   const resultCard = assertV2Payload(interaction.payload);
-  assert.ok(v2Text(interaction.payload).includes(SUCCESS_EMOJI));
+  assertSuccessIcon(interaction.payload);
   assert.equal(interaction.payload.files[0].name, 'input.zigzag-prometheus.lua');
   assert.equal(resultCard.components.filter(component => component.type === 1).length, 0, 'completed card has no picker buttons');
   assert.equal(picker.components.filter(component => component.type === 1).length, 2, 'picker rows are inside its container');
@@ -162,7 +178,7 @@ test('`.get` sends the fetched bytes as an attachment with the success marker', 
   const message = fakeMessage('.get https://files.example/remote.lua');
   await bot.handleMessage(message);
   assertV2Payload(message.status.payload);
-  assert.ok(v2Text(message.status.payload).includes(SUCCESS_EMOJI));
+  assertSuccessIcon(message.status.payload);
   assert.equal(message.status.payload.files[0].name, 'remote.lua');
   assert.ok(v2Text(message.status.payload).includes('Fetch complete'));
   assert.ok(message.status.payload.components[0].components.some(component => component.type === 13));
@@ -189,7 +205,7 @@ test('`.detect` runs the bounded static classifier and renders its heuristic res
   assert.equal(engineCalls, 0);
   assertV2Payload(message.status.payload);
   const text = v2Text(message.status.payload);
-  assert.ok(text.includes(SUCCESS_EMOJI));
+  assertSuccessIcon(message.status.payload);
   assert.match(text, /Detection results/);
   assert.match(text, /Prometheus/);
 });
@@ -217,7 +233,7 @@ test('`.dump` routes the source through the separate simulated-trace command', a
   await bot.handleMessage(message);
   assert.equal(selectedEngine, 'dump');
   assertV2Payload(message.status.payload);
-  assert.ok(v2Text(message.status.payload).includes(SUCCESS_EMOJI));
+  assertSuccessIcon(message.status.payload);
   assert.equal(message.status.payload.files[0].name, 'sample.zigzag-dump.luau');
   assert.match(v2Text(message.status.payload), /Arena Env dump complete/);
 });

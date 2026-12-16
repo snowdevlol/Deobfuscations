@@ -17,7 +17,7 @@ const { card, cardMessage, fact, block } = require(path.join(config.discordBotSr
 const { ENGINES } = require('./catalog');
 const { selectionId } = require('./commands');
 
-const SUCCESS_EMOJI = '<a:zigzag_success:1530485613856423988>';
+const SUCCESS_EMOJI_URL = 'https://cdn.discordapp.com/emojis/1530485613856423988.webp?size=128&animated=true';
 const CARD_BODY_LIMIT = 3300;
 const ALLOWED_MENTIONS = Object.freeze({ parse: [] });
 
@@ -117,8 +117,10 @@ function buildDetectionCard(report) {
   if (candidates.length > 8) candidateBlocks.push(block('More signals', `${candidates.length - 8} additional candidate(s) omitted.`));
 
   return v2Payload({
-    title: `${SUCCESS_EMOJI} Detection results`,
+    title: 'Detection results',
     tone: 'scan',
+    subject: 'Analysis complete',
+    avatarUrl: SUCCESS_EMOJI_URL,
     lead: description,
     blocks: boundedBlocks([
       ...candidateBlocks,
@@ -153,8 +155,10 @@ function buildSuccessCard({ engine, inputName, outputName, durationMs, buffer, e
   ];
   if (extraNote) blocks.push(block('Note', cleanText(extraNote, 700)));
   return v2Payload({
-    title: `${SUCCESS_EMOJI} ${cleanText(engine?.label || 'Deobfuscation', 120)} complete`,
+    title: `${cleanText(engine?.label || 'Deobfuscation', 120)} complete`,
     tone: 'done',
+    subject: 'Output attached',
+    avatarUrl: SUCCESS_EMOJI_URL,
     facts: [
       fact('Input', `\`${cleanText(inputName || 'input.lua', 100)}\``),
       fact('Output', `\`${cleanText(outputName || 'output.lua', 100)}\``),
@@ -169,8 +173,10 @@ function buildFetchedCard({ name, size, durationMs, attachmentName, file } = {})
   const bytes = Number.isSafeInteger(size) ? `${size.toLocaleString('en-US')} bytes` : 'size unknown';
   const seconds = Number.isFinite(durationMs) ? `${(durationMs / 1000).toFixed(2)}s` : '—';
   return v2Payload({
-    title: `${SUCCESS_EMOJI} Fetch complete`,
+    title: 'Fetch complete',
     tone: 'done',
+    subject: 'File attached',
+    avatarUrl: SUCCESS_EMOJI_URL,
     lead: 'The public HTTPS text file was fetched and is attached unchanged.',
     facts: [
       fact('File', `\`${cleanText(name || 'fetched.lua', 100)}\``),
@@ -218,7 +224,7 @@ function buildEnginesCard() {
 }
 
 module.exports = {
-  SUCCESS_EMOJI,
+  SUCCESS_EMOJI_URL,
   buildDetectionCard,
   buildEnginesCard,
   buildErrorCard,

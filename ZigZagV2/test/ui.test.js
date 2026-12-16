@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { MessageFlags } = require('discord.js');
 const { ENGINES } = require('../src/catalog');
 const {
-  SUCCESS_EMOJI,
+  SUCCESS_EMOJI_URL,
   buildDetectionCard,
   buildErrorCard,
   buildPickerCard,
@@ -21,8 +21,25 @@ function assertComponentsV2(payload) {
   return payload.components[0];
 }
 
+function walk(container) {
+  const nodes = [];
+  const visit = node => {
+    nodes.push(node);
+    for (const child of node.components || []) visit(child);
+    if (node.accessory) visit(node.accessory);
+  };
+  visit(container);
+  return nodes;
+}
+
 function displayText(container) {
-  return container.components.filter(component => component.type === 10).map(component => component.content).join('\n');
+  return walk(container).filter(component => component.type === 10).map(component => component.content).join('\n');
+}
+
+function hasSuccessThumbnail(container) {
+  return walk(container).some(component => component.type === 9
+    && component.accessory?.type === 11
+    && component.accessory.media?.url === SUCCESS_EMOJI_URL);
 }
 
 test('engine picker is a Components V2 card with the approved engines and nested action rows', () => {
@@ -51,6 +68,8 @@ test('detection card shows family evidence and the heuristic warning in Componen
   assert.match(text, /MoonVeil 2\.x/);
   assert.match(text, /Confidence:\*\* medium/);
   assert.match(text, /Evidence:\*\* banner/);
+  assert.ok(hasSuccessThumbnail(container), 'success icon is the supplied CDN thumbnail, not a custom-emoji mention');
+  assert.doesNotMatch(text, /:zigzag_success:/);
 });
 
 test('success card includes the preview, attachment component, and uploaded file without embeds', () => {
@@ -68,11 +87,12 @@ test('success card includes the preview, attachment component, and uploaded file
   assert.match(text, /Preview \(first 5 lines\)/);
   assert.match(text, /five/);
   assert.doesNotMatch(text, /\nsix/);
-  assert.match(text, /<a:zigzag_success:1530485613856423988>/);
+  assert.ok(hasSuccessThumbnail(container), 'the provided animated image is a V2 thumbnail');
+  assert.doesNotMatch(text, /:zigzag_success:/);
   assert.ok(container.components.some(component => component.type === 13 && component.file?.url === 'attachment://sample.out.lua'));
   assert.equal(payload.files[0].name, 'sample.out.lua');
   assert.doesNotMatch(JSON.stringify(payload), /Veltrix|Sponsored|Syncrypt|SynCrypt/i);
-  assert.equal(SUCCESS_EMOJI, '<a:zigzag_success:1530485613856423988>');
+  assert.equal(SUCCESS_EMOJI_URL, 'https://cdn.discordapp.com/emojis/1530485613856423988.webp?size=128&animated=true');
 });
 
 test('error cards and ephemeral component replies use Components V2 flags', () => {

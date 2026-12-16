@@ -49,7 +49,7 @@ Enable **Message Content Intent** for whichever Discord application you select. 
 - `.fetch <url>` — alias for `.get`.
 - `.engines` — list the selectable deobfuscators.
 
-The picker contains only the requested repository engines: WeAreDevs/Prometheus, ChaoticGood, IronBrew 2, MoonVeil, and 25ms. ChaoticGood is gated to the existing LuaObfuscator Chaotic Good detector result; the other LuaObfuscator variants are not exposed. Outputs are attached with a short preview of the first five lines. The success marker uses the animated emoji ID provided for this project. Error cards intentionally have no error emoji. No sponsor or promotional copy is included.
+The picker contains only the requested repository engines: WeAreDevs/Prometheus, ChaoticGood, IronBrew 2, MoonVeil, and 25ms. ChaoticGood is gated to the existing LuaObfuscator Chaotic Good detector result; the other LuaObfuscator variants are not exposed. Outputs are attached with a short preview of the first five lines. Success cards show the supplied animated image as a Components V2 thumbnail, so the icon does not depend on a server custom-emoji name being registered. Error cards intentionally have no error emoji. No sponsor or promotional copy is included.
 
 ## Safety and configuration
 
