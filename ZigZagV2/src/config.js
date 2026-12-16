@@ -63,6 +63,11 @@ const safeMode = parseBoolean(process.env.SAFE_MODE, true);
 process.env.TOOLS_ROOT ||= toolsRoot;
 process.env.SAFE_MODE = safeMode ? '1' : '0';
 process.env.MOONVEIL_CS_ENABLED ??= '0';
+// MoonVeil in safe mode is answered by the vendored static inspection: the
+// interpreter-backed runtime stays off here, so without this flag a MoonVeil
+// upload has no path at all and the command refuses. Default it on the way the
+// combined image and .env.example already do; an explicit `0` opts out.
+process.env.MOONVEIL_EXTERNAL_ANALYSIS ??= '1';
 process.env.NODE_PATH = [
   discordBotNodeModules,
   process.env.NODE_PATH || '',

@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { ButtonStyle, MessageFlags } = require('discord.js');
 const config = require('../src/config');
-const { createBot } = require('../src/index');
+const { createBot, publicError } = require('../src/index');
 const { LOADING_EMOJI, SUCCESS_EMOJI } = require('../src/ui');
 
 function assertV2Payload(payload, { ephemeral = false } = {}) {
@@ -608,4 +608,31 @@ test('`.dump` presents a manual two-button picker and runs only the chosen stati
   assert.match(v2Text(interaction.payload), /wYnFuscate Constant Pool Dump Ready/);
   assert.match(v2Text(interaction.payload), /constant-pool reconstruction for matching layouts/i);
   assert.equal(bot.pendingSelections.size, 0, 'selection is one-use');
+});
+
+test('MoonVeil runtime refusals name the static analysis failure when there is one', () => {
+  // No static attempt (the flag was off): the generic guidance still applies.
+  const plain = publicError(Object.assign(new Error('MNV_RUNTIME_DISABLED'), { code: 'MNV_RUNTIME_DISABLED' }));
+  assert.match(plain, /Set MOONVEIL_EXTERNAL_ANALYSIS=1/);
+  assert.match(plain, /SAFE_MODE=0/);
+
+  // The flag was on and the vendored tools failed: their cause replaces the
+  // blame aimed at a variable that was already set.
+  const caused = publicError(Object.assign(new Error('MNV_RUNTIME_DISABLED'), {
+    code: 'MNV_RUNTIME_DISABLED',
+    external: { code: 'EXT_NO_RESULT', message: 'axom: axom0022/moonveil-deobfuscator-byaxom cannot run: missing-dependencies' },
+  }));
+  assert.match(caused, /EXT_NO_RESULT/);
+  assert.match(caused, /missing-dependencies/);
+  assert.match(caused, /requirements\.txt/, 'a missing dependency names the install command');
+  assert.match(caused, /SAFE_MODE=0/, 'the runtime half of the refusal is still explained');
+  assert.doesNotMatch(caused, /Set MOONVEIL_EXTERNAL_ANALYSIS=1/);
+
+  // Other failures are passed through without the dependency install hint.
+  const timedOut = publicError(Object.assign(new Error('MNV_RUNTIME_DISABLED'), {
+    code: 'MNV_RUNTIME_DISABLED',
+    external: { code: 'EXT_TIMEOUT', message: 'axom did not finish in time.' },
+  }));
+  assert.match(timedOut, /EXT_TIMEOUT/);
+  assert.doesNotMatch(timedOut, /requirements\.txt/);
 });

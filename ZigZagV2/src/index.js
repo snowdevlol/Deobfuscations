@@ -146,7 +146,19 @@ function publicError(error) {
     QUEUE_FULL: 'ZigZag is busy right now. Please try again shortly.',
     UNKNOWN_ENGINE: 'That engine is not available in ZigZag v2.',
   };
-  if (known[code]) return known[code];
+  if (known[code]) {
+    // When the static MoonVeil path was asked and failed, its real cause travels
+    // on the refusal; the generic "set the flag" text would blame a variable
+    // that was already on.
+    if (code === 'MNV_RUNTIME_DISABLED' && error?.external) {
+      const cause = `${error.external.code}: ${error.external.message}`.replace(/\s+/g, ' ').trim().slice(0, 400);
+      const hint = /missing-dependencies/i.test(cause)
+        ? ' Install axom\'s pinned packages with `pip install -r MoonVeil/external/axom-moonveil-deobfuscator/moonveil-deobfuscator/requirements.txt`, or point MOONVEIL_AXOM_PYTHONPATH at an interpreter that has them.'
+        : '';
+      return `Static MoonVeil inspection could not run (${cause}).${hint} The interpreter-backed runtime is also disabled; it requires SAFE_MODE=0 and ZIGZAG_MOONVEIL_CS_ENABLED=1.`;
+    }
+    return known[code];
+  }
   if (['ENOENT', 'EACCES', 'EPERM'].includes(code)) return 'The selected engine is not installed or could not be started on this host.';
   return 'The request could not be completed. No output file was attached.';
 }

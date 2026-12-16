@@ -15,7 +15,7 @@ Set these variables in the Railway service:
 | `ARENA_DISCORD_TOKEN` | Recommended token when `BOT-TYPE=arena`. |
 | `DISCORD_TOKEN` | Fallback token if the selected bot's token variable above is absent. Use the token for the selected bot only. |
 | `ZIGZAG_SAFE_MODE` | Optional override for ZigZag's `SAFE_MODE`; defaults to the generic `SAFE_MODE`, or `1` when neither is set. |
-| `MOONVEIL_EXTERNAL_ANALYSIS` | Enables the vendored, non-executing MoonVeil analyzer. It is `1` in the combined Docker image and in the local `.env.example`; set it to `1` when running from a checkout to use MoonVeil with safe mode on. |
+| `MOONVEIL_EXTERNAL_ANALYSIS` | Enables the vendored, non-executing MoonVeil analyzer. ZigZag defaults it to `1` (the combined Docker image and `.env.example` set it too), so a checkout works with safe mode on without extra setup; set `0` to opt out of the static path. |
 | `ZIGZAG_MOONVEIL_CS_ENABLED` | Defaults to `0` for ZigZag even though the shared Arena image enables MoonVeil's interpreter-backed runtime for Arena. Set to `1` only as an explicit opt-in. |
 | `ZIGZAG_ALLOWED_GUILD_IDS` / `ZIGZAG_BOT_PREFIX` | Optional ZigZag-only overrides; otherwise the generic `ALLOWED_GUILD_IDS` / `BOT_PREFIX` values are used. |
 
@@ -57,7 +57,7 @@ The `.help` response uses the ZigZag V2 Components V2 layout: the five supported
 
 - ZigZag's safe mode is **on by default** (`SAFE_MODE=1`). It blocks execution-backed runtimes before their input is written to a job workspace. MoonVeil's vendored static inspection path remains available while its runtime is disabled when `MOONVEIL_EXTERNAL_ANALYSIS=1`. `.dump` is a separate static-only workflow and does not require safe mode to be disabled.
 - MoonSec Engine uses the existing MoonSec V3 static bytecode-lifting and decompilation path. It does not run the submitted script and remains available with safe mode on; it still parses and transforms untrusted source.
-- MoonVeil 2.x is selectable. `MOONVEIL_EXTERNAL_ANALYSIS=1` enables its vendored, non-executing inspection path while safe mode is on (the combined Docker image sets this by default). Its separate interpreter-backed runtime is still opt-in: set `ZIGZAG_MOONVEIL_CS_ENABLED=1` and `SAFE_MODE=0` only on an isolated deployment, because that path runs submitted code. Do not enable it on a host that should never run user input.
+- MoonVeil 2.x is selectable. `MOONVEIL_EXTERNAL_ANALYSIS=1` enables its vendored, non-executing inspection path while safe mode is on (ZigZag defaults it to `1`; the combined Docker image sets it too). Its separate interpreter-backed runtime is still opt-in: set `ZIGZAG_MOONVEIL_CS_ENABLED=1` and `SAFE_MODE=0` only on an isolated deployment, because that path runs submitted code. Do not enable it on a host that should never run user input.
 - `.dump` does not call Arena Env or the legacy Dumper Env logger. It presents exactly two manual choices and never runs the sample. The Luraph v14.7/v14.8 output is limited to literal tokens visible in the wrapper; it does **not** recover the protected VM/application constant pool. The wYnFuscate dumper parses the wrapper as data, searches and validates a constant-pool key, and decodes strings into a Lua table; it never evaluates the submitted Lua/Luau. Its parser is bounded to 8 MiB input, 16 MiB expanded pool data, 100,000 records, and the configured output/process limits. Unsupported layouts or unvalidated keys fail rather than falling back to execution. This is constant-pool extraction, not complete program recovery.
 - URL input uses the repository's existing downloader: HTTPS only, public-address validation on each redirect, bounded redirects/timeouts, extension checks, and byte limits. ZigZag does not forward cookies or execute fetched content.
 - Temporary inputs and outputs are created in mode-restricted per-job directories and removed after the response. Jobs and pending selections are bounded; picker buttons are single-use, expire after five minutes, and only work for the user who created them.
@@ -66,6 +66,8 @@ The `.help` response uses the ZigZag V2 Components V2 layout: the five supported
 ## Local development
 
 Requirements: Node.js 22+, Python 3 with its standard library for the wYnFuscate dumper, a Discord bot token, and the runtime tools used by whichever existing engine is selected.
+
+For MoonVeil's vendored static inspection, the 2.1.0 analyzer runs with plain Python 3, but the axom analyzer (MoonVeil `v1.x` and `2.x`) needs its pinned packages: `pip install -r MoonVeil/external/axom-moonveil-deobfuscator/moonveil-deobfuscator/requirements.txt`, or point `MOONVEIL_AXOM_PYTHONPATH` at an interpreter that already has them (the combined Docker image does this at `/app/moonveil-ext-deps`). Without them a MoonVeil upload fails with the named missing dependency instead of a result — never with a silent fallback to executing the input.
 
 ```sh
 npm ci --prefix DiscordBot

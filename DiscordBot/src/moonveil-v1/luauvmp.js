@@ -115,8 +115,11 @@ async function verifyCandidate(candidateText, inputPath, options, env) {
 function adviser(inputPath, options, env) {
   const external = require('../moonveil-v2/external-analysis');
   let asked = null;
+  let failure = null;
   return {
     external,
+    /** Why the vendored tools produced nothing, when they were asked and failed. */
+    failure: () => failure,
     async ask() {
       if (asked) return asked;
       asked = external
@@ -126,7 +129,10 @@ function adviser(inputPath, options, env) {
           timeoutMs: externalBudget(options),
           tools: options.externalTools,
         })
-        .catch(() => null);
+        .catch(error => {
+          failure = error;
+          return null;
+        });
       return asked;
     },
   };
@@ -169,7 +175,7 @@ async function runVmp(mode, inputPath, outputPath, options = {}) {
   if (mode !== 'mnv' && mode !== 'mnv2') throw fail('VMP_FAILED');
   reportProgress(options, 'moonveil-inspecting');
   const env = options.env || process.env;
-  const { external, ask } = adviser(inputPath, options, env);
+  const { external, ask, failure } = adviser(inputPath, options, env);
   const externalOn = external.enabled(env);
 
   // 1. The vendored tools first. A candidate they export is the answer; an
@@ -214,7 +220,24 @@ async function runVmp(mode, inputPath, outputPath, options = {}) {
     if (!externalOn || !ANSWERABLE.has(error?.code)) throw error;
     reportProgress(options, 'moonveil-fallback-analysis');
     advised = advised || (await ask());
-    if (!advised) throw error;
+    if (!advised) {
+      // The refusal that reaches the reader is the runtime's, but the reason the
+      // static path stayed silent is the one the operator needs — "set
+      // MOONVEIL_EXTERNAL_ANALYSIS=1" is a lie once the flag was already on and
+      // the vendored tools could not run. Name their real failure alongside.
+      const cause = failure();
+      if (cause) {
+        error.external = {
+          code: /^[A-Z0-9_]{1,48}$/.test(String(cause.code || '')) ? cause.code : 'EXT_FAILED',
+          message: String(cause.message || cause.code || '')
+            .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 300),
+        };
+      }
+      throw error;
+    }
     // Nothing executable in the upload: no tool can recover a program from
     // comments, and the stub a pipeline exports for that input is not the user's
     // code. Say what it is instead of handing over a file.
