@@ -163,6 +163,29 @@ function publicError(error) {
   return 'The request could not be completed. No output file was attached.';
 }
 
+/**
+ * One line about whether a MoonVeil upload can be answered statically *here*.
+ * Printed to the deploy log on startup so an operator who cannot reach the
+ * host's settings can still see, without changing anything, whether the static
+ * path is on and whether the vendored analyzers can actually run.
+ */
+async function moonVeilStaticStatus(env = process.env) {
+  try {
+    if (String(env.MOONVEIL_EXTERNAL_ANALYSIS || '').trim() !== '1') {
+      return 'MoonVeil static inspection is off (MOONVEIL_EXTERNAL_ANALYSIS is not 1); MoonVeil uploads will refuse while its runtime stays disabled.';
+    }
+    const external = require(path.join(config.discordBotSrc, 'moonveil-v2', 'external-analysis'));
+    const state = await external.availability(env);
+    const broken = Object.entries(state).filter(([, value]) => !value.available);
+    if (broken.length) {
+      return `MoonVeil static inspection is on, but these analyzers cannot run here: ${JSON.stringify(state)}; MoonVeil uploads will report this cause instead of a result.`;
+    }
+    return 'MoonVeil static inspection is on; both vendored analyzers are ready (static only — nothing submitted is executed).';
+  } catch (error) {
+    return `MoonVeil static inspection status could not be checked (${cleanErrorCode(error)}).`;
+  }
+}
+
 function safeFilename(value, fallback = 'fetched.lua') {
   const base = path.basename(String(value || fallback))
     .replace(/[\u0000-\u001f\u007f-\u009f]/g, '')
@@ -518,6 +541,7 @@ function createBot(options = {}) {
   client.once(Events.ClientReady, readyClient => {
     botReady = true;
     console.log(`ZigZag v2 is ready as ${readyClient.user?.tag || 'Discord bot'}.`);
+    void moonVeilStaticStatus().then(line => console.log(`[ZigZag v2] ${line}`));
   });
 
   return {
@@ -584,4 +608,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { cleanErrorCode, createBot, publicError, safeFilename, start };
+module.exports = { cleanErrorCode, createBot, moonVeilStaticStatus, publicError, safeFilename, start };

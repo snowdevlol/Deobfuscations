@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { ButtonStyle, MessageFlags } = require('discord.js');
 const config = require('../src/config');
-const { createBot, publicError } = require('../src/index');
+const { createBot, moonVeilStaticStatus, publicError } = require('../src/index');
 const { LOADING_EMOJI, SUCCESS_EMOJI } = require('../src/ui');
 
 function assertV2Payload(payload, { ephemeral = false } = {}) {
@@ -635,4 +635,17 @@ test('MoonVeil runtime refusals name the static analysis failure when there is o
   }));
   assert.match(timedOut, /EXT_TIMEOUT/);
   assert.doesNotMatch(timedOut, /requirements\.txt/);
+});
+
+test('startup MoonVeil status says whether the static path can answer, with no settings touched', async () => {
+  // Flag off: the line must say uploads will refuse — no python is probed.
+  const off = await moonVeilStaticStatus({});
+  assert.match(off, /static inspection is off/);
+  assert.match(off, /MOONVEIL_EXTERNAL_ANALYSIS/);
+
+  // Flag on: the line reports the real analyzer state of this host (ready, or
+  // exactly which one cannot run). Either way it starts from "on".
+  const on = await moonVeilStaticStatus({ MOONVEIL_EXTERNAL_ANALYSIS: '1' });
+  assert.match(on, /^MoonVeil static inspection is on/);
+  assert.match(on, /analyzers|ready/);
 });
