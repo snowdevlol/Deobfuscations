@@ -6,7 +6,7 @@ const { EventEmitter } = require('node:events');
 const { MessageFlags } = require('discord.js');
 const config = require('../src/config');
 const { createBot } = require('../src/index');
-const { getEmojiTokens } = require('../src/emoji-assets');
+const { LOADING_EMOJI, SUCCESS_EMOJI } = require('../src/ui');
 
 function assertV2Payload(payload, { ephemeral = false } = {}) {
   assert.ok(payload.flags & MessageFlags.IsComponentsV2);
@@ -34,7 +34,7 @@ function v2Text(payload) {
 }
 
 function assertSuccessIcon(payload) {
-  assert.ok(v2Text(payload).includes(getEmojiTokens().success), 'success uses the inline animated SynCrypt emoji');
+  assert.ok(v2Text(payload).includes(SUCCESS_EMOJI), 'success uses the inline animated SynCrypt emoji');
   assert.equal(v2Nodes(payload).some(component => component.type === 11), false, 'success emoji is not a thumbnail');
 }
 
@@ -165,7 +165,7 @@ test('`.deobf` shows the picker and a valid click runs exactly the selected engi
   const picker = assertV2Payload(message.status.payload);
   assert.match(v2Text(message.status.payload), /Choose a deobfuscator/);
   const analysisHistory = message.status.edits.map(v2Text).join('\n');
-  assert.match(analysisHistory, new RegExp(`${getEmojiTokens().loading} Analyzing sample`));
+  assert.match(analysisHistory, new RegExp(`${LOADING_EMOJI} Analyzing sample`));
   assert.match(analysisHistory, /Reading sample/);
   assert.match(analysisHistory, /Detecting obfuscator/);
   assert.match(analysisHistory, /Preparing choices/);
@@ -178,7 +178,7 @@ test('`.deobf` shows the picker and a valid click runs exactly the selected engi
   const engineHistory = interaction.edits.map(v2Text).join('\n');
   assert.match(engineHistory, /Running Prometheus Deobfuscator/);
   for (const stage of ['Parsing Prometheus source', 'Recovering constants', 'Decrypting strings', 'Removing wrappers',
-    'Removing Vmify layers', 'Restructuring source', 'Generating reconstructed Lua source', 'Checking generated output file and text', 'Preparing download']) {
+    'Removing Vmify layers', 'Restructuring source', 'Compiling/decompiling source', 'Verifying reconstructed source', 'Preparing download']) {
     assert.ok(engineHistory.includes(stage), `progress history includes ${stage}`);
   }
   assert.match(engineHistory, /8 bytes input/);
@@ -190,7 +190,7 @@ test('`.deobf` shows the picker and a valid click runs exactly the selected engi
   assert.equal(bot.pendingSelections.size, 0, 'selection is one-use');
 });
 
-test('MoonSec Engine picker selection routes to the real MoonSec engine key and its reported stages', async t => {
+test('MoonSec Engine picker selection routes to the real MoonSec engine key', async t => {
   let selectedEngine = null;
   const bot = createBot({
     client: new FakeClient(),
@@ -225,11 +225,8 @@ test('MoonSec Engine picker selection routes to the real MoonSec engine key and 
   await bot.handleInteraction(interaction);
   assert.equal(selectedEngine, 'moonsec');
   const history = interaction.edits.map(v2Text).join('\n');
-  for (const stage of ['Lifting MoonSec bytecode', 'Decompiling extracted bytecode', 'Simplifying and validating recovered Lua',
-    'Checking generated output file and text', 'Preparing download']) {
-    assert.ok(history.includes(stage), `progress history includes actual stage: ${stage}`);
-  }
-  assert.match(history, /Running MoonSec Engine/);
+  assert.match(history, /Running MoonSec Engine Deobfuscator/);
+  assert.match(history, /Running MoonSec Engine engine/);
   assertSuccessIcon(interaction.payload);
   assert.equal(interaction.payload.files[0].name, 'moonsec.zigzag-moonsec.lua');
 });

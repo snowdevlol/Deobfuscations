@@ -205,33 +205,27 @@ function createBot(options = {}) {
     const engine = engineId === 'dump' ? DUMP : engineId === 'rename' ? RENAME : ENGINE_BY_ID.get(engineId);
     if (!engine) throw Object.assign(new Error('Unknown ZigZag engine.'), { code: 'UNKNOWN_ENGINE' });
     const startedAt = performance.now();
-    let currentStage = 'engine-preflight';
-    let lastProgressKey = null;
-    const visitedStages = new Set();
+    let currentStage = 'engine-start';
     let heartbeat = null;
     const progress = createProgressReporter({
       edit,
-      render: stage => buildEngineProcessingCard(engine, input, stage, elapsedText(startedAt), visitedStages),
+      render: stage => buildEngineProcessingCard(engine, input, stage, elapsedText(startedAt)),
       keyOf: stage => engineProgressKey(engine, stage),
       minIntervalMs: options.progressIntervalMs ?? 900,
     });
-    const reportStage = stage => {
-      const key = engineProgressKey(engine, stage);
-      if (lastProgressKey !== null && key !== lastProgressKey) visitedStages.add(lastProgressKey);
-      lastProgressKey = key;
-      currentStage = stage;
-      return progress.report(stage);
-    };
     try {
       return await queue.enqueue(async () => {
-        await reportStage(currentStage);
+        await progress.report(currentStage);
         heartbeat = setInterval(() => { void progress.report(currentStage, { force: true }); }, 8000);
         heartbeat.unref?.();
         return run(engineId, input, {
           maxInputBytes: botConfig.maxInputBytes,
           maxOutputBytes: botConfig.maxOutputBytes,
           timeoutMs: botConfig.processTimeoutMs,
-          onProgress: reportStage,
+          onProgress: stage => {
+            currentStage = stage;
+            void progress.report(stage);
+          },
         });
       });
     } finally {
