@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { reconstruct25ms } = require('../src/twentyfive-ms');
+const { reconstruct25ms, recoverSourceFile } = require('../src/twentyfive-ms');
 
 const banner = '--[[\n\ndiscord.gg/25ms\n\n--]]\n';
 const helper = 'local _25msEQ=function(a,b)\n    print(a,b)\n    return a==b\nend\n';
@@ -250,4 +250,49 @@ test('the shipped deobfuscated files keep the source structure', () => {
     assert.doesNotMatch(text, /I meow a lot/, `${name}: AntiTamper stripped`);
     assert.doesNotMatch(text, /getgenv/, `${name}: no environment probes`);
   }
+});
+
+// recoverSourceFile is what the .25ms command and the .deobf button run:
+// normalize, then the vendored engine, then the Strong AntiTamper strip.
+// It must stay inside SAFE_MODE — the engine step is static analysis only.
+test('recoverSourceFile turns the shipped weak sample into running source', async () => {
+  const dir = workdir();
+  try {
+    const output = path.join(dir, 'out.lua');
+    const result = await recoverSourceFile(path.join(sampleDir, 'weak.25ms.lua'), output, { env: { SAFE_MODE: '1' } });
+    assert.equal(result && result.method, 'static-source-recovery');
+    const run = spawnSync(luauBin, [output], { encoding: 'utf8', timeout: 15000 });
+    assert.equal(run.status, 0, run.stderr);
+    assert.equal(run.stdout, sampleOutput);
+    const text = fs.readFileSync(output, 'utf8');
+    assert.doesNotMatch(text, /_25ms[A-Z]+\(/);
+    assert.doesNotMatch(text, /I meow a lot/);
+    assert.match(text, /recovered source/, 'the file carries its own caveat header');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('recoverSourceFile strips the Strong AntiTamper prelude', async () => {
+  const dir = workdir();
+  try {
+    const output = path.join(dir, 'out.lua');
+    const result = await recoverSourceFile(path.join(sampleDir, 'strong.25ms.lua'), output, { env: { SAFE_MODE: '1' } });
+    assert.equal(result && result.method, 'static-source-recovery');
+    assert.equal(result.antitamperStripped, true, 'Strong preset prelude must be removed');
+    const run = spawnSync(luauBin, [output], { encoding: 'utf8', timeout: 15000 });
+    assert.equal(run.status, 0, run.stderr);
+    assert.equal(run.stdout, sampleOutput);
+    const text = fs.readFileSync(output, 'utf8');
+    assert.doesNotMatch(text, /getgenv|I meow a lot|math\.random/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('recoverSourceFile refuses inputs without macros instead of echoing them', async () => {
+  const dir = workdir();
+  try {
+    const input = path.join(dir, 'in.lua');
+    const output = path.join(dir, 'out.lua');
+    fs.writeFileSync(input, banner + 'print("no macros here")\n');
+    assert.equal(await recoverSourceFile(input, output, { env: { SAFE_MODE: '1' } }), null);
+    assert.equal(fs.existsSync(output), false);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

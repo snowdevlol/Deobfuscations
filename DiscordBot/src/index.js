@@ -2505,11 +2505,20 @@ async function handleMessage(message) {
     if (toolKey === 'goofy') { result.note = t(goofyFinalPartial ? 'status_goofy_final_partial_note' : goofyCandidate ? 'status_goofy_candidate' : 'status_goofy_note', lang); result.reviewWarning = true; }
     if (toolKey === 'luast') result.note = t(luastStaticData ? 'status_luast_constants_note' : 'status_luast_note', lang);
     if (toolKey === '25ms') {
-      // The result is a repaired VM, not recovered source. Say so on the file
-      // itself so it cannot be mistaken for a deobfuscation result.
-      result.note = '25ms operator macros were reconstructed statically; the program is still a VM. '
-        + 'This is syntax repair, not devirtualization or original source, and behavior is not verified. '
-        + 'Do not execute untrusted output.';
+      // Three outcomes travel with the file itself so none can be mistaken
+      // for another: recovered source, a traced dump, or a repaired VM.
+      if (toolResult?.method === 'static-source-recovery') {
+        result.note = '25ms source recovered by static analysis: the emitter\'s operator macros were normalized, then the vendored Prometheus engine folded and restructured the VM'
+          + (toolResult.antitamperStripped ? ', and the Strong preset\'s AntiTamper prelude was removed' : '')
+          + '. Nothing was executed, and behavior is not proven equivalent — verify before use. Do not execute untrusted output.';
+      } else if (toolResult?.method === 'runtime-devirtualization') {
+        result.note = '25ms traced dump: the upload was executed under the opt-in Luau runtime and its statements were recorded. '
+          + 'This is a trace, not proven-equivalent source; verify behavior before use. Do not execute untrusted output.';
+      } else {
+        result.note = '25ms operator macros were reconstructed statically; the program is still a VM. '
+          + 'This is syntax repair, not devirtualization or original source, and behavior is not verified. '
+          + 'Do not execute untrusted output.';
+      }
       result.reviewWarning = true;
     }
     if (toolKey === 'wynfuscate') {

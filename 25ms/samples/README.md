@@ -33,6 +33,12 @@ ecosystem's loader to provide them.
    (everything up to and including `if not v1 then f1() end`). Vmify has no
    such prelude. The recovered program starts at the first user statement.
 
+Steps 2–4 are exactly what the bot runs: the `.25ms` command and the
+`.deobf` button both go through `recoverSourceFile` in
+`DiscordBot/src/twentyfive-ms.js` (normalize → engine → AntiTamper strip,
+with an honest fallback to the normalized VM if the engine cannot recover),
+and `ZigZagV2` dispatches to the same shared runner.
+
 ## Evidence (measured on these files)
 
 | file | bytes | note |

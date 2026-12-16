@@ -313,7 +313,7 @@ const translations = {
     err_77_upvalues: "The decompiler left unresolved upvalues. No result was returned. Rebuild the source unluac jar and redeploy; the older bundled jar may cause this.",
     err_77_source: "77Fuscator produced source that could not be safely parsed or validated; no result was returned.",
     help_cmd_wrd: '`.wrd <attachment|URL>` — Statically reconstruct WeAreDevs/Prometheus output without executing the script.',
-    help_cmd_25ms: '`.25ms <attachment|URL>` — Rebuilds the operator macros a 25ms/Prometheus emitter writes, so the file parses again. The result is still a VM, not recovered source, and is never executed.',
+    help_cmd_25ms: '`.25ms <attachment|URL>` — Full static 25ms/Prometheus chain: rebuilds the emitter\'s operator macros, then the vendored engine recovers source from the normalized VM (the Strong preset\'s AntiTamper prelude is removed). Never executed, not proven equivalent — verify before use. Falls back to macro repair when the engine cannot recover.',
     help_cmd_wyn: '`.wyn [--report] <attachment|URL>` — Static wYnFuscate analysis: names the wrapper variant, decodes the base85 layer where present, recovers the constant and dispatch tables, lists plain strings and the Roblox surface it references, and explains why a Lua 5.1 wrapper stops inside Arena Env (Lua 5.4). The default result is recovered data as a valid Lua table; `--report` returns the annotated form. The encrypted body is never returned.',
     help_cmd_clyd: '`.clyd <attachment|URL>` — Clyde deobfuscation.',
     help_cmd_ms2: '`.ms2 <attachment|URL>` — MoonSec V2 deobfuscation.',

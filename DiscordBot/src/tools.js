@@ -960,8 +960,12 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
   if (toolKey === 'luau-bytecode') return require('./luau-bytecode').decompileLuauBytecode(inputPath, outputPath, options);
   if (toolKey === 'luac') return require('./luac').decompileBytecode(inputPath, outputPath, options);
   if (toolKey === '25ms') {
-    const result = await require('./twentyfive-ms').reconstruct25ms(inputPath, outputPath, options);
-    if (!result) throw Object.assign(new Error('25ms macro reconstruction unavailable.'), { code: 'ENGINE_FAILED' });
+    // Full static chain: macro normalization, then the vendored Prometheus
+    // engine, with the Strong AntiTamper prelude stripped. The engine step
+    // falls back to the normalized VM on any failure, so a result is only
+    // ever claimed after it parsed.
+    const result = await require('./twentyfive-ms').recoverSourceFile(inputPath, outputPath, options);
+    if (!result) throw Object.assign(new Error('25ms reconstruction unavailable.'), { code: 'ENGINE_FAILED' });
     return result;
   }
   if (toolKey === 'obscura') return require('./obscura-vm').analyzeToFile(inputPath, outputPath, options);
