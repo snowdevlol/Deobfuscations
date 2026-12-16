@@ -20,6 +20,7 @@ const { detectionResult, possibleMatchLines, supportedEngineIds } = require('./d
 const { getEmojiTokens } = require('./emoji-assets');
 
 const { success: SUCCESS_EMOJI, loading: LOADING_EMOJI } = getEmojiTokens();
+const BRAND_LINE = 'ZigZag V2 · by `mrd.dev`';
 const CARD_BODY_LIMIT = 3300;
 const ALLOWED_MENTIONS = Object.freeze({ parse: [] });
 const CARD_ACCENTS = Object.freeze({
@@ -70,7 +71,8 @@ function boundedBlocks(blocks, limit = CARD_BODY_LIMIT) {
 }
 
 function v2Payload(options, { files = [], ephemeral = false } = {}) {
-  const container = card(options);
+  const footer = options.footer ? `${options.footer} · ${BRAND_LINE}` : BRAND_LINE;
+  const container = card({ ...options, footer });
   const accentColor = Number.isInteger(options.accentColor)
     && options.accentColor >= 0 && options.accentColor <= 0xffffff
     ? options.accentColor
@@ -104,29 +106,34 @@ function renderSteps(steps, currentId) {
   }).join('\n');
 }
 
+function engineButtonLabel(engine) {
+  if (engine?.id === 'moonsec') return 'MoonSec';
+  return engine?.label || 'Deobfuscator';
+}
+
 function selectionDescription(report) {
   const result = detectionResult(report);
   if (result.kind === 'identified' && result.supported) {
     const engine = ENGINE_BY_ID.get(result.engineId);
-    return `This looks like **${cleanText(result.family, 80)}** (${result.confidence} confidence heuristic). Only the matching ${cleanText(engine?.label || 'deobfuscator', 60)} engine is enabled; other engines are disabled.`;
+    return `Status: This Obfuscator Is Supported\nClick Button To Deobf (${cleanText(engineButtonLabel(engine), 60)})`;
   }
   if (result.kind === 'identified') {
-    return `Detected **${cleanText(result.family, 100)}** version **${cleanText(result.version, 40)}** at **${result.confidence}**. This version is not supported yet; all engine buttons are disabled.`;
+    return `Status: This Obfuscator Isn't Supported Yet\nDetected **${cleanText(result.family, 100)}** version **${cleanText(result.version, 40)}** at **${result.confidence}**. All engine buttons are disabled.`;
   }
   if (result.kind === 'plain') {
-    return 'Plain Lua / Open Source Code. No deobfuscator is needed; all engine buttons are disabled.';
+    return 'Status: Plain Lua / Open Source Code\nNo deobfuscator is needed; all engine buttons are disabled.';
   }
   if (result.reason === 'conflict') {
-    return 'The file has conflicting heuristic signals. All engine buttons are disabled until a supported family is identified.';
+    return 'Status: Conflicting detection signals\nAll engine buttons are disabled until a supported family is identified.';
   }
-  return 'Unknown / unsupported: a reliable obfuscator match is not available. All engine buttons are disabled.';
+  return 'Status: Unknown / unsupported\nA reliable obfuscator match is not available; all engine buttons are disabled.';
 }
 
 function buildPickerRows(token, enabledEngineIds = []) {
   const enabled = new Set(Array.isArray(enabledEngineIds) ? enabledEngineIds : []);
   const buttons = ENGINES.map(engine => new ButtonBuilder()
     .setCustomId(selectionId(token, engine.id))
-    .setLabel(engine.label)
+    .setLabel(engineButtonLabel(engine))
     .setStyle(ButtonStyle.Secondary)
     .setDisabled(!enabled.has(engine.id)));
   return [
@@ -157,7 +164,7 @@ function detectionSummaryText(report) {
   const result = detectionResult(report);
   if (result.kind === 'plain') {
     return [
-      'Plain Lua / Open Source Code',
+      'Status: Plain Lua / Open Source Code',
       'No supported obfuscator was identified.',
     ].join('\n');
   }
@@ -167,6 +174,7 @@ function detectionSummaryText(report) {
       return [
         'Type: Loader only',
         `Possible match: ${result.confidence} ${cleanText(result.family, 120)}`,
+        'Status: No bundled obfuscator payload was detected.',
         'External payload URLs were not followed or executed.',
       ].join('\n');
     }
@@ -175,18 +183,18 @@ function detectionSummaryText(report) {
       `Obfuscator: ${cleanText(result.family, 120)}`,
       `Version: ${cleanText(result.version, 40)}`,
       `Confidence: ${result.confidence}`,
-      `Support: ${result.supported ? `Supported by ${engine?.label || 'an available engine'}.` : 'This version is not supported yet.'}`,
+      `Status: ${result.supported ? `This Obfuscator Is Supported (${cleanText(engineButtonLabel(engine), 60)})` : "This Obfuscator Isn't Supported Yet"}`,
     ].join('\n');
   }
   return [
+    'Status: Unknown / unsupported',
     'A reliable match is not available.',
-    'Unknown / unsupported',
     'Possible matches:',
     ...safePossibleMatches(report),
   ].join('\n');
 }
 
-function buildDetectionCard(report) {
+function buildDetectionCard(report, selectionToken) {
   const result = detectionResult(report);
   if (result.kind === 'plain') {
     return v2Payload({
@@ -195,17 +203,26 @@ function buildDetectionCard(report) {
       tone: null,
       facts: [
         fact('File type', 'Plain Lua / Open Source Code'),
-        fact('Support', 'No obfuscator engine is needed for this source.'),
+        fact('Status:', 'No obfuscator detected; no deobfuscator is needed.'),
       ],
-      blocks: [block('Note', 'Static syntax and structure checks only; this classification is not a security review.')],
     });
   }
 
   if (result.kind === 'identified') {
     const engine = result.engineId ? ENGINE_BY_ID.get(result.engineId) : null;
-    const support = result.supported
-      ? `Supported by ${cleanText(engine?.label || 'an available engine', 80)}.`
-      : 'This version is not supported yet.';
+    const status = result.supported
+      ? `This Obfuscator Is Supported (${engineButtonLabel(engine)})`
+      : "This Obfuscator Isn't Supported Yet";
+    const rows = result.supported && selectionToken
+      ? [new ActionRowBuilder().addComponents(new ButtonBuilder()
+        .setCustomId(selectionId(selectionToken, result.engineId))
+        .setLabel(engineButtonLabel(engine))
+        .setStyle(ButtonStyle.Primary)
+        .setDisabled(false))]
+      : [];
+    const blocks = result.supported && selectionToken
+      ? [block('Action', `Click Button To Deobf (${engineButtonLabel(engine)})`)]
+      : [];
     return v2Payload({
       title: `${SUCCESS_EMOJI} Detection complete`,
       accentColor: CARD_ACCENTS.success,
@@ -215,9 +232,10 @@ function buildDetectionCard(report) {
         fact('Obfuscator', cleanText(result.family, 120)),
         fact('Version', cleanText(result.version, 40)),
         fact('Confidence', result.confidence),
-        fact('Support', support),
+        fact('Status:', status),
       ],
-      blocks: [block('Note', 'Static heuristic score only; signatures can be forged and the percentage is not a calibrated probability.')],
+      blocks,
+      rows,
     });
   }
 
@@ -227,9 +245,9 @@ function buildDetectionCard(report) {
     accentColor: CARD_ACCENTS.unknown,
     tone: null,
     lead: unavailable ? 'A reliable match is not available; the static detector could not complete.' : 'A reliable match is not available.',
+    facts: [fact('Status:', 'Unknown / unsupported')],
     blocks: boundedBlocks([
       block('Possible matches', safePossibleMatches(report).join('\n')),
-      block('Note', 'Percentages are heuristic display scores, not calibrated probabilities.'),
     ]),
   });
 }
@@ -336,7 +354,7 @@ function buildSuccessCard({ engine, durationMs, buffer }, { attachmentName, file
     tone: null,
     subject: title,
     blocks: [`Preview (first 5 lines):\n\n${safeCodePreview(buffer)}`],
-    footer: `This file was generated in ${duration} at .gg/syncrypt`,
+    footer: `This file was generated in ${duration}`,
     files: attachmentName ? [fileComponent(attachmentName)] : [],
   }, { files: file ? [file] : [] });
 }
@@ -358,7 +376,7 @@ function buildFetchedCard({ name, size, durationMs, buffer, attachmentName, file
   const bytes = Number.isSafeInteger(size) ? `${size.toLocaleString('en-US')} bytes` : 'size unknown';
   const source = safeSourceLabel(sourceUrl);
   const result = detectionResult(detectionReport);
-  const detectNote = result.kind === 'identified' && result.loaderOnly
+  const safetyText = result.kind === 'identified' && result.loaderOnly
     ? 'The downloaded file is a loader; referenced payload URLs were not followed or executed.'
     : 'The downloaded source was not executed, and its referenced URLs were not followed.';
   return v2Payload({
@@ -370,9 +388,9 @@ function buildFetchedCard({ name, size, durationMs, buffer, attachmentName, file
       block('Fetch', `Source: ${source}`),
       `Preview (first 5 lines):\n\n${safeCodePreview(buffer)}`,
       block('Detect', detectionSummaryText(detectionReport)),
-      block('Safety', detectNote),
+      block('Safety', safetyText),
     ],
-    footer: `Fetched unchanged in ${duration} at .gg/syncrypt • ${bytes}`,
+    footer: `Fetched unchanged in ${duration} • ${bytes}`,
     files: attachmentName ? [fileComponent(attachmentName)] : [],
   }, { files: file ? [file] : [] });
 }
@@ -404,7 +422,7 @@ function buildHelpCard(prefix = '.') {
     `**${prefix}get <url>** - Fetch a Lua/Luau source file from an HTTPS URL.`,
   ];
   return v2Payload({
-    title: 'SynCrypt',
+    title: 'ZigZag V2',
     tone: null,
     blocks: [lines.join('\n')],
     rows: [helpButtons()],
@@ -420,7 +438,7 @@ function buildHelpActionCard(action, prefix = '.') {
     },
     deobfuscation: {
       title: 'Deobfuscation',
-      lines: [`Run **${prefix}deobf** with an attachment, pasted source, a reply, or one HTTPS URL.`, 'Choose an engine from the panel to start processing.'],
+      lines: [`Run **${prefix}deobf** with an attachment, pasted source, a reply, or one HTTPS URL.`, 'Only the matching supported engine is enabled; the other visible choices are disabled.'],
     },
     dump: {
       title: 'Dump',

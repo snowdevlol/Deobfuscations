@@ -3,8 +3,8 @@
 const { ENGINE_BY_ID } = require('./catalog');
 
 // Only exact families with an engine in this ZigZag build are interactive.
-// MoonVeil 2.x is deliberately excluded from this picker, as requested for the
-// current SynCrypt support matrix, even if a shared backend can inspect it.
+// MoonVeil 2.x is deliberately excluded from this picker, even if a shared
+// backend can inspect it.
 const FAMILY_TO_ENGINE = new Map([
   ['prometheus', 'prometheus'],
   ['prometheus / wearedevs', 'prometheus'],
@@ -84,7 +84,7 @@ function supportedEngineId(candidate) {
   const version = candidateVersion(candidate);
   // Do not guess an unversioned MoonVeil match into a supported route. This
   // picker only accepts the known 1.3.1–1.4.5 family; the 2.x machine is not
-  // offered from this SynCrypt menu.
+  // offered by ZigZag V2.
   if (family === 'moonveil') {
     const match = /^v?(\d+)\.(\d+)\.(\d+)$/i.exec(version);
     if (!match) return null;

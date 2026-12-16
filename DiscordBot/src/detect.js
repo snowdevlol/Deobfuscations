@@ -358,7 +358,7 @@ function analyze(source) {
   } catch { /* inconclusive */ }
 
   const candidates = [...findings.values()];
-  // The precise loader AST check is presented to SynCrypt as a 94-point
+  // The precise loader AST check is presented to ZigZag V2 as a 94-point
   // structural match for a plain loader with no bundled payload. This is a
   // display score only; the underlying detector confidence remains `low`.
   const plainLoader = candidates.find(candidate => candidate.family === 'Luarmor-like loader');

@@ -94,14 +94,15 @@ function fakeInteraction(customId, userId = 'user-1', messageId = 'picker-messag
   };
 }
 
-test('help and engine-list replies match the SynCrypt Components V2 layout', async t => {
+test('help and engine-list replies match the ZigZag V2 Components V2 layout', async t => {
   const bot = createBot({ client: new FakeClient(), config: testConfig() });
   t.after(() => bot.stop());
   const help = fakeMessage('.help');
   await bot.handleMessage(help);
   const helpContainer = assertV2Payload(help.status.payload);
   const helpText = v2Text(help.status.payload);
-  assert.match(helpText, /^## SynCrypt$/m);
+  assert.match(helpText, /^## ZigZag V2$/m);
+  assert.ok(helpText.includes('ZigZag V2 · by `mrd.dev`'));
   for (const command of ['.deobf', '.dump', '.detect', '.rename', '.get <url>']) assert.ok(helpText.includes(command));
   assert.match(helpText, /Attach a \.lua\/\.luau\/\.txt file, paste code, provide a URL, or reply to a sample\./);
   const helpRow = helpContainer.components.find(component => component.type === 1);
@@ -116,7 +117,7 @@ test('help and engine-list replies match the SynCrypt Components V2 layout', asy
   assert.doesNotMatch(v2Text(engines.status.payload), /WeAreDevs/i);
 });
 
-test('SynCrypt help buttons respond with ephemeral Components V2 panels', async t => {
+test('ZigZag V2 help buttons respond with ephemeral Components V2 panels', async t => {
   const bot = createBot({ client: new FakeClient(), config: testConfig() });
   t.after(() => bot.stop());
   for (const action of ['start', 'deobfuscation', 'dump', 'tools']) {
@@ -199,7 +200,7 @@ test('`.deobf` keeps all engine buttons visible but disables unsupported inputs'
   const cases = [
     {
       report: { status: 'identified', candidates: [{ family: 'MoonVeil 2.x', confidence: 'high' }] },
-      expected: 'This version is not supported yet',
+      expected: "This Obfuscator Isn't Supported Yet",
     },
     {
       report: { status: 'unknown', sourceType: 'unknown', candidates: [] },
@@ -264,8 +265,8 @@ test('MoonSec Engine picker selection routes to the real MoonSec engine key', as
   await bot.handleMessage(message);
   const picker = assertV2Payload(message.status.payload);
   const moonsecButton = picker.components.flatMap(row => row.components || [])
-    .find(button => button.label === 'MoonSec Engine');
-  assert.ok(moonsecButton, 'MoonSec Engine appears as a selectable button');
+    .find(button => button.label === 'MoonSec');
+  assert.ok(moonsecButton, 'MoonSec appears as a selectable button');
 
   const interaction = fakeInteraction(moonsecButton.custom_id);
   await bot.handleInteraction(interaction);
@@ -371,13 +372,16 @@ test('`.get` attaches the fetched source, previews it, detects loader-only files
   assert.match(text, /loader/i);
   assert.match(text, /were not followed or executed/);
   assert.doesNotMatch(text, /Sponsored by Veltrix|discord\.gg\/r6siege/);
-  assert.match(text, /Fetched unchanged in .* at \.gg\/syncrypt/);
+  assert.match(text, /Fetched unchanged in/);
+  assert.ok(text.includes('ZigZag V2 · by `mrd.dev`'));
+  assert.doesNotMatch(text, /SynCrypt|\.gg\/syncrypt/);
   assert.equal(message.status.payload.components[0].accent_color, 0x000000);
   assert.ok(message.status.payload.components[0].components.some(component => component.type === 13));
 });
 
-test('`.detect` runs the bounded static classifier and renders its heuristic result', async t => {
+test('`.detect` shows support status and a one-click button for the matching deobfuscator', async t => {
   let detectedSource = null;
+  let selectedEngine = null;
   let engineCalls = 0;
   const bot = createBot({
     client: new FakeClient(),
@@ -387,7 +391,17 @@ test('`.detect` runs the bounded static classifier and renders its heuristic res
       detectedSource = source;
       return { status: 'identified', candidates: [{ family: 'Prometheus', confidence: 'medium', evidence: ['prometheusShape'] }] };
     },
-    runEngine: async () => { engineCalls += 1; throw new Error('detection must not invoke a deobfuscator'); },
+    runEngine: async engineId => {
+      engineCalls += 1;
+      selectedEngine = engineId;
+      return {
+        engine: { id: engineId, label: 'Prometheus', note: 'Static test result.' },
+        inputName: 'sample.lua',
+        outputName: 'sample.out.lua',
+        buffer: Buffer.from('print(1)'),
+        durationMs: 100,
+      };
+    },
   });
   t.after(() => bot.stop());
 
@@ -396,13 +410,26 @@ test('`.detect` runs the bounded static classifier and renders its heuristic res
   assert.equal(detectedSource, '-- source\nprint(1)');
   assert.equal(engineCalls, 0);
   assertV2Payload(message.status.payload);
+  const card = message.status.payload.components[0];
   const text = v2Text(message.status.payload);
   assertSuccessIcon(message.status.payload);
   assert.match(text, /Detection complete/);
   assert.match(text, /Prometheus/);
   assert.match(text, /66\.67%/);
-  assert.match(text, /Supported by Prometheus/);
-  assert.equal(message.status.payload.components[0].accent_color, 0x23a559);
+  assert.match(text, /Status.*This Obfuscator Is Supported \(Prometheus\)/);
+  assert.match(text, /Click Button To Deobf \(Prometheus\)/);
+  assert.doesNotMatch(text, /Note|heuristic score only/);
+  assert.equal(card.accent_color, 0x23a559);
+  const button = card.components.find(component => component.type === 1).components[0];
+  assert.equal(button.label, 'Prometheus');
+  assert.equal(button.disabled, false);
+
+  const interaction = fakeInteraction(button.custom_id);
+  await bot.handleInteraction(interaction);
+  assert.equal(selectedEngine, 'prometheus');
+  assert.equal(engineCalls, 1);
+  assertSuccessIcon(interaction.payload);
+  assert.equal(bot.pendingSelections.size, 0);
 });
 
 test('`.dump` routes the source through the separate simulated-trace command', async t => {

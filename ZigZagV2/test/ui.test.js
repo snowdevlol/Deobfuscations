@@ -54,8 +54,8 @@ test('engine picker keeps every engine visible and enables only the supported ma
   const container = assertComponentsV2(payload);
   assert.match(displayText(container), /Choose a deobfuscator/);
   assert.match(displayText(container), /Prometheus/);
-  assert.match(displayText(container), /66\.67%/);
-  assert.match(displayText(container), /matching Prometheus engine is enabled/);
+  assert.match(displayText(container), /Status: This Obfuscator Is Supported/);
+  assert.match(displayText(container), /Click Button To Deobf \(Prometheus\)/);
 
   const rows = container.components.filter(component => component.type === 1);
   const buttons = rows.flatMap(row => row.components);
@@ -91,11 +91,12 @@ test('engine picker keeps every engine visible and enables only the supported ma
   }, '0123456789abcdefabcd'));
 });
 
-test('SynCrypt help card matches the command, button, and footer layout in Components V2', () => {
+test('ZigZag V2 help card matches the command, button, and branded footer layout in Components V2', () => {
   const payload = buildHelpCard('.');
   const container = assertComponentsV2(payload);
   const text = displayText(container);
-  assert.match(text, /^## SynCrypt$/m);
+  assert.match(text, /^## ZigZag V2$/m);
+  assert.ok(text.includes('ZigZag V2 · by `mrd.dev`'));
   for (const command of ['.deobf', '.dump', '.detect', '.rename', '.get <url>']) assert.ok(text.includes(command));
   assert.match(text, /Attach a \.lua\/\.luau\/\.txt file, paste code, provide a URL, or reply to a sample\./);
   assert.doesNotMatch(text, /Sponsored by Veltrix|discord\.gg\/r6siege|\.gg\/syncrypt/);
@@ -161,7 +162,7 @@ test('Prometheus progress exposes the engine pipeline and bot emojis for each st
   ]);
 });
 
-test('success card follows the inline SynCrypt title, repeated title, preview, attachment, and footer', () => {
+test('success card follows the inline bot title, preview, attachment, and ZigZag V2 footer', () => {
   const buffer = Buffer.from('one\ntwo\nthree\nfour\nfive\nsix');
   const payload = buildSuccessCard({
     engine: { id: 'prometheus', label: 'WeAreDevs / Prometheus', note: 'Static test result.' },
@@ -177,8 +178,9 @@ test('success card follows the inline SynCrypt title, repeated title, preview, a
   assert.match(text, /^Preview \(first 5 lines\):$/m);
   assert.match(text, /```lua\n\none\ntwo\nthree\nfour\nfive\n\n```/);
   assert.doesNotMatch(text, /\nsix/);
-  assert.match(text, /This file was generated in 0\.9000s at \.gg\/syncrypt/);
-  assert.doesNotMatch(text, /Sponsored by Veltrix|discord\.gg\/r6siege/);
+  assert.match(text, /This file was generated in 0\.9000s/);
+  assert.ok(text.includes('ZigZag V2 · by `mrd.dev`'));
+  assert.doesNotMatch(text, /SynCrypt|\.gg\/syncrypt|Sponsored by Veltrix|discord\.gg\/r6siege/);
   assert.equal(walk(container).some(component => component.type === 11), false, 'animated success emoji is inline, not a thumbnail');
   assert.ok(container.components.some(component => component.type === 13 && component.file?.url === 'attachment://sample.out.lua'));
   assert.equal(payload.files[0].name, 'sample.out.lua');
@@ -222,9 +224,22 @@ test('detection cards distinguish supported status, unknown matches, and plain L
   assert.match(detectedText, /Obfuscator\*\* MoonVeil 2\.x/);
   assert.match(detectedText, /Version\*\* 2\.x/);
   assert.match(detectedText, /Confidence\*\* 99\.99%/);
-  assert.match(detectedText, /This version is not supported yet/);
-  assert.match(detectedText, /heuristic score only/);
+  assert.match(detectedText, /Status.*This Obfuscator Isn't Supported Yet/);
+  assert.doesNotMatch(detectedText, /Note|heuristic score only/);
   assert.equal(detectedContainer.accent_color, CARD_ACCENTS.success);
+  assert.equal(detectedContainer.components.filter(component => component.type === 1).length, 0);
+
+  const supported = buildDetectionCard({
+    status: 'identified',
+    candidates: [{ family: 'MoonSec V3', confidence: 'high' }],
+  }, '0123456789abcdefabcd');
+  const supportedContainer = assertComponentsV2(supported);
+  const supportedText = displayText(supportedContainer);
+  assert.match(supportedText, /Status.*This Obfuscator Is Supported \(MoonSec\)/);
+  assert.match(supportedText, /Click Button To Deobf \(MoonSec\)/);
+  const deobfuscateButton = supportedContainer.components.find(component => component.type === 1).components[0];
+  assert.equal(deobfuscateButton.label, 'MoonSec');
+  assert.equal(deobfuscateButton.disabled, false);
 
   const unknown = buildDetectionCard({
     status: 'unknown',
@@ -237,12 +252,16 @@ test('detection cards distinguish supported status, unknown matches, and plain L
   assert.match(unknownText, /A reliable match is not available/);
   assert.match(unknownText, /Possible matches/);
   assert.match(unknownText, /0\.00% ChaoticGood-unknown/);
+  assert.match(unknownText, /Status.*Unknown \/ unsupported/);
   assert.equal(unknownContainer.accent_color, CARD_ACCENTS.unknown);
+  assert.doesNotMatch(unknownText, /Note/);
   assert.doesNotMatch(unknownText, new RegExp(SUCCESS_EMOJI));
 
   const plain = buildDetectionCard({ status: 'unknown', sourceType: 'plain', candidates: [] });
   const plainText = displayText(assertComponentsV2(plain));
   assert.match(plainText, /Plain Lua \/ Open Source Code/);
+  assert.match(plainText, /Status.*No obfuscator detected/);
+  assert.doesNotMatch(plainText, /Note/);
   assert.match(plainText, new RegExp(SUCCESS_EMOJI));
 
   const ordinary = buildErrorCard('A safe error message.');

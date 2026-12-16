@@ -181,6 +181,24 @@ function createBot(options = {}) {
     return bytes;
   }
 
+  function createPendingSelection({ userId, messageId, input, allowedEngineIds }) {
+    pruneSelections();
+    if (!Array.isArray(allowedEngineIds) || !allowedEngineIds.length) return null;
+    if (pendingSelections.size >= botConfig.maxPendingSelections
+      || totalPendingBytes() + input.buffer.length > botConfig.maxPendingBytes) {
+      throw Object.assign(new Error('Too many waiting engine selections.'), { code: 'QUEUE_FULL' });
+    }
+    const token = randomBytes(10).toString('hex');
+    pendingSelections.set(token, {
+      userId,
+      messageId,
+      input,
+      allowedEngineIds,
+      expiresAt: Date.now() + botConfig.selectionTtlMs,
+    });
+    return token;
+  }
+
   function permitted(message) {
     if (!botConfig.allowedGuildIds.size) return true;
     return Boolean(message.guildId && botConfig.allowedGuildIds.has(String(message.guildId)));
@@ -327,27 +345,21 @@ function createBot(options = {}) {
         }
         if (command.name === 'detect') {
           stopAnalysisHeartbeat();
-          await editStatus(status, buildDetectionCard(report));
+          const allowedEngineIds = supportedEngineIds(report);
+          const token = createPendingSelection({ userId, messageId: status.id, input, allowedEngineIds });
+          try {
+            await editStatus(status, buildDetectionCard(report, token));
+          } catch (error) {
+            if (token) pendingSelections.delete(token);
+            throw error;
+          }
           return;
         }
         const allowedEngineIds = supportedEngineIds(report);
         stopAnalysisHeartbeat();
         await setAnalysisStage('preparing-choices', input.buffer.length);
-        pruneSelections();
-        const token = randomBytes(10).toString('hex');
-        if (allowedEngineIds.length) {
-          if (pendingSelections.size >= botConfig.maxPendingSelections
-            || totalPendingBytes() + input.buffer.length > botConfig.maxPendingBytes) {
-            throw Object.assign(new Error('Too many waiting engine selections.'), { code: 'QUEUE_FULL' });
-          }
-          pendingSelections.set(token, {
-            userId,
-            messageId: status.id,
-            input,
-            allowedEngineIds,
-            expiresAt: Date.now() + botConfig.selectionTtlMs,
-          });
-        }
+        const token = createPendingSelection({ userId, messageId: status.id, input, allowedEngineIds })
+          || randomBytes(10).toString('hex');
         try {
           await editStatus(status, buildPickerCard(report, token, allowedEngineIds));
         } catch (error) {
