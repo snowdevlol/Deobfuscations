@@ -44,6 +44,47 @@ function inputExtension(name) {
   return ['.lua', '.luau', '.txt'].includes(extension) ? extension : '.lua';
 }
 
+/**
+ * The Arena bot's MoonVeil reply, verbatim: the same three deliveries its
+ * `.mnv`/`.mnv2` commands describe (2.x pass, static analysis, runtime dump),
+ * with the same routing prefixes, taken from DiscordBot's own i18n strings and
+ * `v2Note` decision so the two bots can never drift apart.
+ */
+function moonveilResultNote(toolResult) {
+  if (!toolResult || typeof toolResult !== 'object') return null;
+  let t;
+  try {
+    ({ t } = require(path.join(config.discordBotSrc, 'i18n')));
+  } catch { return null; }
+  if (toolResult.moonveilV2) {
+    try {
+      const { v2Note } = require(path.join(config.discordBotSrc, 'moonveil-engine'));
+      const note = v2Note(toolResult.moonveilV2);
+      let text = t(note.key, 'en', note.params);
+      if (toolResult.moonveilV2.routed) text = `${t('note_mnv_routed_v2', 'en')} ${text}`;
+      return text;
+    } catch { return null; }
+  }
+  if (toolResult.externalAnalysis) {
+    const ext = toolResult.externalAnalysis;
+    const version = ext.version || 'unbannered';
+    const verdict = ext.verification?.status;
+    if (ext.candidate) {
+      if (verdict === 'same') return t('note_mnv_external_verified', 'en', { version });
+      if (verdict === 'differs') return t('note_mnv_external_differs', 'en', { version });
+      return t(ext.source === 'primary' ? 'note_mnv_external_primary' : 'note_mnv_external_analysis', 'en', {
+        version,
+        what: t(ext.candidate.complete ? 'note_mnv_external_candidate_complete' : 'note_mnv_external_candidate', 'en'),
+      });
+    }
+    return t('note_mnv_external_no_candidate', 'en', { version });
+  }
+  if (toolResult.runtimeEngine) {
+    return `${toolResult.routed ? `${t('note_mnv_routed_v1', 'en')} ` : ''}${t('status_mnv_runtime', 'en')}`;
+  }
+  return null;
+}
+
 function reportProgress(options, stage) {
   if (typeof options.onProgress !== 'function') return;
   try { options.onProgress(stage); } catch { /* progress must never break the engine job */ }
@@ -213,6 +254,15 @@ async function runEngine(engineId, input, options = {}) {
     const staticOnly = dumper?.staticOnly === true || toolResult?.staticOnly === true || (inspectionOnly && !behaviorCheckRan);
     reportProgress(options, 'preparing-download');
 
+    // Arena parity for MoonVeil deliveries: a delivered static candidate is a
+    // `.lua` file, an analysis bundle and the 2.x machine artifact travel as
+    // text — the same naming `.mnv`/`.mnv2` use in the Arena bot.
+    const moonveilExtension = selectedTool?.id === 'moonveil'
+      ? toolResult?.externalAnalysis?.delivered
+        ? (toolResult.externalAnalysis.candidate ? '.lua' : '.txt')
+        : toolResult?.partialKind === 'moonveil-machine' ? '.txt'
+        : null
+      : null;
     return {
       engine: selectedTool,
       inputName,
@@ -220,11 +270,13 @@ async function runEngine(engineId, input, options = {}) {
         ? { ...selectedTool, extension: '.txt' }
         : toolResult?.capture === true
           ? { ...selectedTool, extension: '.lua' }
-          : selectedTool),
+          : moonveilExtension
+            ? { ...selectedTool, extension: moonveilExtension }
+            : selectedTool),
       buffer: outputBuffer,
       durationMs,
       inspectionOnly,
-      extraNote: dumper?.note || (inspectionOnly
+      extraNote: dumper?.note || moonveilResultNote(toolResult) || (inspectionOnly
         ? moonveilInspectionNote(inspectionAnalysis)
         : toolResult?.partialAnalysis ? 'The engine marked this result as a partial analysis.' : null),
       metadata: {

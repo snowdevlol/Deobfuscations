@@ -195,15 +195,20 @@ test('MoonVeil static candidates and reports are available in safe mode without 
   process.env.MOONVEIL_CS_ENABLED = '0';
   process.env.MOONVEIL_EXTERNAL_ANALYSIS = '1';
   try {
+    const { t } = require(path.join(config.discordBotSrc, 'i18n'));
     const result = await runEngine('moonveil', {
       name: 'moonveil.lua', buffer: Buffer.from('return true'),
     });
     assert.equal(result.engine.id, 'moonveil');
-    assert.equal(result.outputName, 'moonveil.zigzag-moonveil.luau');
+    // Arena parity: a delivered static candidate is a `.lua` file.
+    assert.equal(result.outputName, 'moonveil.zigzag-moonveil.lua');
     assert.equal(result.inspectionOnly, true);
     assert.equal(result.metadata.inspectionOnly, true);
     assert.equal(result.metadata.staticOnly, true);
-    assert.match(result.extraNote, /incomplete, unverified candidate/);
+    // The Arena bot's own wording for a primary static candidate.
+    assert.equal(result.extraNote, t('note_mnv_external_primary', 'en', {
+      version: '2.0.26', what: t('note_mnv_external_candidate', 'en'),
+    }));
     assert.equal(adviceCalls, 1);
     assert.equal(deliveryCalls, 1);
     assert.equal(process.env.SAFE_MODE, '1', 'the process-wide safe mode remains on');
@@ -214,7 +219,7 @@ test('MoonVeil static candidates and reports are available in safe mode without 
     });
     assert.equal(report.outputName, 'moonveil-report.zigzag-moonveil.txt');
     assert.equal(report.inspectionOnly, true);
-    assert.match(report.extraNote, /static analysis report; no source candidate/);
+    assert.equal(report.extraNote, t('note_mnv_external_no_candidate', 'en', { version: '2.0.26' }));
     assert.match(report.buffer.toString('utf8'), /no source candidate/);
     assert.equal(adviceCalls, 2);
     assert.equal(deliveryCalls, 2);
@@ -247,4 +252,53 @@ test('MoonVeil interpreter runtime still requires SAFE_MODE=0 and its explicit o
     if (previousMoonVeil === undefined) delete process.env.MOONVEIL_CS_ENABLED;
     else process.env.MOONVEIL_CS_ENABLED = previousMoonVeil;
   }
+});
+
+test('MoonVeil runtime and 2.x results carry the Arena bot reply text', async () => {
+  const { t } = require(path.join(config.discordBotSrc, 'i18n'));
+  const { v2Note } = require(path.join(config.discordBotSrc, 'moonveil-engine'));
+
+  // Runtime dump (1.4.x CLI): Arena's status line, verbatim.
+  const runtime = await runEngine('moonveil', {
+    name: 'moonveil.lua', buffer: Buffer.from('return true'),
+  }, { runTool: async (toolKey, inputPath, outputPath) => {
+    assert.equal(toolKey, 'mnv');
+    await fs.writeFile(outputPath, '-- dumped\nreturn true\n', { mode: 0o600 });
+    return { outputPath, runtimeEngine: true, routed: false };
+  } });
+  assert.equal(runtime.outputName, 'moonveil.zigzag-moonveil.luau');
+  assert.equal(runtime.extraNote, t('status_mnv_runtime', 'en'));
+
+  // A routed run prefixes Arena's routing line for the other generation.
+  const routed = await runEngine('moonveil', {
+    name: 'moonveil.lua', buffer: Buffer.from('return true'),
+  }, { runTool: async (_toolKey, _inputPath, outputPath) => {
+    await fs.writeFile(outputPath, '-- dumped\nreturn true\n', { mode: 0o600 });
+    return { outputPath, runtimeEngine: true, routed: true };
+  } });
+  assert.equal(routed.extraNote, `${t('note_mnv_routed_v1', 'en')} ${t('status_mnv_runtime', 'en')}`);
+
+  // The 2.x pass: `v2Note` decides the wording, exactly as in Arena.
+  const info = { version: '2.0.26', lifted: true, cleaned: ['register-names'], lift: { unseen: 0, complete: 5 }, routed: false };
+  const v2 = await runEngine('moonveil', {
+    name: 'moonveil.lua', buffer: Buffer.from('return true'),
+  }, { runTool: async (_toolKey, _inputPath, outputPath) => {
+    await fs.writeFile(outputPath, '-- lifted\nreturn true\n', { mode: 0o600 });
+    return { outputPath, runtimeEngine: true, moonveilV2: info };
+  } });
+  const note = v2Note(info);
+  assert.equal(v2.extraNote, t(note.key, 'en', note.params));
+  assert.equal(v2.outputName, 'moonveil.zigzag-moonveil.luau');
+});
+
+test('MoonVeil 2.x machine artifact travels as text like in Arena', async () => {
+  const result = await runEngine('moonveil', {
+    name: 'moonveil.lua', buffer: Buffer.from('return true'),
+  }, { runTool: async (_toolKey, _inputPath, outputPath) => {
+    await fs.writeFile(outputPath, 'machine notes\n', { mode: 0o600 });
+    return { outputPath, partialAnalysis: true, partialKind: 'moonveil-machine' };
+  } });
+  assert.equal(result.outputName, 'moonveil.zigzag-moonveil.txt');
+  assert.equal(result.metadata.partialAnalysis, true);
+  assert.match(result.extraNote, /partial analysis/);
 });
