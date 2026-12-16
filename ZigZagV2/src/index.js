@@ -11,25 +11,98 @@ const {
 } = require('discord.js');
 const config = require('./config');
 const { parseCommand, parseSelectionId } = require('./commands');
-const { ENGINE_BY_ID } = require('./catalog');
+const { DUMP, ENGINE_BY_ID, RENAME } = require('./catalog');
 const { InputError, obtainFetch, obtainSource } = require('./inputs');
 const { createJobQueue } = require('./queue');
 const { runEngine } = require('./runner');
 const {
+  buildAnalysisProgressCard,
   buildDetectionCard,
+  buildEngineProcessingCard,
   buildEnginesCard,
   buildErrorCard,
   buildFetchedCard,
+  buildHelpActionCard,
   buildHelpCard,
   buildPickerCard,
   buildProcessingCard,
   buildSuccessCard,
+  engineProgressKey,
 } = require('./ui');
 
 const ALLOWED_MENTIONS = Object.freeze({ parse: [] });
 
 function cleanErrorCode(error) {
   return /^[A-Z0-9_]{1,48}$/.test(String(error?.code || '')) ? error.code : 'UNKNOWN';
+}
+
+function elapsedText(startedAt) {
+  return `${Math.max(0, (performance.now() - startedAt) / 1000).toFixed(1)}s elapsed`;
+}
+
+// Engine callbacks can arrive faster than Discord permits message edits. Keep
+// edits ordered, coalesce short-lived intermediate stages, and flush the latest
+// real stage before replacing the progress card with the result or error.
+function createProgressReporter({ edit, render, keyOf = value => value, minIntervalMs = 900, now = Date.now } = {}) {
+  const interval = Number.isFinite(minIntervalMs) ? Math.max(0, minIntervalMs) : 900;
+  let stopped = false;
+  let lastKey = null;
+  let lastAt = 0;
+  let pendingStage = null;
+  let timer = null;
+  let tail = Promise.resolve();
+
+  function clearTimer() {
+    if (timer) clearTimeout(timer);
+    timer = null;
+  }
+
+  function draw(stage) {
+    if (stopped || typeof edit !== 'function' || typeof render !== 'function') return tail;
+    let payload;
+    try { payload = render(stage); } catch { return tail; }
+    if (!payload) return tail;
+    lastAt = now();
+    tail = tail.catch(() => {}).then(() => edit(payload)).catch(() => {});
+    return tail;
+  }
+
+  function flushPending() {
+    clearTimer();
+    if (stopped || pendingStage === null) return tail;
+    const stage = pendingStage;
+    pendingStage = null;
+    return draw(stage);
+  }
+
+  function report(stage, { force = false } = {}) {
+    if (stopped) return tail;
+    let key;
+    try { key = keyOf(stage); } catch { key = stage; }
+    if (key === lastKey && !force) return tail;
+    lastKey = key;
+    const wait = interval - (now() - lastAt);
+    if (force || interval === 0 || !lastAt || wait <= 0) {
+      pendingStage = null;
+      clearTimer();
+      return draw(stage);
+    }
+    pendingStage = stage;
+    if (!timer) {
+      timer = setTimeout(flushPending, wait);
+      timer.unref?.();
+    }
+    return tail;
+  }
+
+  async function stop() {
+    if (!stopped && pendingStage !== null) flushPending();
+    else clearTimer();
+    stopped = true;
+    await tail;
+  }
+
+  return { report, stop };
 }
 
 function publicError(error) {
@@ -125,6 +198,39 @@ function createBot(options = {}) {
     return detectStatic(source, { timeoutMs: 12000 });
   }
 
+  async function runWithProgress(engineId, input, edit) {
+    const engine = engineId === 'dump' ? DUMP : engineId === 'rename' ? RENAME : ENGINE_BY_ID.get(engineId);
+    if (!engine) throw Object.assign(new Error('Unknown ZigZag engine.'), { code: 'UNKNOWN_ENGINE' });
+    const startedAt = performance.now();
+    let currentStage = 'engine-start';
+    let heartbeat = null;
+    const progress = createProgressReporter({
+      edit,
+      render: stage => buildEngineProcessingCard(engine, input, stage, elapsedText(startedAt)),
+      keyOf: stage => engineProgressKey(engine, stage),
+      minIntervalMs: options.progressIntervalMs ?? 900,
+    });
+    try {
+      return await queue.enqueue(async () => {
+        await progress.report(currentStage);
+        heartbeat = setInterval(() => { void progress.report(currentStage, { force: true }); }, 8000);
+        heartbeat.unref?.();
+        return run(engineId, input, {
+          maxInputBytes: botConfig.maxInputBytes,
+          maxOutputBytes: botConfig.maxOutputBytes,
+          timeoutMs: botConfig.processTimeoutMs,
+          onProgress: stage => {
+            currentStage = stage;
+            void progress.report(stage);
+          },
+        });
+      });
+    } finally {
+      if (heartbeat) clearInterval(heartbeat);
+      await progress.stop();
+    }
+  }
+
   async function handleMessage(message) {
     if (!message || message.author?.bot) return;
     const command = parseCommand(message.content, botConfig.prefix);
@@ -148,20 +254,33 @@ function createBot(options = {}) {
     activeUsers.add(userId);
 
     let status;
+    let analysisHeartbeat = null;
+    let analysisStage = 'reading-sample';
+    let analysisInputBytes;
+    const analysisStartedAt = performance.now();
+    const runsDetection = command.name === 'detect' || command.name === 'deobf';
+    const prepareChoices = command.name === 'deobf';
+    const analysisCard = () => runsDetection
+      ? buildAnalysisProgressCard(analysisStage, elapsedText(analysisStartedAt), analysisInputBytes, { prepareChoices })
+      : buildProcessingCard('Analyzing sample', 'Working on your sample.', {
+        stage: 'Reading sample',
+        meta: elapsedText(analysisStartedAt),
+      });
+    const setAnalysisStage = async (stage, inputBytes) => {
+      analysisStage = stage;
+      if (Number.isSafeInteger(inputBytes)) analysisInputBytes = inputBytes;
+      return editStatus(status, analysisCard());
+    };
+    const stopAnalysisHeartbeat = () => {
+      if (analysisHeartbeat) clearInterval(analysisHeartbeat);
+      analysisHeartbeat = null;
+    };
     try {
-      const initialTitle = ({
-        get: 'Fetching URL',
-        detect: 'Checking Lua family',
-        dump: 'Preparing Arena Env dump',
-        rename: 'Preparing Rename',
-        deobf: 'Preparing deobfuscation',
-      })[command.name] || 'Preparing request';
-      const initialDescription = command.name === 'dump'
-        ? 'The source will run only inside the disposable simulated environment; SAFE_MODE must be off.'
-        : 'Checking the input and applying the configured size and URL safety limits.';
-      status = await message.reply(buildProcessingCard(initialTitle, initialDescription));
-
       if (command.name === 'get') {
+        status = await message.reply(buildProcessingCard('Fetching URL', 'Working on your sample.', {
+          stage: 'Fetching sample',
+          meta: elapsedText(analysisStartedAt),
+        }));
         const startedAt = performance.now();
         const fetched = await queue.enqueue(() => fetchReader(message, command.args, botConfig.maxInputBytes));
         const durationMs = Math.max(0, Math.round(performance.now() - startedAt));
@@ -171,24 +290,36 @@ function createBot(options = {}) {
           name: fetched.name,
           size: fetched.buffer.length,
           durationMs,
+          buffer: fetched.buffer,
           attachmentName,
           file,
         }));
         return;
       }
 
+      status = await message.reply(analysisCard());
+      analysisHeartbeat = setInterval(() => {
+        void editStatus(status, analysisCard()).catch(() => {});
+      }, 8000);
+      analysisHeartbeat.unref?.();
       const input = await queue.enqueue(() => sourceReader(message, command.args, botConfig.maxInputBytes));
-      if (command.name === 'detect') {
+      if (runsDetection) {
         const source = new TextDecoder('utf-8', { fatal: true }).decode(input.buffer);
-        const report = await queue.enqueue(() => detect(source));
-        await editStatus(status, buildDetectionCard(report));
-        return;
-      }
-      if (command.name === 'deobf') {
-        await editStatus(status, buildProcessingCard('Checking input', 'Running a bounded static family check before showing the engine choices.'));
-        let report = null;
-        try { report = await queue.enqueue(() => detect(new TextDecoder('utf-8', { fatal: true }).decode(input.buffer))); }
-        catch { /* detection is advisory; the manual engine picker remains available */ }
+        await setAnalysisStage('detecting-obfuscator', input.buffer.length);
+        let report;
+        try { report = await queue.enqueue(() => detect(source)); }
+        catch (error) {
+          if (command.name === 'detect') throw error;
+          // Detection is advisory for the picker; the manual engine choice remains available.
+          report = null;
+        }
+        if (command.name === 'detect') {
+          stopAnalysisHeartbeat();
+          await editStatus(status, buildDetectionCard(report));
+          return;
+        }
+        stopAnalysisHeartbeat();
+        await setAnalysisStage('preparing-choices', input.buffer.length);
         pruneSelections();
         const token = randomBytes(10).toString('hex');
         if (pendingSelections.size >= botConfig.maxPendingSelections
@@ -210,13 +341,9 @@ function createBot(options = {}) {
         return;
       }
 
+      stopAnalysisHeartbeat();
       if (command.name === 'dump') {
-        await editStatus(status, buildProcessingCard('Running Arena Env', 'Recording a partial behavioral trace inside the disposable simulated Roblox environment; this is not original source.'));
-        const result = await queue.enqueue(() => run('dump', input, {
-          maxInputBytes: botConfig.maxInputBytes,
-          maxOutputBytes: botConfig.maxOutputBytes,
-          timeoutMs: botConfig.processTimeoutMs,
-        }));
+        const result = await runWithProgress('dump', input, payload => editStatus(status, payload));
         const attachmentName = safeFilename(result.outputName, 'arena-env-trace.luau');
         await editStatus(status, buildSuccessCard(result, {
           attachmentName,
@@ -225,12 +352,7 @@ function createBot(options = {}) {
         return;
       }
 
-      await editStatus(status, buildProcessingCard('Rename', 'Applying the existing conservative local rename and formatting path.'));
-      const result = await queue.enqueue(() => run('rename', input, {
-        maxInputBytes: botConfig.maxInputBytes,
-        maxOutputBytes: botConfig.maxOutputBytes,
-        timeoutMs: botConfig.processTimeoutMs,
-      }));
+      const result = await runWithProgress('rename', input, payload => editStatus(status, payload));
       const attachmentName = safeFilename(result.outputName, 'renamed.lua');
       await editStatus(status, buildSuccessCard(result, {
         attachmentName,
@@ -240,6 +362,7 @@ function createBot(options = {}) {
       await sendError(status, message, error).catch(() => {});
       console.error(`[ZigZag v2] command failed (${cleanErrorCode(error)})`);
     } finally {
+      stopAnalysisHeartbeat();
       activeUsers.delete(userId);
     }
   }
@@ -255,6 +378,13 @@ function createBot(options = {}) {
 
   async function handleInteraction(interaction) {
     if (!interaction?.isButton?.()) return;
+    const helpAction = /^zigzag-help:(start|deobfuscation|dump|tools)$/.exec(String(interaction.customId || ''));
+    if (helpAction) {
+      const payload = buildHelpActionCard(helpAction[1], botConfig.prefix);
+      if (interaction.replied || interaction.deferred) await interaction.followUp(payload).catch(() => {});
+      else await interaction.reply(payload).catch(() => {});
+      return;
+    }
     const selected = parseSelectionId(interaction.customId);
     if (!selected) return;
     pruneSelections();
@@ -284,11 +414,9 @@ function createBot(options = {}) {
     try {
       await interaction.deferUpdate();
       acknowledged = true;
-      await interaction.editReply(buildProcessingCard(`Running ${engine.label}`, 'The selected existing engine is processing the input.'));
-      const result = await queue.enqueue(() => run(engine.id, entry.input, {
-        maxInputBytes: botConfig.maxInputBytes,
-        maxOutputBytes: botConfig.maxOutputBytes,
-        timeoutMs: botConfig.processTimeoutMs,
+      const result = await runWithProgress(engine.id, entry.input, payload => interaction.editReply({
+        ...payload,
+        allowedMentions: ALLOWED_MENTIONS,
       }));
       const attachmentName = safeFilename(result.outputName, 'deobfuscated.lua');
       await interaction.editReply(buildSuccessCard(result, {

@@ -232,11 +232,15 @@ function childEnvironment(tmpDir, invocation) {
 function processOptions(tmpDir, invocation, options) {
   const env = childEnvironment(tmpDir, invocation);
   if (options.skipHerculesDecompiler) env.HERCULES_SKIP_DECOMPILER = '1';
+  if (options.progressProtocol === true && typeof options.onProgress === 'function') env.WEAREDEVS_PROGRESS = '1';
   return {
     cwd: invocation.cwd,
     env,
     timeoutMs: options.timeoutMs || 90000,
     maxOutputBytes: options.maxOutputBytes || 1024 * 1024,
+    ...(options.progressProtocol === true && typeof options.onProgress === 'function'
+      ? { progressProtocol: true, onProgress: options.onProgress }
+      : {}),
   };
 }
 
@@ -983,7 +987,9 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
 
   const baseInvocation = buildInvocation(selectedToolKey, inputPath, outputPath, locations);
   const invocation = baseInvocation;
-  const processRunOptions = options;
+  const processRunOptions = selectedToolKey === 'wearedevs'
+    ? { ...options, progressProtocol: true }
+    : options;
   const herculesReportPath = `${outputPath}.partial.txt`;
   const luaReportPath = `${outputPath}.partial.txt`;
   const herculesIsolatedPath = `${herculesReportPath}.isolated.txt`;

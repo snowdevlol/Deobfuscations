@@ -49,7 +49,7 @@ Enable **Message Content Intent** for whichever Discord application you select. 
 - `.fetch <url>` — alias for `.get`.
 - `.engines` — list the selectable deobfuscators.
 
-The picker contains only the requested repository engines: WeAreDevs/Prometheus, ChaoticGood, IronBrew 2, MoonVeil, and 25ms. ChaoticGood is gated to the existing LuaObfuscator Chaotic Good detector result; the other LuaObfuscator variants are not exposed. Outputs are attached with a short preview of the first five lines. Success cards show the supplied animated image as a Components V2 thumbnail, so the icon does not depend on a server custom-emoji name being registered. Error cards intentionally have no error emoji. No sponsor or promotional copy is included.
+The `.help` response uses the SynCrypt Components V2 layout: the five supported commands, `Start`, `Deobfuscation`, `Dump`, and `Tools` buttons, and the sample-submission guidance. The picker contains only the requested repository engines: WeAreDevs/Prometheus, ChaoticGood, IronBrew 2, MoonVeil, and 25ms. ChaoticGood is gated to the existing LuaObfuscator Chaotic Good detector result; the other LuaObfuscator variants are not exposed. Success cards use the supplied animated SynCrypt custom emoji inline, repeat the engine result title, preview the first five output lines, and include the generated-file duration and Veltrix footer. Progress cards are also Components V2: they edit the same message through input analysis and the selected engine's actual reported stages, with elapsed time and input size.
 
 ## Safety and configuration
 

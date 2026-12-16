@@ -5,9 +5,16 @@ const assert = require('node:assert/strict');
 const { MessageFlags } = require('discord.js');
 const { ENGINES } = require('../src/catalog');
 const {
-  SUCCESS_EMOJI_URL,
+  ANALYSIS_STEPS,
+  LOADING_EMOJI,
+  PROMETHEUS_STEPS,
+  SPONSOR_LINE,
+  SUCCESS_EMOJI,
+  buildAnalysisProgressCard,
   buildDetectionCard,
+  buildEngineProcessingCard,
   buildErrorCard,
+  buildHelpCard,
   buildPickerCard,
   buildSuccessCard,
 } = require('../src/ui');
@@ -36,13 +43,7 @@ function displayText(container) {
   return walk(container).filter(component => component.type === 10).map(component => component.content).join('\n');
 }
 
-function hasSuccessThumbnail(container) {
-  return walk(container).some(component => component.type === 9
-    && component.accessory?.type === 11
-    && component.accessory.media?.url === SUCCESS_EMOJI_URL);
-}
-
-test('engine picker is a Components V2 card with the approved engines and nested action rows', () => {
+test('engine picker remains a Components V2 card with approved engines and nested action rows', () => {
   const payload = buildPickerCard({ status: 'unknown', candidates: [] }, '0123456789abcdefabcd');
   const container = assertComponentsV2(payload);
   assert.match(displayText(container), /Choose a deobfuscator/);
@@ -53,29 +54,79 @@ test('engine picker is a Components V2 card with the approved engines and nested
   assert.deepEqual(rows.map(row => row.components.length), [3, 2]);
   assert.deepEqual(rows.flatMap(row => row.components).map(button => button.custom_id.split(':').at(-1)), ENGINES.map(engine => engine.id));
   assert.ok(rows.flatMap(row => row.components).every(button => button.type === 2));
-  assert.doesNotMatch(JSON.stringify(container), /Veltrix|Sponsored|Syncrypt|SynCrypt/i);
 });
 
-test('detection card shows family evidence and the heuristic warning in Components V2 text', () => {
-  const payload = buildDetectionCard({
-    status: 'identified',
-    candidates: [{ family: 'MoonVeil 2.x', confidence: 'medium', evidence: ['banner'] }],
-  });
+test('SynCrypt help card matches the command, button, and footer layout in Components V2', () => {
+  const payload = buildHelpCard('.');
   const container = assertComponentsV2(payload);
   const text = displayText(container);
-  assert.match(text, /Detection results/);
-  assert.match(text, /not proof/);
-  assert.match(text, /MoonVeil 2\.x/);
-  assert.match(text, /Confidence:\*\* medium/);
-  assert.match(text, /Evidence:\*\* banner/);
-  assert.ok(hasSuccessThumbnail(container), 'success icon is the supplied CDN thumbnail, not a custom-emoji mention');
-  assert.doesNotMatch(text, /:zigzag_success:/);
+  assert.match(text, /^## SynCrypt$/m);
+  for (const command of ['.deobf', '.dump', '.detect', '.rename', '.get <url>']) assert.ok(text.includes(command));
+  assert.match(text, /Attach a \.lua\/\.luau\/\.txt file, paste code, provide a URL, or reply to a sample\./);
+  assert.ok(text.includes(SPONSOR_LINE));
+
+  const row = container.components.find(component => component.type === 1);
+  assert.deepEqual(row.components.map(button => button.label), ['Start', 'Deobfuscation', 'Dump', 'Tools']);
+  assert.deepEqual(row.components.map(button => button.custom_id), [
+    'zigzag-help:start',
+    'zigzag-help:deobfuscation',
+    'zigzag-help:dump',
+    'zigzag-help:tools',
+  ]);
 });
 
-test('success card includes the preview, attachment component, and uploaded file without embeds', () => {
+test('analysis progress uses the inline loading emoji, exact steps, elapsed time, and sponsor', () => {
+  const reading = buildAnalysisProgressCard('reading-sample', '1.2s elapsed');
+  const readingContainer = assertComponentsV2(reading);
+  const readingText = displayText(readingContainer);
+  assert.match(readingText, new RegExp(`^## ${LOADING_EMOJI} Analyzing sample$`, 'm'));
+  assert.match(readingText, /^Working on your sample\.$/m);
+  assert.match(readingText, /Reading sample/);
+  assert.match(readingText, /Detecting obfuscator/);
+  assert.match(readingText, /Preparing choices/);
+  assert.match(readingText, /1\.2s elapsed/);
+  assert.ok(readingText.includes(SPONSOR_LINE));
+  assert.deepEqual(ANALYSIS_STEPS.map(step => step.label), ['Reading sample', 'Detecting obfuscator', 'Preparing choices']);
+
+  const detectingText = displayText(assertComponentsV2(buildAnalysisProgressCard('detecting-obfuscator', '2.3s elapsed', 1536)));
+  assert.match(detectingText, /1\.5 KB input • 2\.3s elapsed/);
+  assert.match(detectingText, /▸ \*\*Detecting obfuscator\*\*/);
+});
+
+test('Prometheus progress exposes the engine pipeline, input size, elapsed time, and sponsor', () => {
+  const input = { buffer: Buffer.alloc(1536) };
+  const payload = buildEngineProcessingCard({ id: 'prometheus', label: 'WeAreDevs / Prometheus' }, input, 'prometheus-strings', '4.2s elapsed');
+  const text = displayText(assertComponentsV2(payload));
+  assert.match(text, /^## .* Running Prometheus Deobfuscator$/m);
+  assert.match(text, /Parsing Prometheus source/);
+  assert.match(text, /Recovering constants/);
+  assert.match(text, /Decrypting strings/);
+  assert.match(text, /Removing wrappers/);
+  assert.match(text, /Removing Vmify layers/);
+  assert.match(text, /Restructuring source/);
+  assert.match(text, /Compiling\/decompiling source/);
+  assert.match(text, /Verifying reconstructed source/);
+  assert.match(text, /Preparing download/);
+  assert.match(text, /▸ \*\*Decrypting strings\*\*/);
+  assert.match(text, /1\.5 KB input • 4\.2s elapsed/);
+  assert.ok(text.includes(SPONSOR_LINE));
+  assert.deepEqual(PROMETHEUS_STEPS.map(step => step.id), [
+    'prometheus-parsing',
+    'prometheus-wrappers',
+    'prometheus-constants',
+    'prometheus-strings',
+    'prometheus-vmify',
+    'prometheus-restructure',
+    'prometheus-compile-decompile',
+    'verifying-source',
+    'preparing-download',
+  ]);
+});
+
+test('success card follows the inline SynCrypt title, repeated title, preview, attachment, and footer', () => {
   const buffer = Buffer.from('one\ntwo\nthree\nfour\nfive\nsix');
   const payload = buildSuccessCard({
-    engine: { label: 'Prometheus', note: 'Static result.' },
+    engine: { id: 'prometheus', label: 'WeAreDevs / Prometheus', note: 'Static test result.' },
     inputName: 'sample.lua', outputName: 'sample.out.lua', durationMs: 900, buffer,
   }, {
     attachmentName: 'sample.out.lua',
@@ -83,19 +134,32 @@ test('success card includes the preview, attachment component, and uploaded file
   });
   const container = assertComponentsV2(payload);
   const text = displayText(container);
-  assert.match(text, /Prometheus complete/);
-  assert.match(text, /Preview \(first 5 lines\)/);
-  assert.match(text, /five/);
+  assert.match(text, new RegExp(`^## ${SUCCESS_EMOJI} Prometheus Deobfuscated!$`, 'm'));
+  assert.match(text, /^Prometheus Deobfuscated!$/m);
+  assert.match(text, /^Preview \(first 5 lines\):$/m);
+  assert.match(text, /```lua\n\none\ntwo\nthree\nfour\nfive\n\n```/);
   assert.doesNotMatch(text, /\nsix/);
-  assert.ok(hasSuccessThumbnail(container), 'the provided animated image is a V2 thumbnail');
-  assert.doesNotMatch(text, /:zigzag_success:/);
+  assert.match(text, /This file was generated in 0\.9000s at \.gg\/syncrypt/);
+  assert.ok(text.includes(SPONSOR_LINE));
+  assert.equal(walk(container).some(component => component.type === 11), false, 'animated success emoji is inline, not a thumbnail');
   assert.ok(container.components.some(component => component.type === 13 && component.file?.url === 'attachment://sample.out.lua'));
   assert.equal(payload.files[0].name, 'sample.out.lua');
-  assert.doesNotMatch(JSON.stringify(payload), /Veltrix|Sponsored|Syncrypt|SynCrypt/i);
-  assert.equal(SUCCESS_EMOJI_URL, 'https://cdn.discordapp.com/emojis/1530485613856423988.webp?size=128&animated=true');
+  assert.equal(SUCCESS_EMOJI, '<a:syncrypt_done:1530485613856423988>');
 });
 
-test('error cards and ephemeral component replies use Components V2 flags', () => {
+test('detection and error cards remain Components V2 payloads with no legacy embeds', () => {
+  const detection = buildDetectionCard({
+    status: 'identified',
+    candidates: [{ family: 'MoonVeil 2.x', confidence: 'medium', evidence: ['banner'] }],
+  });
+  const detectionText = displayText(assertComponentsV2(detection));
+  assert.match(detectionText, /Detection results/);
+  assert.match(detectionText, /not proof/);
+  assert.match(detectionText, /MoonVeil 2\.x/);
+  assert.match(detectionText, /Confidence:\*\* medium/);
+  assert.match(detectionText, /Evidence:\*\* banner/);
+  assert.match(detectionText, new RegExp(SUCCESS_EMOJI));
+
   const ordinary = buildErrorCard('A safe error message.');
   const ephemeral = buildErrorCard('An invalid interaction.', { ephemeral: true, title: 'Unable to continue' });
   assertComponentsV2(ordinary);

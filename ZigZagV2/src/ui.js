@@ -3,7 +3,7 @@
 const path = require('node:path');
 const config = require('./config');
 // Use the same discord.js installation as the shared card shell. The combined
-// image contains two discord.js versions; mixing their builders causes invalid
+// image contains two discord.js versions; mixing their builders creates invalid
 // nested Components V2 payloads.
 const discord = require(require.resolve('discord.js', { paths: [config.discordBotSrc] }));
 const {
@@ -13,13 +13,33 @@ const {
   FileBuilder,
   escapeMarkdown,
 } = discord;
-const { card, cardMessage, fact, block } = require(path.join(config.discordBotSrc, 'card'));
+const { card, cardMessage, block } = require(path.join(config.discordBotSrc, 'card'));
 const { ENGINES } = require('./catalog');
 const { selectionId } = require('./commands');
 
-const SUCCESS_EMOJI_URL = 'https://cdn.discordapp.com/emojis/1530485613856423988.webp?size=128&animated=true';
+const SUCCESS_EMOJI = '<a:syncrypt_done:1530485613856423988>';
+const LOADING_EMOJI = '<a:syncrypt_loading:1530485612354998293>';
+const SPONSOR_LINE = '[Sponsored by Veltrix](https://discord.gg/r6siege) · Cheapest & most reliable game cheats & accounts!';
 const CARD_BODY_LIMIT = 3300;
 const ALLOWED_MENTIONS = Object.freeze({ parse: [] });
+
+const ANALYSIS_STEPS = Object.freeze([
+  Object.freeze({ id: 'reading-sample', label: 'Reading sample' }),
+  Object.freeze({ id: 'detecting-obfuscator', label: 'Detecting obfuscator' }),
+  Object.freeze({ id: 'preparing-choices', label: 'Preparing choices' }),
+]);
+
+const PROMETHEUS_STEPS = Object.freeze([
+  Object.freeze({ id: 'prometheus-parsing', label: 'Parsing Prometheus source' }),
+  Object.freeze({ id: 'prometheus-wrappers', label: 'Removing wrappers' }),
+  Object.freeze({ id: 'prometheus-constants', label: 'Recovering constants' }),
+  Object.freeze({ id: 'prometheus-strings', label: 'Decrypting strings' }),
+  Object.freeze({ id: 'prometheus-vmify', label: 'Removing Vmify layers' }),
+  Object.freeze({ id: 'prometheus-restructure', label: 'Restructuring source' }),
+  Object.freeze({ id: 'prometheus-compile-decompile', label: 'Compiling/decompiling source' }),
+  Object.freeze({ id: 'verifying-source', label: 'Verifying reconstructed source' }),
+  Object.freeze({ id: 'preparing-download', label: 'Preparing download' }),
+]);
 
 function cleanText(value, limit = 120) {
   return escapeMarkdown(String(value ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').slice(0, limit));
@@ -42,8 +62,17 @@ function boundedBlocks(blocks, limit = CARD_BODY_LIMIT) {
   return result;
 }
 
+function withSponsor(meta = '') {
+  return meta ? `${meta}\n-# ${SPONSOR_LINE}` : SPONSOR_LINE;
+}
+
 function v2Payload(options, { files = [], ephemeral = false } = {}) {
-  const payload = cardMessage([card({ ...options, footer: 'ZigZag v2' })], {
+  const payload = cardMessage([card({
+    ...options,
+    // The card shell always ends in its footer, so keep the SynCrypt wording
+    // here instead of adding a separate legacy message or embed.
+    footer: options.footer ?? SPONSOR_LINE,
+  })], {
     ephemeral,
     allowedMentions: ALLOWED_MENTIONS,
   });
@@ -53,6 +82,22 @@ function v2Payload(options, { files = [], ephemeral = false } = {}) {
 
 function fileComponent(name) {
   return new FileBuilder().setURL(`attachment://${name}`);
+}
+
+function inputSizeLabel(bytes) {
+  if (!Number.isSafeInteger(bytes) || bytes < 0) return 'Input size unknown';
+  if (bytes < 1024) return `${bytes} bytes input`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB input`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB input`;
+}
+
+function renderSteps(steps, currentId) {
+  const currentIndex = steps.findIndex(step => step.id === currentId);
+  return steps.map((step, index) => {
+    if (index < currentIndex) return `✓ ~~${step.label}~~`;
+    if (index === currentIndex) return `▸ **${step.label}**`;
+    return `▫ ${step.label}`;
+  }).join('\n');
 }
 
 function selectionDescription(report) {
@@ -86,7 +131,7 @@ function buildPickerRows(token) {
 function buildPickerCard(report, token) {
   return v2Payload({
     title: 'Choose a deobfuscator',
-    tone: 'pick',
+    tone: null,
     lead: selectionDescription(report),
     rows: buildPickerRows(token),
   });
@@ -117,10 +162,9 @@ function buildDetectionCard(report) {
   if (candidates.length > 8) candidateBlocks.push(block('More signals', `${candidates.length - 8} additional candidate(s) omitted.`));
 
   return v2Payload({
-    title: 'Detection results',
-    tone: 'scan',
-    subject: 'Analysis complete',
-    avatarUrl: SUCCESS_EMOJI_URL,
+    title: `${SUCCESS_EMOJI} Detection results`,
+    tone: null,
+    subject: 'Detection results',
     lead: description,
     blocks: boundedBlocks([
       ...candidateBlocks,
@@ -129,11 +173,79 @@ function buildDetectionCard(report) {
   });
 }
 
-function buildProcessingCard(title, description) {
+function buildProcessingCard(title = 'Analyzing sample', description = 'Working on your sample.', {
+  stage = 'Reading sample',
+  steps = [],
+  meta = '0.0s elapsed',
+} = {}) {
+  const body = steps.length
+    ? renderSteps(steps, stage)
+    : String(stage || 'Reading sample');
   return v2Payload({
-    title: title || 'Working',
-    tone: 'busy',
-    blocks: [block('Status', description || 'The request is being processed.')],
+    title: `${LOADING_EMOJI} ${title || 'Analyzing sample'}`,
+    tone: null,
+    subject: description || 'Working on your sample.',
+    blocks: [body],
+    footer: withSponsor(meta),
+  });
+}
+
+function buildAnalysisProgressCard(stage = 'reading-sample', elapsed = '0.0s elapsed', inputBytes, { prepareChoices = true } = {}) {
+  const steps = prepareChoices ? ANALYSIS_STEPS : ANALYSIS_STEPS.slice(0, 2);
+  const currentId = steps.some(step => step.id === stage) ? stage : 'reading-sample';
+  const meta = inputBytes === undefined
+    ? elapsed
+    : `${inputSizeLabel(inputBytes)} • ${elapsed}`;
+  return buildProcessingCard('Analyzing sample', 'Working on your sample.', {
+    stage: currentId,
+    steps,
+    meta,
+  });
+}
+
+function engineName(engine) {
+  const names = {
+    prometheus: 'Prometheus',
+    chaoticgood: 'ChaoticGood',
+    ironbrew2: 'IronBrew 2',
+    moonveil: 'MoonVeil',
+    '25ms': '25ms',
+    rename: 'Lua',
+    dump: 'Arena Env',
+  };
+  return names[engine?.id] || cleanText(engine?.label || 'Deobfuscator', 100);
+}
+
+function engineProgressSteps(engine) {
+  if (engine?.id === 'prometheus') return PROMETHEUS_STEPS;
+  return Object.freeze([
+    Object.freeze({ id: 'engine-start', label: `Running ${engineName(engine)} engine` }),
+    Object.freeze({ id: 'verifying-source', label: 'Verifying reconstructed source' }),
+    Object.freeze({ id: 'preparing-download', label: 'Preparing download' }),
+  ]);
+}
+
+function engineProgressKey(engine, stage) {
+  const steps = engineProgressSteps(engine);
+  if (stage === 'engine-start' && engine?.id === 'prometheus') return 'prometheus-parsing';
+  return steps.some(step => step.id === stage) ? stage : 'engine-start';
+}
+
+function buildEngineProcessingCard(engine, input, stage = 'engine-start', elapsed = '0.0s elapsed') {
+  const name = engineName(engine);
+  const steps = engineProgressSteps(engine);
+  const current = engineProgressKey(engine, stage);
+  const title = engine?.id === 'dump'
+    ? 'Running Arena Env'
+    : engine?.id === 'rename'
+      ? 'Renaming Lua sample'
+      : `Running ${name} Deobfuscator`;
+  const bytes = input?.buffer?.length;
+  const meta = `${inputSizeLabel(bytes)} • ${elapsed}`;
+  return buildProcessingCard(title, 'Working on your sample.', {
+    stage: current,
+    steps,
+    meta,
   });
 }
 
@@ -141,48 +253,42 @@ function safeCodePreview(buffer) {
   let source;
   try { source = new TextDecoder('utf-8', { fatal: true }).decode(buffer); }
   catch { return 'Preview unavailable; see the attached file.'; }
-  let preview = source.split(/\r\n|\n|\r/).slice(0, 5).join('\n');
-  preview = preview.replace(/```/g, '`\u200b``');
+  const lines = source.split(/\r\n|\n|\r/);
+  if (/[\n\r]$/.test(source) && lines.at(-1) === '') lines.pop();
+  let preview = lines.slice(0, 5).map(line => line.replace(/```/g, '`\u200b``')).join('\n');
   if (preview.length > 850) preview = `${preview.slice(0, 847)}…`;
-  return `\`\`\`lua\n${preview || '(empty)'}\n\`\`\``;
+  return `\`\`\`lua\n\n${preview || '(empty)'}\n\n\`\`\``;
 }
 
-function buildSuccessCard({ engine, inputName, outputName, durationMs, buffer, extraNote }, { attachmentName, file } = {}) {
-  const duration = Number.isFinite(durationMs) ? `${(durationMs / 1000).toFixed(2)}s` : '—';
-  const blocks = [
-    block('Result', cleanText(engine?.note || 'The output file is attached. Results are not guaranteed to be complete or behaviorally equivalent.', 700)),
-    `**Preview (first 5 lines)**\n${safeCodePreview(buffer)}`,
-  ];
-  if (extraNote) blocks.push(block('Note', cleanText(extraNote, 700)));
+function successTitle(engine) {
+  if (engine?.id === 'rename') return 'Lua Renamed!';
+  if (engine?.id === 'dump') return 'Arena Env Dump Complete!';
+  return `${engineName(engine)} Deobfuscated!`;
+}
+
+function buildSuccessCard({ engine, durationMs, buffer }, { attachmentName, file } = {}) {
+  const title = successTitle(engine);
+  const duration = Number.isFinite(durationMs) ? `${(durationMs / 1000).toFixed(4)}s` : '—';
   return v2Payload({
-    title: `${cleanText(engine?.label || 'Deobfuscation', 120)} complete`,
-    tone: 'done',
-    subject: 'Output attached',
-    avatarUrl: SUCCESS_EMOJI_URL,
-    facts: [
-      fact('Input', `\`${cleanText(inputName || 'input.lua', 100)}\``),
-      fact('Output', `\`${cleanText(outputName || 'output.lua', 100)}\``),
-      fact('Time', duration),
-    ],
-    blocks: boundedBlocks(blocks),
+    title: `${SUCCESS_EMOJI} ${title}`,
+    tone: null,
+    subject: title,
+    blocks: [`Preview (first 5 lines):\n\n${safeCodePreview(buffer)}`],
+    footer: withSponsor(`This file was generated in ${duration} at .gg/syncrypt`),
     files: attachmentName ? [fileComponent(attachmentName)] : [],
   }, { files: file ? [file] : [] });
 }
 
-function buildFetchedCard({ name, size, durationMs, attachmentName, file } = {}) {
+function buildFetchedCard({ name, size, durationMs, buffer, attachmentName, file } = {}) {
+  const title = 'Script Fetched!';
+  const duration = Number.isFinite(durationMs) ? `${(durationMs / 1000).toFixed(4)}s` : '—';
   const bytes = Number.isSafeInteger(size) ? `${size.toLocaleString('en-US')} bytes` : 'size unknown';
-  const seconds = Number.isFinite(durationMs) ? `${(durationMs / 1000).toFixed(2)}s` : '—';
   return v2Payload({
-    title: 'Fetch complete',
-    tone: 'done',
-    subject: 'File attached',
-    avatarUrl: SUCCESS_EMOJI_URL,
-    lead: 'The public HTTPS text file was fetched and is attached unchanged.',
-    facts: [
-      fact('File', `\`${cleanText(name || 'fetched.lua', 100)}\``),
-      fact('Size', bytes),
-      fact('Time', seconds),
-    ],
+    title: `${SUCCESS_EMOJI} ${title}`,
+    tone: null,
+    subject: title,
+    blocks: [`Preview (first 5 lines):\n\n${safeCodePreview(buffer)}`],
+    footer: withSponsor(`This file was fetched unchanged in ${duration} at .gg/syncrypt\n${bytes}`),
     files: attachmentName ? [fileComponent(attachmentName)] : [],
   }, { files: file ? [file] : [] });
 }
@@ -190,49 +296,86 @@ function buildFetchedCard({ name, size, durationMs, attachmentName, file } = {})
 function buildErrorCard(message, { ephemeral = false, title = 'Unable to complete' } = {}) {
   return v2Payload({
     title,
-    tone: 'fail',
+    tone: null,
     blocks: [block('Details', cleanText(message || 'The request could not be completed.', 1800))],
   }, { ephemeral });
 }
 
+function helpButtons() {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('zigzag-help:start').setLabel('Start').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId('zigzag-help:deobfuscation').setLabel('Deobfuscation').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('zigzag-help:dump').setLabel('Dump').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('zigzag-help:tools').setLabel('Tools').setStyle(ButtonStyle.Secondary),
+  );
+}
+
 function buildHelpCard(prefix = '.') {
+  const lines = [
+    `**${prefix}deobf** - Deobfuscate a Lua/Luau sample with an existing engine.`,
+    `**${prefix}dump** - Generate a partial trace from the simulated Roblox environment.`,
+    `**${prefix}detect** - Identify the likely obfuscator with static heuristics.`,
+    `**${prefix}rename** - Conservatively rename Lua/Luau identifiers.`,
+    `**${prefix}get <url>** - Fetch a Lua/Luau source file from an HTTPS URL.`,
+  ];
   return v2Payload({
-    title: 'ZigZag v2 · Commands',
-    tone: 'help',
-    lead: 'Choose a command to process Lua or Luau input.',
-    blocks: boundedBlocks([
-      `**${prefix}deobf** — attach a file, paste Lua/Luau, reply to a sample, or provide one HTTPS URL, then choose an engine.`,
-      `**${prefix}detect** — analyze a file, pasted sample, reply, or URL for likely families; heuristic results are not proof.`,
-      `**${prefix}dump** — produce a partial simulated Roblox trace (executes input; requires SAFE_MODE=0).`,
-      `**${prefix}rename** — conservatively rename and format a Lua or Luau file.`,
-      `**${prefix}get <url>** — fetch one public HTTPS Lua/Luau text file unchanged.`,
-      `**${prefix}fetch <url>** — alias for \`${prefix}get\`.`,
-      `**${prefix}engines** — list the selectable engines.`,
-      `**${prefix}help** — show this message.`,
-      'Input and output size limits apply. Only HTTPS links to public hosts are fetched.',
-    ]),
+    title: 'SynCrypt',
+    tone: null,
+    blocks: [lines.join('\n')],
+    rows: [helpButtons()],
+    footer: withSponsor('Attach a .lua/.luau/.txt file, paste code, provide a URL, or reply to a sample.'),
   });
+}
+
+function buildHelpActionCard(action, prefix = '.') {
+  const panels = {
+    start: {
+      title: 'Start',
+      lines: ['Attach a .lua/.luau/.txt file, paste code, provide a URL, or reply to a sample.', `Then run **${prefix}deobf** to begin.`],
+    },
+    deobfuscation: {
+      title: 'Deobfuscation',
+      lines: [`Run **${prefix}deobf** with an attachment, pasted source, a reply, or one HTTPS URL.`, 'Choose an engine from the panel to start processing.'],
+    },
+    dump: {
+      title: 'Dump',
+      lines: [`Run **${prefix}dump** with an attachment, pasted source, a reply, or one HTTPS URL.`, 'Dump runs submitted code in the disposable simulated environment and requires SAFE_MODE=0.'],
+    },
+    tools: {
+      title: 'Tools',
+      lines: ENGINES.map(engine => `**${engine.label}** - ${engine.note}`),
+    },
+  };
+  const panel = panels[action];
+  if (!panel) return null;
+  return v2Payload({ title: panel.title, tone: null, blocks: [boundedBlocks(panel.lines).join('\n')] }, { ephemeral: true });
 }
 
 function buildEnginesCard() {
-  return v2Payload({
-    title: 'Available deobfuscators',
-    tone: 'pick',
-    lead: 'Use `.deobf` to upload or provide an input, then select an existing engine.',
-    blocks: boundedBlocks(ENGINES.map(engine => block(cleanText(engine.label, 100), cleanText(engine.note, 500)))),
-  });
+  const lines = ENGINES.map(engine => `**${engine.label}** - ${engine.note}`);
+  return v2Payload({ title: 'Tools', tone: null, blocks: [boundedBlocks(lines).join('\n')] });
 }
 
 module.exports = {
-  SUCCESS_EMOJI_URL,
+  ANALYSIS_STEPS,
+  LOADING_EMOJI,
+  PROMETHEUS_STEPS,
+  SPONSOR_LINE,
+  SUCCESS_EMOJI,
+  buildAnalysisProgressCard,
   buildDetectionCard,
+  buildEngineProcessingCard,
   buildEnginesCard,
   buildErrorCard,
   buildFetchedCard,
+  buildHelpActionCard,
   buildHelpCard,
   buildPickerCard,
   buildPickerRows,
   buildProcessingCard,
   buildSuccessCard,
+  engineProgressKey,
+  engineProgressSteps,
+  safeCodePreview,
   selectionDescription,
 };

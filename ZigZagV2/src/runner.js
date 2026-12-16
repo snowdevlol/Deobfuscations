@@ -24,6 +24,11 @@ function inputExtension(name) {
   return ['.lua', '.luau', '.txt'].includes(extension) ? extension : '.lua';
 }
 
+function reportProgress(options, stage) {
+  if (typeof options.onProgress !== 'function') return;
+  try { options.onProgress(stage); } catch { /* progress must never break the engine job */ }
+}
+
 async function assertChaoticGood(inputPath, options = {}) {
   const stat = await fs.stat(inputPath);
   // The existing LuaObfuscator detector has a 1 MiB source boundary; reject
@@ -83,12 +88,15 @@ async function runEngine(engineId, input, options = {}) {
     await fs.writeFile(inputPath, sourceBuffer, { mode: 0o600, flag: 'wx' });
 
     if (engine.id === 'chaoticgood') await assertChaoticGood(inputPath);
+    reportProgress(options, 'engine-start');
     const toolResult = await runTool(engine.toolKey, inputPath, outputPath, {
       tmpDir: workDir,
       timeoutMs: options.timeoutMs || config.processTimeoutMs,
       maxInputBytes,
       maxOutputBytes,
+      onProgress: stage => reportProgress(options, stage),
     });
+    reportProgress(options, 'verifying-source');
 
     const candidatePath = path.resolve(toolResult?.outputPath || outputPath);
     const directFile = await fs.lstat(candidatePath).catch(() => null);
@@ -106,6 +114,7 @@ async function runEngine(engineId, input, options = {}) {
     }
     const outputBuffer = validateTextBuffer(await fs.readFile(candidatePath), maxOutputBytes);
     const durationMs = Math.max(0, Math.round(performance.now() - startedAt));
+    reportProgress(options, 'preparing-download');
 
     return {
       engine,

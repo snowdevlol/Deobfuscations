@@ -3,11 +3,41 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { deobfuscate } = require('./src/index');
 
+const TOP_LEVEL_PROGRESS = Object.freeze({
+  parsing: 'prometheus-parsing',
+  'compile-decompile': 'prometheus-compile-decompile',
+});
+const STEP_PROGRESS = Object.freeze({
+  '01-wrap': 'prometheus-wrappers',
+  '02-fold': 'prometheus-constants',
+  '03-str': 'prometheus-strings',
+  '04-lift': 'prometheus-vmify',
+  '05-if': 'prometheus-restructure',
+  '06-proxy': 'prometheus-restructure',
+  '07-opt': 'prometheus-restructure',
+  '08-vars': 'prometheus-restructure',
+  '09-fmt': 'prometheus-restructure',
+  '10-name': 'prometheus-restructure',
+  '11-scope': 'prometheus-restructure',
+});
+
+function emitProgress(stage) {
+  if (/^prometheus-[a-z-]+$/.test(stage)) process.stdout.write(`ZZ_PROGRESS_V1:${stage}\n`);
+}
+
 async function main() {
   const [inputPath, outputPath] = process.argv.slice(2);
   if (!inputPath || !outputPath) throw new Error('usage: bot-adapter.js <input> <output>');
   const source = await fs.promises.readFile(inputPath, 'latin1');
-  const result = deobfuscate(source, { name: path.basename(inputPath) });
+  const progressOptions = process.env.WEAREDEVS_PROGRESS === '1' ? {
+    onStage: stage => emitProgress(TOP_LEVEL_PROGRESS[stage] || ''),
+    onProgress: (event, details) => {
+      if (event !== 'start') return;
+      const stage = STEP_PROGRESS[details?.step];
+      if (stage) emitProgress(stage);
+    },
+  } : {};
+  const result = deobfuscate(source, { name: path.basename(inputPath), ...progressOptions });
   if (!result || typeof result.code !== 'string' || !result.code.trim()) throw new Error('empty WeAreDevs output');
   // Never overwrite the submitted source or a previous result on failure.
   await fs.promises.writeFile(outputPath, result.code, { encoding: 'latin1', mode: 0o600, flag: 'wx' });

@@ -6,7 +6,7 @@ const { EventEmitter } = require('node:events');
 const { MessageFlags } = require('discord.js');
 const config = require('../src/config');
 const { createBot } = require('../src/index');
-const { SUCCESS_EMOJI_URL } = require('../src/ui');
+const { LOADING_EMOJI, SUCCESS_EMOJI } = require('../src/ui');
 
 function assertV2Payload(payload, { ephemeral = false } = {}) {
   assert.ok(payload.flags & MessageFlags.IsComponentsV2);
@@ -34,9 +34,8 @@ function v2Text(payload) {
 }
 
 function assertSuccessIcon(payload) {
-  assert.ok(v2Nodes(payload).some(component => component.type === 9
-    && component.accessory?.type === 11
-    && component.accessory.media?.url === SUCCESS_EMOJI_URL));
+  assert.ok(v2Text(payload).includes(SUCCESS_EMOJI), 'success uses the inline animated SynCrypt emoji');
+  assert.equal(v2Nodes(payload).some(component => component.type === 11), false, 'success emoji is not a thumbnail');
 }
 
 
@@ -65,7 +64,8 @@ function fakeMessage(content, authorId = 'user-1') {
   const status = {
     id: 'picker-message',
     payload: null,
-    async edit(payload) { this.payload = payload; return this; },
+    edits: [],
+    async edit(payload) { this.payload = payload; this.edits.push(payload); return this; },
   };
   return {
     content,
@@ -73,7 +73,7 @@ function fakeMessage(content, authorId = 'user-1') {
     guildId: 'test-guild',
     attachments: [],
     status,
-    async reply(payload) { status.payload = payload; return status; },
+    async reply(payload) { status.payload = payload; status.edits.push(payload); return status; },
   };
 }
 
@@ -85,25 +85,44 @@ function fakeInteraction(customId, userId = 'user-1', messageId = 'picker-messag
     replied: false,
     deferred: false,
     payload: null,
+    edits: [],
     isButton: () => true,
     async deferUpdate() { this.deferred = true; },
-    async editReply(payload) { this.payload = payload; return payload; },
+    async editReply(payload) { this.payload = payload; this.edits.push(payload); return payload; },
     async reply(payload) { this.replied = true; this.payload = payload; return payload; },
     async followUp(payload) { this.payload = payload; return payload; },
   };
 }
 
-test('help and engine-list replies are Components V2 cards', async t => {
+test('help and engine-list replies match the SynCrypt Components V2 layout', async t => {
   const bot = createBot({ client: new FakeClient(), config: testConfig() });
   t.after(() => bot.stop());
   const help = fakeMessage('.help');
   await bot.handleMessage(help);
-  assertV2Payload(help.status.payload);
-  assert.match(v2Text(help.status.payload), /ZigZag v2 · Commands/);
+  const helpContainer = assertV2Payload(help.status.payload);
+  const helpText = v2Text(help.status.payload);
+  assert.match(helpText, /^## SynCrypt$/m);
+  for (const command of ['.deobf', '.dump', '.detect', '.rename', '.get <url>']) assert.ok(helpText.includes(command));
+  assert.match(helpText, /Attach a \.lua\/\.luau\/\.txt file, paste code, provide a URL, or reply to a sample\./);
+  const helpRow = helpContainer.components.find(component => component.type === 1);
+  assert.deepEqual(helpRow.components.map(button => button.label), ['Start', 'Deobfuscation', 'Dump', 'Tools']);
+
   const engines = fakeMessage('.engines');
   await bot.handleMessage(engines);
   assertV2Payload(engines.status.payload);
-  assert.match(v2Text(engines.status.payload), /Available deobfuscators/);
+  assert.match(v2Text(engines.status.payload), /## Tools/);
+});
+
+test('SynCrypt help buttons respond with ephemeral Components V2 panels', async t => {
+  const bot = createBot({ client: new FakeClient(), config: testConfig() });
+  t.after(() => bot.stop());
+  for (const action of ['start', 'deobfuscation', 'dump', 'tools']) {
+    const interaction = fakeInteraction(`zigzag-help:${action}`);
+    await bot.handleInteraction(interaction);
+    const container = assertV2Payload(interaction.payload, { ephemeral: true });
+    assert.match(v2Text(interaction.payload), new RegExp(`## ${action === 'deobfuscation' ? 'Deobfuscation' : action[0].toUpperCase() + action.slice(1)}`));
+    assert.ok(container.components.some(component => component.type === 10));
+  }
 });
 
 test('`.deobf` shows the picker and a valid click runs exactly the selected engine', async t => {
@@ -113,8 +132,20 @@ test('`.deobf` shows the picker and a valid click runs exactly the selected engi
     config: testConfig(),
     obtainSource: async () => ({ name: 'input.lua', buffer: Buffer.from('print(1)'), source: 'pasted' }),
     detectStatic: async () => ({ status: 'unknown', candidates: [] }),
-    runEngine: async (engineId, input) => {
+    progressIntervalMs: 0,
+    runEngine: async (engineId, input, runOptions) => {
       selectedEngine = engineId;
+      for (const stage of [
+        'prometheus-parsing',
+        'prometheus-wrappers',
+        'prometheus-constants',
+        'prometheus-strings',
+        'prometheus-vmify',
+        'prometheus-restructure',
+        'prometheus-compile-decompile',
+        'verifying-source',
+        'preparing-download',
+      ]) runOptions.onProgress(stage);
       return {
         engine: { id: engineId, label: 'WeAreDevs / Prometheus', note: 'Static test result.' },
         inputName: input.name,
@@ -130,12 +161,24 @@ test('`.deobf` shows the picker and a valid click runs exactly the selected engi
   await bot.handleMessage(message);
   const picker = assertV2Payload(message.status.payload);
   assert.match(v2Text(message.status.payload), /Choose a deobfuscator/);
+  const analysisHistory = message.status.edits.map(v2Text).join('\n');
+  assert.match(analysisHistory, new RegExp(`${LOADING_EMOJI} Analyzing sample`));
+  assert.match(analysisHistory, /Reading sample/);
+  assert.match(analysisHistory, /Detecting obfuscator/);
+  assert.match(analysisHistory, /Preparing choices/);
   const buttonRow = picker.components.find(component => component.type === 1);
   const firstButton = buttonRow.components[0];
   const interaction = fakeInteraction(firstButton.custom_id);
   await bot.handleInteraction(interaction);
 
   assert.equal(selectedEngine, 'prometheus');
+  const engineHistory = interaction.edits.map(v2Text).join('\n');
+  assert.match(engineHistory, /Running Prometheus Deobfuscator/);
+  for (const stage of ['Parsing Prometheus source', 'Recovering constants', 'Decrypting strings', 'Removing wrappers',
+    'Removing Vmify layers', 'Restructuring source', 'Compiling\/decompiling source', 'Verifying reconstructed source', 'Preparing download']) {
+    assert.ok(engineHistory.includes(stage), `progress history includes ${stage}`);
+  }
+  assert.match(engineHistory, /8 bytes input/);
   const resultCard = assertV2Payload(interaction.payload);
   assertSuccessIcon(interaction.payload);
   assert.equal(interaction.payload.files[0].name, 'input.zigzag-prometheus.lua');
@@ -180,7 +223,7 @@ test('`.get` sends the fetched bytes as an attachment with the success marker', 
   assertV2Payload(message.status.payload);
   assertSuccessIcon(message.status.payload);
   assert.equal(message.status.payload.files[0].name, 'remote.lua');
-  assert.ok(v2Text(message.status.payload).includes('Fetch complete'));
+  assert.ok(v2Text(message.status.payload).includes('Script Fetched!'));
   assert.ok(message.status.payload.components[0].components.some(component => component.type === 13));
 });
 
@@ -235,5 +278,5 @@ test('`.dump` routes the source through the separate simulated-trace command', a
   assertV2Payload(message.status.payload);
   assertSuccessIcon(message.status.payload);
   assert.equal(message.status.payload.files[0].name, 'sample.zigzag-dump.luau');
-  assert.match(v2Text(message.status.payload), /Arena Env dump complete/);
+  assert.match(v2Text(message.status.payload), /Arena Env Dump Complete!/);
 });
