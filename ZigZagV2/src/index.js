@@ -113,7 +113,7 @@ function publicError(error) {
   const code = cleanErrorCode(error);
   const known = {
     SAFE_MODE: 'SAFE_MODE is on. This command executes submitted code; set SAFE_MODE=0 only in an isolated deployment.',
-    MNV_RUNTIME_DISABLED: 'MoonVeil is disabled. Review the safe-mode and MoonVeil runtime settings in the ZigZag configuration.',
+    MNV_RUNTIME_DISABLED: 'MoonVeil’s interpreter-backed runtime is disabled. Set MOONVEIL_EXTERNAL_ANALYSIS=1 for static inspection; execution also requires SAFE_MODE=0 and ZIGZAG_MOONVEIL_CS_ENABLED=1.',
     DUMPER_UNAVAILABLE: 'The selected static constants dumper is not available.',
     WYN_UNSUPPORTED_LAYOUT: 'This sample does not match a supported wYnFuscate constant-pool layout.',
     WYN_INVALID_POOL: 'The wYnFuscate constant-pool data is malformed or inconsistent.',

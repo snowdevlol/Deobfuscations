@@ -19,7 +19,7 @@ const ENGINES = Object.freeze([
   }),
   Object.freeze({
     id: 'moonveil', label: 'MoonVeil', toolKey: 'mnv',
-    extension: '.luau', note: 'MoonVeil uses its existing runtime backend; enable it only in an isolated deployment.',
+    extension: '.luau', note: 'MoonVeil routes through static analysis first; its interpreter-backed fallback is opt-in and requires safe mode off.',
   }),
   Object.freeze({
     id: '25ms', label: '25ms', toolKey: '25ms',

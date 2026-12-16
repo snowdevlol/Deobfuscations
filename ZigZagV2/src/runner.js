@@ -20,6 +20,25 @@ function outputFilename(inputName, engine) {
   return `${stem}.zigzag-${engine.id}${engine.extension}`;
 }
 
+function moonveilInspectionNote(analysis) {
+  if (!analysis?.candidate) {
+    return 'The MoonVeil attachment is a static analysis report; no source candidate was produced.';
+  }
+  const verification = analysis.verification?.status;
+  if (verification === 'same') {
+    return 'A vendored static analyzer produced this candidate and an optional behavior check matched the input; this is still not proof of exact source recovery.';
+  }
+  if (verification === 'differs') {
+    return 'A vendored static analyzer produced this candidate, but its optional behavior check differed from the input; treat it as an inspection lead, not recovered source.';
+  }
+  if (verification === 'failed') {
+    return 'A vendored static analyzer produced this candidate, but the optional behavior check failed; it is not verified source.';
+  }
+  return analysis.candidate.complete
+    ? 'A vendored static analyzer marked this candidate complete, but its equivalence to the original has not been proved.'
+    : 'A vendored static analyzer produced an incomplete, unverified candidate; it is not recovered source.';
+}
+
 function inputExtension(name) {
   const extension = path.extname(String(name || '')).toLowerCase();
   return ['.lua', '.luau', '.txt'].includes(extension) ? extension : '.lua';
@@ -80,7 +99,13 @@ async function runEngine(engineId, input, options = {}) {
     throw Object.assign(new Error('The selected dumper is not a static-only implementation.'), { code: 'DUMPER_UNAVAILABLE' });
   }
   reportProgress(options, 'engine-preflight');
-  if (!dumper) require(path.join(config.discordBotSrc, 'safe-mode')).assertToolAllowed(engine.toolKey);
+  const moonveilRuntimeEnabled = String(process.env.MOONVEIL_CS_ENABLED || '').trim() === '1';
+  const moonveilRuntimeOff = engine?.id === 'moonveil' && !moonveilRuntimeEnabled;
+  // MoonVeil's vendored analyzer can inspect the input without running it. Keep
+  // that route available in SAFE_MODE, but only while the built-in runtime's
+  // explicit opt-in is off. When enabled, the normal SAFE_MODE guard still
+  // blocks it before any input is written to a job workspace.
+  if (!dumper && !moonveilRuntimeOff) require(path.join(config.discordBotSrc, 'safe-mode')).assertToolAllowed(engine.toolKey);
   const maxInputBytes = options.maxInputBytes || config.maxInputBytes;
   const maxOutputBytes = options.maxOutputBytes || config.maxOutputBytes;
   const sourceBuffer = validateTextBuffer(input?.buffer, maxInputBytes);
@@ -121,13 +146,20 @@ async function runEngine(engineId, input, options = {}) {
         await assertChaoticGood(inputPath);
       }
       reportProgress(options, 'engine-start');
-      toolResult = await runTool(engine.toolKey, inputPath, outputPath, {
+      const toolOptions = {
         tmpDir: workDir,
         timeoutMs: options.timeoutMs || config.processTimeoutMs,
         maxInputBytes,
         maxOutputBytes,
         onProgress: stage => reportProgress(options, stage),
-      });
+      };
+      if (moonveilRuntimeOff) {
+        // tools.js has its own safe-mode gate. Supply a call-scoped environment
+        // only for the read-only MoonVeil path, and pin the runtime opt-in off so
+        // neither guard can accidentally authorize its interpreter-backed path.
+        toolOptions.env = { ...process.env, SAFE_MODE: '0', MOONVEIL_CS_ENABLED: '0' };
+      }
+      toolResult = await runTool(engine.toolKey, inputPath, outputPath, toolOptions);
     }
     reportProgress(options, 'verifying-source');
 
@@ -147,19 +179,28 @@ async function runEngine(engineId, input, options = {}) {
     }
     const outputBuffer = validateTextBuffer(await fs.readFile(candidatePath), maxOutputBytes);
     const durationMs = Math.max(0, Math.round(performance.now() - startedAt));
+    const inspectionOnly = toolResult?.inspectionOnly === true;
+    const inspectionAnalysis = toolResult?.externalAnalysis || null;
+    const inspectionReportOnly = inspectionOnly && !inspectionAnalysis?.candidate;
+    const behaviorCheckRan = ['same', 'differs', 'failed'].includes(inspectionAnalysis?.verification?.status);
+    const staticOnly = dumper?.staticOnly === true || toolResult?.staticOnly === true || (inspectionOnly && !behaviorCheckRan);
     reportProgress(options, 'preparing-download');
 
     return {
       engine: selectedTool,
       inputName,
-      outputName: outputFilename(inputName, selectedTool),
+      outputName: outputFilename(inputName, inspectionReportOnly ? { ...selectedTool, extension: '.txt' } : selectedTool),
       buffer: outputBuffer,
       durationMs,
-      extraNote: dumper?.note || (toolResult?.partialAnalysis ? 'The engine marked this result as a partial analysis.' : null),
+      inspectionOnly,
+      extraNote: dumper?.note || (inspectionOnly
+        ? moonveilInspectionNote(inspectionAnalysis)
+        : toolResult?.partialAnalysis ? 'The engine marked this result as a partial analysis.' : null),
       metadata: {
         syntax: toolResult?.syntax || null,
         partialAnalysis: toolResult?.partialAnalysis === true,
-        staticOnly: dumper?.staticOnly === true || toolResult?.staticOnly === true,
+        inspectionOnly,
+        staticOnly,
       },
     };
   } finally {

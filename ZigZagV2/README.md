@@ -15,7 +15,8 @@ Set these variables in the Railway service:
 | `ARENA_DISCORD_TOKEN` | Recommended token when `BOT-TYPE=arena`. |
 | `DISCORD_TOKEN` | Fallback token if the selected bot's token variable above is absent. Use the token for the selected bot only. |
 | `ZIGZAG_SAFE_MODE` | Optional override for ZigZag's `SAFE_MODE`; defaults to the generic `SAFE_MODE`, or `1` when neither is set. |
-| `ZIGZAG_MOONVEIL_CS_ENABLED` | Defaults to `0` for ZigZag even though the shared Arena image enables MoonVeil for Arena. Set to `1` only as an explicit opt-in. |
+| `MOONVEIL_EXTERNAL_ANALYSIS` | Enables the vendored, non-executing MoonVeil analyzer. It is `1` in the combined Docker image and in the local `.env.example`; set it to `1` when running from a checkout to use MoonVeil with safe mode on. |
+| `ZIGZAG_MOONVEIL_CS_ENABLED` | Defaults to `0` for ZigZag even though the shared Arena image enables MoonVeil's interpreter-backed runtime for Arena. Set to `1` only as an explicit opt-in. |
 | `ZIGZAG_ALLOWED_GUILD_IDS` / `ZIGZAG_BOT_PREFIX` | Optional ZigZag-only overrides; otherwise the generic `ALLOWED_GUILD_IDS` / `BOT_PREFIX` values are used. |
 
 Example for ZigZag:
@@ -24,6 +25,7 @@ Example for ZigZag:
 BOT-TYPE=zigzag
 ZIGZAG_DISCORD_TOKEN=<token for the ZigZag Discord application>
 ZIGZAG_SAFE_MODE=1
+MOONVEIL_EXTERNAL_ANALYSIS=1
 ZIGZAG_MOONVEIL_CS_ENABLED=0
 ```
 
@@ -41,7 +43,7 @@ Enable **Message Content Intent** for whichever Discord application you select. 
 ## Commands
 
 - `.help` — command overview.
-- `.deobf` — attach one `.lua`, `.luau`, or `.txt` file, paste Lua/Luau, reply to a message containing a sample, or provide one HTTPS URL. The picker always shows all six engines in the original two-row layout; a single supported family match enables its engine regardless of whether its heuristic score is low or medium. Unknown, plain, conflicting, and unsupported inputs keep all buttons visible but disabled. An unversioned IronBrew-like match can try the static IronBrew 2 reader; explicit IronBrew v1/v3 claims remain disabled. ChaoticGood is enabled only after its exact static family check. 25ms requires both its banner and a macro signature, and only repairs those macros—the result is still a VM. MoonVeil's runtime remains blocked while `SAFE_MODE=1`.
+- `.deobf` — attach one `.lua`, `.luau`, or `.txt` file, paste Lua/Luau, reply to a message containing a sample, or provide one HTTPS URL. The picker always shows all six engines in the original two-row layout; a single supported family match enables its engine regardless of whether its heuristic score is low or medium. Unknown, plain, conflicting, and unsupported inputs keep all buttons visible but disabled. An unversioned IronBrew-like match can try the static IronBrew 2 reader; explicit IronBrew v1/v3 claims remain disabled. ChaoticGood is enabled only after its exact static family check. 25ms requires both its banner and a macro signature, and only repairs those macros—the result is still a VM. MoonVeil 2.x routes to the existing MoonVeil reader. With `SAFE_MODE=1` and `MOONVEIL_EXTERNAL_ANALYSIS=1`, its vendored analyzer may return an unproven candidate or static report without executing the upload; the interpreter-backed path requires both `SAFE_MODE=0` and `ZIGZAG_MOONVEIL_CS_ENABLED=1`.
 - `.detect` — statically classify a sample using the bounded family detector plus ZigZag-local checks for ChaoticGood and 25ms. Scores are heuristic, not calibrated probabilities or proof of origin/support. ZigZag keeps these route-specific checks in its own code and does not modify the shared Arena detector.
 - `.dump` — show a manual two-choice constants-dumper picker (`Luraph` / `wYnFuscate`); it never auto-detects and never executes the sample. The Luraph option currently inventories wrapper literals for v14.7/v14.8 without decoding the application VM constant pool. The wYnFuscate choice runs the vendored static constant-pool dumper for matching layouts.
 - `.rename` — conservative local rename/format on an uploaded file, pasted source, reply, or one HTTPS source URL.
@@ -53,9 +55,9 @@ The `.help` response uses the ZigZag V2 Components V2 layout: the five supported
 
 ## Safety and configuration
 
-- ZigZag's safe mode is **on by default** (`SAFE_MODE=1`). It blocks execution-backed engines such as MoonVeil before their input is written to a job workspace. `.dump` is a separate static-only workflow and does not require safe mode to be disabled.
+- ZigZag's safe mode is **on by default** (`SAFE_MODE=1`). It blocks execution-backed runtimes before their input is written to a job workspace. MoonVeil's vendored static inspection path remains available while its runtime is disabled when `MOONVEIL_EXTERNAL_ANALYSIS=1`. `.dump` is a separate static-only workflow and does not require safe mode to be disabled.
 - MoonSec Engine uses the existing MoonSec V3 static bytecode-lifting and decompilation path. It does not run the submitted script and remains available with safe mode on; it still parses and transforms untrusted source.
-- MoonVeil remains disabled for ZigZag unless `ZIGZAG_MOONVEIL_CS_ENABLED=1` is explicitly set; MoonVeil also requires safe mode to be off. It runs submitted code. Do not enable either execution-backed path on a host that should never run user input.
+- MoonVeil 2.x is selectable. `MOONVEIL_EXTERNAL_ANALYSIS=1` enables its vendored, non-executing inspection path while safe mode is on (the combined Docker image sets this by default). Its separate interpreter-backed runtime is still opt-in: set `ZIGZAG_MOONVEIL_CS_ENABLED=1` and `SAFE_MODE=0` only on an isolated deployment, because that path runs submitted code. Do not enable it on a host that should never run user input.
 - `.dump` does not call Arena Env or the legacy Dumper Env logger. It presents exactly two manual choices and never runs the sample. The Luraph v14.7/v14.8 output is limited to literal tokens visible in the wrapper; it does **not** recover the protected VM/application constant pool. The wYnFuscate dumper parses the wrapper as data, searches and validates a constant-pool key, and decodes strings into a Lua table; it never evaluates the submitted Lua/Luau. Its parser is bounded to 8 MiB input, 16 MiB expanded pool data, 100,000 records, and the configured output/process limits. Unsupported layouts or unvalidated keys fail rather than falling back to execution. This is constant-pool extraction, not complete program recovery.
 - URL input uses the repository's existing downloader: HTTPS only, public-address validation on each redirect, bounded redirects/timeouts, extension checks, and byte limits. ZigZag does not forward cookies or execute fetched content.
 - Temporary inputs and outputs are created in mode-restricted per-job directories and removed after the response. Jobs and pending selections are bounded; picker buttons are single-use, expire after five minutes, and only work for the user who created them.

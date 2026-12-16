@@ -155,17 +155,96 @@ test('wYnFuscate constant dumper stays static in safe mode and never evaluates s
   }
 });
 
-test('MoonVeil remains refused before processing when safe mode is on', async () => {
-  const previous = process.env.SAFE_MODE;
+test('MoonVeil static candidates and reports are available in safe mode without enabling its runtime', async () => {
+  const previousSafeMode = process.env.SAFE_MODE;
+  const previousMoonVeil = process.env.MOONVEIL_CS_ENABLED;
+  const previousExternalAnalysis = process.env.MOONVEIL_EXTERNAL_ANALYSIS;
+  const externalPath = require.resolve(path.join(config.discordBotSrc, 'moonveil-v2', 'external-analysis'));
+  const previousExternalModule = require.cache[externalPath];
+  let adviceCalls = 0;
+  let deliveryCalls = 0;
+  let includeCandidate = true;
+  require.cache[externalPath] = {
+    id: externalPath,
+    filename: externalPath,
+    loaded: true,
+    exports: {
+      enabled: env => env.MOONVEIL_EXTERNAL_ANALYSIS === '1',
+      advise: async (_inputPath, options) => {
+        adviceCalls += 1;
+        assert.equal(options.env.SAFE_MODE, '0');
+        assert.equal(options.env.MOONVEIL_CS_ENABLED, '0');
+        return {
+          version: '2.0.26', tools: [], skipped: [],
+          candidate: includeCandidate ? { tool: 'axom', text: 'return true\n', complete: false } : null,
+          complete: false,
+        };
+      },
+      hasNoExecutableCode: () => false,
+      deliver: async (advised, outputPath) => {
+        deliveryCalls += 1;
+        const output = advised.candidate
+          ? '-- static inspection candidate\nreturn true\n'
+          : '-- static analysis report\n-- no source candidate\n';
+        await fs.writeFile(outputPath, output, { encoding: 'utf8', mode: 0o600 });
+        return { path: outputPath, bytes: Buffer.byteLength(output), candidate: Boolean(advised.candidate) };
+      },
+    },
+  };
   process.env.SAFE_MODE = '1';
+  process.env.MOONVEIL_CS_ENABLED = '0';
+  process.env.MOONVEIL_EXTERNAL_ANALYSIS = '1';
   try {
-    const stages = [];
-    await assert.rejects(runEngine('moonveil', {
-      name: 'plain.lua', buffer: Buffer.from('print(1)'),
-    }, { onProgress: stage => stages.push(stage) }), error => error.code === 'SAFE_MODE');
-    assert.deepEqual(stages, ['engine-preflight']);
+    const result = await runEngine('moonveil', {
+      name: 'moonveil.lua', buffer: Buffer.from('return true'),
+    });
+    assert.equal(result.engine.id, 'moonveil');
+    assert.equal(result.outputName, 'moonveil.zigzag-moonveil.luau');
+    assert.equal(result.inspectionOnly, true);
+    assert.equal(result.metadata.inspectionOnly, true);
+    assert.equal(result.metadata.staticOnly, true);
+    assert.match(result.extraNote, /incomplete, unverified candidate/);
+    assert.equal(adviceCalls, 1);
+    assert.equal(deliveryCalls, 1);
+    assert.equal(process.env.SAFE_MODE, '1', 'the process-wide safe mode remains on');
+
+    includeCandidate = false;
+    const report = await runEngine('moonveil', {
+      name: 'moonveil-report.lua', buffer: Buffer.from('return true'),
+    });
+    assert.equal(report.outputName, 'moonveil-report.zigzag-moonveil.txt');
+    assert.equal(report.inspectionOnly, true);
+    assert.match(report.extraNote, /static analysis report; no source candidate/);
+    assert.match(report.buffer.toString('utf8'), /no source candidate/);
+    assert.equal(adviceCalls, 2);
+    assert.equal(deliveryCalls, 2);
   } finally {
-    if (previous === undefined) delete process.env.SAFE_MODE;
-    else process.env.SAFE_MODE = previous;
+    if (previousExternalModule) require.cache[externalPath] = previousExternalModule;
+    else delete require.cache[externalPath];
+    if (previousSafeMode === undefined) delete process.env.SAFE_MODE;
+    else process.env.SAFE_MODE = previousSafeMode;
+    if (previousMoonVeil === undefined) delete process.env.MOONVEIL_CS_ENABLED;
+    else process.env.MOONVEIL_CS_ENABLED = previousMoonVeil;
+    if (previousExternalAnalysis === undefined) delete process.env.MOONVEIL_EXTERNAL_ANALYSIS;
+    else process.env.MOONVEIL_EXTERNAL_ANALYSIS = previousExternalAnalysis;
+  }
+});
+
+test('MoonVeil interpreter runtime still requires SAFE_MODE=0 and its explicit opt-in', async () => {
+  const previousSafeMode = process.env.SAFE_MODE;
+  const previousMoonVeil = process.env.MOONVEIL_CS_ENABLED;
+  process.env.SAFE_MODE = '1';
+  process.env.MOONVEIL_CS_ENABLED = '1';
+  let dispatched = false;
+  try {
+    await assert.rejects(runEngine('moonveil', {
+      name: 'moonveil.lua', buffer: Buffer.from('return true'),
+    }, { runTool: async () => { dispatched = true; throw new Error('must not run'); } }), error => error.code === 'SAFE_MODE');
+    assert.equal(dispatched, false);
+  } finally {
+    if (previousSafeMode === undefined) delete process.env.SAFE_MODE;
+    else process.env.SAFE_MODE = previousSafeMode;
+    if (previousMoonVeil === undefined) delete process.env.MOONVEIL_CS_ENABLED;
+    else process.env.MOONVEIL_CS_ENABLED = previousMoonVeil;
   }
 });

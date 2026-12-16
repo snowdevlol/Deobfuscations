@@ -78,9 +78,12 @@ test('engine picker keeps every engine visible and enables only the supported ma
     assert.deepEqual(disabledButtons.map(button => button.custom_id.split(':').at(-1)), ENGINES.map(engine => engine.id));
     assert.ok(disabledButtons.every(button => button.disabled));
   };
-  assertAllDisabled(buildPickerCard({
-    status: 'identified', candidates: [{ family: 'MoonVeil 2.x', confidence: 'high' }],
-  }, '0123456789abcdefabcd'));
+  const supportedV2 = buildPickerCard({
+    status: 'identified', candidates: [{ family: 'MoonVeil 2.x', version: '2.x', confidence: 'high' }],
+  }, '0123456789abcdefabcd');
+  const supportedV2Buttons = assertComponentsV2(supportedV2).components
+    .filter(component => component.type === 1).flatMap(row => row.components);
+  assert.deepEqual(supportedV2Buttons.map(button => button.disabled), ENGINES.map(engine => engine.id !== 'moonveil'));
   assertAllDisabled(buildPickerCard({
     status: 'identified', candidates: [{ family: 'MoonVeil', confidence: 'high' }],
   }, '0123456789abcdefabcd'));
@@ -94,6 +97,9 @@ test('engine picker keeps every engine visible and enables only the supported ma
 
   assertAllDisabled(buildPickerCard({
     status: 'identified', candidates: [{ family: 'MoonVeil', version: '1.5.0', confidence: 'high' }],
+  }, '0123456789abcdefabcd'));
+  assertAllDisabled(buildPickerCard({
+    status: 'identified', candidates: [{ family: 'MoonVeil 2.x', version: '1.4.5', confidence: 'high' }],
   }, '0123456789abcdefabcd'));
 });
 
@@ -313,6 +319,20 @@ test('success card follows the inline bot title, preview, attachment, and ZigZag
   assert.equal(LOADING_EMOJI, '<a:43798:1582649813466488906>');
 });
 
+test('MoonVeil inspection output is not presented as a successful deobfuscation', () => {
+  const payload = buildSuccessCard({
+    engine: { id: 'moonveil', label: 'MoonVeil' },
+    inspectionOnly: true,
+    extraNote: 'A vendored static analyzer produced an incomplete, unverified candidate; it is not recovered source.',
+    buffer: Buffer.from('-- inspection candidate\nreturn true\n'),
+  });
+  const text = displayText(assertComponentsV2(payload));
+  assert.match(text, /^## .* MoonVeil Inspection Result Ready$/m);
+  assert.match(text, /not a proven deobfuscation/);
+  assert.match(text, /incomplete, unverified candidate/);
+  assert.doesNotMatch(text, /MoonVeil Deobfuscated!/);
+});
+
 test('loading, known-detection, uncertain-detection, fetch, and failure cards use their requested accents', () => {
   assert.deepEqual(CARD_ACCENTS, {
     loading: 0x808080,
@@ -339,7 +359,7 @@ test('detection cards distinguish supported status, unknown matches, and plain L
   const detected = buildDetectionCard({
     status: 'identified',
     candidates: [{ family: 'MoonVeil 2.x', confidence: 'high', evidence: ['banner'] }],
-  });
+  }, '0123456789abcdefabcd');
   const detectedContainer = assertComponentsV2(detected);
   const detectedText = displayText(detectedContainer);
   assert.equal((detectedText.match(/Detection complete/g) || []).length, 1);
@@ -347,10 +367,13 @@ test('detection cards distinguish supported status, unknown matches, and plain L
   assert.match(detectedText, /Obfuscator\*\* MoonVeil 2\.x/);
   assert.match(detectedText, /Version\*\* 2\.x/);
   assert.match(detectedText, /Confidence\*\* 99\.99%/);
-  assert.match(detectedText, /Status.*This Obfuscator Isn't Supported Yet/);
+  assert.match(detectedText, /Status.*This Obfuscator Is Supported \(MoonVeil\)/);
   assert.doesNotMatch(detectedText, /Note|heuristic score only/);
   assert.equal(detectedContainer.accent_color, CARD_ACCENTS.success);
-  assert.equal(detectedContainer.components.filter(component => component.type === 1).length, 0);
+  const moonveilAction = detectedContainer.components.find(component => component.type === 1)?.components[0];
+  assert.ok(moonveilAction);
+  assert.equal(moonveilAction.label, 'MoonVeil');
+  assert.equal(moonveilAction.disabled, false);
 
   const supported = buildDetectionCard({
     status: 'identified',

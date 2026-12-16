@@ -3,8 +3,8 @@
 const { ENGINE_BY_ID } = require('./catalog');
 
 // Only exact families with an engine in this ZigZag build are interactive.
-// MoonVeil 2.x is deliberately excluded from this picker, even if a shared
-// backend can inspect it.
+// MoonVeil 2.x routes to the existing reader; SAFE_MODE separately controls
+// whether its execution-backed runtime can be used.
 const FAMILY_TO_ENGINE = new Map([
   ['prometheus', 'prometheus'],
   ['prometheus / wearedevs', 'prometheus'],
@@ -14,6 +14,7 @@ const FAMILY_TO_ENGINE = new Map([
   ['ironbrew-like', 'ironbrew2'],
   ['moonveil', 'moonveil'],
   ['moonveil v1.4.5', 'moonveil'],
+  ['moonveil 2.x', 'moonveil'],
   ['chaoticgood', 'chaoticgood'],
   ['chaoticgood luaobfuscator', 'chaoticgood'],
   ['25ms', '25ms'],
@@ -92,9 +93,9 @@ function supportedEngineId(candidate) {
     const claimedMajor = /^v?(\d+)/i.exec(version)?.[1];
     if ((familyMajor && familyMajor !== '2') || (claimedMajor && claimedMajor !== '2')) return null;
   }
-  // Do not guess an unversioned MoonVeil match into a supported route. This
-  // picker only accepts the known 1.3.1–1.4.5 family; the 2.x machine is not
-  // offered by ZigZag V2.
+  // Do not guess an unversioned generic MoonVeil match into a supported route.
+  // The known 1.3.1–1.4.5 v1 range requires a concrete version; the separate
+  // 2.x family is handled by its existing MoonVeil reader below.
   if (family === 'moonveil') {
     const match = /^v?(\d+)\.(\d+)\.(\d+)$/i.exec(version);
     if (!match) return null;
@@ -104,6 +105,7 @@ function supportedEngineId(candidate) {
       && (minor < 4 || (minor === 4 && patch <= 5));
     if (!supportedV1) return null;
   }
+  if (family === 'moonveil 2.x' && !/^(?:v?2\.x|v?2(?:\.\d+)+(?:-beta)?)$/i.test(version)) return null;
   const engineId = FAMILY_TO_ENGINE.get(family);
   return engineId && ENGINE_BY_ID.has(engineId) ? engineId : null;
 }

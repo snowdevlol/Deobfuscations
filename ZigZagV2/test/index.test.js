@@ -199,10 +199,6 @@ test('`.deobf` shows the picker and a valid click runs exactly the selected engi
 test('`.deobf` keeps all engine buttons visible but disables unsupported inputs', async t => {
   const cases = [
     {
-      report: { status: 'identified', candidates: [{ family: 'MoonVeil 2.x', confidence: 'high' }] },
-      expected: "This Obfuscator Isn't Supported Yet",
-    },
-    {
       report: { status: 'unknown', sourceType: 'unknown', candidates: [] },
       expected: 'Unknown / unsupported',
     },
@@ -357,6 +353,43 @@ test('MoonSec Engine picker selection routes to the real MoonSec engine key', as
   assert.match(history, /Running MoonSec Engine engine/);
   assertSuccessIcon(interaction.payload);
   assert.equal(interaction.payload.files[0].name, 'moonsec.zigzag-moonsec.lua');
+});
+
+test('MoonVeil 2.x detection enables the MoonVeil engine route', async t => {
+  let selectedEngine = null;
+  const bot = createBot({
+    client: new FakeClient(),
+    config: testConfig(),
+    obtainSource: async () => ({ name: 'moonveil.lua', buffer: Buffer.from('-- MoonVeil 2.x sample') }),
+    detectStatic: async () => ({
+      status: 'identified',
+      candidates: [{ family: 'MoonVeil 2.x', version: '2.x', confidence: 'medium' }],
+    }),
+    progressIntervalMs: 0,
+    runEngine: async (engineId, input) => {
+      selectedEngine = engineId;
+      return {
+        engine: { id: engineId, label: 'MoonVeil', note: 'Static inspection candidate.' },
+        inputName: input.name,
+        outputName: 'moonveil.zigzag-moonveil.luau',
+        buffer: Buffer.from('-- static candidate\nreturn true\n'),
+        durationMs: 20,
+      };
+    },
+  });
+  t.after(() => bot.stop());
+
+  const message = fakeMessage('.deobf');
+  await bot.handleMessage(message);
+  const picker = assertV2Payload(message.status.payload);
+  const buttons = picker.components.filter(component => component.type === 1)
+    .flatMap(row => row.components);
+  const moonveilButton = buttons.find(button => button.label === 'MoonVeil');
+  assert.ok(moonveilButton);
+  assert.equal(moonveilButton.disabled, false);
+
+  await bot.handleInteraction(fakeInteraction(moonveilButton.custom_id));
+  assert.equal(selectedEngine, 'moonveil');
 });
 
 test('picker clicks are limited to the author and wrong users do not consume the choice', async t => {

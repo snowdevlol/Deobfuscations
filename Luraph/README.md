@@ -123,6 +123,14 @@ finished result takes priority. This does not change the normal non-bounded
 lift. A checkpoint is not guaranteed: an individual discovery, replay or lift
 can overrun the overall timeout before the checkpoint is ready.
 
+The VM walker refuses to process a queued state if its identity has changed
+since it was queued and refuses to propagate a state that changed while being
+stepped. It marks those paths incomplete instead of reusing a stale state.
+These are conservative guards, not isolation of mutable VM tables across all
+paths or a fix for every `unexplored successor`. Traversal-budget and
+unexplored-successor errors remain explicit: do not remove them or treat them
+as recovered behavior.
+
 Two pinned public wrappers were exercised through the bot archive adapter in
 an independently network-isolated, resource-limited sandbox with a 16-second
 worker timeout. Both returned syntax-checked partial checkpoints after timeout

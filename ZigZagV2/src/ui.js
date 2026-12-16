@@ -374,21 +374,22 @@ function safeCodePreview(buffer) {
   return `\`\`\`lua\n\n${preview || '(empty)'}\n\n\`\`\``;
 }
 
-function successTitle(engine) {
+function successTitle(engine, inspectionOnly = false) {
+  if (inspectionOnly) return `${engineName(engine)} Inspection Result Ready`;
   if (engine?.id === 'rename') return 'Lua Renamed!';
   if (engine?.id === 'wynfuscate-constants') return 'wYnFuscate Constant Pool Dump Ready';
   if (DUMPER_BY_ID.has(engine?.id)) return `${engineName(engine)} Static Inventory Ready`;
   return `${engineName(engine)} Deobfuscated!`;
 }
 
-function buildSuccessCard({ engine, durationMs, buffer, extraNote }, { attachmentName, file } = {}) {
-  const title = successTitle(engine);
+function buildSuccessCard({ engine, durationMs, buffer, extraNote, inspectionOnly }, { attachmentName, file } = {}) {
+  const title = successTitle(engine, inspectionOnly);
   const duration = Number.isFinite(durationMs) ? `${(durationMs / 1000).toFixed(4)}s` : '—';
   return v2Payload({
     title: `${SUCCESS_EMOJI} ${title}`,
     accentColor: CARD_ACCENTS.success,
     tone: null,
-    subject: title,
+    subject: inspectionOnly ? 'Inspection output; this is not a proven deobfuscation.' : title,
     blocks: [
       `Preview (first 5 lines):\n\n${safeCodePreview(buffer)}`,
       ...(extraNote ? [block('Scope', cleanText(extraNote, 1000))] : []),
