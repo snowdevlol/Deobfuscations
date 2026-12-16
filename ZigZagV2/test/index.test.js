@@ -3,9 +3,26 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
+const { MessageFlags } = require('discord.js');
 const config = require('../src/config');
 const { createBot } = require('../src/index');
 const { SUCCESS_EMOJI } = require('../src/ui');
+
+function assertV2Payload(payload, { ephemeral = false } = {}) {
+  assert.ok(payload.flags & MessageFlags.IsComponentsV2);
+  assert.equal(payload.content, undefined);
+  assert.equal(payload.embeds, undefined);
+  assert.equal(payload.components.length, 1);
+  assert.equal(payload.components[0].type, 17);
+  if (ephemeral) assert.ok(payload.flags & MessageFlags.Ephemeral);
+  return payload.components[0];
+}
+
+function v2Text(payload) {
+  const container = payload.components[0];
+  return container.components.filter(component => component.type === 10).map(component => component.content).join('\n');
+}
+
 
 class FakeClient extends EventEmitter {
   destroy() {}
@@ -60,6 +77,19 @@ function fakeInteraction(customId, userId = 'user-1', messageId = 'picker-messag
   };
 }
 
+test('help and engine-list replies are Components V2 cards', async t => {
+  const bot = createBot({ client: new FakeClient(), config: testConfig() });
+  t.after(() => bot.stop());
+  const help = fakeMessage('.help');
+  await bot.handleMessage(help);
+  assertV2Payload(help.status.payload);
+  assert.match(v2Text(help.status.payload), /ZigZag v2 · Commands/);
+  const engines = fakeMessage('.engines');
+  await bot.handleMessage(engines);
+  assertV2Payload(engines.status.payload);
+  assert.match(v2Text(engines.status.payload), /Available deobfuscators/);
+});
+
 test('`.deobf` shows the picker and a valid click runs exactly the selected engine', async t => {
   let selectedEngine = null;
   const bot = createBot({
@@ -82,15 +112,19 @@ test('`.deobf` shows the picker and a valid click runs exactly the selected engi
 
   const message = fakeMessage('.deobf print(1)');
   await bot.handleMessage(message);
-  assert.equal(message.status.payload.embeds[0].data.title, 'Choose a deobfuscator');
-  const firstButton = message.status.payload.components[0].components[0].toJSON();
+  const picker = assertV2Payload(message.status.payload);
+  assert.match(v2Text(message.status.payload), /Choose a deobfuscator/);
+  const buttonRow = picker.components.find(component => component.type === 1);
+  const firstButton = buttonRow.components[0];
   const interaction = fakeInteraction(firstButton.custom_id);
   await bot.handleInteraction(interaction);
 
   assert.equal(selectedEngine, 'prometheus');
-  assert.equal(interaction.payload.content, SUCCESS_EMOJI);
+  const resultCard = assertV2Payload(interaction.payload);
+  assert.ok(v2Text(interaction.payload).includes(SUCCESS_EMOJI));
   assert.equal(interaction.payload.files[0].name, 'input.zigzag-prometheus.lua');
-  assert.equal(message.status.payload.components.length, 2, 'picker was sent with two button rows');
+  assert.equal(resultCard.components.filter(component => component.type === 1).length, 0, 'completed card has no picker buttons');
+  assert.equal(picker.components.filter(component => component.type === 1).length, 2, 'picker rows are inside its container');
   assert.equal(bot.pendingSelections.size, 0, 'selection is one-use');
 });
 
@@ -107,10 +141,12 @@ test('picker clicks are limited to the author and wrong users do not consume the
 
   const message = fakeMessage('.deobf');
   await bot.handleMessage(message);
-  const firstButton = message.status.payload.components[0].components[0].toJSON();
+  const picker = assertV2Payload(message.status.payload);
+  const firstButton = picker.components.find(component => component.type === 1).components[0];
   const unauthorized = fakeInteraction(firstButton.custom_id, 'user-2');
   await bot.handleInteraction(unauthorized);
   assert.equal(unauthorized.replied, true);
+  assertV2Payload(unauthorized.payload, { ephemeral: true });
   assert.equal(engineCalls, 0);
   assert.equal(bot.pendingSelections.size, 1);
 });
@@ -125,9 +161,11 @@ test('`.get` sends the fetched bytes as an attachment with the success marker', 
 
   const message = fakeMessage('.get https://files.example/remote.lua');
   await bot.handleMessage(message);
-  assert.equal(message.status.payload.content, SUCCESS_EMOJI);
+  assertV2Payload(message.status.payload);
+  assert.ok(v2Text(message.status.payload).includes(SUCCESS_EMOJI));
   assert.equal(message.status.payload.files[0].name, 'remote.lua');
-  assert.equal(message.status.payload.embeds[0].data.title, 'Fetch complete');
+  assert.ok(v2Text(message.status.payload).includes('Fetch complete'));
+  assert.ok(message.status.payload.components[0].components.some(component => component.type === 13));
 });
 
 test('`.detect` runs the bounded static classifier and renders its heuristic result', async t => {
@@ -149,9 +187,11 @@ test('`.detect` runs the bounded static classifier and renders its heuristic res
   await bot.handleMessage(message);
   assert.equal(detectedSource, '-- source\nprint(1)');
   assert.equal(engineCalls, 0);
-  assert.equal(message.status.payload.content, SUCCESS_EMOJI);
-  assert.equal(message.status.payload.embeds[0].data.title, 'Detection results');
-  assert.match(message.status.payload.embeds[0].data.fields[0].name, /Prometheus/);
+  assertV2Payload(message.status.payload);
+  const text = v2Text(message.status.payload);
+  assert.ok(text.includes(SUCCESS_EMOJI));
+  assert.match(text, /Detection results/);
+  assert.match(text, /Prometheus/);
 });
 
 test('`.dump` routes the source through the separate simulated-trace command', async t => {
@@ -176,7 +216,8 @@ test('`.dump` routes the source through the separate simulated-trace command', a
   const message = fakeMessage('.dump');
   await bot.handleMessage(message);
   assert.equal(selectedEngine, 'dump');
-  assert.equal(message.status.payload.content, SUCCESS_EMOJI);
+  assertV2Payload(message.status.payload);
+  assert.ok(v2Text(message.status.payload).includes(SUCCESS_EMOJI));
   assert.equal(message.status.payload.files[0].name, 'sample.zigzag-dump.luau');
-  assert.equal(message.status.payload.embeds[0].data.title, 'Arena Env dump complete');
+  assert.match(v2Text(message.status.payload), /Arena Env dump complete/);
 });

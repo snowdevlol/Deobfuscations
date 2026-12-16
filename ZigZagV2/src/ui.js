@@ -1,32 +1,64 @@
 'use strict';
 
+const path = require('node:path');
+const config = require('./config');
+// Use the same discord.js installation as the shared card shell. The combined
+// image contains two discord.js versions; mixing their builders causes invalid
+// nested Components V2 payloads.
+const discord = require(require.resolve('discord.js', { paths: [config.discordBotSrc] }));
 const {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
-  EmbedBuilder,
+  FileBuilder,
   escapeMarkdown,
-} = require('discord.js');
+} = discord;
+const { card, cardMessage, fact, block } = require(path.join(config.discordBotSrc, 'card'));
 const { ENGINES } = require('./catalog');
 const { selectionId } = require('./commands');
 
-const BRAND = 0x7657E8;
-const SUCCESS = 0x29A36A;
-const FAILURE = 0xC54550;
-const BUSY = 0x5865F2;
 const SUCCESS_EMOJI = '<a:zigzag_success:1530485613856423988>';
+const CARD_BODY_LIMIT = 3300;
+const ALLOWED_MENTIONS = Object.freeze({ parse: [] });
 
-function baseEmbed(title, color = BRAND) {
-  return new EmbedBuilder()
-    .setColor(color)
-    .setTitle(title)
-    .setFooter({ text: 'ZigZag v2' });
+function cleanText(value, limit = 120) {
+  return escapeMarkdown(String(value ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').slice(0, limit));
+}
+
+function boundedBlocks(blocks, limit = CARD_BODY_LIMIT) {
+  const result = [];
+  let remaining = limit;
+  for (const value of blocks) {
+    const text = String(value ?? '').trim();
+    if (!text || remaining <= 0) continue;
+    if (text.length <= remaining) {
+      result.push(text);
+      remaining -= text.length + 2;
+      continue;
+    }
+    if (remaining > 40) result.push(`${text.slice(0, remaining - 24)}\n… (details trimmed)`);
+    break;
+  }
+  return result;
+}
+
+function v2Payload(options, { files = [], ephemeral = false } = {}) {
+  const payload = cardMessage([card({ ...options, footer: 'ZigZag v2' })], {
+    ephemeral,
+    allowedMentions: ALLOWED_MENTIONS,
+  });
+  if (files.length) payload.files = files;
+  return payload;
+}
+
+function fileComponent(name) {
+  return new FileBuilder().setURL(`attachment://${name}`);
 }
 
 function selectionDescription(report) {
   const candidates = Array.isArray(report?.candidates) ? report.candidates : [];
   if (report?.status === 'identified' && candidates.length === 1 && typeof candidates[0]?.family === 'string') {
-    const family = escapeMarkdown(candidates[0].family.slice(0, 80));
+    const family = cleanText(candidates[0].family, 80);
     const confidence = ['low', 'medium', 'high'].includes(candidates[0].confidence)
       ? `${candidates[0].confidence}-confidence heuristic` : 'heuristic only';
     return `This looks like **${family}** (${confidence}). Detection is not proof of support, but you can still try a deobfuscator below.`;
@@ -40,12 +72,27 @@ function selectionDescription(report) {
   return 'This looks like **plain Lua / not confidently identified**. It may still be obfuscated or unsupported, but you can try a deobfuscator below.';
 }
 
-function buildPickerEmbed(report) {
-  return baseEmbed('Choose a deobfuscator')
-    .setDescription(selectionDescription(report));
+function buildPickerRows(token) {
+  const buttons = ENGINES.map(engine => new ButtonBuilder()
+    .setCustomId(selectionId(token, engine.id))
+    .setLabel(engine.label)
+    .setStyle(ButtonStyle.Secondary));
+  return [
+    new ActionRowBuilder().addComponents(...buttons.slice(0, 3)),
+    new ActionRowBuilder().addComponents(...buttons.slice(3)),
+  ];
 }
 
-function buildDetectionEmbed(report) {
+function buildPickerCard(report, token) {
+  return v2Payload({
+    title: 'Choose a deobfuscator',
+    tone: 'pick',
+    lead: selectionDescription(report),
+    rows: buildPickerRows(token),
+  });
+}
+
+function buildDetectionCard(report) {
   const candidates = Array.isArray(report?.candidates) ? report.candidates : [];
   let description;
   if (report?.status === 'identified' && candidates.length === 1) {
@@ -58,36 +105,34 @@ function buildDetectionEmbed(report) {
     description = 'No supported family was confidently identified. The input may be plain, obfuscated, or unsupported.';
   }
 
-  const embed = baseEmbed('Detection results').setDescription(description);
-  for (const candidate of candidates.slice(0, 8)) {
-    const family = escapeMarkdown(String(candidate?.family || 'Unknown family').slice(0, 120));
+  const candidateBlocks = candidates.slice(0, 8).map(candidate => {
+    const family = cleanText(candidate?.family || 'Unknown family', 100);
     const confidence = ['low', 'medium', 'high'].includes(candidate?.confidence) ? candidate.confidence : 'unknown';
     const evidence = Array.isArray(candidate?.evidence)
-      ? candidate.evidence.slice(0, 6).map(item => escapeMarkdown(String(item).slice(0, 80))).join(', ')
-      : '';
-    embed.addFields({
-      name: family,
-      value: `Confidence: **${confidence}**${evidence ? `\nEvidence: ${evidence}` : ''}`.slice(0, 1024),
-      inline: false,
-    });
-  }
-  if (candidates.length > 8) embed.addFields({ name: 'More signals', value: `${candidates.length - 8} additional candidate(s) omitted.`, inline: false });
-  return embed;
+      ? candidate.evidence.slice(0, 4).map(item => cleanText(item, 80))
+      : [];
+    const details = [`**Confidence:** ${confidence}`, ...(evidence.length ? [`**Evidence:** ${evidence.join(', ')}`] : [])].join('\n');
+    return block(family, details);
+  });
+  if (candidates.length > 8) candidateBlocks.push(block('More signals', `${candidates.length - 8} additional candidate(s) omitted.`));
+
+  return v2Payload({
+    title: `${SUCCESS_EMOJI} Detection results`,
+    tone: 'scan',
+    lead: description,
+    blocks: boundedBlocks([
+      ...candidateBlocks,
+      block('Note', 'Detection is heuristic only; it is not proof of a file’s origin or a guarantee that an engine supports it.'),
+    ]),
+  });
 }
 
-function buildPickerRows(token) {
-  const buttons = ENGINES.map(engine => new ButtonBuilder()
-    .setCustomId(selectionId(token, engine.id))
-    .setLabel(engine.label)
-    .setStyle(ButtonStyle.Secondary));
-  return [
-    new ActionRowBuilder().addComponents(...buttons.slice(0, 3)),
-    new ActionRowBuilder().addComponents(...buttons.slice(3)),
-  ];
-}
-
-function buildProcessingEmbed(title, description) {
-  return baseEmbed(title || 'Working', BUSY).setDescription(description || 'The request is being processed.');
+function buildProcessingCard(title, description) {
+  return v2Payload({
+    title: title || 'Working',
+    tone: 'busy',
+    blocks: [block('Status', description || 'The request is being processed.')],
+  });
 }
 
 function safeCodePreview(buffer) {
@@ -100,62 +145,88 @@ function safeCodePreview(buffer) {
   return `\`\`\`lua\n${preview || '(empty)'}\n\`\`\``;
 }
 
-function buildSuccessEmbed({ engine, inputName, outputName, durationMs, buffer, extraNote }) {
+function buildSuccessCard({ engine, inputName, outputName, durationMs, buffer, extraNote }, { attachmentName, file } = {}) {
   const duration = Number.isFinite(durationMs) ? `${(durationMs / 1000).toFixed(2)}s` : '—';
-  const embed = baseEmbed(`${engine.label} complete`, SUCCESS)
-    .setDescription(engine.note || 'The output file is attached. Results are not guaranteed to be complete or behaviorally equivalent.')
-    .addFields(
-      { name: 'Input', value: `\`${escapeMarkdown(String(inputName || 'input.lua').slice(0, 100))}\``, inline: true },
-      { name: 'Output', value: escapeMarkdown(String(outputName || 'output.lua').slice(0, 100)), inline: true },
-      { name: 'Time', value: duration, inline: true },
-      { name: 'Preview (first 5 lines)', value: safeCodePreview(buffer), inline: false },
-    );
-  if (extraNote) embed.addFields({ name: 'Note', value: String(extraNote).slice(0, 900), inline: false });
-  return embed;
+  const blocks = [
+    block('Result', cleanText(engine?.note || 'The output file is attached. Results are not guaranteed to be complete or behaviorally equivalent.', 700)),
+    `**Preview (first 5 lines)**\n${safeCodePreview(buffer)}`,
+  ];
+  if (extraNote) blocks.push(block('Note', cleanText(extraNote, 700)));
+  return v2Payload({
+    title: `${SUCCESS_EMOJI} ${cleanText(engine?.label || 'Deobfuscation', 120)} complete`,
+    tone: 'done',
+    facts: [
+      fact('Input', `\`${cleanText(inputName || 'input.lua', 100)}\``),
+      fact('Output', `\`${cleanText(outputName || 'output.lua', 100)}\``),
+      fact('Time', duration),
+    ],
+    blocks: boundedBlocks(blocks),
+    files: attachmentName ? [fileComponent(attachmentName)] : [],
+  }, { files: file ? [file] : [] });
 }
 
-function buildFetchedEmbed({ name, size, durationMs }) {
+function buildFetchedCard({ name, size, durationMs, attachmentName, file } = {}) {
   const bytes = Number.isSafeInteger(size) ? `${size.toLocaleString('en-US')} bytes` : 'size unknown';
   const seconds = Number.isFinite(durationMs) ? `${(durationMs / 1000).toFixed(2)}s` : '—';
-  return baseEmbed('Fetch complete', SUCCESS)
-    .setDescription('The public HTTPS text file was fetched and is attached unchanged.')
-    .addFields(
-      { name: 'File', value: `\`${escapeMarkdown(String(name || 'fetched.lua').slice(0, 100))}\``, inline: true },
-      { name: 'Size', value: bytes, inline: true },
-      { name: 'Time', value: seconds, inline: true },
-    );
+  return v2Payload({
+    title: `${SUCCESS_EMOJI} Fetch complete`,
+    tone: 'done',
+    lead: 'The public HTTPS text file was fetched and is attached unchanged.',
+    facts: [
+      fact('File', `\`${cleanText(name || 'fetched.lua', 100)}\``),
+      fact('Size', bytes),
+      fact('Time', seconds),
+    ],
+    files: attachmentName ? [fileComponent(attachmentName)] : [],
+  }, { files: file ? [file] : [] });
 }
 
-function buildErrorEmbed(message) {
-  return baseEmbed('Unable to complete', FAILURE)
-    .setDescription(String(message || 'The request could not be completed.').slice(0, 1800));
+function buildErrorCard(message, { ephemeral = false, title = 'Unable to complete' } = {}) {
+  return v2Payload({
+    title,
+    tone: 'fail',
+    blocks: [block('Details', cleanText(message || 'The request could not be completed.', 1800))],
+  }, { ephemeral });
 }
 
-function buildHelpEmbed(prefix = '.') {
-  return baseEmbed('ZigZag v2 · Commands')
-    .setDescription([
+function buildHelpCard(prefix = '.') {
+  return v2Payload({
+    title: 'ZigZag v2 · Commands',
+    tone: 'help',
+    lead: 'Choose a command to process Lua or Luau input.',
+    blocks: boundedBlocks([
       `**${prefix}deobf** — attach a file, paste Lua/Luau, reply to a sample, or provide one HTTPS URL, then choose an engine.`,
       `**${prefix}detect** — analyze a file, pasted sample, reply, or URL for likely families; heuristic results are not proof.`,
-      `**${prefix}dump** — attach a file, paste code, reply to a sample, or provide one URL for a partial simulated Roblox trace (executes input; requires SAFE_MODE=0).`,
-      `**${prefix}rename** — conservatively rename/format a Lua or Luau file.`,
+      `**${prefix}dump** — produce a partial simulated Roblox trace (executes input; requires SAFE_MODE=0).`,
+      `**${prefix}rename** — conservatively rename and format a Lua or Luau file.`,
       `**${prefix}get <url>** — fetch one public HTTPS Lua/Luau text file unchanged.`,
       `**${prefix}fetch <url>** — alias for \`${prefix}get\`.`,
       `**${prefix}engines** — list the selectable engines.`,
       `**${prefix}help** — show this message.`,
-      '',
-      'The input and output size limits apply. Only HTTPS links to public hosts are fetched.',
-    ].join('\n'));
+      'Input and output size limits apply. Only HTTPS links to public hosts are fetched.',
+    ]),
+  });
 }
 
-function buildEnginesEmbed() {
-  const embed = baseEmbed('Available deobfuscators')
-    .setDescription('Use `.deobf` to upload or provide an input, then select one of these existing engines.');
-  for (const engine of ENGINES) embed.addFields({ name: engine.label, value: engine.note, inline: false });
-  return embed;
+function buildEnginesCard() {
+  return v2Payload({
+    title: 'Available deobfuscators',
+    tone: 'pick',
+    lead: 'Use `.deobf` to upload or provide an input, then select an existing engine.',
+    blocks: boundedBlocks(ENGINES.map(engine => block(cleanText(engine.label, 100), cleanText(engine.note, 500)))),
+  });
 }
 
 module.exports = {
-  BRAND, SUCCESS, FAILURE, BUSY, SUCCESS_EMOJI,
-  buildDetectionEmbed, buildEnginesEmbed, buildErrorEmbed, buildFetchedEmbed, buildHelpEmbed,
-  buildPickerEmbed, buildPickerRows, buildProcessingEmbed, buildSuccessEmbed, selectionDescription,
+  SUCCESS_EMOJI,
+  buildDetectionCard,
+  buildEnginesCard,
+  buildErrorCard,
+  buildFetchedCard,
+  buildHelpCard,
+  buildPickerCard,
+  buildPickerRows,
+  buildProcessingCard,
+  buildSuccessCard,
+  selectionDescription,
 };

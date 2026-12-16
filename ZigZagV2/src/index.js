@@ -7,7 +7,6 @@ const {
   Client,
   Events,
   GatewayIntentBits,
-  MessageFlags,
   Partials,
 } = require('discord.js');
 const config = require('./config');
@@ -17,16 +16,14 @@ const { InputError, obtainFetch, obtainSource } = require('./inputs');
 const { createJobQueue } = require('./queue');
 const { runEngine } = require('./runner');
 const {
-  SUCCESS_EMOJI,
-  buildDetectionEmbed,
-  buildEnginesEmbed,
-  buildErrorEmbed,
-  buildFetchedEmbed,
-  buildHelpEmbed,
-  buildPickerEmbed,
-  buildPickerRows,
-  buildProcessingEmbed,
-  buildSuccessEmbed,
+  buildDetectionCard,
+  buildEnginesCard,
+  buildErrorCard,
+  buildFetchedCard,
+  buildHelpCard,
+  buildPickerCard,
+  buildProcessingCard,
+  buildSuccessCard,
 } = require('./ui');
 
 const ALLOWED_MENTIONS = Object.freeze({ parse: [] });
@@ -117,7 +114,7 @@ function createBot(options = {}) {
   }
 
   async function sendError(status, target, error) {
-    const payload = { content: '', embeds: [buildErrorEmbed(publicError(error))], components: [], allowedMentions: ALLOWED_MENTIONS };
+    const payload = buildErrorCard(publicError(error));
     if (status?.edit) return status.edit(payload);
     return target.reply(payload);
   }
@@ -135,17 +132,17 @@ function createBot(options = {}) {
     if (!permitted(message)) return;
 
     if (command.name === 'help') {
-      await message.reply({ embeds: [buildHelpEmbed(botConfig.prefix)], allowedMentions: ALLOWED_MENTIONS });
+      await message.reply(buildHelpCard(botConfig.prefix));
       return;
     }
     if (command.name === 'engines') {
-      await message.reply({ embeds: [buildEnginesEmbed()], allowedMentions: ALLOWED_MENTIONS });
+      await message.reply(buildEnginesCard());
       return;
     }
 
     const userId = String(message.author.id);
     if (activeUsers.has(userId)) {
-      await message.reply({ embeds: [buildErrorEmbed('You already have a ZigZag job in progress.')], allowedMentions: ALLOWED_MENTIONS });
+      await message.reply(buildErrorCard('You already have a ZigZag job in progress.', { title: 'Request already running' }));
       return;
     }
     activeUsers.add(userId);
@@ -162,18 +159,21 @@ function createBot(options = {}) {
       const initialDescription = command.name === 'dump'
         ? 'The source will run only inside the disposable simulated environment; SAFE_MODE must be off.'
         : 'Checking the input and applying the configured size and URL safety limits.';
-      status = await message.reply({ embeds: [buildProcessingEmbed(initialTitle, initialDescription)], allowedMentions: ALLOWED_MENTIONS });
+      status = await message.reply(buildProcessingCard(initialTitle, initialDescription));
 
       if (command.name === 'get') {
         const startedAt = performance.now();
         const fetched = await queue.enqueue(() => fetchReader(message, command.args, botConfig.maxInputBytes));
         const durationMs = Math.max(0, Math.round(performance.now() - startedAt));
-        await editStatus(status, {
-          content: SUCCESS_EMOJI,
-          embeds: [buildFetchedEmbed({ name: fetched.name, size: fetched.buffer.length, durationMs })],
-          components: [],
-          files: [{ attachment: fetched.buffer, name: safeFilename(fetched.name) }],
-        });
+        const attachmentName = safeFilename(fetched.name);
+        const file = { attachment: fetched.buffer, name: attachmentName };
+        await editStatus(status, buildFetchedCard({
+          name: fetched.name,
+          size: fetched.buffer.length,
+          durationMs,
+          attachmentName,
+          file,
+        }));
         return;
       }
 
@@ -181,15 +181,11 @@ function createBot(options = {}) {
       if (command.name === 'detect') {
         const source = new TextDecoder('utf-8', { fatal: true }).decode(input.buffer);
         const report = await queue.enqueue(() => detect(source));
-        await editStatus(status, {
-          content: SUCCESS_EMOJI,
-          embeds: [buildDetectionEmbed(report)],
-          components: [],
-        });
+        await editStatus(status, buildDetectionCard(report));
         return;
       }
       if (command.name === 'deobf') {
-        await editStatus(status, { embeds: [buildProcessingEmbed('Checking input', 'Running a bounded static family check before showing the engine choices.')], components: [] });
+        await editStatus(status, buildProcessingCard('Checking input', 'Running a bounded static family check before showing the engine choices.'));
         let report = null;
         try { report = await queue.enqueue(() => detect(new TextDecoder('utf-8', { fatal: true }).decode(input.buffer))); }
         catch { /* detection is advisory; the manual engine picker remains available */ }
@@ -206,10 +202,7 @@ function createBot(options = {}) {
           expiresAt: Date.now() + botConfig.selectionTtlMs,
         });
         try {
-          await editStatus(status, {
-            embeds: [buildPickerEmbed(report)],
-            components: buildPickerRows(token),
-          });
+          await editStatus(status, buildPickerCard(report, token));
         } catch (error) {
           pendingSelections.delete(token);
           throw error;
@@ -218,36 +211,31 @@ function createBot(options = {}) {
       }
 
       if (command.name === 'dump') {
-        await editStatus(status, {
-          embeds: [buildProcessingEmbed('Running Arena Env', 'Recording a partial behavioral trace inside the disposable simulated Roblox environment; this is not original source.')],
-          components: [],
-        });
+        await editStatus(status, buildProcessingCard('Running Arena Env', 'Recording a partial behavioral trace inside the disposable simulated Roblox environment; this is not original source.'));
         const result = await queue.enqueue(() => run('dump', input, {
           maxInputBytes: botConfig.maxInputBytes,
           maxOutputBytes: botConfig.maxOutputBytes,
           timeoutMs: botConfig.processTimeoutMs,
         }));
-        await editStatus(status, {
-          content: SUCCESS_EMOJI,
-          embeds: [buildSuccessEmbed(result)],
-          components: [],
-          files: [{ attachment: result.buffer, name: safeFilename(result.outputName, 'arena-env-trace.luau') }],
-        });
+        const attachmentName = safeFilename(result.outputName, 'arena-env-trace.luau');
+        await editStatus(status, buildSuccessCard(result, {
+          attachmentName,
+          file: { attachment: result.buffer, name: attachmentName },
+        }));
         return;
       }
 
-      await editStatus(status, { embeds: [buildProcessingEmbed('Rename', 'Applying the existing conservative local rename and formatting path.')], components: [] });
+      await editStatus(status, buildProcessingCard('Rename', 'Applying the existing conservative local rename and formatting path.'));
       const result = await queue.enqueue(() => run('rename', input, {
         maxInputBytes: botConfig.maxInputBytes,
         maxOutputBytes: botConfig.maxOutputBytes,
         timeoutMs: botConfig.processTimeoutMs,
       }));
-      await editStatus(status, {
-        content: SUCCESS_EMOJI,
-        embeds: [buildSuccessEmbed(result)],
-        components: [],
-        files: [{ attachment: result.buffer, name: safeFilename(result.outputName, 'renamed.lua') }],
-      });
+      const attachmentName = safeFilename(result.outputName, 'renamed.lua');
+      await editStatus(status, buildSuccessCard(result, {
+        attachmentName,
+        file: { attachment: result.buffer, name: attachmentName },
+      }));
     } catch (error) {
       await sendError(status, message, error).catch(() => {});
       console.error(`[ZigZag v2] command failed (${cleanErrorCode(error)})`);
@@ -257,11 +245,12 @@ function createBot(options = {}) {
   }
 
   async function ephemeralError(interaction, text) {
+    const payload = buildErrorCard(text, { ephemeral: true, title: 'Unable to continue' });
     if (interaction.replied || interaction.deferred) {
-      await interaction.followUp({ content: text, flags: MessageFlags.Ephemeral, allowedMentions: ALLOWED_MENTIONS }).catch(() => {});
+      await interaction.followUp(payload).catch(() => {});
       return;
     }
-    await interaction.reply({ content: text, flags: MessageFlags.Ephemeral, allowedMentions: ALLOWED_MENTIONS }).catch(() => {});
+    await interaction.reply(payload).catch(() => {});
   }
 
   async function handleInteraction(interaction) {
@@ -295,26 +284,19 @@ function createBot(options = {}) {
     try {
       await interaction.deferUpdate();
       acknowledged = true;
-      await interaction.editReply({
-        content: '',
-        embeds: [buildProcessingEmbed(`Running ${engine.label}`, 'The selected existing engine is processing the input.')],
-        components: [],
-        allowedMentions: ALLOWED_MENTIONS,
-      });
+      await interaction.editReply(buildProcessingCard(`Running ${engine.label}`, 'The selected existing engine is processing the input.'));
       const result = await queue.enqueue(() => run(engine.id, entry.input, {
         maxInputBytes: botConfig.maxInputBytes,
         maxOutputBytes: botConfig.maxOutputBytes,
         timeoutMs: botConfig.processTimeoutMs,
       }));
-      await interaction.editReply({
-        content: SUCCESS_EMOJI,
-        embeds: [buildSuccessEmbed(result)],
-        components: [],
-        files: [{ attachment: result.buffer, name: safeFilename(result.outputName, 'deobfuscated.lua') }],
-        allowedMentions: ALLOWED_MENTIONS,
-      });
+      const attachmentName = safeFilename(result.outputName, 'deobfuscated.lua');
+      await interaction.editReply(buildSuccessCard(result, {
+        attachmentName,
+        file: { attachment: result.buffer, name: attachmentName },
+      }));
     } catch (error) {
-      const payload = { content: '', embeds: [buildErrorEmbed(publicError(error))], components: [], allowedMentions: ALLOWED_MENTIONS };
+      const payload = buildErrorCard(publicError(error));
       if (acknowledged) await interaction.editReply(payload).catch(() => {});
       else await ephemeralError(interaction, publicError(error));
       console.error(`[ZigZag v2] engine job failed (${cleanErrorCode(error)})`);
