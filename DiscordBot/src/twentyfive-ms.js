@@ -21,10 +21,18 @@ function reportProgress(options, stage) {
   try { options.onProgress(stage); } catch { /* progress must not affect reconstruction */ }
 }
 
+// Every refusal reports a fixed reason token through options.onRefusal —
+// never file content, never engine text — so callers can tell the user why
+// an input was rejected instead of a generic failure. The return value stays
+// null: a refusal is a refusal.
 async function reconstruct25ms(input, destination, options = {}) {
+  const refuse = (reason) => {
+    try { if (typeof options.onRefusal === 'function') options.onRefusal(reason); } catch { /* diagnostics never change the refusal */ }
+    return null;
+  };
   input = path.resolve(input);
   destination = path.resolve(destination);
-  if (input === destination) return null;
+  if (input === destination) return refuse('same-path');
   const toolsRoot = process.env.TOOLS_ROOT || path.resolve(__dirname, '../..');
   const tool = path.join(toolsRoot, '25ms', 'normalize-macros.js');
   const deadline = Date.now() + Math.min(options.timeoutMs || 20000, 20000);
@@ -33,11 +41,12 @@ async function reconstruct25ms(input, destination, options = {}) {
   try {
     reportProgress(options, '25ms-inspecting');
     const original = await fs.lstat(input);
-    if (!original.isFile() || original.size <= 0 || original.size > MAX_INPUT) return null;
+    if (!original.isFile() || original.size <= 0) return refuse('input-unreadable');
+    if (original.size > MAX_INPUT) return refuse('input-limit');
     const source = await fs.readFile(input, 'utf8');
     // The tool itself checks the banner, but rejecting early keeps the refusal
     // cost at zero for inputs of other families.
-    if (!/^\s*--\[\[\s*discord\.gg\/25ms\s*--\]\]/.test(source)) return null;
+    if (!/^\s*--\[\[\s*discord\.gg\/25ms\s*--\]\]/.test(source)) return refuse('banner-missing');
     // Runtime opt-in: only with SAFE_MODE off and ZIGZAG_25MS_RUNTIME=1 does the
     // vendored tracer execute the upload (under a Luau CLI with no io or network
     // libraries) to recover the program. A dump that did not pass its compile
@@ -60,32 +69,43 @@ async function reconstruct25ms(input, destination, options = {}) {
     workDir = await fs.mkdtemp(path.join(path.dirname(destination), '25ms-'));
     const candidate = path.join(workDir, 'candidate.lua');
     reportProgress(options, '25ms-normalizing');
-    await runProcess(process.execPath, [tool, input, candidate], {
-      cwd: workDir,
-      timeoutMs: remaining(),
-      maxOutputBytes: 16384,
-      env: {
-        PATH: process.env.PATH || '/usr/bin:/bin',
-        HOME: workDir,
-        TMPDIR: workDir,
-        LANG: 'C.UTF-8',
-        NODE_PATH: path.join(toolsRoot, 'DiscordBot', 'node_modules'),
-      },
-    });
-    if (Date.now() >= deadline) return null;
+    try {
+      await runProcess(process.execPath, [tool, input, candidate], {
+        cwd: workDir,
+        timeoutMs: remaining(),
+        maxOutputBytes: 16384,
+        env: {
+          PATH: process.env.PATH || '/usr/bin:/bin',
+          HOME: workDir,
+          TMPDIR: workDir,
+          LANG: 'C.UTF-8',
+          NODE_PATH: path.join(toolsRoot, 'DiscordBot', 'node_modules'),
+        },
+      });
+    } catch (error) {
+      // The rewriter prints one fixed line per refusal class; classify only
+      // against those known lines and never echo its text to the user.
+      const detail = String(error?.stderr || error?.message || '');
+      if (error?.code === 'ETIMEDOUT' || Date.now() >= deadline) return refuse('timeout');
+      if (/No supported macro calls/.test(detail)) return refuse('no-macros');
+      if (/Unsupported macro form|Unsafe macro reference|Duplicate macro|binding/i.test(detail)) return refuse('unsupported-macro');
+      if (/banner/i.test(detail)) return refuse('banner-missing');
+      return refuse('rewriter-failed');
+    }
+    if (Date.now() >= deadline) return refuse('timeout');
     const produced = await fs.lstat(candidate);
-    if (!produced.isFile() || !produced.size || produced.size > MAX_INPUT) return null;
+    if (!produced.isFile() || !produced.size || produced.size > MAX_INPUT) return refuse('invalid-output');
     const text = await fs.readFile(candidate, 'utf8');
     reportProgress(options, '25ms-validating');
-    if (!text.trim() || text.includes('\0')) return null;
+    if (!text.trim() || text.includes('\0')) return refuse('invalid-output');
     // Every consumed macro call must be gone; a surviving call means the tool
     // accepted a form it did not actually rewrite.
-    if (/_25ms(?:LE|GR|LEEQ|GREQ|UNEQ|EQ|NOT|LEN|OR|AND|WHILE|REPEAT|IF)\s*\(/.test(text)) return null;
+    if (/_25ms(?:LE|GR|LEEQ|GREQ|UNEQ|EQ|NOT|LEN|OR|AND|WHILE|REPEAT|IF)\s*\(/.test(text)) return refuse('unsupported-macro');
     await fs.writeFile(destination, HEADER + text, { encoding: 'utf8', mode: 0o600 });
     return { outputPath: destination, size: Buffer.byteLength(HEADER + text), method: 'macro-reconstruction' };
   } catch {
     await fs.rm(destination, { force: true }).catch(() => {});
-    return null;
+    return refuse('internal');
   } finally {
     if (workDir) await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
@@ -113,8 +133,27 @@ function stripAntitamperPrelude(code) {
 // prelude. Everything is static — no payload execution in any SAFE_MODE —
 // and any engine failure falls back to the normalized VM rather than a claim.
 async function recoverSourceFile(input, destination, options = {}) {
-  const base = await reconstruct25ms(input, destination, options);
-  if (!base || base.method !== 'macro-reconstruction') return base;
+  let refusal = null;
+  const base = await reconstruct25ms(input, destination, {
+    ...options,
+    onRefusal: (reason) => { refusal = reason; },
+  });
+  if (!base) {
+    // Fixed codes only — each maps to a specific, safe user-facing message
+    // in the bot and in ZigZag instead of the generic engine failure.
+    const codes = {
+      'banner-missing': 'TWENTYFIVE_MS_BANNER',
+      'no-macros': 'TWENTYFIVE_MS_NO_MACROS',
+      'unsupported-macro': 'TWENTYFIVE_MS_UNSUPPORTED',
+      'rewriter-failed': 'TWENTYFIVE_MS_UNSUPPORTED',
+      'timeout': 'ETIMEDOUT',
+    };
+    const error = new Error('25ms reconstruction unavailable.');
+    error.code = codes[refusal] || 'ENGINE_FAILED';
+    if (refusal) error.reason = refusal;
+    throw error;
+  }
+  if (base.method !== 'macro-reconstruction') return base;
   const toolsRoot = process.env.TOOLS_ROOT || path.resolve(__dirname, '../..');
   const adapter = path.join(toolsRoot, 'WeAreDevs-Deobfuscator', 'bot-adapter.js');
   let workDir;

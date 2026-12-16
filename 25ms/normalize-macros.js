@@ -74,8 +74,16 @@ function normalize(source) {
     if (Object.hasOwn(binary, name) && args.length === 2) return `((${arg(args[0])})${binary[name]}(${arg(args[1])}))`;
     if (Object.hasOwn(lazy, name) && args.length === 2) {
       const fn = args[1];
-      if (fn.type === 'FunctionDeclaration' && !fn.identifier && fn.parameters.length === 0 && fn.body.length === 1 && fn.body[0].type === 'ReturnStatement' && fn.body[0].arguments.length === 1) {
-        return `((${arg(args[0])})${lazy[name]}(${arg(fn.body[0].arguments[0])}))`;
+      if (fn.type === 'FunctionDeclaration' && !fn.identifier && fn.parameters.length === 0) {
+        if (fn.body.length === 1 && fn.body[0].type === 'ReturnStatement' && fn.body[0].arguments.length === 1) {
+          return `((${arg(args[0])})${lazy[name]}(${arg(fn.body[0].arguments[0])}))`;
+        }
+        // Any other anonymous zero-argument thunk keeps its laziness by being
+        // called inline: ((a)op((function() ... end)())). Real emitters after
+        // a minify pass write thunks this shape; refusing them rejected files
+        // the format actually produced. A named function or an identifier is
+        // still refused — its evaluation cannot be inlined safely.
+        return `((${arg(args[0])})${lazy[name]}((${arg(fn)})()))`;
       }
     }
     throw new Error(`Unsupported macro form: ${name}`);

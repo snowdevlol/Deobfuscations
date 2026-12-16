@@ -28,6 +28,18 @@ test('rejects missing banner, shadowed macros and unfamiliar lazy forms', () => 
   assert.throws(() => normalize(prefix + 'return _25msEQ(1)'), /Unsupported/);
 });
 
+test('inlines any anonymous lazy thunk but still refuses identifier operands', () => {
+  // A minified emitter writes multi-statement thunks; the laziness contract
+  // survives by calling the literal function inline instead of dropping it.
+  const input = prefix + 'return _25msAND(a, function() local x = b + 1 return x end)';
+  const result = normalize(input);
+  assert.equal(result.count, 1);
+  assert.match(result.output, /\(\(a\)and\(\(function\(\) local x = b \+ 1 return x end\)\(\)\)\)/);
+  assert.doesNotMatch(result.output, /_25msAND/);
+  // an identifier operand still cannot be inlined safely
+  assert.throws(() => normalize(prefix + 'return _25msAND(a, f)'), /Unsupported/);
+});
+
 test('rejects ordinary input rather than producing a fake recovery', () => {
   assert.throws(() => normalize(prefix + 'print("hello")'), /No supported/);
 });

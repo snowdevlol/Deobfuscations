@@ -286,13 +286,35 @@ test('recoverSourceFile strips the Strong AntiTamper prelude', async () => {
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('recoverSourceFile refuses inputs without macros instead of echoing them', async () => {
+test('recoverSourceFile names the refusal instead of a generic failure', async () => {
+  const dir = workdir();
+  try {
+    // banner, but no macro calls: the rewriter has nothing to rewrite
+    const noMacros = path.join(dir, 'no-macros.lua');
+    fs.writeFileSync(noMacros, banner + 'print("no macros here")\n');
+    await assert.rejects(
+      recoverSourceFile(noMacros, path.join(dir, 'out1.lua'), { env: { SAFE_MODE: '1' } }),
+      (error) => error.code === 'TWENTYFIVE_MS_NO_MACROS');
+    // no banner at all: not a 25ms file
+    const noBanner = path.join(dir, 'no-banner.lua');
+    fs.writeFileSync(noBanner, 'local _25msEQ = function(a,b) return a == b end\nreturn _25msEQ(1, 2)\n');
+    await assert.rejects(
+      recoverSourceFile(noBanner, path.join(dir, 'out2.lua'), { env: { SAFE_MODE: '1' } }),
+      (error) => error.code === 'TWENTYFIVE_MS_BANNER');
+    assert.equal(fs.existsSync(path.join(dir, 'out1.lua')), false);
+    assert.equal(fs.existsSync(path.join(dir, 'out2.lua')), false);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('reconstruct25ms still refuses with null but reports the fixed reason', async () => {
   const dir = workdir();
   try {
     const input = path.join(dir, 'in.lua');
     const output = path.join(dir, 'out.lua');
-    fs.writeFileSync(input, banner + 'print("no macros here")\n');
-    assert.equal(await recoverSourceFile(input, output, { env: { SAFE_MODE: '1' } }), null);
+    fs.writeFileSync(input, 'print("ordinary lua")\n');
+    const reasons = [];
+    assert.equal(await reconstruct25ms(input, output, { onRefusal: (reason) => reasons.push(reason) }), null);
+    assert.deepEqual(reasons, ['banner-missing']);
     assert.equal(fs.existsSync(output), false);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
