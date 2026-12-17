@@ -1,4 +1,4 @@
-name: 77Fuscator integration
+name: 77Fuscatort integration
 on:
   pull_request:
     paths:
