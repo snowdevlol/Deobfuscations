@@ -7,15 +7,31 @@ const fs = require('node:fs');
 const luaparse = require('../DiscordBot/node_modules/luaparse');
 
 const binary = { _25msLE: '<', _25msGR: '>', _25msLEEQ: '<=', _25msGREQ: '>=', _25msUNEQ: '~=', _25msEQ: '==' };
-const identity = new Set(['_25msWHILE', '_25msREPEAT', '_25msIF']);
+// ELSEIF and INDEX are identity macros too: the emitter writes
+// `elseif _25msELSEIF(c) then` and `_25msINDEX(t)[k]`, so rewriting the call
+// to its single argument yields the original indexing/condition. Both names
+// appear in the tracer's own macro table, so real files carry them.
+const identity = new Set(['_25msWHILE', '_25msREPEAT', '_25msIF', '_25msELSEIF', '_25msINDEX']);
 const unary = { _25msNOT: 'not', _25msLEN: '#' };
 const lazy = { _25msOR: 'or', _25msAND: 'and' };
 const names = new Set([...Object.keys(binary), ...identity, ...Object.keys(unary), ...Object.keys(lazy)]);
 
+// The emitter's --pretty mode writes `break;` and other statements a strict
+// Lua 5.1 grammar rejects; Lua 5.3 accepts them. Try 5.1 first (the strict
+// dialect the rewriter targets), fall back to 5.3, and never accept input
+// that neither parses.
+function parseLua(source, options) {
+  let lastError = null;
+  for (const luaVersion of ['5.1', '5.3']) {
+    try { return luaparse.parse(source, { ...options, luaVersion }); } catch (error) { lastError = error; }
+  }
+  throw lastError;
+}
+
 function normalize(source) {
   if (Buffer.byteLength(source, 'utf8') > 2 * 1024 * 1024) throw new Error('Input exceeds 2 MiB');
   if (!/^\s*--\[\[\s*discord\.gg\/25ms\s*--\]\]/.test(source)) throw new Error('Missing expected 25ms CLI banner');
-  const tree = luaparse.parse(source, { ranges: true, luaVersion: '5.1' });
+  const tree = parseLua(source, { ranges: true });
   const calls = [];
   // The emitter's own CLI writes a helper definition ahead of the program, so a
   // single `local _25msXX = function(a, b) ... end` is part of the format, not a
@@ -89,7 +105,7 @@ function normalize(source) {
     throw new Error(`Unsupported macro form: ${name}`);
   }
   const output = render(0, source.length);
-  luaparse.parse(output, { luaVersion: '5.1' });
+  parseLua(output, {});
   return { output, count: callMap.size };
 }
 

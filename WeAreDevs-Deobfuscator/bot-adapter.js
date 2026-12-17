@@ -26,8 +26,13 @@ function emitProgress(stage) {
 }
 
 async function main() {
-  const [inputPath, outputPath] = process.argv.slice(2);
-  if (!inputPath || !outputPath) throw new Error('usage: bot-adapter.js <input> <output>');
+  const argv = process.argv.slice(2);
+  // --no-detect skips the Prometheus detector. Callers pass it only when the
+  // file's own banner already proved the family; it is never a way to make an
+  // unknown file "succeed".
+  const noDetect = argv.includes('--no-detect');
+  const [inputPath, outputPath] = argv.filter(argument => argument !== '--no-detect');
+  if (!inputPath || !outputPath) throw new Error('usage: bot-adapter.js <input> <output> [--no-detect]');
   const source = await fs.promises.readFile(inputPath, 'latin1');
   const progressOptions = process.env.WEAREDEVS_PROGRESS === '1' ? {
     onStage: stage => emitProgress(TOP_LEVEL_PROGRESS[stage] || ''),
@@ -37,7 +42,11 @@ async function main() {
       if (stage) emitProgress(stage);
     },
   } : {};
-  const result = deobfuscate(source, { name: path.basename(inputPath), ...progressOptions });
+  const result = deobfuscate(source, {
+    name: path.basename(inputPath),
+    ...(noDetect ? { detect: false } : {}),
+    ...progressOptions,
+  });
   if (!result || typeof result.code !== 'string' || !result.code.trim()) throw new Error('empty WeAreDevs output');
   // Never overwrite the submitted source or a previous result on failure.
   await fs.promises.writeFile(outputPath, result.code, { encoding: 'latin1', mode: 0o600, flag: 'wx' });

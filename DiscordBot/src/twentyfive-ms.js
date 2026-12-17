@@ -16,6 +16,12 @@ const RECOVERED_HEADER = '-- 25ms recovered source: operator macros normalized, 
   '-- Static analysis only — the payload was never executed, and behavior is not proven equivalent.\n' +
   '-- Verify before use; do not execute untrusted output.\n';
 
+const NORMALIZED_HEADER = '-- 25ms normalized source: operator macros rewritten by the static\n'
+  + '-- rewriter; the vendored engine declined this variant, so this is its\n'
+  + '-- rewriter output rather than an engine decompilation.\n'
+  + '-- Static analysis only — the payload was never executed, and behavior is\n'
+  + '-- not proven equivalent. Verify before use.\n';
+
 function reportProgress(options, stage) {
   if (typeof options.onProgress !== 'function') return;
   try { options.onProgress(stage); } catch { /* progress must not affect reconstruction */ }
@@ -100,7 +106,7 @@ async function reconstruct25ms(input, destination, options = {}) {
     if (!text.trim() || text.includes('\0')) return refuse('invalid-output');
     // Every consumed macro call must be gone; a surviving call means the tool
     // accepted a form it did not actually rewrite.
-    if (/_25ms(?:LE|GR|LEEQ|GREQ|UNEQ|EQ|NOT|LEN|OR|AND|WHILE|REPEAT|IF)\s*\(/.test(text)) return refuse('unsupported-macro');
+    if (/_25ms(?:LE|GR|LEEQ|GREQ|UNEQ|EQ|NOT|LEN|OR|AND|WHILE|REPEAT|IF|ELSEIF|INDEX)\s*\(/.test(text)) return refuse('unsupported-macro');
     await fs.writeFile(destination, HEADER + text, { encoding: 'utf8', mode: 0o600 });
     return { outputPath: destination, size: Buffer.byteLength(HEADER + text), method: 'macro-reconstruction' };
   } catch {
@@ -127,42 +133,24 @@ function stripAntitamperPrelude(code) {
   return code.slice(guard.index + guard[0].length);
 }
 
-// The full static chain the .25ms command and the .deobf button run:
-// normalize the emitter's macros (reconstruct25ms), then hand the normalized
-// VM to the vendored Prometheus engine, then drop the Strong AntiTamper
-// prelude. Everything is static — no payload execution in any SAFE_MODE —
-// and any engine failure falls back to the normalized VM rather than a claim.
-async function recoverSourceFile(input, destination, options = {}) {
-  let refusal = null;
-  const base = await reconstruct25ms(input, destination, {
-    ...options,
-    onRefusal: (reason) => { refusal = reason; },
-  });
-  if (!base) {
-    // Fixed codes only — each maps to a specific, safe user-facing message
-    // in the bot and in ZigZag instead of the generic engine failure.
-    const codes = {
-      'banner-missing': 'TWENTYFIVE_MS_BANNER',
-      'no-macros': 'TWENTYFIVE_MS_NO_MACROS',
-      'unsupported-macro': 'TWENTYFIVE_MS_UNSUPPORTED',
-      'rewriter-failed': 'TWENTYFIVE_MS_UNSUPPORTED',
-      'timeout': 'ETIMEDOUT',
-    };
-    const error = new Error('25ms reconstruction unavailable.');
-    error.code = codes[refusal] || 'ENGINE_FAILED';
-    if (refusal) error.reason = refusal;
-    throw error;
-  }
-  if (base.method !== 'macro-reconstruction') return base;
+// Run the vendored engine (WeAreDevs-Deobfuscator/bot-adapter.js) as a child
+// process on inputPath and return its output text, or null on any failure.
+// noDetect skips the engine's Prometheus detector — only legitimate when the
+// file's own banner already proved the family.
+async function runEngineAdapter(inputPath, destinationDir, noDetect, options = {}) {
   const toolsRoot = process.env.TOOLS_ROOT || path.resolve(__dirname, '../..');
   const adapter = path.join(toolsRoot, 'WeAreDevs-Deobfuscator', 'bot-adapter.js');
+  // The child runs with cwd inside destinationDir, so the input must be
+  // absolute or the adapter would resolve it against its own workdir.
+  const absoluteInput = path.resolve(inputPath);
   let workDir;
   try {
-    workDir = await fs.mkdtemp(path.join(path.dirname(destination), '25mseng-'));
+    workDir = await fs.mkdtemp(path.join(destinationDir, '25mseng-'));
     const engineOut = path.join(workDir, 'recovered.lua');
-    // The adapter refuses to overwrite (flag 'wx'), so it gets a fresh path;
-    // destination keeps the normalized VM until the engine result is parsed.
-    await runProcess(process.execPath, [adapter, destination, engineOut], {
+    // The adapter refuses to overwrite (flag 'wx'), so it gets a fresh path.
+    const args = [adapter, absoluteInput, engineOut];
+    if (noDetect) args.push('--no-detect');
+    await runProcess(process.execPath, args, {
       cwd: workDir,
       timeoutMs: Math.min(Number(options.timeoutMs) || 20000, 30000),
       maxOutputBytes: 16384,
@@ -174,29 +162,105 @@ async function recoverSourceFile(input, destination, options = {}) {
       },
     });
     const text = await fs.readFile(engineOut, 'latin1');
-    const stripped = stripAntitamperPrelude(text);
-    if (!stripped.trim() || stripped.includes('\0') || Buffer.byteLength(stripped, 'latin1') > MAX_INPUT * 4) throw new Error('invalid engine output');
-    const final = RECOVERED_HEADER + stripped;
-    // Claim nothing that does not parse: the recovered source must survive an
-    // independent parse before it replaces the normalized VM.
-    const luaparse = require('luaparse');
-    for (const luaVersion of ['5.1', '5.3']) {
-      try { luaparse.parse(final, { luaVersion }); break; } catch (error) {
-        if (luaVersion === '5.3') throw error;
-      }
-    }
-    await fs.writeFile(destination, final, { encoding: 'latin1', mode: 0o600 });
-    return {
-      ...base,
-      method: 'static-source-recovery',
-      size: Buffer.byteLength(final, 'latin1'),
-      antitamperStripped: stripped.length !== text.length,
-    };
+    if (!text.trim() || text.includes('\0') || Buffer.byteLength(text, 'latin1') > MAX_INPUT * 4) return null;
+    return text;
   } catch {
-    return base;
+    return null;
   } finally {
     if (workDir) await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+// Gate engine output: drop the Strong AntiTamper prelude, prepend the honest
+// caveat header, and require an independent parse before anything replaces
+// the file on disk. Returns null when the output does not survive the gate.
+function gateRecovered(engineText) {
+  const stripped = stripAntitamperPrelude(engineText);
+  if (!stripped.trim() || stripped.includes('\0')) return null;
+  const final = RECOVERED_HEADER + stripped;
+  const luaparse = require('luaparse');
+  for (const luaVersion of ['5.1', '5.3']) {
+    try { luaparse.parse(final, { luaVersion }); break; } catch (error) {
+      if (luaVersion === '5.3') return null;
+    }
+  }
+  return { final, stripped, antitamperStripped: stripped.length !== engineText.length };
+}
+
+function codedRefusal(refusal) {
+  // Fixed codes only — each maps to a specific, safe user-facing message
+  // in the bot and in ZigZag instead of the generic engine failure.
+  const codes = {
+    'banner-missing': 'TWENTYFIVE_MS_BANNER',
+    'no-macros': 'TWENTYFIVE_MS_NO_MACROS',
+    'unsupported-macro': 'TWENTYFIVE_MS_UNSUPPORTED',
+    'rewriter-failed': 'TWENTYFIVE_MS_UNSUPPORTED',
+    'timeout': 'ETIMEDOUT',
+  };
+  const error = new Error('25ms reconstruction unavailable.');
+  error.code = codes[refusal] || 'ENGINE_FAILED';
+  if (refusal) error.reason = refusal;
+  return error;
+}
+
+// The full static chain the .25ms command and the .deobf button run:
+// normalize the emitter's macros (reconstruct25ms), then hand the normalized
+// VM to the vendored Prometheus engine, then drop the Strong AntiTamper
+// prelude. When the rewriter has nothing to work with — the banner is
+// missing, or this Prometheus generation has no macro pass — the engine gets
+// the file directly instead: its detector is the family check, and a banner
+// that already proved the family lets the detector be skipped. Everything is
+// static — no payload execution in any SAFE_MODE — and any engine failure
+// falls back to the normalized VM rather than a claim.
+async function recoverSourceFile(input, destination, options = {}) {
+  let refusal = null;
+  const base = await reconstruct25ms(input, destination, {
+    ...options,
+    onRefusal: (reason) => { refusal = reason; },
+  });
+  const destinationDir = path.dirname(destination);
+  if (!base) {
+    if (refusal === 'banner-missing' || refusal === 'no-macros') {
+      // One direct attempt with detection ON: the engine's detector is the
+      // family check. Skipping it would let any parseable banner'd file
+      // through, so a decline here is final — the refusal below stands.
+      const text = await runEngineAdapter(input, destinationDir, false, options);
+      const gated = text && gateRecovered(text);
+      if (gated) {
+        await fs.writeFile(destination, gated.final, { encoding: 'latin1', mode: 0o600 });
+        return {
+          outputPath: destination,
+          size: Buffer.byteLength(gated.final, 'latin1'),
+          method: 'static-source-recovery',
+          antitamperStripped: gated.antitamperStripped,
+          engineDirect: true,
+        };
+      }
+    }
+    throw codedRefusal(refusal);
+  }
+  if (base.method !== 'macro-reconstruction') return base;
+  const text = await runEngineAdapter(destination, destinationDir, false, options);
+  const gated = text && gateRecovered(text);
+  if (!gated) {
+    // The engine declined its own input: hand back the rewriter's output,
+    // but label it for what it is — a macro normalization, not a full
+    // recovery — so nothing on disk claims more than the chain achieved.
+    const normalized = await fs.readFile(destination, 'latin1');
+    if (!normalized.startsWith(NORMALIZED_HEADER)) {
+      const labeled = NORMALIZED_HEADER + normalized;
+      await fs.writeFile(destination, labeled, { encoding: 'latin1', mode: 0o600 });
+      return { ...base, size: Buffer.byteLength(labeled, 'latin1'), engineDeclined: true };
+    }
+    return { ...base, engineDeclined: true };
+  }
+  await fs.writeFile(destination, gated.final, { encoding: 'latin1', mode: 0o600 });
+  return {
+    ...base,
+    method: 'static-source-recovery',
+    size: Buffer.byteLength(gated.final, 'latin1'),
+    antitamperStripped: gated.antitamperStripped,
+  };
 }
 
 module.exports = { reconstruct25ms, recoverSourceFile, stripAntitamperPrelude };

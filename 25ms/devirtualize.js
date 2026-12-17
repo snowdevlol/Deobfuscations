@@ -38,8 +38,10 @@ const MACRO_RUNTIME = [
   'local _25msAND=function(a,b)if a then return b()end return a end',
   'local _25msOR=function(a,b)if a then return a end return b()end',
   'local _25msIF=function(c)return c end',
+  'local _25msELSEIF=function(c)return c end',
   'local _25msWHILE=function(c)return c end',
   'local _25msREPEAT=function(c)return c end',
+  'local _25msINDEX=function(t)return t end',
   '',
 ].join('\n');
 

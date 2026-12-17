@@ -92,3 +92,25 @@ test('reconstructs the emitter\'s own helper-prefixed output', () => {
   assert.match(result.output, /local _25msEQ=function\(a,b\)/);
   assert.doesNotMatch(result.output, /_25msEQ\(/);
 });
+
+test('rewrites the ELSEIF and INDEX identity helpers', () => {
+  const body = 'local t={}\n'
+    + 'if _25msEQ(1,1)then t[1]=1 elseif _25msELSEIF(_25msEQ(1,2))then t[1]=2 end\n'
+    + 'return _25msINDEX(t)[1]\n';
+  const result = normalize(prefix + body);
+  assert.doesNotMatch(result.output, /_25ms(EQ|ELSEIF|INDEX)\(/);
+  assert.match(result.output, /elseif .*==.*then/);
+  assert.match(result.output, /return .*t.*\[1\]/);
+  assert.equal(result.count, 4, 'expected every helper call to be rewritten');
+});
+
+test('accepts Lua 5.3-only input such as a labeled break statement', () => {
+  // luaparse's 5.1 grammar rejects `break;` (the semicolon form), which is
+  // exactly what the emitter's --pretty renders contain; the reader must
+  // fall back to 5.3 instead of refusing the file.
+  const body = 'for i=1,3 do\n  if i==2 then break; end\nend\n'
+    + 'return _25msEQ(1,1)\n';
+  const result = normalize(prefix + body);
+  assert.match(result.output, /break/);
+  assert.doesNotMatch(result.output, /_25msEQ\(/);
+});

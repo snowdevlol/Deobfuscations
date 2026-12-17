@@ -22,9 +22,13 @@ const NON_NUM = new Set([7, 8, 9, 10, 11, 13, 32, 34, 39, 45, 126]);
 
 const LITERALS = new Set([' ', '-', '~']);
 
-const RAW_ESCAPES = new Set([ESC, 'n', 'r', '"', "'"]);
+// Named escapes a double-quoted string may carry in its raw style. Every
+// Lua 5.1 named escape is legal in emitter output (a minifier or a later
+// pass can introduce \v, \t, \a...), so refusing them rejected real files;
+// \x and \z cover the Luau-era additions the same way.
+const RAW_ESCAPES = new Set([ESC, "n", "r", "t", "a", "b", "v", "f", "x", "z", '"', "'"]);
 
-const RAW_KEPT = new Set([ESC, '"', "'"]);
+const RAW_KEPT = new Set([ESC, '"']);
 
 const STYLES = [
   {

@@ -37,7 +37,27 @@ Steps 2–4 are exactly what the bot runs: the `.25ms` command and the
 `.deobf` button both go through `recoverSourceFile` in
 `DiscordBot/src/twentyfive-ms.js` (normalize → engine → AntiTamper strip,
 with an honest fallback to the normalized VM if the engine cannot recover),
-and `ZigZagV2` dispatches to the same shared runner.
+and `ZigZagV2` dispatches to the same shared runner. When the rewriter has
+nothing to work with (missing banner, or a Prometheus generation without the
+macro pass), the same function gives the engine one direct attempt before it
+refuses with a fixed code — never a silent success and never a broken file.
+
+## Wild and matrix fixtures
+
+Two fixture directories back `DiscordBot/test/real25ms.test.js`:
+
+- `real25ms/` — 19 real uploads: the Prometheus samples from the public
+  `terrorlua/obfuscator-samples` repository plus the `cookieys` loader pair.
+  Sixteen must come back as an output file through `recoverSourceFile`; the
+  other three are known engine limits (two produce decompilations that do not
+  parse, one is a prettified render the detector's style gate rejects) and
+  must refuse with `TWENTYFIVE_MS_BANNER` instead of writing junk.
+- `matrix25ms/` — eight emitter outputs of `demo.lua` covering every macro
+  the rewriter consumes (`Strong`, `Vmify`, `Normal`, `Minify`, each in its
+  default and `--pretty` render), all of which must deliver an output file.
+
+Garbage inputs (syntax errors, binary bytes) are generated inside the test
+and must be refused with one of the fixed codes — a refusal, not a crash.
 
 ## Evidence (measured on these files)
 

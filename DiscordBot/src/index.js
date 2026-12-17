@@ -440,9 +440,10 @@ function userError(error, lang) {
   if (code === 'SNV_CLEAN_FAILED') return t('err_snv_clean_failed', resolvedLang);
   if (code === 'ETIMEDOUT') return t('err_timeout', resolvedLang);
   // 25ms refusals carry a fixed reason from reconstruct25ms so the user sees
-  // which gate rejected the file instead of a generic engine failure.
-  if (code === 'TWENTYFIVE_MS_BANNER') return 'This file does not start with the discord.gg/25ms banner, so it is not a 25ms/Prometheus file. Run .detect first to identify which engine matches it.';
-  if (code === 'TWENTYFIVE_MS_NO_MACROS') return 'The file carries the 25ms banner but contains no operator macro calls, so there is nothing for this engine to rewrite. No output file was attached.';
+  // which gate rejected the file instead of a generic engine failure. Both
+  // family refusals already include a direct engine attempt before they fire.
+  if (code === 'TWENTYFIVE_MS_BANNER') return 'This file is not recognized as 25ms/Prometheus: it has no discord.gg/25ms banner and the static engine does not recognize it either. Run .detect first to identify which engine matches it.';
+  if (code === 'TWENTYFIVE_MS_NO_MACROS') return 'The file carries the 25ms banner but has no operator macro calls, and the static engine could not recover this variant. No output file was attached.';
   if (code === 'TWENTYFIVE_MS_UNSUPPORTED') return 'This file uses a 25ms macro variant the static rewriter does not support yet. No output was produced instead of a broken one.';
   // The input could not be fetched. These used to fall through to the generic
   // "internal error … Ref: … code: ENOTFOUND", which reported the bot's own
